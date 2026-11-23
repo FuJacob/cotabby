@@ -361,3 +361,9 @@ builds the production `Cotabby` scheme, signs, notarizes and staples the DMG, th
 signed Sparkle appcast, GitHub release, Pages site, and Homebrew cask. The version comes from the
 tag and the build number from the workflow run. `Cotabby Dev` has its own identity and never
 ships Sparkle.
+
+A release must come from a commit already on `main`: the workflow fails first if the tag points
+anywhere else, and manual runs must be dispatched from `main`. The signing secrets live in the
+`release` environment (required reviewers, deployment refs limited to `main` and `v*` tags), so
+the build and notarize jobs each wait for approval. Notarize also Sparkle-signs the appcast, so
+publish, which must run in `github-pages`, holds no signing secret.
