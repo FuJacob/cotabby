@@ -8,6 +8,10 @@
 # 3. publish:  create GitHub Release, deploy Pages
 # 4. update-homebrew-cask: dispatch version bump to the tap (publish only)
 #
+# Only production-channel versions (X.Y.Z and plain X.Y.Z-beta) touch the
+# appcast, Pages, and the Homebrew cask; any other suffix publishes a GitHub
+# prerelease only. See production_channel in build.
+#
 # Every signing secret (Developer ID, notarization, Sparkle) is read only by
 # build and notarize, which run in the `release` environment. That environment
 # is the security boundary: required reviewers, and deployment refs limited to
@@ -122,6 +126,7 @@ jobs:
       build_number: ${{ steps.metadata.outputs.build_number }}
       publish: ${{ steps.metadata.outputs.publish }}
       is_prerelease: ${{ steps.metadata.outputs.is_prerelease }}
+      production_channel: ${{ steps.metadata.outputs.production_channel }}
       sparkle_version: ${{ steps.sparkle-version.outputs.sparkle_version }}
 
     steps:
@@ -271,17 +276,33 @@ jobs:
             is_prerelease="false"
           fi
 
+          # There is one appcast (SUFeedURL), every install polls it, and
+          # automatic updates are on. Every release so far has shipped as
+          # vX.Y.Z-beta, and that is what the feed serves, so plain -beta stays
+          # the production line until a separate beta feed exists. Any other
+          # suffix (-rc.1, -beta.2, -alpha, ...) is a test build: it still gets a
+          # GitHub prerelease, but never reaches the appcast or the Homebrew cask.
+          production_re='^[0-9]+\.[0-9]+\.[0-9]+(-beta)?(\+[0-9A-Za-z.-]+)?$'
+          if [[ "${release_version}" =~ ${production_re} ]]; then
+            production_channel="true"
+          else
+            production_channel="false"
+          fi
+
           # Use the workflow run number as the build number. It auto-increments
           # per workflow run, is always positive, and requires no formulas or
           # edge-case handling. Sparkle only needs build numbers to increase
           # monotonically — it doesn't care about gaps or specific values.
           build_number="${{ github.run_number }}"
 
-          echo "release_tag=${release_tag}" >> "$GITHUB_OUTPUT"
-          echo "release_version=${release_version}" >> "$GITHUB_OUTPUT"
-          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
-          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
-          echo "is_prerelease=${is_prerelease}" >> "$GITHUB_OUTPUT"
+          {
+            echo "release_tag=${release_tag}"
+            echo "release_version=${release_version}"
+            echo "build_number=${build_number}"
+            echo "publish=${publish}"
+            echo "is_prerelease=${is_prerelease}"
+            echo "production_channel=${production_channel}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Ensure release does not already exist
         if: steps.metadata.outputs.publish == 'true'
@@ -494,7 +515,8 @@ jobs:
   # the stapled DMG for the publish job. Separated so a notarization rejection
   # or Apple-server timeout can be retried without rebuilding.
   #
-  # When publishing, it also Sparkle-signs the appcast. The EdDSA signature
+  # When publishing a production-channel release, it also Sparkle-signs the
+  # appcast (each enclosure and the feed itself). The EdDSA signature
   # covers the stapled bytes, which only exist from this job on, and signing
   # here keeps the Sparkle key in the reviewed `release` environment instead of
   # in `github-pages`, the environment publish must use.
@@ -704,16 +726,18 @@ jobs:
           retention-days: 1
 
       # Dry runs stop at the notarized DMG: nothing reads an appcast unless the
-      # run publishes, so the Sparkle key is only used when it does.
+      # run publishes, so the Sparkle key is only used when it does. Test
+      # prereleases (see production_channel in build) publish a GitHub
+      # prerelease but never reach the feed, so they skip this too.
       - name: Select Python
-        if: needs.build.outputs.publish == 'true'
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
       - name: Download Sparkle tools
         id: sparkle-tools
-        if: needs.build.outputs.publish == 'true'
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         env:
           SPARKLE_VERSION: ${{ needs.build.outputs.sparkle_version }}
         run: |
@@ -742,7 +766,7 @@ jobs:
           echo "generate_keys=${generate_keys}" >> "$GITHUB_OUTPUT"
 
       - name: Write Sparkle private key
-        if: needs.build.outputs.publish == 'true'
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         env:
           SPARKLE_ED25519_PRIVATE_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
         run: |
@@ -762,7 +786,7 @@ jobs:
       # the one that signs with it. A key that doesn't match SUPublicEDKey would
       # produce updates every install rejects.
       - name: Verify Sparkle key matches Info.plist
-        if: needs.build.outputs.publish == 'true'
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         env:
           GENERATE_KEYS_TOOL: ${{ steps.sparkle-tools.outputs.generate_keys }}
         run: |
@@ -783,7 +807,7 @@ jobs:
           fi
 
       - name: Generate signed appcast
-        if: needs.build.outputs.publish == 'true'
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         env:
           SIGN_UPDATE_TOOL: ${{ steps.sparkle-tools.outputs.sign_update }}
           RELEASE_VERSION: ${{ needs.build.outputs.release_version }}
@@ -807,7 +831,7 @@ jobs:
           grep -q 'length="' build/appcast.xml
 
       - name: Verify Sparkle signature against final DMG
-        if: needs.build.outputs.publish == 'true'
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         env:
           SIGN_UPDATE_TOOL: ${{ steps.sparkle-tools.outputs.sign_update }}
         run: |
@@ -825,6 +849,33 @@ jobs:
             "build/${DMG_NAME}" \
             "${signature}"
 
+      # Sparkle 2.9.1's sign_update signs a feed when given an .xml file: it
+      # appends an EdDSA signature over the file's bytes as a trailing XML
+      # comment. --disable-signing-warning skips the extra leading comment,
+      # which would mean re-serializing the XML, so the generated bytes are
+      # signed as they are. Installs check the signature only once
+      # CotabbyInfo.plist sets SURequireSignedFeed (Sparkle also requires
+      # SUVerifyUpdateBeforeExtraction then). Turning that on is a separate,
+      # later change, once signed feeds have been served without trouble;
+      # until then the signature changes nothing for any install. This runs
+      # after the enclosure check above, which reads the unsigned item.
+      - name: Sign the update feed
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
+        env:
+          SIGN_UPDATE_TOOL: ${{ steps.sparkle-tools.outputs.sign_update }}
+        run: |
+          set -euo pipefail
+
+          "${SIGN_UPDATE_TOOL}" \
+            --ed-key-file "${SPARKLE_KEY_FILE}" \
+            --disable-signing-warning \
+            build/appcast.xml
+
+          # Nothing may touch the file after this: it travels to publish as an
+          # artifact and Pages serves those bytes as they are.
+          "${SIGN_UPDATE_TOOL}" --verify --ed-key-file "${SPARKLE_KEY_FILE}" build/appcast.xml
+          grep -q '<!-- sparkle-signatures:' build/appcast.xml
+
       # Last use of the Sparkle key. Runs even when an earlier step failed, and
       # removes both the key file and the keychain copy generate_keys -f made
       # (its fixed service and default account).
@@ -837,7 +888,7 @@ jobs:
             -a ed25519 >/dev/null 2>&1 || true
 
       - name: Upload signed appcast
-        if: needs.build.outputs.publish == 'true'
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cotabby-appcast
@@ -857,7 +908,8 @@ jobs:
   # 3. PUBLISH
   # Downloads the stapled DMG and the appcast signed in notarize, creates the
   # GitHub Release, and deploys the appcast to Pages. Only runs when
-  # publish=true. Separated so a Pages deploy failure doesn't require a full
+  # publish=true. Test prereleases (see production_channel) get the GitHub
+  # Release only. Separated so a Pages deploy failure doesn't require a full
   # rebuild + re-notarization. It runs in `github-pages` (required by
   # deploy-pages) and reads no signing secret.
   # ---------------------------------------------------------------------------
@@ -884,7 +936,9 @@ jobs:
           name: cotabby-dmg-notarized
           path: build
 
+      # Test prereleases have no appcast: notarize skipped it.
       - name: Download signed appcast
+        if: needs.build.outputs.production_channel == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cotabby-appcast
@@ -925,7 +979,13 @@ jobs:
           BUILD_NUMBER: ${{ needs.build.outputs.build_number }}
           IS_PRERELEASE: ${{ needs.build.outputs.is_prerelease }}
           PUBLISH: ${{ needs.build.outputs.publish }}
+          PRODUCTION_CHANNEL: ${{ needs.build.outputs.production_channel }}
         run: |
+          if [[ "${PRODUCTION_CHANNEL}" == "true" ]]; then
+            feed="updated (https://${PAGES_CUSTOM_DOMAIN}/appcast.xml)"
+          else
+            feed="not updated: test prerelease"
+          fi
           {
             echo "### Release"
             echo "| Field | Value |"
@@ -935,10 +995,11 @@ jobs:
             echo "| Build number | ${BUILD_NUMBER} |"
             echo "| Prerelease | ${IS_PRERELEASE} |"
             echo "| Published | ${PUBLISH} |"
-            echo "| Appcast URL | https://${PAGES_CUSTOM_DOMAIN}/appcast.xml |"
+            echo "| Update feed | ${feed} |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Prepare Pages artifact
+        if: needs.build.outputs.production_channel == 'true'
         run: |
           set -euo pipefail
 
@@ -948,15 +1009,18 @@ jobs:
           printf '%s\n' "${PAGES_CUSTOM_DOMAIN}" > build/pages/CNAME
 
       - name: Configure GitHub Pages
+        if: needs.build.outputs.production_channel == 'true'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Upload GitHub Pages artifact
+        if: needs.build.outputs.production_channel == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: build/pages
 
       - name: Deploy GitHub Pages
         id: deploy-pages
+        if: needs.build.outputs.production_channel == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
       - name: Upload release artifacts
@@ -980,7 +1044,8 @@ jobs:
   update-homebrew-cask:
     name: Update Homebrew cask
     needs: [build, notarize, publish]
-    if: needs.build.outputs.publish == 'true'
+    # The cask is a production channel too: test prereleases never reach it.
+    if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
     runs-on: ubuntu-latest
     permissions: {}
     steps:

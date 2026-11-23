@@ -367,3 +367,9 @@ anywhere else, and manual runs must be dispatched from `main`. The signing secre
 `release` environment (required reviewers, deployment refs limited to `main` and `v*` tags), so
 the build and notarize jobs each wait for approval. Notarize also Sparkle-signs the appcast, so
 publish, which must run in `github-pages`, holds no signing secret.
+
+There is one update feed, and every install polls it with automatic updates on. Only `vX.Y.Z` and
+`vX.Y.Z-beta` (the suffix every release so far has used) update the appcast, Pages, and the Homebrew
+cask; any other pre-release suffix, such as `-rc.1`, `-beta.2` or `-alpha`, publishes a GitHub
+prerelease only, for manual testing. The appcast also carries a Sparkle signature over the whole
+feed; installs do not require it until `SURequireSignedFeed` is set in `CotabbyInfo.plist`.
