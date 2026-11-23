@@ -1,0 +1,176 @@
+import AppKit
+import ApplicationServices
+import Foundation
+
+/// Watches session, lock, screensaver, and display-sleep notifications and publishes a
+/// `FocusSessionPausePolicy` so `FocusTracker` can stop Accessibility polling until the user
+/// is back at an unlocked session.
+///
+/// Notifications can be missed (the process launched already locked, or a distributed
+/// notification was dropped), so a live `CGSession` / frontmost-app probe runs at start and
+/// on a short timer while paused. The tracker never has to discover `loginwindow` via a
+/// 500ms AX walk to realize it should have stopped.
+@MainActor
+final class FocusSessionPauseMonitor {
+    /// How often to re-read lock state while paused, so a missed unlock cannot leave polling
+    /// stopped indefinitely.
+    static let recheckInterval: TimeInterval = 5
+
+    private(set) var policy = FocusSessionPausePolicy()
+    var onChange: ((FocusSessionPausePolicy) -> Void)?
+
+    private var observers: [NSObjectProtocol] = []
+    private var recheckTimer: Timer?
+    private let sessionInfo: () -> [String: Any]?
+    private let frontmostIdentity: () -> (bundle: String?, name: String?)
+
+    init(
+        sessionInfo: @escaping () -> [String: Any]? = {
+            CGSessionCopyCurrentDictionary() as? [String: Any]
+        },
+        frontmostIdentity: @escaping () -> (bundle: String?, name: String?) = {
+            let app = NSWorkspace.shared.frontmostApplication
+            return (app?.bundleIdentifier, app?.localizedName)
+        }
+    ) {
+        self.sessionInfo = sessionInfo
+        self.frontmostIdentity = frontmostIdentity
+    }
+
+    deinit {
+        // Observers and the timer are registered on the main run loop; `stop()` is also
+        // invoked from `FocusTracker.stop()`, but deinit must still clean up if the tracker
+        // is released without an explicit stop.
+        for observer in observers {
+            DistributedNotificationCenter.default().removeObserver(observer)
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        recheckTimer?.invalidate()
+    }
+
+    /// Starts observing and immediately reconciles against the live session so a process that
+    /// launches into an already-locked screen begins paused.
+    func start() {
+        stop()
+        policy = FocusSessionPausePolicy()
+        registerObservers()
+        refreshObservedState()
+    }
+
+    func stop() {
+        for observer in observers {
+            DistributedNotificationCenter.default().removeObserver(observer)
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        observers = []
+        recheckTimer?.invalidate()
+        recheckTimer = nil
+    }
+
+    /// Updates the login-surface flag from an already-resolved application (the process that
+    /// owns the focused element). Used as a safety net when the tracker sees `loginwindow`
+    /// even if a lock notification was missed.
+    func noteLoginSurfaceFrontmost(_ presented: Bool) {
+        apply(.observed(screenLocked: nil, loginSurfaceFrontmost: presented))
+    }
+
+    /// Re-reads the current lock flag and frontmost app, then publishes if the pause decision
+    /// changed. Called at start, from the while-paused watchdog, and as a safety net when the
+    /// tracker notices `loginwindow` itself.
+    func refreshObservedState() {
+        let identity = frontmostIdentity()
+        apply(
+            .observed(
+                screenLocked: ScreenSessionProbe.isScreenLocked(in: sessionInfo()),
+                loginSurfaceFrontmost: LoginSessionSurface.shouldSkipFocusCapture(
+                    bundleIdentifier: identity.bundle,
+                    applicationName: identity.name
+                )
+            )
+        )
+    }
+
+    private func handle(_ event: FocusSessionPausePolicy.Event) {
+        // Unlock, wake, and session-active can land on the lock screen (password after
+        // sleep). Apply the notification first, then let a live probe re-assert a lock
+        // when the key is present. A probe is not consulted on the way *into* a pause,
+        // so a lagging dictionary cannot undo a lock notification in the same turn.
+        apply(event)
+        switch event {
+        case .screenUnlocked, .screensaverStopped, .sessionBecameActive, .screensWoke:
+            refreshObservedState()
+        case .screenLocked, .screensaverStarted, .sessionResigned, .screensSlept, .observed:
+            refreshLoginSurfaceOnly()
+        }
+    }
+
+    private func apply(_ event: FocusSessionPausePolicy.Event) {
+        let previous = policy
+        policy.apply(event)
+        armOrCancelRecheck()
+        if previous.isPaused != policy.isPaused || previous.reason != policy.reason {
+            onChange?(policy)
+        }
+    }
+
+    /// Frontmost-app identity is cheap and reliable; keep the login-surface flag current
+    /// even while other pause flags stay notification-driven.
+    private func refreshLoginSurfaceOnly() {
+        let identity = frontmostIdentity()
+        apply(
+            .observed(
+                screenLocked: nil,
+                loginSurfaceFrontmost: LoginSessionSurface.shouldSkipFocusCapture(
+                    bundleIdentifier: identity.bundle,
+                    applicationName: identity.name
+                )
+            )
+        )
+    }
+
+    private func armOrCancelRecheck() {
+        recheckTimer?.invalidate()
+        recheckTimer = nil
+        guard policy.isPaused else {
+            return
+        }
+
+        let timer = Timer(timeInterval: Self.recheckInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshObservedState()
+            }
+        }
+        recheckTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func registerObservers() {
+        let distributed = DistributedNotificationCenter.default()
+        let workspace = NSWorkspace.shared.notificationCenter
+
+        func observe(
+            _ center: NotificationCenter,
+            name: Notification.Name,
+            event: FocusSessionPausePolicy.Event
+        ) {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handle(event)
+                }
+            }
+            observers.append(token)
+        }
+
+        observe(distributed, name: Notification.Name("com.apple.screenIsLocked"), event: .screenLocked)
+        observe(distributed, name: Notification.Name("com.apple.screenIsUnlocked"), event: .screenUnlocked)
+        observe(distributed, name: Notification.Name("com.apple.screensaver.didStart"), event: .screensaverStarted)
+        observe(distributed, name: Notification.Name("com.apple.screensaver.didStop"), event: .screensaverStopped)
+        observe(workspace, name: NSWorkspace.sessionDidResignActiveNotification, event: .sessionResigned)
+        observe(workspace, name: NSWorkspace.sessionDidBecomeActiveNotification, event: .sessionBecameActive)
+        observe(workspace, name: NSWorkspace.screensDidSleepNotification, event: .screensSlept)
+        observe(workspace, name: NSWorkspace.screensDidWakeNotification, event: .screensWoke)
+        // A machine wake can land on the lock screen; handle it like a display wake so
+        // the follow-up probe can keep polling paused when the password UI is up.
+        observe(workspace, name: NSWorkspace.didWakeNotification, event: .screensWoke)
+    }
+}
