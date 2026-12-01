@@ -14,8 +14,9 @@ import Logging
 ///
 /// Concurrency: everything mutable is `@MainActor`. Expensive work runs on detached tasks against
 /// value copies: decrypting and encrypting the archive (`TypingHistoryVault`) and building the index
-/// and phrase table. Each rebuild carries a generation number so a slow, older build can never
-/// replace a newer one.
+/// and phrase table. A rebuild reads every record, so `TypingHistoryRebuildSchedule` keeps them rare
+/// and one at a time; each carries a generation number so one started before Delete All is
+/// discarded.
 @MainActor
 final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     enum Status: Equatable {
@@ -112,6 +113,10 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// finishes and after Delete All.
     private var search: SearchStructures?
     private var rebuildGeneration = 0
+    /// When to rebuild: never two at once, a burst of field switches folded into one.
+    private var rebuildSchedule: TypingHistoryRebuildSchedule
+    /// The one pending wake-up for a debounced rebuild, replaced whenever the deadline moves.
+    private var rebuildWakeTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     private var activeRecording: ActiveRecording?
     /// Recently finished fields worth keeping, by field key. When the user returns to one (or
@@ -157,12 +162,15 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         vault: TypingHistoryVault = .standard(),
         userDefaults: UserDefaults = .standard,
         loadsArchive: Bool = true,
-        saveDelayNanoseconds: UInt64 = 5_000_000_000
+        saveDelayNanoseconds: UInt64 = 5_000_000_000,
+        rebuildDebounce: Duration = .milliseconds(2_500)
     ) {
         self.vault = vault
         self.writer = TypingHistoryWriter(vault: vault)
         self.userDefaults = userDefaults
         self.saveDelayNanoseconds = saveDelayNanoseconds
+        // The cap keeps steady field switching from postponing new history indefinitely.
+        rebuildSchedule = TypingHistoryRebuildSchedule(debounce: rebuildDebounce, maximumDelay: .seconds(20))
         preferences = TypingHistoryPreferences(
             isUsingHistory: userDefaults.object(forKey: DefaultsKey.isUsingHistory) as? Bool
                 ?? TypingHistoryPreferences.defaults.isUsingHistory,
@@ -211,7 +219,8 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             recordCount = records.count
             changeCount += 1
             scheduleSave()
-            rebuildSearchStructures()
+            // At once: text from an app the user just excluded should stop appearing as examples.
+            requestRebuild(.immediate)
         }
     }
 
@@ -228,7 +237,8 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             recordCount = loaded.count
             savedChangeCount = changeCount
             status = .ready
-            rebuildSearchStructures()
+            // Nothing is searchable until this first build, so it does not wait.
+            requestRebuild(.immediate)
         } catch {
             status = .unavailable("Typing history couldn't be opened, so it's paused to avoid overwriting it.")
             CotabbyLogger.app.error("Typing history archive could not be loaded: \(error)")
@@ -292,21 +302,69 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         )
     }
 
-    /// Rebuilds the index and phrase table off the main actor from a copy of the records. The field
-    /// being typed in is left out so the user's unfinished draft never becomes its own example.
-    private func rebuildSearchStructures() {
+    /// Asks for the index and phrase table to be rebuilt; `rebuildSchedule` decides when.
+    private func requestRebuild(_ urgency: TypingHistoryRebuildSchedule.Urgency) {
+        apply(rebuildSchedule.request(urgency, now: .now))
+    }
+
+    private func apply(_ decision: TypingHistoryRebuildSchedule.Decision) {
+        switch decision {
+        case .none:
+            break
+        case .wake(let instant):
+            rebuildWakeTask?.cancel()
+            // `Task { }` here inherits the main actor, so the schedule is only touched there.
+            rebuildWakeTask = Task { [weak self] in
+                try? await Task.sleep(until: instant, clock: .continuous)
+                guard let self, !Task.isCancelled else { return }
+                self.apply(self.rebuildSchedule.wake(now: .now))
+            }
+        case .startRebuild(let coalescedRequests):
+            rebuildWakeTask?.cancel()
+            rebuildWakeTask = nil
+            startRebuild(coalescedRequests: coalescedRequests)
+        }
+    }
+
+    /// Rebuilds the index and phrase table off the main actor from a copy of the records as they
+    /// are now. The field being typed in is left out so the user's unfinished draft never becomes
+    /// its own example. When the build ends the schedule hears of it, and starts the one follow-up
+    /// that requests made meanwhile are owed.
+    private func startRebuild(coalescedRequests: Int) {
         rebuildGeneration += 1
         let generation = rebuildGeneration
         let activeID = activeRecording?.recordID
         let snapshot = records.filter { $0.id != activeID }
         Task { [weak self] in
-            let built = await Task.detached(priority: .utility) {
-                SearchStructures(index: TypingHistoryIndex(records: snapshot), phrases: TypingHistoryPhrasePredictor(records: snapshot))
+            let (built, indexDuration, phrasesDuration) = await Task.detached(priority: .utility) {
+                let clock = ContinuousClock()
+                let indexStart = clock.now
+                let index = TypingHistoryIndex(records: snapshot)
+                let phrasesStart = clock.now
+                let phrases = TypingHistoryPhrasePredictor(records: snapshot)
+                return (SearchStructures(index: index, phrases: phrases), phrasesStart - indexStart, clock.now - phrasesStart)
             }.value
-            guard let self, generation == self.rebuildGeneration else { return }
-            self.search = built
-            self.invalidateExamples()
+            guard let self else { return }
+            // Delete All ran while this was building: its records are gone.
+            let isCurrent = generation == self.rebuildGeneration
+            if isCurrent {
+                self.search = built
+                self.invalidateExamples()
+            }
+            CotabbyLogger.app.debug("Typing history search rebuilt", metadata: [
+                "stage": .string("history-rebuild"),
+                "records": .stringConvertible(snapshot.count),
+                "index_ms": .stringConvertible(Self.milliseconds(indexDuration)),
+                "phrases_ms": .stringConvertible(Self.milliseconds(phrasesDuration)),
+                "coalesced_requests": .stringConvertible(coalescedRequests),
+                "discarded": .stringConvertible(!isCurrent)
+            ])
+            self.apply(self.rebuildSchedule.rebuildFinished(now: .now))
         }
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int {
+        Int(duration.components.seconds) * 1_000 + Int(duration.components.attoseconds / 1_000_000_000_000_000)
     }
 
     // MARK: - Recording
@@ -430,7 +488,9 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         activeRecording = nil
         if changed {
             scheduleSave()
-            rebuildSearchStructures()
+            // Debounced: someone switching fields every few seconds pays for one rebuild per
+            // burst, not one per field.
+            requestRebuild(.debounced)
         }
     }
 
@@ -553,7 +613,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             recordCount = records.count
             changeCount += 1
             scheduleSave()
-            rebuildSearchStructures()
+            requestRebuild(.immediate)
         } catch {
             importState = .finished(
                 (error as? LocalizedError)?.errorDescription ?? "Import failed: \(error.localizedDescription)"
@@ -586,7 +646,11 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         savedChangeCount = changeCount
         search = nil
         invalidateExamples()
+        // Discards a rebuild in flight and forgets waiting requests; there is nothing to rebuild.
         rebuildGeneration += 1
+        rebuildSchedule.cancelPending()
+        rebuildWakeTask?.cancel()
+        rebuildWakeTask = nil
         // An import still reading its file stays in progress; it notices the deletion itself and
         // reports that it was cancelled.
         if case .finished = importState {
