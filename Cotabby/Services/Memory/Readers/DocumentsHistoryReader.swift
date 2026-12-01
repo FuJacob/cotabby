@@ -46,7 +46,9 @@ nonisolated struct DocumentsHistoryReader: MemoryHistoryReading {
     func read(after cursor: String?, since: Date?, limit: Int) throws -> MemoryReadPage {
         guard let walkGate else { return try readByWalking(after: cursor, limit: limit).page }
         let roots = [URL(fileURLWithPath: folder, isDirectory: true)]
-        switch walkGate.admit(source: sourceID, roots: roots, cursor: cursor, hasPendingRetries: false) {
+        let readable: @Sendable (String) -> Bool = { Self.textSuffixes.contains(($0 as NSString).pathExtension.lowercased()) }
+        switch walkGate.admit(source: sourceID, roots: roots, cursor: cursor, hasPendingRetries: false,
+                              isReadableFile: readable) {
         case .skip:
             // What a walk that found nothing changed returns. The empty listing is marked
             // incomplete, so `liveConversationIDs` removes nothing instead of walking after all.

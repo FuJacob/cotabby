@@ -30,6 +30,9 @@ final class MemoryHistorySync: ObservableObject {
     private let readers: [String: any MemoryHistoryReading]
     private let engine: @MainActor () -> MemoryEngine?
     private let isOnACPower: @MainActor () -> Bool
+    /// Lets the folder-walking readers skip unchanged folders; owns their live watchers, which this
+    /// type drops for sources switched off and when memory stops.
+    private let walkGate = FolderWalkGate.shared
     private var periodicTask: Task<Void, Never>?
     /// The sync in flight per source.
     private var runs: [String: SyncRun] = [:]
@@ -73,7 +76,7 @@ final class MemoryHistorySync: ObservableObject {
     private func reader(for sourceID: String) -> (any MemoryHistoryReading)? {
         if sourceID == DocumentsHistoryReader.id {
             guard let folder = engine()?.configuration.sources[sourceID]?.options["folder"], !folder.isEmpty else { return nil }
-            return DocumentsHistoryReader(folder: folder, walkGate: .shared)
+            return DocumentsHistoryReader(folder: folder, walkGate: walkGate)
         }
         return readers[sourceID]
     }
@@ -225,6 +228,8 @@ final class MemoryHistorySync: ObservableObject {
             while !Task.isCancelled {
                 guard let self else { return }
                 if let engine = self.engine(), self.isOnACPower() {
+                    // A source switched off stops being watched.
+                    self.walkGate.retainOnly(sources: Set(engine.configuration.enabledSourceIDs))
                     for source in engine.configuration.enabledSourceIDs {
                         await self.sync(source)
                     }
@@ -239,6 +244,7 @@ final class MemoryHistorySync: ObservableObject {
     func stopPeriodicSync() {
         periodicTask?.cancel()
         periodicTask = nil
+        walkGate.dropAll()
         Task { await cancelSync() }
     }
 }

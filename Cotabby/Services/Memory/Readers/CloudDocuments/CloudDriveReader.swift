@@ -92,7 +92,9 @@ nonisolated struct CloudDriveReader: MemoryHistoryReading {
         let roots = drive.roots()
         guard let walkGate else { return readByWalking(roots, state: state, limit: limit).page }
         let pending = !state.retry.isEmpty || !state.failed.isEmpty
-        switch walkGate.admit(source: sourceID, roots: roots, cursor: cursor, hasPendingRetries: pending) {
+        let readable: @Sendable (String) -> Bool = { DocumentTextExtractor.isSupported(URL(fileURLWithPath: $0)) }
+        switch walkGate.admit(source: sourceID, roots: roots, cursor: cursor, hasPendingRetries: pending,
+                              isReadableFile: readable) {
         case .skip:
             // What a walk that found nothing changed returns: no cursor, since `seen` would be the
             // same files and nothing failed. The empty listing is marked incomplete, so
