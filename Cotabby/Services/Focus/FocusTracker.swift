@@ -35,7 +35,7 @@ final class FocusTracker {
     /// disabling Cotabby globally or for a specific app must actually stop the walk, not just
     /// stop generating suggestions on top of it (#476).
     private let isCaptureSuppressedForBundle: @MainActor (String?) -> Bool
-    private let snapshotResolver = FocusSnapshotResolver()
+    private let snapshotResolver: FocusSnapshotResolver
 
     /// The running poll timer and the interval it was created with; nil while polling is stopped.
     /// The interval is kept so idle-backoff transitions can re-arm the timer only when the effective
@@ -89,12 +89,16 @@ final class FocusTracker {
         permissionProvider: @escaping @MainActor () -> Bool,
         ignoredBundleIdentifier: String?,
         selfCaptureAllowedElementIdentifier: String? = nil,
-        isCaptureSuppressedForBundle: @escaping @MainActor (String?) -> Bool = { _ in false }
+        isCaptureSuppressedForBundle: @escaping @MainActor (String?) -> Bool = { _ in false },
+        terminalCursorProvider: (any TerminalCursorProviding)? = nil
     ) {
         self.permissionProvider = permissionProvider
         self.ignoredBundleIdentifier = ignoredBundleIdentifier
         self.selfCaptureAllowedElementIdentifier = selfCaptureAllowedElementIdentifier
         self.isCaptureSuppressedForBundle = isCaptureSuppressedForBundle
+        // Built here rather than as a property default so the resolver can be handed the
+        // terminal cursor provider, which only the composition root owns.
+        self.snapshotResolver = FocusSnapshotResolver(terminalCursorProvider: terminalCursorProvider)
     }
 
     /// Starts periodic AX polling and immediately captures an initial snapshot.
