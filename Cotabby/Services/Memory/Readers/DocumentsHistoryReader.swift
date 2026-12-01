@@ -13,19 +13,26 @@ import Foundation
 /// Pages end at a file boundary between different modification times, so a resumed sync never
 /// skips a file. `liveConversationIDs` lists every note still there, so deleted notes leave memory.
 /// Notes are reference material, so retention does not apply to them (`keepsAllDates`).
+///
+/// With a `walkGate` (the memory sync's readers have one), a sync whose folder has not changed since
+/// the last walk skips the walk: the folder can hold over 100,000 items, and walking it cost seconds
+/// every 15 minutes to find nothing new.
 nonisolated struct DocumentsHistoryReader: MemoryHistoryReading {
     static let id = "documents"
     let sourceID = Self.id
     let folder: String
     /// The listing the last `read` took, which `liveConversationIDs` reuses in the same sync.
     let lastListing = RecentListing<(notes: [Note], isComplete: Bool)>()
+    /// Decides whether a sync may skip walking the folder; nil walks every time.
+    let walkGate: FolderWalkGate?
 
     static let textSuffixes: Set<String> = ["txt", "md", "markdown", "text", "org", "rst"]
     static let maximumFileBytes = 2_000_000
     static let minimumParagraphCharacters = 20
 
-    init(folder: String) {
+    init(folder: String, walkGate: FolderWalkGate? = nil) {
         self.folder = (folder as NSString).expandingTildeInPath
+        self.walkGate = walkGate
     }
 
     func readiness() -> MemorySourceReadiness {
@@ -37,6 +44,24 @@ nonisolated struct DocumentsHistoryReader: MemoryHistoryReading {
     }
 
     func read(after cursor: String?, since: Date?, limit: Int) throws -> MemoryReadPage {
+        guard let walkGate else { return try readByWalking(after: cursor, limit: limit).page }
+        let roots = [URL(fileURLWithPath: folder, isDirectory: true)]
+        switch walkGate.admit(source: sourceID, roots: roots, cursor: cursor, hasPendingRetries: false) {
+        case .skip:
+            // What a walk that found nothing changed returns. The empty listing is marked
+            // incomplete, so `liveConversationIDs` removes nothing instead of walking after all.
+            lastListing.store((notes: [], isComplete: false))
+            return MemoryReadPage(records: [], nextCursor: nil, hasMore: false)
+        case let .walk(walk):
+            let result = try readByWalking(after: cursor, limit: limit)
+            walkGate.finish(walk, listingComplete: result.isListingComplete, page: result.page, cursor: cursor)
+            return result.page
+        }
+    }
+
+    /// Walks the folder and reads the notes changed after `cursor`, and says whether the walk listed
+    /// every folder.
+    private func readByWalking(after cursor: String?, limit: Int) throws -> (page: MemoryReadPage, isListingComplete: Bool) {
         let after = Double(cursor ?? "") ?? 0
         guard let listing = notes() else { throw ReadOnlySQLiteDatabase.DatabaseError.missing(folder) }
         lastListing.store(listing)
@@ -64,9 +89,9 @@ nonisolated struct DocumentsHistoryReader: MemoryHistoryReading {
             // Read whole: paragraphs memory held past the note's new end go.
             complete.insert(file.id)
         }
-        guard newest > after else { return MemoryReadPage(records: [], nextCursor: nil, hasMore: false) }
-        return MemoryReadPage(records: records, nextCursor: String(newest), hasMore: index < files.count,
-                              completeConversations: complete)
+        guard newest > after else { return (MemoryReadPage(records: [], nextCursor: nil, hasMore: false), listing.isComplete) }
+        return (MemoryReadPage(records: records, nextCursor: String(newest), hasMore: index < files.count,
+                               completeConversations: complete), listing.isComplete)
     }
 
     func liveConversationIDs() -> Set<String>? {

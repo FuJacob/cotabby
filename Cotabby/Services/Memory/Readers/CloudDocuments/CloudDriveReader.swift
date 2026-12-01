@@ -33,6 +33,10 @@ import Logging
 /// when the drive updates its own records of it, which on a real Google Drive was nearly every file
 /// within a day; read on that, unchanged files were downloaded again sync after sync. The cursor
 /// keeps the files of the last complete listing (`Cursor.seen`, 8 bytes of each id's SHA-256).
+///
+/// With a `walkGate` (the memory sync's readers have one), a sync skips walking the drive when
+/// nothing under its folders changed since the last walk and no file waits to be retried: a real
+/// iCloud Drive held about 215,000 items, and walking it took about 5 s every 15 minutes.
 nonisolated struct CloudDriveReader: MemoryHistoryReading {
     nonisolated struct Drive: Sendable {
         let id: String
@@ -65,9 +69,12 @@ nonisolated struct CloudDriveReader: MemoryHistoryReading {
     }
     /// The listing the last `read` took, which `liveConversationIDs` reuses in the same sync.
     let lastListing = RecentListing<(documents: [Document], isComplete: Bool)>()
+    /// Decides whether a sync may skip walking the drive; nil walks every time.
+    let walkGate: FolderWalkGate?
 
-    init(drive: Drive) {
+    init(drive: Drive, walkGate: FolderWalkGate? = nil) {
         self.drive = drive
+        self.walkGate = walkGate
     }
 
     func readiness() -> MemorySourceReadiness {
@@ -82,7 +89,27 @@ nonisolated struct CloudDriveReader: MemoryHistoryReading {
 
     func read(after cursor: String?, since: Date?, limit: Int) throws -> MemoryReadPage {
         let state = Cursor(cursor)
-        let listing = documentListing()
+        let roots = drive.roots()
+        guard let walkGate else { return readByWalking(roots, state: state, limit: limit).page }
+        let pending = !state.retry.isEmpty || !state.failed.isEmpty
+        switch walkGate.admit(source: sourceID, roots: roots, cursor: cursor, hasPendingRetries: pending) {
+        case .skip:
+            // What a walk that found nothing changed returns: no cursor, since `seen` would be the
+            // same files and nothing failed. The empty listing is marked incomplete, so
+            // `liveConversationIDs` removes nothing instead of walking after all.
+            lastListing.store((documents: [], isComplete: false))
+            return MemoryReadPage(records: [], nextCursor: nil, hasMore: false)
+        case let .walk(walk):
+            let result = readByWalking(roots, state: state, limit: limit)
+            walkGate.finish(walk, listingComplete: result.isListingComplete, page: result.page, cursor: cursor)
+            return result.page
+        }
+    }
+
+    /// Walks `roots`, reads a page of the files changed after the cursor `state`, and says whether
+    /// the walk listed every account and folder.
+    private func readByWalking(_ roots: [URL], state: Cursor, limit: Int) -> (page: MemoryReadPage, isListingComplete: Bool) {
+        let listing = documentListing(roots: roots)
         lastListing.store(listing)
         let found = listing.documents
         let present = Set(found.map(\.id))
@@ -145,7 +172,7 @@ nonisolated struct CloudDriveReader: MemoryHistoryReading {
             // sync, and remembers the files listed: the next sync must know which files are new.
             let next = Cursor(after: state.after, retry: retry.union(failed), failed: [], seen: listed)
             let unchanged = state.seen == listed && failed.isEmpty
-            return MemoryReadPage(records: [], nextCursor: unchanged ? nil : next.encoded, hasMore: false)
+            return (MemoryReadPage(records: [], nextCursor: unchanged ? nil : next.encoded, hasMore: false), listing.isComplete)
         }
         let hasMore = index < files.count
         CotabbyLogger.app.info("Cloud drive read", metadata: [
@@ -162,8 +189,8 @@ nonisolated struct CloudDriveReader: MemoryHistoryReading {
         // The last page of a sync hands this sync's failures to the next one, and its listing.
         let next = hasMore ? Cursor(after: newest, retry: retry, failed: failed, seen: seen)
             : Cursor(after: newest, retry: retry.union(failed), failed: [], seen: listed)
-        return MemoryReadPage(records: records, nextCursor: next.encoded, hasMore: hasMore,
-                              completeConversations: complete)
+        return (MemoryReadPage(records: records, nextCursor: next.encoded, hasMore: hasMore,
+                               completeConversations: complete), listing.isComplete)
     }
 
     func liveConversationIDs() -> Set<String>? {
@@ -268,8 +295,12 @@ nonisolated struct CloudDriveReader: MemoryHistoryReading {
     /// account folder macOS refused, or a subfolder the enumerator could not open, makes the
     /// listing incomplete, and an incomplete listing never removes anything from memory.
     func documentListing() -> (documents: [Document], isComplete: Bool) {
+        documentListing(roots: drive.roots())
+    }
+
+    /// The listing of the given roots: `read` lists the same roots it asked the walk gate about.
+    func documentListing(roots: [URL]) -> (documents: [Document], isComplete: Bool) {
         var found: [Document] = []
-        let roots = drive.roots()
         // No account folder at all is a drive not set up (or hidden right now), not an empty one.
         var isComplete = !roots.isEmpty
         let keys: [URLResourceKey] = [.contentModificationDateKey, .attributeModificationDateKey, .fileSizeKey, .isRegularFileKey]

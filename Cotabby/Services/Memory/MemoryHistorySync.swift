@@ -61,8 +61,10 @@ final class MemoryHistorySync: ObservableObject {
         var readers: [any MemoryHistoryReading] = [
             WhatsAppHistoryReader(), AppleMailHistoryReader(), OutlookHistoryReader(), TeamsCacheReader(), CalendarHistoryReader()
         ]
+        // The folder-walking readers share one walk gate, so a sync skips folders that have not
+        // changed since the last walk.
         for drive in CloudDriveReader.all {
-            readers.append(CloudDriveReader(drive: drive))
+            readers.append(CloudDriveReader(drive: drive, walkGate: .shared))
         }
         return readers
     }
@@ -71,7 +73,7 @@ final class MemoryHistorySync: ObservableObject {
     private func reader(for sourceID: String) -> (any MemoryHistoryReading)? {
         if sourceID == DocumentsHistoryReader.id {
             guard let folder = engine()?.configuration.sources[sourceID]?.options["folder"], !folder.isEmpty else { return nil }
-            return DocumentsHistoryReader(folder: folder)
+            return DocumentsHistoryReader(folder: folder, walkGate: .shared)
         }
         return readers[sourceID]
     }
