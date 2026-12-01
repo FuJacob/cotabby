@@ -69,7 +69,7 @@ nonisolated struct TypingHistoryIndex: Sendable {
         // else's writing (a quoted email thread).
         for record in records {
             let text = record.typedText
-            guard text.count >= Self.minimumDocumentCharacters else { continue }
+            guard Self.hasAtLeastCharacters(text, Self.minimumDocumentCharacters) else { continue }
             let index = Int32(documents.count)
             documents.append(Document(bundleIdentifier: record.bundleIdentifier, domain: record.domain, text: text))
             for term in Set(Self.terms(in: text)) {
@@ -179,12 +179,30 @@ nonisolated struct TypingHistoryIndex: Sendable {
     """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     /// Lowercased words of two or more letters or digits, minus stop words.
+    ///
+    /// Runs for every stored text on each rebuild, so it takes the scalar fast path when the text
+    /// allows it (see `TypingHistoryTokenizer`) and the `Character` split otherwise; both give the
+    /// same words.
     static func terms(in text: String) -> [String] {
+        TypingHistoryTokenizer.lowercasedWords(in: text, minimumLength: 2, excluding: stopWords)
+            ?? characterTerms(in: text)
+    }
+
+    /// The original split, for text whose graphemes span several scalars (combining marks, joined
+    /// emoji, a capital dotted I that lowercases to two scalars).
+    private static func characterTerms(in text: String) -> [String] {
         text.lowercased()
             .split(whereSeparator: { !($0.isLetter || $0.isNumber) })
             .filter { $0.count >= 2 }
             .map(String.init)
             .filter { !stopWords.contains($0) }
+    }
+
+    /// `text.count >= minimum` without counting every grapheme of a long text: at most `minimum`
+    /// characters are walked, and a UTF-8 length below `minimum` (each character is at least one
+    /// byte) answers without walking any.
+    private static func hasAtLeastCharacters(_ text: String, _ minimum: Int) -> Bool {
+        text.utf8.count >= minimum && text.index(text.startIndex, offsetBy: minimum, limitedBy: text.endIndex) != nil
     }
 
     /// Picks the sentence with the most query terms and grows it with its neighbors while it fits,

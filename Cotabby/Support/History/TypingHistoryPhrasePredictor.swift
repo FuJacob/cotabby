@@ -223,7 +223,17 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
 
     /// Splits on spaces and tabs, keeping punctuation attached ("regards,") and turning each line
     /// break into its own token so sign-offs that span lines can be learned.
+    ///
+    /// Runs for every stored text on each rebuild, so it takes the scalar fast path when the text
+    /// allows it (see `TypingHistoryTokenizer`) and the `Character` walk otherwise; both give the
+    /// same tokens.
     static func tokens(in text: String) -> [String] {
+        TypingHistoryTokenizer.whitespaceTokens(in: text, newlineToken: newlineToken) ?? characterTokens(in: text)
+    }
+
+    /// The original walk, for text whose graphemes span several scalars (combining marks, joined
+    /// emoji, flags).
+    private static func characterTokens(in text: String) -> [String] {
         var tokens: [String] = []
         var current = ""
         for character in text {
