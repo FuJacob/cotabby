@@ -27,6 +27,12 @@ struct VisualContextRefreshPacing: Equatable {
     /// Doublings applied at most; with a 3 s base this reaches the cap after four failures.
     private static let maximumBackoffDoublings = 4
 
+    /// A text change counts as the user writing only when a key was pressed this recently. A
+    /// terminal screen field (Ghostty, HerdrM) holds the whole screen, which an agent or a build
+    /// redraws by itself every second; without this its refresh never parked (measured: 14 captures
+    /// and OCR passes a minute in a Ghostty window nobody typed in).
+    static let keystrokeWindow: TimeInterval = 2
+
     private(set) var lastActivityAt: TimeInterval
     private(set) var consecutiveFailures = 0
     private var lastFieldText: String?
@@ -37,13 +43,15 @@ struct VisualContextRefreshPacing: Equatable {
         lastFieldText = fieldText
     }
 
-    /// Records the field's current text. Returns true when it differs from the last text seen,
-    /// which is what counts as the user writing. Caret moves, selection changes and focus polls
-    /// that repeat the same text do not keep the refresh alive.
+    /// Records the field's current text. Returns true when it differs from the last text seen and
+    /// a key was pressed within `keystrokeWindow`, which is what counts as the user writing. Caret
+    /// moves, selection changes, focus polls that repeat the same text, and text the host changed
+    /// on its own (a terminal's output) do not keep the refresh alive.
     @discardableResult
-    mutating func noteFieldText(_ text: String, at time: TimeInterval) -> Bool {
+    mutating func noteFieldText(_ text: String, at time: TimeInterval, secondsSinceKeyDown: TimeInterval) -> Bool {
         guard text != lastFieldText else { return false }
         lastFieldText = text
+        guard secondsSinceKeyDown < Self.keystrokeWindow else { return false }
         lastActivityAt = time
         return true
     }

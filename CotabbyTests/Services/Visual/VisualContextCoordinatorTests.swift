@@ -432,9 +432,11 @@ final class VisualContextCoordinatorTests: XCTestCase {
     func test_refreshParksWhenTheFieldIsIdleAndResumesOnTheNextEdit() async throws {
         let generator = StubVisualContextGenerator()
         var uptime: TimeInterval = 10
+        var secondsSinceKeyDown: TimeInterval = 60
         let coordinator = VisualContextCoordinator(
             screenshotContextGenerator: generator, screenRecordingPermissionProvider: { true },
-            refreshIntervalNanoseconds: 30_000_000, now: { uptime }
+            refreshIntervalNanoseconds: 30_000_000, now: { uptime },
+            secondsSinceKeyDown: { secondsSinceKeyDown }
         )
         var live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft")
         coordinator.refreshContextProvider = { live }
@@ -454,6 +456,13 @@ final class VisualContextCoordinatorTests: XCTestCase {
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(generator.contexts.count, parkedCount)
 
+        // Text the host changed by itself (a terminal printing output) is not an edit either.
+        live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft\nbuild output")
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(generator.contexts.count, parkedCount, "Output nobody typed must not wake the refresh")
+
+        secondsSinceKeyDown = 0.1
         live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft continues")
         coordinator.startSessionIfNeeded(for: live, configuration: .local)
         try await waitUntil { generator.contexts.count > parkedCount }

@@ -14,12 +14,24 @@ final class VisualContextRefreshPacingTests: XCTestCase {
 
     func test_onlyChangedTextRenewsActivity() {
         var pacing = VisualContextRefreshPacing(startedAt: 100, fieldText: "Hello")
-        XCTAssertFalse(pacing.noteFieldText("Hello", at: 110), "A repeated focus poll is not an edit")
+        XCTAssertFalse(pacing.noteFieldText("Hello", at: 110, secondsSinceKeyDown: 0), "A repeated focus poll is not an edit")
         XCTAssertTrue(pacing.isIdle(at: 115, cutoff: 15))
 
-        XCTAssertTrue(pacing.noteFieldText("Hello w", at: 112))
+        XCTAssertTrue(pacing.noteFieldText("Hello w", at: 112, secondsSinceKeyDown: 0))
         XCTAssertFalse(pacing.isIdle(at: 126, cutoff: 15))
         XCTAssertTrue(pacing.isIdle(at: 127, cutoff: 15))
+    }
+
+    func test_textTheHostChangedWithoutAKeyPressIsNotAnEdit() {
+        var pacing = VisualContextRefreshPacing(startedAt: 100, fieldText: "$ make")
+        XCTAssertFalse(
+            pacing.noteFieldText("$ make\nCompiling", at: 110, secondsSinceKeyDown: 30),
+            "A terminal printing output is not the user writing"
+        )
+        XCTAssertTrue(pacing.isIdle(at: 115, cutoff: 15))
+
+        XCTAssertTrue(pacing.noteFieldText("$ make\nCompiling\n$ g", at: 116, secondsSinceKeyDown: 0.1))
+        XCTAssertFalse(pacing.isIdle(at: 130, cutoff: 15))
     }
 
     func test_failuresDoubleTheDelayUpToTheCap() {
