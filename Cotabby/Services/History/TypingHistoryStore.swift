@@ -105,7 +105,11 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     private var changeCount = 0
     private var savedChangeCount = 0
     private let userDefaults: UserDefaults
-    /// How long typing must pause before a background save; injectable so tests need not wait.
+    /// How long after the first unsaved change a background save runs; injectable so tests need not
+    /// wait. Every save rewrites the whole archive (tens of megabytes when full), so it is not
+    /// moved by later changes: steady typing saves at most once per delay instead of once per pause.
+    /// The termination `flush()` writes whatever is left, so only a crash or a forced kill can lose
+    /// changes, at most this delay's worth.
     private let saveDelayNanoseconds: UInt64
     private var records: [TypingHistoryRecord] = []
     /// Built together from one snapshot of `records` and replaced together, so examples and phrase
@@ -118,6 +122,9 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// The one pending wake-up for a debounced rebuild, replaced whenever the deadline moves.
     private var rebuildWakeTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
+    /// True from scheduling a background save until its delay ends (or it is cancelled). Changes in
+    /// that window ride along with it, because it snapshots the records only when it wakes.
+    private var isSaveScheduled = false
     private var activeRecording: ActiveRecording?
     /// Recently finished fields worth keeping, by field key. When the user returns to one (or
     /// Accessibility briefly reported it unsupported or empty) and it still holds that text,
@@ -162,7 +169,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         vault: TypingHistoryVault = .standard(),
         userDefaults: UserDefaults = .standard,
         loadsArchive: Bool = true,
-        saveDelayNanoseconds: UInt64 = 5_000_000_000,
+        saveDelayNanoseconds: UInt64 = 30_000_000_000,
         rebuildDebounce: Duration = .milliseconds(2_500)
     ) {
         self.vault = vault
@@ -249,7 +256,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// left for a debounced background save. Writes nothing when nothing changed.
     func flush() {
         guard status == .ready else { return }
-        saveTask?.cancel()
+        cancelScheduledSave()
         materializeActiveRecording()
         guard let save = captureSave() else { return }
         do {
@@ -261,12 +268,15 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     }
 
     private func scheduleSave() {
-        guard status == .ready else { return }
-        saveTask?.cancel()
+        guard status == .ready, !isSaveScheduled else { return }
+        isSaveScheduled = true
         let delay = saveDelayNanoseconds
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay)
+            // Cancelled by `flush()` or Delete All, which clear `isSaveScheduled` themselves; doing
+            // it here too could clear the flag of a save scheduled after the cancellation.
             guard let self, !Task.isCancelled else { return }
+            self.isSaveScheduled = false
             self.materializeActiveRecording()
             guard let save = self.captureSave() else { return }
             let writer = self.writer
@@ -280,6 +290,12 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
                 CotabbyLogger.app.error("Typing history could not be saved: \(error)")
             }
         }
+    }
+
+    /// Stops a background save that has not started writing yet.
+    private func cancelScheduledSave() {
+        saveTask?.cancel()
+        isSaveScheduled = false
     }
 
     /// A copy of the records for the writer, numbered and tagged with the deletion generation it
@@ -624,7 +640,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// Removes every record, the encrypted file, and its Keychain key. Also the way out of an
     /// archive that can no longer be opened: deleting it lets recording start over.
     func deleteAll() {
-        saveTask?.cancel()
+        cancelScheduledSave()
         persistenceGeneration += 1
         do {
             // Waits for any save already writing, then deletes; saves captured earlier are dropped.
