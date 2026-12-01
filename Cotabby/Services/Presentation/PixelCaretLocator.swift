@@ -197,12 +197,16 @@ final class PixelCaretLocator {
         case noInk
         /// Ink was found, but no caret consistent with the run's frame.
         case geometry
+        /// Nothing was captured: captures have been failing and `HostPixelCapture`'s retry wait has
+        /// not passed. Unlike the others this says nothing about the request, so it stays retryable.
+        case coolingDown
 
         var label: String {
             switch self {
             case .capture(let description): return "capture: \(description)"
             case .noInk: return "no-ink"
             case .geometry: return "geometry"
+            case .coolingDown: return "cooling-down"
             }
         }
     }
@@ -348,6 +352,8 @@ final class PixelCaretLocator {
                 Self.dumpCapture(captured, request: request, analysis: analysis, outcome: outcome)
             }
             return outcome
+        } catch HostPixelCapture.CaptureError.coolingDown {
+            return .failure(.coolingDown)
         } catch {
             return .failure(.capture(error.localizedDescription))
         }
@@ -366,6 +372,10 @@ final class PixelCaretLocator {
             cache.insert(measurement, for: key)
             latestCaptures.insert((request, measurement), for: request.captureKey)
             onFreshCapture?(request, measurement)
+        } else if case .failure(.coolingDown) = outcome {
+            // No capture was taken, so nothing is known about this request: it is asked about
+            // again once the wait has passed instead of being remembered as failed.
+            unresolved[key] = nil
         } else {
             unresolved[key] = .failed
         }

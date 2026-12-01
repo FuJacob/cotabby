@@ -42,8 +42,8 @@ final class HostPixelCapture {
     /// longer exists (ScreenCaptureKit fails to start the stream). Measured 2026-12-01: once that
     /// happened, every baseline calibration failed until the app quit.
     private var shareableContent: SCShareableContent?
-    /// The display layout `shareableContent` was enumerated under.
-    private var shareableContentLayout: [DisplayLayoutEntry] = []
+    /// The display layout `shareableContent` was enumerated under; nil when it could not be read.
+    private var shareableContentLayout: [DisplayLayoutEntry]?
     private var retryPolicy = PixelCaptureRetryPolicy()
     private let now: () -> TimeInterval
 
@@ -117,8 +117,10 @@ final class HostPixelCapture {
         // Reading the active display list is a few microseconds against the tens of milliseconds
         // of an enumeration, so the layout is checked on every capture rather than trusting a
         // screen-change notification to arrive before the next keystroke does.
+        // A layout that cannot be read proves nothing, so the cache is reused only when both the
+        // current layout and the one it was taken under were read and match.
         let layout = Self.activeDisplayLayout()
-        if let shareableContent, layout == shareableContentLayout {
+        if let shareableContent, let layout, layout == shareableContentLayout {
             return shareableContent
         }
         let content: SCShareableContent = try await withCheckedThrowingContinuation { continuation in
@@ -137,13 +139,13 @@ final class HostPixelCapture {
         return content
     }
 
-    /// The active displays' IDs and bounds, in Core Graphics' order. Empty when the list cannot be
-    /// read, which never matches a cached layout taken while it could.
-    private static func activeDisplayLayout() -> [DisplayLayoutEntry] {
+    /// The active displays' IDs and bounds, in Core Graphics' order. Nil when the list cannot be
+    /// read (or is empty), so a failed query never vouches for a cached enumeration.
+    private static func activeDisplayLayout() -> [DisplayLayoutEntry]? {
         var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return nil }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [] }
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return nil }
         return ids.prefix(Int(count)).map { DisplayLayoutEntry(id: $0, bounds: CGDisplayBounds($0)) }
     }
 
