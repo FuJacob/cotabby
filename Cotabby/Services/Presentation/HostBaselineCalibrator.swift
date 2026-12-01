@@ -305,6 +305,10 @@ final class HostBaselineCalibrator {
                 Self.analyze(captured, request: request, attemptTypeface: attemptTypeface)
             }.value
             deliver(analysis, for: request, started: started)
+        } catch HostPixelCapture.CaptureError.coolingDown {
+            // Captures have been failing and the retry wait has not passed: nothing was captured,
+            // and the failure that started the wait was already logged.
+            waiters.removeValue(forKey: request.key)
         } catch {
             waiters.removeValue(forKey: request.key)
             CotabbyLogger.suggestion.debug("Baseline calibration failed: \(error.localizedDescription)")
