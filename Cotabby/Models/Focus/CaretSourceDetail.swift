@@ -30,6 +30,10 @@ nonisolated enum CaretSourceDetail: String, Equatable, Sendable, CaseIterable {
     case runsPartiallyAligned = "runs-partial"
     /// Placed inside a static-text run by the cumulative-length walk, no run anchored.
     case runsLegacyCumulative = "runs-legacy"
+    /// The cursor's cell found in a terminal's own pixels (`TerminalCursorTracker`), for a terminal
+    /// whose text area reports no insertion point or character bounds (Ghostty). A painted cell on
+    /// a monospace grid, so as exact as a host-reported caret.
+    case terminalPixelCursor = "terminal-pixel-cursor"
 
     /// Whether the caret was placed inside a text run by its share of the run's characters rather
     /// than at a measured glyph edge. Such a caret's movement is the run frame's width spread
@@ -39,7 +43,7 @@ nonisolated enum CaretSourceDetail: String, Equatable, Sendable, CaseIterable {
         case .runsAligned, .runsPartiallyAligned, .runsLegacyCumulative:
             return true
         case .previousCharacter, .textMarker, .zeroLength, .zeroLengthWithLine, .zeroLengthAfterBreak,
-             .wrappedRun, .wrappedRunCharacterBounds:
+             .wrappedRun, .wrappedRunCharacterBounds, .terminalPixelCursor:
             return false
         }
     }
