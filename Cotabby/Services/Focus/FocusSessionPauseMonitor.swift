@@ -16,11 +16,16 @@ final class FocusSessionPauseMonitor {
     /// stopped indefinitely.
     static let recheckInterval: TimeInterval = 5
 
+    /// Delays (seconds after an unlock-like notification) for the quick re-reads that cover a
+    /// lagging session dictionary. The 5s watchdog remains the backstop.
+    static let settleRecheckDelays: [TimeInterval] = [0.3, 1, 2]
+
     private(set) var policy = FocusSessionPausePolicy()
     var onChange: ((FocusSessionPausePolicy) -> Void)?
 
     private var observers: [NSObjectProtocol] = []
     private var recheckTimer: Timer?
+    private var settleTask: Task<Void, Never>?
     private let sessionInfo: () -> [String: Any]?
     private let frontmostIdentity: () -> (bundle: String?, name: String?)
 
@@ -46,6 +51,7 @@ final class FocusSessionPauseMonitor {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
         recheckTimer?.invalidate()
+        settleTask?.cancel()
     }
 
     /// Starts observing and immediately reconciles against the live session so a process that
@@ -65,6 +71,8 @@ final class FocusSessionPauseMonitor {
         observers = []
         recheckTimer?.invalidate()
         recheckTimer = nil
+        settleTask?.cancel()
+        settleTask = nil
     }
 
     /// Updates the login-surface flag from an already-resolved application (the process that
@@ -99,6 +107,7 @@ final class FocusSessionPauseMonitor {
         switch event {
         case .screenUnlocked, .screensaverStopped, .sessionBecameActive, .screensWoke:
             refreshObservedState()
+            scheduleSettleRecheckIfPaused()
         case .screenLocked, .screensaverStarted, .sessionResigned, .screensSlept, .observed:
             refreshLoginSurfaceOnly()
         }
@@ -126,6 +135,30 @@ final class FocusSessionPauseMonitor {
                 )
             )
         )
+    }
+
+    /// The session dictionary and frontmost app can lag the unlock notification by a few
+    /// milliseconds (loginwindow is still frontmost and the lock flag is still set when the
+    /// notification lands). Re-read once shortly after, instead of waiting for the slower
+    /// watchdog, so typing right after unlock is not ignored.
+    private func scheduleSettleRecheckIfPaused() {
+        settleTask?.cancel()
+        settleTask = nil
+        guard policy.isPaused else {
+            return
+        }
+        settleTask = Task { @MainActor [weak self] in
+            for delay in Self.settleRecheckDelays {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                guard !Task.isCancelled, let self else {
+                    return
+                }
+                self.refreshObservedState()
+                if !self.policy.isPaused {
+                    return
+                }
+            }
+        }
     }
 
     private func armOrCancelRecheck() {

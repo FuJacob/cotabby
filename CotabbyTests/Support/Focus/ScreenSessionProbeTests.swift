@@ -4,7 +4,13 @@ import XCTest
 final class ScreenSessionProbeTests: XCTestCase {
     func test_missingSnapshotIsUndetermined() {
         XCTAssertNil(ScreenSessionProbe.isScreenLocked(in: nil))
-        XCTAssertNil(ScreenSessionProbe.isScreenLocked(in: [:]))
+    }
+
+    /// macOS drops the key when the screen is unlocked, so an unlocked session has a snapshot
+    /// with other keys and no lock flag.
+    func test_snapshotWithoutLockKeyMeansUnlocked() {
+        XCTAssertEqual(ScreenSessionProbe.isScreenLocked(in: [:]), false)
+        XCTAssertEqual(ScreenSessionProbe.isScreenLocked(in: ["kCGSSessionUserIDKey": 501]), false)
     }
 
     func test_booleanLockFlag() {

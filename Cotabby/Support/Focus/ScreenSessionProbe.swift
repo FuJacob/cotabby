@@ -9,9 +9,13 @@ enum ScreenSessionProbe {
     /// SDK header, but it is the documented-by-use value on every recent macOS.
     static let screenIsLockedKey = "CGSSessionScreenIsLocked"
 
-    /// `true` or `false` when the key is present and boolean-like; `nil` when the snapshot is
-    /// missing or the key is absent, so callers can keep a notification-driven value instead of
-    /// guessing.
+    /// `true` or `false` when the key is present and boolean-like; `nil` when the snapshot itself
+    /// is missing, so callers can keep a notification-driven value instead of guessing.
+    ///
+    /// macOS only publishes `CGSSessionScreenIsLocked` while the screen is locked and removes the
+    /// key on unlock. So a real snapshot without the key (or with a non-boolean value) means
+    /// "not locked". Treating that as "unknown" let a stale lock reading taken in the same instant
+    /// as the unlock notification stick forever: nothing could ever read the lock as cleared.
     static func isScreenLocked(in sessionInfo: [String: Any]?) -> Bool? {
         guard let sessionInfo else {
             return nil
@@ -23,6 +27,6 @@ enum ScreenSessionProbe {
         if let locked = sessionInfo[screenIsLockedKey] as? NSNumber {
             return locked.boolValue
         }
-        return nil
+        return false
     }
 }
