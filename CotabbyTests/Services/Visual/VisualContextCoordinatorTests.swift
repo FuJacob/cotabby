@@ -429,6 +429,64 @@ final class VisualContextCoordinatorTests: XCTestCase {
         XCTAssertEqual(generator.configurations, [.local, .default])
     }
 
+    func test_refreshParksWhenTheFieldIsIdleAndResumesOnTheNextEdit() async throws {
+        let generator = StubVisualContextGenerator()
+        var uptime: TimeInterval = 10
+        var secondsSinceKeyDown: TimeInterval = 60
+        let coordinator = VisualContextCoordinator(
+            screenshotContextGenerator: generator, screenRecordingPermissionProvider: { true },
+            refreshIntervalNanoseconds: 30_000_000, now: { uptime },
+            secondsSinceKeyDown: { secondsSinceKeyDown }
+        )
+        var live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft")
+        coordinator.refreshContextProvider = { live }
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        defer { coordinator.cancel() }
+        try await waitUntil { generator.contexts.count >= 2 }
+
+        // Nothing typed for longer than the idle cutoff: the next timer parks instead of capturing.
+        uptime += 20
+        try await Task.sleep(nanoseconds: 120_000_000)
+        let parkedCount = generator.contexts.count
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(generator.contexts.count, parkedCount, "An idle field must not keep capturing the screen")
+
+        // A focus publish that repeats the same text is not an edit and does not wake it.
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(generator.contexts.count, parkedCount)
+
+        // Text the host changed by itself (a terminal printing output) is not an edit either.
+        live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft\nbuild output")
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(generator.contexts.count, parkedCount, "Output nobody typed must not wake the refresh")
+
+        secondsSinceKeyDown = 0.1
+        live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft continues")
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        try await waitUntil { generator.contexts.count > parkedCount }
+        XCTAssertEqual(generator.contexts.last?.precedingText, "Draft continues")
+    }
+
+    func test_failingCapturesBackOffInsteadOfRetryingEveryTick() async throws {
+        let generator = StubVisualContextGenerator()
+        generator.error = ScreenshotContextGenerationError.failed("OCR broke")
+        let coordinator = makeCoordinator(generator)
+        let snapshot = CotabbyTestFixtures.focusedInputSnapshot()
+        coordinator.refreshContextProvider = { snapshot }
+        coordinator.startSessionIfNeeded(for: snapshot, configuration: .local)
+        defer { coordinator.cancel() }
+        try await waitUntil { coordinator.status == .failed("OCR broke") }
+        let firstFailure = generator.contexts.count
+
+        // At a fixed 30 ms tick this window would hold about twenty retries; doubling waits
+        // (60, 120, 240, 480 ms) leave room for three or four.
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertLessThanOrEqual(generator.contexts.count - firstFailure, 5)
+        XCTAssertGreaterThanOrEqual(generator.contexts.count - firstFailure, 2, "Backoff must still retry")
+    }
+
     private func makeCoordinator(
         _ generator: StubVisualContextGenerator,
         permission: @escaping @MainActor () -> Bool = { true }
