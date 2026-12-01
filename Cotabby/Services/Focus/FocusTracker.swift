@@ -312,23 +312,8 @@ final class FocusTracker {
             chromiumAccessibilityEnabler.primeIfNeeded(application: frontmost)
         }
 
-        let focusedElement: AXUIElement
-        var preresolvedApplication: NSRunningApplication?
         let systemFocused = AXHelper.focusedElement()
-        if let codex = resolveCodexFocusedField(systemFocused: systemFocused) {
-            focusedElement = codex.element
-            preresolvedApplication = codex.application
-        } else if let systemFocused {
-            let resolved = resolvingSystemUIShadow(systemFocused)
-            focusedElement = resolved.element
-            preresolvedApplication = resolved.application
-            // System focus works here, so we are not in the OOPIF fallback mode; drop any stale
-            // hit-test element so it can never shadow a real focus change.
-            chromiumHitTestCache = nil
-        } else if let fallback = resolveChromiumFocusFallback() {
-            focusedElement = fallback.element
-            preresolvedApplication = fallback.application
-        } else {
+        guard let resolved = resolveFocusedElement(systemFocused: systemFocused) else {
             let frontmost = NSWorkspace.shared.frontmostApplication
             return inactiveCapture(
                 applicationName: frontmost?.localizedName ?? "No active application",
@@ -336,6 +321,8 @@ final class FocusTracker {
                 capability: .unsupported("No focused Accessibility element.")
             )
         }
+        let focusedElement = resolved.element
+        let preresolvedApplication = resolved.application
 
         // Identity must come from the app that owns the focused element, not from
         // `frontmostApplication`. Accessory apps with non-activating panels (Raycast, Spotlight,
@@ -438,6 +425,27 @@ final class FocusTracker {
             focusChangeSequence: focusChangeSequence
         )
         return FocusCaptureResult(snapshot: finalSnapshot, didChangeFocusedInput: true)
+    }
+
+    /// Picks the Accessibility element to snapshot: a Codex field, the system-wide focus (or the
+    /// frontmost app's own focus when a system-UI shadow owns it), or the Chromium hit-test fallback.
+    private func resolveFocusedElement(
+        systemFocused: AXUIElement?
+    ) -> (element: AXUIElement, application: NSRunningApplication?)? {
+        if let codex = resolveCodexFocusedField(systemFocused: systemFocused) {
+            return (codex.element, codex.application)
+        }
+        if let systemFocused {
+            let resolved = resolvingSystemUIShadow(systemFocused)
+            // System focus works here, so we are not in the OOPIF fallback mode; drop any stale
+            // hit-test element so it can never shadow a real focus change.
+            chromiumHitTestCache = nil
+            return (resolved.element, resolved.application)
+        }
+        if let fallback = resolveChromiumFocusFallback() {
+            return (fallback.element, fallback.application)
+        }
+        return nil
     }
 
     /// Final link in the focus-resolution chain for Chromium-family apps: when both the system-wide
