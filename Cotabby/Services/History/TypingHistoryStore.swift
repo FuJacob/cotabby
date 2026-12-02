@@ -402,7 +402,8 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
                 )
             }.value
             guard let self else { return }
-            // Delete All ran while this was building: its records are gone.
+            // Delete All, or a removal that had to leave search at once, ran while this was
+            // building: its snapshot holds records that are gone.
             let isCurrent = generation == self.rebuildGeneration
             if isCurrent {
                 self.base = (built, baseRecords)
@@ -425,7 +426,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         }
     }
 
-    private func publish(_ structures: SearchStructures) {
+    private func publish(_ structures: SearchStructures?) {
         search = structures
         searchVersion += 1
         invalidateExamples()
@@ -435,17 +436,20 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// asked to forget (an app excluded mid-field). Waiting for a background patch or build would
     /// leave it searchable meanwhile, and a full build already in flight took its snapshot while
     /// the record was still there, so that build is discarded, as Delete All does, and run again.
+    /// When too much changed to patch on the main actor, search is off until the new build lands.
     private func removeFromSearchNow() {
         if changedSinceRebuildStarted != nil {
             rebuildGeneration += 1
             changedSinceRebuildStarted = nil
             requestRebuild(.immediate)
         }
+        guard changedSinceBase.count <= Self.maximumPatchedRecords else {
+            publish(nil)
+            requestRebuild(.immediate)
+            return
+        }
         guard let inputs = patchInputs() else { return }
         publish(inputs.patched())
-        if changedSinceBase.count > Self.maximumPatchedRecords {
-            requestRebuild(.immediate)
-        }
     }
 
     /// What a patch of the last full build needs: the records changed since in their current
