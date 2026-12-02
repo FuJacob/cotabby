@@ -150,7 +150,7 @@ final class FocusSessionPauseMonitor {
         let hasIdentity = identity.bundle != nil || identity.name != nil
         return .observed(
             screenLocked: ScreenSessionProbe.isScreenLocked(in: sessionInfo()),
-            loginSurfaceFrontmost: LoginSessionSurface.shouldSkipFocusCapture(
+            loginSurfaceFrontmost: LoginSessionSurface.isLoginWindow(
                 bundleIdentifier: identity.bundle,
                 applicationName: identity.name
             ),
@@ -170,7 +170,7 @@ final class FocusSessionPauseMonitor {
         apply(
             .observed(
                 screenLocked: nil,
-                loginSurfaceFrontmost: LoginSessionSurface.shouldSkipFocusCapture(
+                loginSurfaceFrontmost: LoginSessionSurface.isLoginWindow(
                     bundleIdentifier: identity.bundle,
                     applicationName: identity.name
                 )
@@ -211,7 +211,12 @@ final class FocusSessionPauseMonitor {
 
         let timer = Timer(timeInterval: Self.recheckInterval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refreshObservedState()
+                // stop() cannot cancel a task already enqueued by the timer; do not let it
+                // re-arm the watchdog on a stopped monitor.
+                guard let self, self.isStarted else {
+                    return
+                }
+                self.refreshObservedState()
             }
         }
         recheckTimer = timer

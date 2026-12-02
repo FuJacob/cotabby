@@ -121,6 +121,18 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
         monitor.stop()
     }
 
+    func test_frontmostScreensaverReportsScreensaverNotLoginWindow() {
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.ScreenSaver.Engine", "ScreenSaverEngine") }
+        )
+        monitor.start()
+        XCTAssertFalse(monitor.policy.isLoginSurfaceFrontmost)
+        XCTAssertTrue(monitor.policy.isScreensaverActive)
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+        monitor.stop()
+    }
+
     func test_repeatedStartKeepsADisplaySleepPause() {
         let monitor = FocusSessionPauseMonitor(
             sessionInfo: { self.unlockedSession },

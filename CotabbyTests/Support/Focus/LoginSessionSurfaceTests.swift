@@ -53,6 +53,19 @@ final class LoginSessionSurfaceTests: XCTestCase {
         )
     }
 
+    func test_isLoginWindowExcludesTheScreensaver() {
+        XCTAssertTrue(
+            LoginSessionSurface.isLoginWindow(bundleIdentifier: "com.apple.loginwindow", applicationName: nil)
+        )
+        XCTAssertTrue(LoginSessionSurface.isLoginWindow(bundleIdentifier: nil, applicationName: "loginwindow"))
+        XCTAssertFalse(
+            LoginSessionSurface.isLoginWindow(
+                bundleIdentifier: "com.apple.ScreenSaver.Engine",
+                applicationName: "ScreenSaverEngine"
+            )
+        )
+    }
+
     func test_ordinaryAppsAreNotSkipped() {
         XCTAssertFalse(
             LoginSessionSurface.shouldSkipFocusCapture(
