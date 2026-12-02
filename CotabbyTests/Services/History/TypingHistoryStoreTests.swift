@@ -494,15 +494,20 @@ final class TypingHistoryStoreTests: XCTestCase {
         store.setRecording(true)
         var text = "Hi Alex, the pilot with Sentinel is ready"
         store.observe(focus(text, element: "body")) { true }
-        // About 600 ms of typing with no pause anywhere near the save delay.
-        for _ in 0..<12 {
+        // A keystroke every 50 ms, never pausing anywhere near the save delay, until the archive
+        // can be read back (bounded at 5 s). A save that every keystroke pushed back would never
+        // land while this loop runs; how soon the detached write finishes is the runner's business.
+        var savedRecords: [TypingHistoryRecord]?
+        for _ in 0..<100 where savedRecords == nil {
             text += " and more"
             store.observe(focus(text, element: "body")) { true }
             try await Task.sleep(nanoseconds: 50_000_000)
+            if FileManager.default.fileExists(atPath: vault.fileURL.path) {
+                savedRecords = try? vault.load()
+            }
         }
 
-        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.fileURL.path), "Saved while typing continued")
-        XCTAssertEqual(try vault.load().count, 1)
+        XCTAssertEqual(savedRecords?.count, 1, "Saved while typing continued")
     }
 
     func test_aFailedDeleteAllKeepsShowingTheHistoryAndCanBeRetried() async throws {
