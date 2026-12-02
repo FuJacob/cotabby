@@ -279,6 +279,32 @@ final class TypingHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.phraseContinuation(for: signOff, engine: .appleIntelligence), "Senad", "The full build still answers")
     }
 
+    /// Excluding an app while typing in a field it already recorded takes that writing out of
+    /// search before `setExcluded` returns, not after a background patch or rebuild.
+    func test_excludingAnAppRemovesItsResumedFieldFromSearchAtOnce() async throws {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(), userDefaults: defaults, loadsArchive: false, rebuildDebounce: .seconds(600)
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
+        let signOff = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
+        await waitUntil { store.phraseContinuation(for: signOff, engine: .appleIntelligence) != nil }
+
+        for field in 0..<3 {
+            store.observe(focus("Note \(field). Ping me before the Lisbon offsite starts.", element: "note-\(field)")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+        let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Sure. Ping me before the ")
+        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
+
+        // Back in the first note, then its app is excluded: two of three records are left.
+        store.observe(focus("Note 0. Ping me before the Lisbon offsite starts.", element: "note-0")) { true }
+        store.setExcluded("com.apple.mail", excluded: true)
+        XCTAssertEqual(store.recordCount, 8)
+        XCTAssertNil(store.phraseContinuation(for: request, engine: .appleIntelligence))
+    }
+
     func test_recordingSkipsSecureFieldsExcludedAppsAndDisallowedContexts() {
         let store = makeStore()
         store.setRecording(true)

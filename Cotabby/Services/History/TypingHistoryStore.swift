@@ -129,8 +129,9 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// The record left out of the latest build or patch because it was being typed in; once focus
     /// leaves it, it is patched back in even if it did not change.
     private var recordLeftOutOfSearch: UUID?
-    /// Bumped whenever `base` is replaced or dropped, so a patch of an older base is discarded.
-    private var searchGeneration = 0
+    /// Bumped whenever `search` is replaced or dropped, so a background patch that started earlier
+    /// (from an older base, or from records since removed) is discarded instead of published.
+    private var searchVersion = 0
     /// One patch at a time; a request meanwhile runs one more when it ends.
     private var isPatching = false
     private var isPatchOwed = false
@@ -258,8 +259,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             changeCount += 1
             markChanged(active.recordID)
             scheduleSave()
-            // At once: text from an app the user just excluded should stop appearing as examples.
-            refreshSearch(.immediate)
+            removeFromSearchNow()
         }
     }
 
@@ -406,11 +406,9 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             let isCurrent = generation == self.rebuildGeneration
             if isCurrent {
                 self.base = (built, baseRecords)
-                self.search = built
-                self.searchGeneration += 1
                 self.changedSinceBase = self.changedSinceRebuildStarted ?? []
                 self.changedSinceRebuildStarted = nil
-                self.invalidateExamples()
+                self.publish(built)
             }
             CotabbyLogger.app.debug("Typing history search rebuilt", metadata: [
                 "stage": .string("history-rebuild"),
@@ -424,6 +422,53 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             if isCurrent, !self.changedSinceBase.isEmpty {
                 self.refreshSearch(.debounced)
             }
+        }
+    }
+
+    private func publish(_ structures: SearchStructures) {
+        search = structures
+        searchVersion += 1
+        invalidateExamples()
+    }
+
+    /// Takes a record that was just removed out of search before returning, for text the user
+    /// asked to forget (an app excluded mid-field). Waiting for a background patch or build would
+    /// leave it searchable meanwhile, and a full build already in flight took its snapshot while
+    /// the record was still there, so that build is discarded, as Delete All does, and run again.
+    private func removeFromSearchNow() {
+        if changedSinceRebuildStarted != nil {
+            rebuildGeneration += 1
+            changedSinceRebuildStarted = nil
+            requestRebuild(.immediate)
+        }
+        guard let inputs = patchInputs() else { return }
+        publish(inputs.patched())
+        if changedSinceBase.count > Self.maximumPatchedRecords {
+            requestRebuild(.immediate)
+        }
+    }
+
+    /// What a patch of the last full build needs: the records changed since in their current
+    /// versions (the field being typed in left out, as in a full build) and in the versions the
+    /// build read. Nil before the first full build.
+    private func patchInputs() -> PatchInputs? {
+        guard let base else { return nil }
+        let activeID = activeRecording?.recordID
+        recordLeftOutOfSearch = activeID
+        var changed = changedSinceBase
+        if let activeID { changed.insert(activeID) }
+        let adding = records.filter { changed.contains($0.id) && $0.id != activeID }
+        let removing = changed.compactMap { base.records[$0] }
+        return PatchInputs(base: base.search, adding: adding, removing: removing)
+    }
+
+    nonisolated private struct PatchInputs: Sendable {
+        let base: SearchStructures
+        let adding: [TypingHistoryRecord]
+        let removing: [TypingHistoryRecord]
+
+        func patched() -> SearchStructures {
+            base.patched(adding: adding, removing: removing)
         }
     }
 
@@ -452,35 +497,28 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// Layers every record changed since the last full build over it, off the main actor. The
     /// field being typed in is left out, as in a full build. Replaces any earlier patch.
     private func startPatch() {
-        guard let base else { return }
+        guard let inputs = patchInputs() else { return }
         isPatching = true
-        let generation = searchGeneration
-        let activeID = activeRecording?.recordID
-        recordLeftOutOfSearch = activeID
-        var changed = changedSinceBase
-        if let activeID { changed.insert(activeID) }
-        let adding = records.filter { changed.contains($0.id) && $0.id != activeID }
-        let removing = changed.compactMap { base.records[$0] }
-        let baseSearch = base.search
+        let version = searchVersion
         Task { [weak self] in
             let (patched, duration) = await Task.detached(priority: .utility) {
                 let clock = ContinuousClock()
                 let start = clock.now
-                let patched = baseSearch.patched(adding: adding, removing: removing)
+                let patched = inputs.patched()
                 return (patched, clock.now - start)
             }.value
             guard let self else { return }
             self.isPatching = false
-            // Delete All or a newer full build replaced the base this patch was made for.
-            let isCurrent = generation == self.searchGeneration
+            // Delete All, a newer full build, or a removal patched in at once replaced the search
+            // this patch was made from.
+            let isCurrent = version == self.searchVersion
             if isCurrent {
-                self.search = patched
-                self.invalidateExamples()
+                self.publish(patched)
             }
             CotabbyLogger.app.debug("Typing history search patched", metadata: [
                 "stage": .string("history-patch"),
-                "added": .stringConvertible(adding.count),
-                "removed": .stringConvertible(removing.count),
+                "added": .stringConvertible(inputs.adding.count),
+                "removed": .stringConvertible(inputs.removing.count),
                 "patch_ms": .stringConvertible(Self.milliseconds(duration)),
                 "discarded": .stringConvertible(!isCurrent)
             ])
@@ -783,7 +821,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         savedChangeCount = changeCount
         search = nil
         base = nil
-        searchGeneration += 1
+        searchVersion += 1
         changedSinceBase = []
         changedSinceRebuildStarted = nil
         recordLeftOutOfSearch = nil
