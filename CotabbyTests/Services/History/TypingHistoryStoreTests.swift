@@ -256,6 +256,29 @@ final class TypingHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.phraseContinuation(for: request, engine: .appleIntelligence), "Alex")
     }
 
+    /// Once a full build exists, leaving a field patches it instead of rebuilding everything: the
+    /// new writing becomes searchable even though the full-build debounce never ends in this test.
+    func test_afterTheFirstBuildNewWritingIsPatchedInWithoutAFullRebuild() async throws {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(), userDefaults: defaults, loadsArchive: false, rebuildDebounce: .seconds(600)
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
+        let signOff = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
+        await waitUntil { store.phraseContinuation(for: signOff, engine: .appleIntelligence) != nil }
+
+        for field in 0..<4 {
+            store.observe(focus("Note \(field). Ping me before the Lisbon offsite starts.", element: "note-\(field)")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+
+        let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Sure. Ping me before the ")
+        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
+        XCTAssertEqual(store.phraseContinuation(for: request, engine: .appleIntelligence), "Lisbon offsite starts.")
+        XCTAssertEqual(store.phraseContinuation(for: signOff, engine: .appleIntelligence), "Senad", "The full build still answers")
+    }
+
     func test_recordingSkipsSecureFieldsExcludedAppsAndDisallowedContexts() {
         let store = makeStore()
         store.setRecording(true)

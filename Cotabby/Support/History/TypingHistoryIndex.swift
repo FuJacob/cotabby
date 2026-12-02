@@ -38,16 +38,53 @@ nonisolated struct TypingHistoryQuery: Equatable, Sendable {
 
 /// An immutable, searchable view of typing history for prompt examples.
 ///
-/// Built off the main actor whenever history changes; queried synchronously on the main actor while
-/// a request is assembled, so lookups must stay cheap. It is a plain inverted index with IDF
-/// weighting: a past text scores by how many of the query's informative words it shares, with a
-/// boost for the same app or site. No embeddings or model calls, so it is fast, deterministic, and
-/// testable.
+/// Built off the main actor; queried synchronously on the main actor while a request is assembled,
+/// so lookups must stay cheap. It is a plain inverted index with IDF weighting: a past text scores
+/// by how many of the query's informative words it shares, with a boost for the same app or site.
+/// No embeddings or model calls, so it is fast, deterministic, and testable.
+///
+/// Two layers. `base` is built from every record at once, which reads all of them (seconds for a
+/// full history). `patched(adding:removing:)` puts a small layer of recently changed records on
+/// top of an existing base without touching it: the base's documents for those records are masked
+/// out and their new versions indexed on their own. A field switch then costs a few records'
+/// worth of work instead of a rebuild of everything (measured 2026-12-02: full rebuilds of 15,000
+/// records, 2.4 to 5.8 s each, every few seconds while switching fields). Word weights are
+/// computed from both layers at query time, so a patched index scores exactly as a full rebuild of
+/// the same records would.
 nonisolated struct TypingHistoryIndex: Sendable {
     private struct Document: Sendable {
+        let recordID: UUID
         let bundleIdentifier: String
         let domain: String?
         let text: String
+    }
+
+    /// One set of indexed documents and the postings that point into it.
+    private struct Corpus: Sendable {
+        var documents: [Document] = []
+        var postings: [String: [Int32]] = [:]
+        var documentByRecord: [UUID: Int32] = [:]
+
+        init() {}
+
+        init(records: [TypingHistoryRecord]) {
+            // Only what the user typed becomes an example; the rest of the field is often someone
+            // else's writing (a quoted email thread).
+            for record in records {
+                let text = record.typedText
+                guard TypingHistoryIndex.hasAtLeastCharacters(text, TypingHistoryIndex.minimumDocumentCharacters) else {
+                    continue
+                }
+                let index = Int32(documents.count)
+                documents.append(Document(
+                    recordID: record.id, bundleIdentifier: record.bundleIdentifier, domain: record.domain, text: text
+                ))
+                documentByRecord[record.id] = index
+                for term in Set(TypingHistoryIndex.terms(in: text)) {
+                    postings[term, default: []].append(index)
+                }
+            }
+        }
     }
 
     /// Documents shorter than this rarely carry enough wording to be a useful example.
@@ -58,31 +95,59 @@ nonisolated struct TypingHistoryIndex: Sendable {
     private static let sameAppBoost = 1.3
     private static let sameDomainBoost = 1.6
 
-    private let documents: [Document]
-    private let postings: [String: [Int32]]
-    private let inverseDocumentFrequency: [String: Double]
+    /// Built from every record; shared, never copied, by every patched index made from it.
+    private let base: Corpus
+    /// Versions of records that changed after `base` was built.
+    private let overlay: Corpus
+    /// Base documents whose record changed or went away since; never scored.
+    private let masked: Set<Int32>
+    /// For each word, how many masked base documents contain it, taken off its document frequency.
+    private let maskedFrequency: [String: Int]
 
     init(records: [TypingHistoryRecord]) {
-        var documents: [Document] = []
-        var postings: [String: [Int32]] = [:]
-        // Only what the user typed becomes an example; the rest of the field is often someone
-        // else's writing (a quoted email thread).
-        for record in records {
-            let text = record.typedText
-            guard Self.hasAtLeastCharacters(text, Self.minimumDocumentCharacters) else { continue }
-            let index = Int32(documents.count)
-            documents.append(Document(bundleIdentifier: record.bundleIdentifier, domain: record.domain, text: text))
-            for term in Set(Self.terms(in: text)) {
-                postings[term, default: []].append(index)
+        base = Corpus(records: records)
+        overlay = Corpus()
+        masked = []
+        maskedFrequency = [:]
+    }
+
+    private init(base: Corpus, overlay: Corpus, masked: Set<Int32>, maskedFrequency: [String: Int]) {
+        self.base = base
+        self.overlay = overlay
+        self.masked = masked
+        self.maskedFrequency = maskedFrequency
+    }
+
+    /// This index's base with `adding` layered on top and every record in `removing` left out.
+    ///
+    /// Any layer from an earlier patch is replaced, not stacked: the caller passes every record
+    /// that changed since the base was built, so the cost grows with that set, which the store keeps
+    /// small by rebuilding the base once it grows. A record whose new version is in `adding` must
+    /// also be in `removing`, or its base version would be found as well.
+    func patched(adding: [TypingHistoryRecord], removing: Set<UUID>) -> TypingHistoryIndex {
+        var masked = Set<Int32>()
+        var maskedFrequency: [String: Int] = [:]
+        for recordID in removing {
+            guard let document = base.documentByRecord[recordID] else { continue }
+            masked.insert(document)
+            for term in Set(Self.terms(in: base.documents[Int(document)].text)) {
+                maskedFrequency[term, default: 0] += 1
             }
         }
-        let count = Double(documents.count)
-        self.documents = documents
-        self.postings = postings
-        // Smoothed IDF: every shared word counts at least 1, rarer words count more. Unsmoothed
-        // log(N/df) drops to zero for a word in every document, which in a small history made
-        // even a close match score nothing.
-        self.inverseDocumentFrequency = postings.mapValues { log((count + 1) / Double($0.count)) + 1 }
+        return TypingHistoryIndex(
+            base: base, overlay: Corpus(records: adding), masked: masked, maskedFrequency: maskedFrequency
+        )
+    }
+
+    /// Documents that can match, across both layers.
+    var documentCount: Int {
+        base.documents.count - masked.count + overlay.documents.count
+    }
+
+    /// Scored document IDs: base documents keep their own IDs, overlay documents follow them.
+    private func document(_ id: Int32) -> Document {
+        let baseCount = base.documents.count
+        return Int(id) < baseCount ? base.documents[Int(id)] : overlay.documents[Int(id) - baseCount]
     }
 
     /// A ranked match: the passage that would be shown, and the whole past text it came from so it
@@ -119,28 +184,8 @@ nonisolated struct TypingHistoryIndex: Sendable {
         let queryTerms = Set(Self.terms(in: query.text))
         guard !queryTerms.isEmpty, maxCandidates > 0 else { return [] }
 
-        var scores: [Int32: Double] = [:]
-        for term in queryTerms {
-            guard let weight = inverseDocumentFrequency[term], let documentIDs = postings[term] else { continue }
-            for documentID in documentIDs {
-                scores[documentID, default: 0] += weight
-            }
-        }
-
-        let ranked = scores
-            .map { documentID, score -> (Int32, Double) in
-                let document = documents[Int(documentID)]
-                var boosted = score
-                if document.bundleIdentifier == query.bundleIdentifier { boosted *= Self.sameAppBoost }
-                if let domain = query.domain, document.domain == domain { boosted *= Self.sameDomainBoost }
-                return (documentID, boosted)
-            }
-            .filter { $0.1 >= Self.minimumScore }
-            .sorted { $0.1 > $1.1 }
-
         var candidates: [Candidate] = []
-        for (documentID, _) in ranked {
-            let text = documents[Int(documentID)].text
+        for (text, _) in rankedMatches(terms: queryTerms, query: query) {
             if Self.isEarlierVersion(text, of: query.currentFieldText) { continue }
             let passage = Self.bestPassage(in: text, terms: queryTerms, maxCharacters: maxCharacters)
             guard !passage.isEmpty else { continue }
@@ -148,6 +193,46 @@ nonisolated struct TypingHistoryIndex: Sendable {
             if candidates.count == maxCandidates { break }
         }
         return candidates
+    }
+
+    /// Every document scoring at least `minimumScore` against the query, best first, with its
+    /// score. Internal so tests can check that a patched index scores exactly as a full rebuild.
+    func rankedMatches(for query: TypingHistoryQuery) -> [(text: String, score: Double)] {
+        rankedMatches(terms: Set(Self.terms(in: query.text)), query: query)
+    }
+
+    private func rankedMatches(terms queryTerms: Set<String>, query: TypingHistoryQuery) -> [(text: String, score: Double)] {
+        let count = Double(documentCount)
+        let overlayOffset = Int32(base.documents.count)
+        var scores: [Int32: Double] = [:]
+        for term in queryTerms {
+            let basePostings = base.postings[term] ?? []
+            let overlayPostings = overlay.postings[term] ?? []
+            let frequency = basePostings.count - maskedFrequency[term, default: 0] + overlayPostings.count
+            guard frequency > 0 else { continue }
+            // Smoothed IDF: every shared word counts at least 1, rarer words count more. Unsmoothed
+            // log(N/df) drops to zero for a word in every document, which in a small history made
+            // even a close match score nothing. Computed here rather than stored per word, because
+            // a patch changes both N and the frequencies.
+            let weight = log((count + 1) / Double(frequency)) + 1
+            for documentID in basePostings where masked.isEmpty || !masked.contains(documentID) {
+                scores[documentID, default: 0] += weight
+            }
+            for documentID in overlayPostings {
+                scores[overlayOffset + documentID, default: 0] += weight
+            }
+        }
+
+        return scores
+            .map { documentID, score -> (text: String, score: Double) in
+                let document = document(documentID)
+                var boosted = score
+                if document.bundleIdentifier == query.bundleIdentifier { boosted *= Self.sameAppBoost }
+                if let domain = query.domain, document.domain == domain { boosted *= Self.sameDomainBoost }
+                return (document.text, boosted)
+            }
+            .filter { $0.score >= Self.minimumScore }
+            .sorted { $0.score > $1.score }
     }
 
     /// The field's latest words, for spotting a history entry that already contains them.
@@ -201,7 +286,7 @@ nonisolated struct TypingHistoryIndex: Sendable {
     /// `text.count >= minimum` without counting every grapheme of a long text: at most `minimum`
     /// characters are walked, and a UTF-8 length below `minimum` (each character is at least one
     /// byte) answers without walking any.
-    private static func hasAtLeastCharacters(_ text: String, _ minimum: Int) -> Bool {
+    fileprivate static func hasAtLeastCharacters(_ text: String, _ minimum: Int) -> Bool {
         text.utf8.count >= minimum && text.index(text.startIndex, offsetBy: minimum, limitedBy: text.endIndex) != nil
     }
 

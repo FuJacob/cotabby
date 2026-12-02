@@ -301,6 +301,7 @@
 		3AD39D992243A7AA541A43C8 /* SecureFieldDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EE99C84483D3A58D561C61D /* SecureFieldDetector.swift */; };
 		3AFDA4A5BE9486A1B367815B /* SettingsNavigationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1AC5EC06664F49A6AE2B17 /* SettingsNavigationModel.swift */; };
 		3B23D06D21B57E0A8F04645D /* PixelCaretLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A65BCABF4B23690AE3DBE93 /* PixelCaretLocator.swift */; };
+		3B2D7AFA7C0950B5CF583A99 /* TypingHistoryPatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71E808F657FDE1B5E2D02DD1 /* TypingHistoryPatchTests.swift */; };
 		3B3E08D1204E85F3776D8853 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = BAADA69C6172DD7F4A642E93 /* Sparkle */; };
 		3BB065B62ABD544C30EF7E89 /* SuggestionCoordinatorTypingPredictionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B6924817244D5A909B9624 /* SuggestionCoordinatorTypingPredictionTests.swift */; };
 		3BB16F9F9F84C7A8D87DF044 /* es-100l.txt in Resources */ = {isa = PBXBuildFile; fileRef = 620D393D3B7E687A08FA9446 /* es-100l.txt */; };
@@ -1596,6 +1597,7 @@
 		711293EA57808B9428C7B908 /* CotabbyAppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CotabbyAppEnvironment.swift; sourceTree = "<group>"; };
 		7113D3373525113CA69E7597 /* PermissionsPaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionsPaneView.swift; sourceTree = "<group>"; };
 		7174EF88BA41ACC0A74CA582 /* OnboardingTemplateFeatureList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingTemplateFeatureList.swift; sourceTree = "<group>"; };
+		71E808F657FDE1B5E2D02DD1 /* TypingHistoryPatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingHistoryPatchTests.swift; sourceTree = "<group>"; };
 		721F5F358880C61A58AA3683 /* EmojiVariantResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiVariantResolver.swift; sourceTree = "<group>"; };
 		72B8156EEF23664F775190AB /* SpellingDictionaryPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpellingDictionaryPicker.swift; sourceTree = "<group>"; };
 		733BF6287BDE599B02A12271 /* CurrentWordSpellChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrentWordSpellChecker.swift; sourceTree = "<group>"; };
@@ -2610,6 +2612,7 @@
 			children = (
 				BE896AC5D329BC26BF99EAB8 /* CotypistExportImporterTests.swift */,
 				503A3986FC8C378991727721 /* TypingHistoryIndexTests.swift */,
+				71E808F657FDE1B5E2D02DD1 /* TypingHistoryPatchTests.swift */,
 				7FB5276B7DDE61030A57EF9A /* TypingHistoryPhrasePredictorTests.swift */,
 				CC00C1004EEF8905047D0155 /* TypingHistoryRebuildScheduleTests.swift */,
 				87625EB90EB00670718FB790 /* TypingHistoryScrubberTests.swift */,
@@ -5629,6 +5632,7 @@
 				BD09E1744CEF3EA688E6BB1D /* TypingExperienceEvalTests.swift in Sources */,
 				B695D8396E7FE07438DF9C9F /* TypingHistoryIndexTests.swift in Sources */,
 				7B1C783637CBA8A0128D7B46 /* TypingHistoryModelsTests.swift in Sources */,
+				3B2D7AFA7C0950B5CF583A99 /* TypingHistoryPatchTests.swift in Sources */,
 				2CDE0BF9AF320B269C82E937 /* TypingHistoryPhraseEngineTests.swift in Sources */,
 				8E236047C490CD266E603823 /* TypingHistoryPhrasePredictorTests.swift in Sources */,
 				1A3C45B8AD36814FD8A2E592 /* TypingHistoryPromptTests.swift in Sources */,
