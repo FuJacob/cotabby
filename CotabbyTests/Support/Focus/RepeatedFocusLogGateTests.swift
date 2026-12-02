@@ -38,6 +38,6 @@ final class RepeatedFocusLogGateTests: XCTestCase {
         now = 5
         let changed = gate.allow("vivaldi:AXButton")
         XCTAssertTrue(changed.shouldLog)
-        XCTAssertEqual(changed.suppressedCount, 2)
+        XCTAssertEqual(changed.suppressedCount, 0)
     }
 }

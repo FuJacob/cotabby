@@ -75,9 +75,10 @@ struct FocusSnapshotResolver {
     private let caretAdvanceSamples = CaretAdvanceSampleStore()
     /// Seconds since boot, for the credential label refresh. Injected so tests can step time.
     private let uptime: () -> TimeInterval
-    /// Dedupes the per-poll "unsupported" / "lacks capabilities" lines. A locked screen or a
-    /// Slack channel list used to emit the same line on every tick.
+    /// Dedupes the per-poll "unsupported" and "lacks capabilities" lines separately. A single
+    /// gate would treat the two families as a changing key and log both on every tick.
     private let unsupportedLogGate = RepeatedFocusLogGate()
+    private let partialCapabilityLogGate = RepeatedFocusLogGate()
 
     init(uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.uptime = uptime
@@ -631,6 +632,12 @@ struct FocusSnapshotResolver {
                 focusedReading: focusedReading
             )
             let evaluation = FocusCapabilityResolver.evaluate(candidate.resolverCandidate)
+            // AXCell and similar excluded roles can still be the real editor when the host
+            // exposes a full capability set on the focused element itself. Keep the nearby
+            // search skipped; only accept the focused element when it is already complete.
+            if evaluation.hasFullCapabilities {
+                return .resolved(candidate)
+            }
             logFocusedElementLacksCapabilitiesIfNeeded(
                 applicationName: applicationName,
                 candidate: candidate,
@@ -742,7 +749,7 @@ struct FocusSnapshotResolver {
         }
         let missing = evaluation.missingCapabilities.map { "\($0)" }.joined(separator: ",")
         let key = "partial:\(applicationName):\(candidate.role):\(missing)"
-        let decision = unsupportedLogGate.allow(key)
+        let decision = partialCapabilityLogGate.allow(key)
         guard decision.shouldLog else {
             return
         }

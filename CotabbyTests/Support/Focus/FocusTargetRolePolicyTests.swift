@@ -6,7 +6,7 @@ import XCTest
 /// Chrome must not be searched as if it wrapped an editor; wrappers still must be.
 final class FocusTargetRolePolicyTests: XCTestCase {
     func test_chromeRolesAreNotSearchedForANearbyEditor() {
-        for role in ["AXApplication", "AXWindow", "AXButton", "AXLink", "AXCheckBox", "AXRow", "AXOutline", "AXSheet"] {
+        for role in ["AXApplication", "AXWindow", "AXButton", "AXLink", "AXCheckBox", "AXRow", "AXCell", "AXOutline", "AXSheet"] {
             XCTAssertFalse(
                 FocusTargetRolePolicy.shouldSearchNearbyTextTarget(role: role),
                 role

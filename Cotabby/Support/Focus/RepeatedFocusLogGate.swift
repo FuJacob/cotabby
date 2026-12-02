@@ -25,8 +25,9 @@ final class RepeatedFocusLogGate {
         self.now = now
     }
 
-    /// Whether the caller should log `key` now. `suppressedCount` is how many times this key
-    /// (or the previous key, when it just changed) was swallowed since the last allowed line.
+    /// Whether the caller should log `key` now. `suppressedCount` is how many times this same
+    /// key was swallowed since the last allowed line. A new key starts at 0 so its first line
+    /// does not inherit the previous key's count.
     func allow(_ key: String) -> (shouldLog: Bool, suppressedCount: Int) {
         let timestamp = now()
         if key == lastKey {
@@ -40,10 +41,9 @@ final class RepeatedFocusLogGate {
             return (true, suppressed)
         }
 
-        let suppressed = suppressedCount
         lastKey = key
         lastLoggedAt = timestamp
         suppressedCount = 0
-        return (true, suppressed)
+        return (true, 0)
     }
 }
