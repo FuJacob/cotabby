@@ -46,7 +46,18 @@ struct FocusSessionPausePolicy: Equatable {
         /// A live read of the current session. `screenLocked` and `screensaverActive` are `nil`
         /// when the probe cannot tell, so a notification-driven flag is not overwritten with a
         /// guess. A missing lock key in a real snapshot is `false`, not `nil`.
-        case observed(screenLocked: Bool?, loginSurfaceFrontmost: Bool, screensaverActive: Bool? = nil)
+        ///
+        /// `screensAsleep` and `sessionOnConsole` can only recover a missed wake or
+        /// session-active notification: an awake display clears `areScreensAsleep` and an
+        /// on-console session clears `isSessionResigned`. They never set those flags, and an
+        /// unlocked session says nothing about either.
+        case observed(
+            screenLocked: Bool?,
+            loginSurfaceFrontmost: Bool,
+            screensaverActive: Bool? = nil,
+            screensAsleep: Bool? = nil,
+            sessionOnConsole: Bool? = nil
+        )
     }
 
     mutating func apply(_ event: Event) {
@@ -67,11 +78,19 @@ struct FocusSessionPausePolicy: Equatable {
             areScreensAsleep = true
         case .screensWoke:
             areScreensAsleep = false
-        case .observed(let screenLocked, let loginSurfaceFrontmost, let screensaverActive):
+        case .observed(
+            let screenLocked,
+            let loginSurfaceFrontmost,
+            let screensaverActive,
+            let screensAsleep,
+            let sessionOnConsole
+        ):
             applyObserved(
                 screenLocked: screenLocked,
                 loginSurfaceFrontmost: loginSurfaceFrontmost,
-                screensaverActive: screensaverActive
+                screensaverActive: screensaverActive,
+                screensAsleep: screensAsleep,
+                sessionOnConsole: sessionOnConsole
             )
         }
     }
@@ -79,7 +98,9 @@ struct FocusSessionPausePolicy: Equatable {
     private mutating func applyObserved(
         screenLocked: Bool?,
         loginSurfaceFrontmost: Bool,
-        screensaverActive: Bool?
+        screensaverActive: Bool?,
+        screensAsleep: Bool?,
+        sessionOnConsole: Bool?
     ) {
         if let screenLocked {
             isScreenLocked = screenLocked
@@ -87,6 +108,14 @@ struct FocusSessionPausePolicy: Equatable {
         isLoginSurfaceFrontmost = loginSurfaceFrontmost
         if let screensaverActive {
             isScreensaverActive = screensaverActive
+        }
+        // Clear-only: a probe can recover a missed wake or session-active notification but never
+        // sets these flags.
+        if screensAsleep == false {
+            areScreensAsleep = false
+        }
+        if sessionOnConsole == true {
+            isSessionResigned = false
         }
     }
 }

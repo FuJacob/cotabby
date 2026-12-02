@@ -29,4 +29,15 @@ enum ScreenSessionProbe {
         }
         return false
     }
+
+    static let onConsoleKey = "kCGSSessionOnConsoleKey"
+
+    /// `true` when this session owns the console, `false` when another user's session does (Fast
+    /// User Switching), `nil` when the snapshot or the key is missing.
+    static func isOnConsole(in sessionInfo: [String: Any]?) -> Bool? {
+        guard let value = sessionInfo?[onConsoleKey] as? NSNumber else {
+            return nil
+        }
+        return value.boolValue
+    }
 }

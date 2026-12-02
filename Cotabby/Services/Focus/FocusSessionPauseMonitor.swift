@@ -40,6 +40,7 @@ final class FocusSessionPauseMonitor {
     private var isStarted = false
     private let sessionInfo: () -> [String: Any]?
     private let frontmostIdentity: () -> (bundle: String?, name: String?)
+    private let displayIsAsleep: () -> Bool?
 
     init(
         sessionInfo: @escaping () -> [String: Any]? = {
@@ -48,10 +49,14 @@ final class FocusSessionPauseMonitor {
         frontmostIdentity: @escaping () -> (bundle: String?, name: String?) = {
             let app = NSWorkspace.shared.frontmostApplication
             return (app?.bundleIdentifier, app?.localizedName)
+        },
+        displayIsAsleep: @escaping () -> Bool? = {
+            CGDisplayIsAsleep(CGMainDisplayID()) != 0
         }
     ) {
         self.sessionInfo = sessionInfo
         self.frontmostIdentity = frontmostIdentity
+        self.displayIsAsleep = displayIsAsleep
     }
 
     deinit {
@@ -148,8 +153,9 @@ final class FocusSessionPauseMonitor {
     private func currentObservedEvent() -> FocusSessionPausePolicy.Event {
         let identity = frontmostIdentity()
         let hasIdentity = identity.bundle != nil || identity.name != nil
+        let session = sessionInfo()
         return .observed(
-            screenLocked: ScreenSessionProbe.isScreenLocked(in: sessionInfo()),
+            screenLocked: ScreenSessionProbe.isScreenLocked(in: session),
             loginSurfaceFrontmost: LoginSessionSurface.isLoginWindow(
                 bundleIdentifier: identity.bundle,
                 applicationName: identity.name
@@ -159,7 +165,9 @@ final class FocusSessionPauseMonitor {
                     bundleIdentifier: identity.bundle,
                     applicationName: identity.name
                 )
-                : nil
+                : nil,
+            screensAsleep: displayIsAsleep(),
+            sessionOnConsole: ScreenSessionProbe.isOnConsole(in: session)
         )
     }
 

@@ -133,10 +133,55 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
         monitor.stop()
     }
 
+    func test_refreshRecoversAMissedDisplayWake() {
+        var asleep: Bool? = true
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { asleep }
+        )
+        monitor.start()
+        monitor.handle(.screensSlept)
+        monitor.refreshObservedState()
+        XCTAssertEqual(monitor.policy.reason, "Displays are asleep.", "an asleep display keeps the pause")
+
+        asleep = nil
+        monitor.refreshObservedState()
+        XCTAssertTrue(monitor.policy.areScreensAsleep, "an unknown display state must not clear the flag")
+
+        asleep = false
+        monitor.refreshObservedState()
+        XCTAssertFalse(monitor.policy.isPaused)
+        monitor.stop()
+    }
+
+    func test_refreshRecoversAMissedSessionActiveOnlyWhenOnConsole() {
+        var session: [String: Any] = unlockedSession
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { session },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { false }
+        )
+        monitor.start()
+        monitor.handle(.sessionResigned)
+        monitor.refreshObservedState()
+        XCTAssertEqual(monitor.policy.reason, "Login session is inactive.", "no console key, no recovery")
+
+        session[ScreenSessionProbe.onConsoleKey] = false
+        monitor.refreshObservedState()
+        XCTAssertTrue(monitor.policy.isSessionResigned)
+
+        session[ScreenSessionProbe.onConsoleKey] = true
+        monitor.refreshObservedState()
+        XCTAssertFalse(monitor.policy.isPaused)
+        monitor.stop()
+    }
+
     func test_repeatedStartKeepsADisplaySleepPause() {
         let monitor = FocusSessionPauseMonitor(
             sessionInfo: { self.unlockedSession },
-            frontmostIdentity: { ("com.apple.Safari", "Safari") }
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { true }
         )
         monitor.start()
         monitor.handle(.screensSlept)

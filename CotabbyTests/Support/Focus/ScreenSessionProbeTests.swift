@@ -13,6 +13,13 @@ final class ScreenSessionProbeTests: XCTestCase {
         XCTAssertEqual(ScreenSessionProbe.isScreenLocked(in: ["kCGSSessionUserIDKey": 501]), false)
     }
 
+    func test_onConsoleFlagIsNilWhenAbsent() {
+        XCTAssertNil(ScreenSessionProbe.isOnConsole(in: nil))
+        XCTAssertNil(ScreenSessionProbe.isOnConsole(in: [:]))
+        XCTAssertEqual(ScreenSessionProbe.isOnConsole(in: [ScreenSessionProbe.onConsoleKey: true]), true)
+        XCTAssertEqual(ScreenSessionProbe.isOnConsole(in: [ScreenSessionProbe.onConsoleKey: false]), false)
+    }
+
     func test_booleanLockFlag() {
         XCTAssertEqual(
             ScreenSessionProbe.isScreenLocked(in: [ScreenSessionProbe.screenIsLockedKey: true]),
