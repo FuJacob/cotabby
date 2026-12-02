@@ -16,9 +16,20 @@ final class FocusSessionPauseMonitor {
     /// stopped indefinitely.
     static let recheckInterval: TimeInterval = 5
 
-    /// Delays (seconds after an unlock-like notification) for the quick re-reads that cover a
-    /// lagging session dictionary. The 5s watchdog remains the backstop.
+    /// Deadlines in seconds, measured from an unlock-like notification, for the quick re-reads
+    /// that cover a lagging session dictionary. The 5s watchdog remains the backstop.
     static let settleRecheckDelays: [TimeInterval] = [0.3, 1, 2]
+
+    /// Sleep intervals that land probes at `delays` measured from the start, not stacked delays.
+    /// `[0.3, 1, 2]` becomes `[0.3, 0.7, 1]`.
+    static func settleSleepIntervals(from delays: [TimeInterval] = settleRecheckDelays) -> [TimeInterval] {
+        var previous: TimeInterval = 0
+        return delays.map { deadline in
+            let interval = max(0, deadline - previous)
+            previous = deadline
+            return interval
+        }
+    }
 
     private(set) var policy = FocusSessionPausePolicy()
     var onChange: ((FocusSessionPausePolicy) -> Void)?
@@ -26,6 +37,7 @@ final class FocusSessionPauseMonitor {
     private var observers: [NSObjectProtocol] = []
     private var recheckTimer: Timer?
     private var settleTask: Task<Void, Never>?
+    private var isStarted = false
     private let sessionInfo: () -> [String: Any]?
     private let frontmostIdentity: () -> (bundle: String?, name: String?)
 
@@ -56,11 +68,19 @@ final class FocusSessionPauseMonitor {
 
     /// Starts observing and immediately reconciles against the live session so a process that
     /// launches into an already-locked screen begins paused.
+    ///
+    /// A second `start()` without `stop()` keeps the current policy and observers. Resetting
+    /// here would drop notification-only flags such as display sleep, which the live probe
+    /// cannot restore.
     func start() {
-        stop()
+        if isStarted {
+            refreshObservedState()
+            return
+        }
         policy = FocusSessionPausePolicy()
         registerObservers()
         refreshObservedState()
+        isStarted = true
     }
 
     func stop() {
@@ -73,6 +93,7 @@ final class FocusSessionPauseMonitor {
         recheckTimer = nil
         settleTask?.cancel()
         settleTask = nil
+        isStarted = false
     }
 
     /// Updates the login-surface flag from an already-resolved application (the process that
@@ -82,33 +103,31 @@ final class FocusSessionPauseMonitor {
         apply(.observed(screenLocked: nil, loginSurfaceFrontmost: presented))
     }
 
-    /// Re-reads the current lock flag and frontmost app, then publishes if the pause decision
-    /// changed. Called at start, from the while-paused watchdog, and as a safety net when the
-    /// tracker notices `loginwindow` itself.
+    /// Re-reads the current lock flag, frontmost app, and screensaver engine, then publishes
+    /// if the pause decision changed. Called at start, from the while-paused watchdog, and as
+    /// a safety net when the tracker notices `loginwindow` itself.
     func refreshObservedState() {
-        let identity = frontmostIdentity()
-        apply(
-            .observed(
-                screenLocked: ScreenSessionProbe.isScreenLocked(in: sessionInfo()),
-                loginSurfaceFrontmost: LoginSessionSurface.shouldSkipFocusCapture(
-                    bundleIdentifier: identity.bundle,
-                    applicationName: identity.name
-                )
-            )
-        )
+        apply(currentObservedEvent())
     }
 
-    private func handle(_ event: FocusSessionPausePolicy.Event) {
-        // Unlock, wake, and session-active can land on the lock screen (password after
-        // sleep). Apply the notification first, then let a live probe re-assert a lock
-        // when the key is present. A probe is not consulted on the way *into* a pause,
-        // so a lagging dictionary cannot undo a lock notification in the same turn.
-        apply(event)
+    /// Session and display notifications. Internal so tests can drive the same path without
+    /// posting real distributed notifications.
+    func handle(_ event: FocusSessionPausePolicy.Event) {
         switch event {
         case .screenUnlocked, .screensaverStopped, .sessionBecameActive, .screensWoke:
-            refreshObservedState()
+            // Unlock, wake, and session-active can land on the lock screen (password after
+            // sleep). Apply the notification and a live probe before publishing, so a
+            // resume capture cannot run before the lock key is re-read. A probe is not
+            // consulted on the way *into* a pause, so a lagging dictionary cannot undo a
+            // lock notification in the same turn.
+            let previous = policy
+            policy.apply(event)
+            policy.apply(currentObservedEvent())
+            armOrCancelRecheck()
+            publishIfChanged(from: previous)
             scheduleSettleRecheckIfPaused()
         case .screenLocked, .screensaverStarted, .sessionResigned, .screensSlept, .observed:
+            apply(event)
             refreshLoginSurfaceOnly()
         }
     }
@@ -117,9 +136,31 @@ final class FocusSessionPauseMonitor {
         let previous = policy
         policy.apply(event)
         armOrCancelRecheck()
+        publishIfChanged(from: previous)
+    }
+
+    private func publishIfChanged(from previous: FocusSessionPausePolicy) {
         if previous.isPaused != policy.isPaused || previous.reason != policy.reason {
             onChange?(policy)
         }
+    }
+
+    private func currentObservedEvent() -> FocusSessionPausePolicy.Event {
+        let identity = frontmostIdentity()
+        let hasIdentity = identity.bundle != nil || identity.name != nil
+        return .observed(
+            screenLocked: ScreenSessionProbe.isScreenLocked(in: sessionInfo()),
+            loginSurfaceFrontmost: LoginSessionSurface.shouldSkipFocusCapture(
+                bundleIdentifier: identity.bundle,
+                applicationName: identity.name
+            ),
+            screensaverActive: hasIdentity
+                ? LoginSessionSurface.isScreensaverEngine(
+                    bundleIdentifier: identity.bundle,
+                    applicationName: identity.name
+                )
+                : nil
+        )
     }
 
     /// Frontmost-app identity is cheap and reliable; keep the login-surface flag current
@@ -148,7 +189,7 @@ final class FocusSessionPauseMonitor {
             return
         }
         settleTask = Task { @MainActor [weak self] in
-            for delay in Self.settleRecheckDelays {
+            for delay in Self.settleSleepIntervals() {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 guard !Task.isCancelled, let self else {
                     return

@@ -55,4 +55,84 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
         XCTAssertFalse(monitor.policy.isPaused)
         monitor.stop()
     }
+
+    func test_settleSleepIntervalsAreGapsFromTheUnlockEvent() {
+        let intervals = FocusSessionPauseMonitor.settleSleepIntervals(from: [0.3, 1, 2])
+        XCTAssertEqual(intervals.count, 3)
+        XCTAssertEqual(intervals[0], 0.3, accuracy: 0.000_000_1)
+        XCTAssertEqual(intervals[1], 0.7, accuracy: 0.000_000_1)
+        XCTAssertEqual(intervals[2], 1, accuracy: 0.000_000_1)
+    }
+
+    func test_screensWokeDoesNotPublishAnUnlockedStateWhileTheLockKeyIsSet() {
+        var session: [String: Any]? = unlockedSession
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { session },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") }
+        )
+        var unpausedAfterStart = 0
+        monitor.onChange = { policy in
+            if !policy.isPaused {
+                unpausedAfterStart += 1
+            }
+        }
+        monitor.start()
+        XCTAssertFalse(monitor.policy.isPaused)
+
+        monitor.handle(.screensSlept)
+        XCTAssertEqual(monitor.policy.reason, "Displays are asleep.")
+        unpausedAfterStart = 0
+
+        session = lockedSession
+        monitor.handle(.screensWoke)
+        XCTAssertEqual(unpausedAfterStart, 0, "resume must not run before the lock probe")
+        XCTAssertEqual(monitor.policy.reason, "Screen is locked.")
+        XCTAssertFalse(monitor.policy.areScreensAsleep)
+        monitor.stop()
+    }
+
+    func test_refreshClearsAStaleScreensaverFlagWhenANormalAppIsFrontmost() {
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") }
+        )
+        monitor.start()
+        monitor.handle(.screensaverStarted)
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+
+        monitor.refreshObservedState()
+        XCTAssertFalse(monitor.policy.isScreensaverActive)
+        XCTAssertFalse(monitor.policy.isPaused)
+        monitor.stop()
+    }
+
+    func test_refreshDoesNotClearScreensaverWhenFrontmostIdentityIsUnknown() {
+        var frontmost: (bundle: String?, name: String?) = ("com.apple.Safari", "Safari")
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { frontmost }
+        )
+        monitor.start()
+        monitor.handle(.screensaverStarted)
+        frontmost = (nil, nil)
+        monitor.refreshObservedState()
+        XCTAssertTrue(monitor.policy.isScreensaverActive)
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+        monitor.stop()
+    }
+
+    func test_repeatedStartKeepsADisplaySleepPause() {
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") }
+        )
+        monitor.start()
+        monitor.handle(.screensSlept)
+        XCTAssertEqual(monitor.policy.reason, "Displays are asleep.")
+
+        monitor.start()
+        XCTAssertTrue(monitor.policy.areScreensAsleep)
+        XCTAssertEqual(monitor.policy.reason, "Displays are asleep.")
+        monitor.stop()
+    }
 }

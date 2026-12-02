@@ -15,16 +15,21 @@ enum LoginSessionSurface {
     /// Bundle identifiers are compared case-insensitively; the localized name is a fallback
     /// for the lock screen, whose logs report the process as `loginwindow`.
     static func shouldSkipFocusCapture(bundleIdentifier: String?, applicationName: String?) -> Bool {
-        if let bundle = bundleIdentifier?.lowercased() {
-            if bundle == loginWindowBundleIdentifier {
-                return true
-            }
-            if screenSaverBundleIdentifiers.contains(bundle) {
-                return true
-            }
+        if bundleIdentifier?.lowercased() == loginWindowBundleIdentifier {
+            return true
         }
+        if applicationName?.lowercased() == "loginwindow" {
+            return true
+        }
+        return isScreensaverEngine(bundleIdentifier: bundleIdentifier, applicationName: applicationName)
+    }
 
-        let name = applicationName?.lowercased()
-        return name == "loginwindow" || name == "screensaverengine"
+    /// True when the process is the screensaver engine. Used to recover a missed
+    /// `screensaver.didStop` without treating loginwindow as the screensaver itself.
+    static func isScreensaverEngine(bundleIdentifier: String?, applicationName: String?) -> Bool {
+        if let bundle = bundleIdentifier?.lowercased(), screenSaverBundleIdentifiers.contains(bundle) {
+            return true
+        }
+        return applicationName?.lowercased() == "screensaverengine"
     }
 }

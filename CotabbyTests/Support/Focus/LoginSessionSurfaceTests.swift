@@ -39,6 +39,18 @@ final class LoginSessionSurfaceTests: XCTestCase {
                 applicationName: "ScreenSaverEngine"
             )
         )
+        XCTAssertTrue(
+            LoginSessionSurface.isScreensaverEngine(
+                bundleIdentifier: "com.apple.ScreenSaver.Engine",
+                applicationName: nil
+            )
+        )
+        XCTAssertFalse(
+            LoginSessionSurface.isScreensaverEngine(
+                bundleIdentifier: "com.apple.loginwindow",
+                applicationName: "loginwindow"
+            )
+        )
     }
 
     func test_ordinaryAppsAreNotSkipped() {

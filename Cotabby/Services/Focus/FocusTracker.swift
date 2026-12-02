@@ -142,6 +142,12 @@ final class FocusTracker {
     /// the no-op wakeups are removed.
     private func scheduleTimer() {
         polling?.timer.invalidate()
+        polling = nil
+        // A resume (or startup) capture can re-pause synchronously if it finds loginwindow.
+        // Do not arm a timer that would keep waking the main thread while paused.
+        guard !sessionPauseMonitor.policy.isPaused else {
+            return
+        }
         let interval = effectiveInterval()
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in

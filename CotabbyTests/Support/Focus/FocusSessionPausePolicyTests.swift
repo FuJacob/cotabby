@@ -69,6 +69,17 @@ final class FocusSessionPausePolicyTests: XCTestCase {
         XCTAssertFalse(policy.isPaused)
     }
 
+    func test_observedScreensaverFlagClearsOnlyWhenTheProbeCanTell() {
+        var policy = FocusSessionPausePolicy()
+        policy.apply(.screensaverStarted)
+        policy.apply(.observed(screenLocked: false, loginSurfaceFrontmost: false, screensaverActive: nil))
+        XCTAssertTrue(policy.isScreensaverActive, "a missing screensaver probe must not undo didStart")
+
+        policy.apply(.observed(screenLocked: false, loginSurfaceFrontmost: false, screensaverActive: false))
+        XCTAssertFalse(policy.isScreensaverActive)
+        XCTAssertFalse(policy.isPaused)
+    }
+
     func test_observedLoginSurfacePausesAndClears() {
         var policy = FocusSessionPausePolicy()
         policy.apply(.observed(screenLocked: false, loginSurfaceFrontmost: true))

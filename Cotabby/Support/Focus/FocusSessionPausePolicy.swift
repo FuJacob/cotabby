@@ -43,9 +43,10 @@ struct FocusSessionPausePolicy: Equatable {
         case sessionBecameActive
         case screensSlept
         case screensWoke
-        /// A live read of the current session: `screenLocked` is `nil` when the probe cannot tell
-        /// (the key is missing), so a notification-driven flag is not overwritten with a guess.
-        case observed(screenLocked: Bool?, loginSurfaceFrontmost: Bool)
+        /// A live read of the current session. `screenLocked` and `screensaverActive` are `nil`
+        /// when the probe cannot tell, so a notification-driven flag is not overwritten with a
+        /// guess. A missing lock key in a real snapshot is `false`, not `nil`.
+        case observed(screenLocked: Bool?, loginSurfaceFrontmost: Bool, screensaverActive: Bool? = nil)
     }
 
     mutating func apply(_ event: Event) {
@@ -66,11 +67,26 @@ struct FocusSessionPausePolicy: Equatable {
             areScreensAsleep = true
         case .screensWoke:
             areScreensAsleep = false
-        case .observed(let screenLocked, let loginSurfaceFrontmost):
-            if let screenLocked {
-                isScreenLocked = screenLocked
-            }
-            isLoginSurfaceFrontmost = loginSurfaceFrontmost
+        case .observed(let screenLocked, let loginSurfaceFrontmost, let screensaverActive):
+            applyObserved(
+                screenLocked: screenLocked,
+                loginSurfaceFrontmost: loginSurfaceFrontmost,
+                screensaverActive: screensaverActive
+            )
+        }
+    }
+
+    private mutating func applyObserved(
+        screenLocked: Bool?,
+        loginSurfaceFrontmost: Bool,
+        screensaverActive: Bool?
+    ) {
+        if let screenLocked {
+            isScreenLocked = screenLocked
+        }
+        isLoginSurfaceFrontmost = loginSurfaceFrontmost
+        if let screensaverActive {
+            isScreensaverActive = screensaverActive
         }
     }
 }
