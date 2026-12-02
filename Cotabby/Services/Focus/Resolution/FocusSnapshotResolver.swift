@@ -75,6 +75,10 @@ struct FocusSnapshotResolver {
     private let caretAdvanceSamples = CaretAdvanceSampleStore()
     /// Seconds since boot, for the credential label refresh. Injected so tests can step time.
     private let uptime: () -> TimeInterval
+    /// Dedupes the per-poll "unsupported" and "lacks capabilities" lines separately. A single
+    /// gate would treat the two families as a changing key and log both on every tick.
+    private let unsupportedLogGate = RepeatedFocusLogGate()
+    private let partialCapabilityLogGate = RepeatedFocusLogGate()
 
     init(uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.uptime = uptime
@@ -127,6 +131,7 @@ struct FocusSnapshotResolver {
                 role: focusedRole,
                 subrole: focusedSubrole
             ),
+            applicationName: applicationName,
             bundleIdentifier: bundleIdentifier,
             deepDescendants: deepDescendants,
             focusChangeSequence: focusChangeSequence
@@ -137,8 +142,8 @@ struct FocusSnapshotResolver {
         case .resolved(let candidate):
             resolvedCandidate = candidate
         case .unresolved(let bestPartial):
-            let reason = FocusCapabilityResolver.unsupportedReason(bestPartial: bestPartial)
-            CotabbyLogger.focus.trace("Focus unsupported in \(applicationName): \(reason)")
+            let reason = Self.unsupportedReason(role: focusedRole, bestPartial: bestPartial)
+            logUnsupportedFocusIfNeeded(applicationName: applicationName, reason: reason)
             return FocusSnapshot(
                 applicationName: applicationName,
                 bundleIdentifier: bundleIdentifier,
@@ -609,11 +614,39 @@ struct FocusSnapshotResolver {
     /// is evaluated before any descendant one.
     private func resolveCandidate(
         around focusedReading: FocusedElementReading,
+        applicationName: String,
         bundleIdentifier: String,
         deepDescendants: Bool,
         focusChangeSequence: UInt64
     ) -> FocusCandidateResolution {
         var bestPartial: FocusCapabilityCandidateEvaluation?
+
+        // Buttons, links, the application itself, windows, and similar chrome are never a
+        // text-input wrapper (unlike Electron AXGroup / Chromium AXWebArea). Skip the nearby
+        // and descendant walks; they cannot find a field the user is actually typing into.
+        if !FocusTargetRolePolicy.shouldSearchNearbyTextTarget(role: focusedReading.role) {
+            let candidate = candidateSnapshot(
+                for: focusedReading.element,
+                bundleIdentifier: bundleIdentifier,
+                focusChangeSequence: focusChangeSequence,
+                focusedReading: focusedReading
+            )
+            let evaluation = FocusCapabilityResolver.evaluate(candidate.resolverCandidate)
+            // AXCell and similar excluded roles can still be the real editor when the host
+            // exposes a full capability set on the focused element itself. Keep the nearby
+            // search skipped; only accept the focused element when it is already complete.
+            if evaluation.hasFullCapabilities {
+                return .resolved(candidate)
+            }
+            logFocusedElementLacksCapabilitiesIfNeeded(
+                applicationName: applicationName,
+                candidate: candidate,
+                evaluation: evaluation,
+                focusedElement: focusedReading.element,
+                element: focusedReading.element
+            )
+            return .unresolved(bestPartial: evaluation)
+        }
 
         func winner(in elements: [AXUIElement]) -> FocusCandidateResolution? {
             for element in elements {
@@ -632,16 +665,12 @@ struct FocusSnapshotResolver {
                 // The focused element itself falling short is the one verdict worth a line: it is
                 // why a neighbour (an ancestor's child, Mail's header row) ends up the target.
                 if CFEqual(element, focusedReading.element) {
-                    CotabbyLogger.focus.debug(
-                        "Focused element lacks capabilities",
-                        metadata: [
-                            "stage": .string("focused-element-partial"),
-                            "role": .string(candidate.role),
-                            "missing": .string(evaluation.missingCapabilities.map { "\($0)" }.joined(separator: ",")),
-                            "has_text": .stringConvertible(candidate.textValue != nil),
-                            "has_selection": .stringConvertible(candidate.selection != nil),
-                            "has_caret": .stringConvertible(candidate.caretRect != nil)
-                        ]
+                    logFocusedElementLacksCapabilitiesIfNeeded(
+                        applicationName: applicationName,
+                        candidate: candidate,
+                        evaluation: evaluation,
+                        focusedElement: focusedReading.element,
+                        element: element
                     )
                 }
 
@@ -673,6 +702,68 @@ struct FocusSnapshotResolver {
         }
 
         return .unresolved(bestPartial: bestPartial)
+    }
+
+    /// Prefers a plain "not a text input" reason when the focused role is chrome or the best
+    /// nearby candidate is missing every capability. "Missing text value." was the previous
+    /// first-gap message, and it made Slack's channel list and Vivaldi's buttons look like
+    /// broken text fields.
+    private static func unsupportedReason(
+        role: String,
+        bestPartial: FocusCapabilityCandidateEvaluation?
+    ) -> String {
+        if !FocusTargetRolePolicy.shouldSearchNearbyTextTarget(role: role) {
+            return FocusTargetRolePolicy.nonTextInputReason(role: role)
+        }
+        if !AXHelper.isKnownEditableRole(role),
+           let missing = bestPartial?.missingCapabilities,
+           missing.count == FocusCapabilityRequirement.allCases.count {
+            return FocusTargetRolePolicy.nonTextInputReason(role: role)
+        }
+        return FocusCapabilityResolver.unsupportedReason(bestPartial: bestPartial)
+    }
+
+    private func logUnsupportedFocusIfNeeded(applicationName: String, reason: String) {
+        let decision = unsupportedLogGate.allow("unsupported:\(applicationName):\(reason)")
+        guard decision.shouldLog else {
+            return
+        }
+        if decision.suppressedCount > 0 {
+            CotabbyLogger.focus.trace(
+                "Focus unsupported in \(applicationName): \(reason) (repeated \(decision.suppressedCount)x)"
+            )
+        } else {
+            CotabbyLogger.focus.trace("Focus unsupported in \(applicationName): \(reason)")
+        }
+    }
+
+    private func logFocusedElementLacksCapabilitiesIfNeeded(
+        applicationName: String,
+        candidate: AXFocusCandidate,
+        evaluation: FocusCapabilityCandidateEvaluation,
+        focusedElement: AXUIElement,
+        element: AXUIElement
+    ) {
+        guard CFEqual(element, focusedElement) else {
+            return
+        }
+        let missing = evaluation.missingCapabilities.map { "\($0)" }.joined(separator: ",")
+        let key = "partial:\(applicationName):\(candidate.role):\(missing)"
+        let decision = partialCapabilityLogGate.allow(key)
+        guard decision.shouldLog else {
+            return
+        }
+        CotabbyLogger.focus.debug(
+            "Focused element lacks capabilities",
+            metadata: [
+                "stage": .string("focused-element-partial"),
+                "role": .string(candidate.role),
+                "missing": .string(missing),
+                "has_text": .stringConvertible(candidate.textValue != nil),
+                "has_selection": .stringConvertible(candidate.selection != nil),
+                "has_caret": .stringConvertible(candidate.caretRect != nil)
+            ]
+        )
     }
 
     /// Returns a caret-adjacent text window and rewrites `selection` into that window's coordinate
