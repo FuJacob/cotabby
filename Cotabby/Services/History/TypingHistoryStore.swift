@@ -14,8 +14,11 @@ import Logging
 ///
 /// Concurrency: everything mutable is `@MainActor`. Expensive work runs on detached tasks against
 /// value copies: decrypting and encrypting the archive (`TypingHistoryVault`) and building the index
-/// and phrase table. Each rebuild carries a generation number so a slow, older build can never
-/// replace a newer one.
+/// and phrase table. A full build reads every record, so it runs only at launch, after an import, and
+/// once more than `maximumPatchedRecords` records changed since the last one, one at a time
+/// (`TypingHistoryRebuildSchedule`). Leaving a field instead patches the last full build with the
+/// records changed since, which costs milliseconds. Each build and patch carries a generation
+/// number so one started before Delete All (or before a newer full build) is discarded.
 @MainActor
 final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     enum Status: Equatable {
@@ -104,15 +107,47 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     private var changeCount = 0
     private var savedChangeCount = 0
     private let userDefaults: UserDefaults
-    /// How long typing must pause before a background save; injectable so tests need not wait.
+    /// How long after the first unsaved change a background save runs; injectable so tests need not
+    /// wait. Every save rewrites the whole archive (tens of megabytes when full), so it is not
+    /// moved by later changes: steady typing saves at most once per delay instead of once per pause.
+    /// The termination `flush()` writes whatever is left, so only a crash or a forced kill can lose
+    /// changes, at most this delay's worth.
     private let saveDelayNanoseconds: UInt64
     private var records: [TypingHistoryRecord] = []
     /// Built together from one snapshot of `records` and replaced together, so examples and phrase
     /// shortcuts never describe two different versions of the history. Nil until the first build
-    /// finishes and after Delete All.
+    /// finishes and after Delete All. Either `base` itself or `base` patched with later changes.
     private var search: SearchStructures?
+    /// The latest full build, and the version of each record it was built from: a patch takes
+    /// those versions back out before adding the current ones.
+    private var base: (search: SearchStructures, records: [UUID: TypingHistoryRecord])?
+    /// Records added, edited, or removed since `base` was built: what the next patch covers.
+    private var changedSinceBase: Set<UUID> = []
+    /// Changes since the full build in flight took its snapshot; they become `changedSinceBase`
+    /// when it lands. Nil while no full build runs.
+    private var changedSinceRebuildStarted: Set<UUID>?
+    /// The record left out of the latest build or patch because it was being typed in; once focus
+    /// leaves it, it is patched back in even if it did not change.
+    private var recordLeftOutOfSearch: UUID?
+    /// Bumped whenever `search` is replaced or dropped, so a background patch that started earlier
+    /// (from an older base, or from records since removed) is discarded instead of published.
+    private var searchVersion = 0
+    /// One patch at a time; a request meanwhile runs one more when it ends.
+    private var isPatching = false
+    private var isPatchOwed = false
+    /// Past this many changed records a full build replaces the patch. A patch re-reads every
+    /// changed record on each field switch, so it must stay small; at the measured rate (about 15
+    /// new records an hour of steady writing) this is a full build every several hours.
+    static let maximumPatchedRecords = 128
     private var rebuildGeneration = 0
+    /// When to rebuild: never two at once, a burst of field switches folded into one.
+    private var rebuildSchedule: TypingHistoryRebuildSchedule
+    /// The one pending wake-up for a debounced rebuild, replaced whenever the deadline moves.
+    private var rebuildWakeTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
+    /// True from scheduling a background save until its delay ends (or it is cancelled). Changes in
+    /// that window ride along with it, because it snapshots the records only when it wakes.
+    private var isSaveScheduled = false
     private var activeRecording: ActiveRecording?
     /// Recently finished fields worth keeping, by field key. When the user returns to one (or
     /// Accessibility briefly reported it unsupported or empty) and it still holds that text,
@@ -128,6 +163,15 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     nonisolated private struct SearchStructures: Sendable {
         let index: TypingHistoryIndex
         let phrases: TypingHistoryPhrasePredictor
+
+        /// This build with `adding` (current versions) in and `removing` (the versions it was built
+        /// from) out. Shares the build's tables; only the changed records are read.
+        func patched(adding: [TypingHistoryRecord], removing: [TypingHistoryRecord]) -> SearchStructures {
+            SearchStructures(
+                index: index.patched(adding: adding, removing: Set(removing.map(\.id)).union(adding.map(\.id))),
+                phrases: phrases.patched(adding: adding, removing: removing)
+            )
+        }
     }
 
     /// The field being typed in right now. Its raw text is kept here and only scrubbed and copied
@@ -157,12 +201,15 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         vault: TypingHistoryVault = .standard(),
         userDefaults: UserDefaults = .standard,
         loadsArchive: Bool = true,
-        saveDelayNanoseconds: UInt64 = 5_000_000_000
+        saveDelayNanoseconds: UInt64 = 30_000_000_000,
+        rebuildDebounce: Duration = .milliseconds(2_500)
     ) {
         self.vault = vault
         self.writer = TypingHistoryWriter(vault: vault)
         self.userDefaults = userDefaults
         self.saveDelayNanoseconds = saveDelayNanoseconds
+        // The cap keeps steady field switching from postponing new history indefinitely.
+        rebuildSchedule = TypingHistoryRebuildSchedule(debounce: rebuildDebounce, maximumDelay: .seconds(20))
         preferences = TypingHistoryPreferences(
             isUsingHistory: userDefaults.object(forKey: DefaultsKey.isUsingHistory) as? Bool
                 ?? TypingHistoryPreferences.defaults.isUsingHistory,
@@ -210,8 +257,9 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             records.remove(at: index)
             recordCount = records.count
             changeCount += 1
+            markChanged(active.recordID)
             scheduleSave()
-            rebuildSearchStructures()
+            removeFromSearchNow()
         }
     }
 
@@ -228,7 +276,8 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             recordCount = loaded.count
             savedChangeCount = changeCount
             status = .ready
-            rebuildSearchStructures()
+            // Nothing is searchable until this first build, so it does not wait.
+            requestRebuild(.immediate)
         } catch {
             status = .unavailable("Typing history couldn't be opened, so it's paused to avoid overwriting it.")
             CotabbyLogger.app.error("Typing history archive could not be loaded: \(error)")
@@ -239,7 +288,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// left for a debounced background save. Writes nothing when nothing changed.
     func flush() {
         guard status == .ready else { return }
-        saveTask?.cancel()
+        cancelScheduledSave()
         materializeActiveRecording()
         guard let save = captureSave() else { return }
         do {
@@ -251,12 +300,15 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     }
 
     private func scheduleSave() {
-        guard status == .ready else { return }
-        saveTask?.cancel()
+        guard status == .ready, !isSaveScheduled else { return }
+        isSaveScheduled = true
         let delay = saveDelayNanoseconds
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay)
+            // Cancelled by `flush()` or Delete All, which clear `isSaveScheduled` themselves; doing
+            // it here too could clear the flag of a save scheduled after the cancellation.
             guard let self, !Task.isCancelled else { return }
+            self.isSaveScheduled = false
             self.materializeActiveRecording()
             guard let save = self.captureSave() else { return }
             let writer = self.writer
@@ -270,6 +322,12 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
                 CotabbyLogger.app.error("Typing history could not be saved: \(error)")
             }
         }
+    }
+
+    /// Stops a background save that has not started writing yet.
+    private func cancelScheduledSave() {
+        saveTask?.cancel()
+        isSaveScheduled = false
     }
 
     /// A copy of the records for the writer, numbered and tagged with the deletion generation it
@@ -292,21 +350,191 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         )
     }
 
-    /// Rebuilds the index and phrase table off the main actor from a copy of the records. The field
-    /// being typed in is left out so the user's unfinished draft never becomes its own example.
-    private func rebuildSearchStructures() {
+    /// Asks for the index and phrase table to be rebuilt; `rebuildSchedule` decides when.
+    private func requestRebuild(_ urgency: TypingHistoryRebuildSchedule.Urgency) {
+        apply(rebuildSchedule.request(urgency, now: .now))
+    }
+
+    private func apply(_ decision: TypingHistoryRebuildSchedule.Decision) {
+        switch decision {
+        case .none:
+            break
+        case .wake(let instant):
+            rebuildWakeTask?.cancel()
+            // `Task { }` here inherits the main actor, so the schedule is only touched there.
+            rebuildWakeTask = Task { [weak self] in
+                try? await Task.sleep(until: instant, clock: .continuous)
+                guard let self, !Task.isCancelled else { return }
+                self.apply(self.rebuildSchedule.wake(now: .now))
+            }
+        case .startRebuild(let coalescedRequests):
+            rebuildWakeTask?.cancel()
+            rebuildWakeTask = nil
+            startRebuild(coalescedRequests: coalescedRequests)
+        }
+    }
+
+    /// Rebuilds the index and phrase table off the main actor from a copy of the records as they
+    /// are now. The field being typed in is left out so the user's unfinished draft never becomes
+    /// its own example. When the build ends the schedule hears of it, and starts the one follow-up
+    /// that requests made meanwhile are owed; what changed while it ran is then patched on top.
+    private func startRebuild(coalescedRequests: Int) {
         rebuildGeneration += 1
         let generation = rebuildGeneration
         let activeID = activeRecording?.recordID
         let snapshot = records.filter { $0.id != activeID }
+        // The field left out has to come back in by a patch once focus leaves it.
+        changedSinceRebuildStarted = activeID.map { [$0] } ?? []
+        recordLeftOutOfSearch = activeID
         Task { [weak self] in
-            let built = await Task.detached(priority: .utility) {
-                SearchStructures(index: TypingHistoryIndex(records: snapshot), phrases: TypingHistoryPhrasePredictor(records: snapshot))
+            let (built, baseRecords, indexDuration, phrasesDuration) = await Task.detached(priority: .utility) {
+                let clock = ContinuousClock()
+                let indexStart = clock.now
+                let index = TypingHistoryIndex(records: snapshot)
+                let phrasesStart = clock.now
+                let phrases = TypingHistoryPhrasePredictor(records: snapshot)
+                let phrasesEnd = clock.now
+                // Duplicate IDs should not exist; if they ever do, keep one rather than trap.
+                let baseRecords = Dictionary(snapshot.map { ($0.id, $0) }, uniquingKeysWith: { _, later in later })
+                return (
+                    SearchStructures(index: index, phrases: phrases), baseRecords,
+                    phrasesStart - indexStart, phrasesEnd - phrasesStart
+                )
             }.value
-            guard let self, generation == self.rebuildGeneration else { return }
-            self.search = built
-            self.invalidateExamples()
+            guard let self else { return }
+            // Delete All, or a removal that had to leave search at once, ran while this was
+            // building: its snapshot holds records that are gone.
+            let isCurrent = generation == self.rebuildGeneration
+            if isCurrent {
+                self.base = (built, baseRecords)
+                self.changedSinceBase = self.changedSinceRebuildStarted ?? []
+                self.changedSinceRebuildStarted = nil
+                self.publish(built)
+            }
+            CotabbyLogger.app.debug("Typing history search rebuilt", metadata: [
+                "stage": .string("history-rebuild"),
+                "records": .stringConvertible(snapshot.count),
+                "index_ms": .stringConvertible(Self.milliseconds(indexDuration)),
+                "phrases_ms": .stringConvertible(Self.milliseconds(phrasesDuration)),
+                "coalesced_requests": .stringConvertible(coalescedRequests),
+                "discarded": .stringConvertible(!isCurrent)
+            ])
+            self.apply(self.rebuildSchedule.rebuildFinished(now: .now))
+            if isCurrent, !self.changedSinceBase.isEmpty {
+                self.refreshSearch(.debounced)
+            }
         }
+    }
+
+    private func publish(_ structures: SearchStructures?) {
+        search = structures
+        searchVersion += 1
+        invalidateExamples()
+    }
+
+    /// Takes a record that was just removed out of search before returning, for text the user
+    /// asked to forget (an app excluded mid-field). Waiting for a background patch or build would
+    /// leave it searchable meanwhile, and a full build already in flight took its snapshot while
+    /// the record was still there, so that build is discarded, as Delete All does, and run again.
+    /// When too much changed to patch on the main actor, search is off until the new build lands.
+    private func removeFromSearchNow() {
+        if changedSinceRebuildStarted != nil {
+            rebuildGeneration += 1
+            changedSinceRebuildStarted = nil
+            requestRebuild(.immediate)
+        }
+        guard changedSinceBase.count <= Self.maximumPatchedRecords else {
+            publish(nil)
+            requestRebuild(.immediate)
+            return
+        }
+        guard let inputs = patchInputs() else { return }
+        publish(inputs.patched())
+    }
+
+    /// What a patch of the last full build needs: the records changed since in their current
+    /// versions (the field being typed in left out, as in a full build) and in the versions the
+    /// build read. Nil before the first full build.
+    private func patchInputs() -> PatchInputs? {
+        guard let base else { return nil }
+        let activeID = activeRecording?.recordID
+        recordLeftOutOfSearch = activeID
+        var changed = changedSinceBase
+        if let activeID { changed.insert(activeID) }
+        let adding = records.filter { changed.contains($0.id) && $0.id != activeID }
+        let removing = changed.compactMap { base.records[$0] }
+        return PatchInputs(base: base.search, adding: adding, removing: removing)
+    }
+
+    nonisolated private struct PatchInputs: Sendable {
+        let base: SearchStructures
+        let adding: [TypingHistoryRecord]
+        let removing: [TypingHistoryRecord]
+
+        func patched() -> SearchStructures {
+            base.patched(adding: adding, removing: removing)
+        }
+    }
+
+    /// Notes that a record was added, edited, or removed, for the next patch.
+    private func markChanged(_ recordID: UUID) {
+        changedSinceBase.insert(recordID)
+        changedSinceRebuildStarted?.insert(recordID)
+    }
+
+    /// Makes the latest changes searchable: a patch over the last full build when that is small,
+    /// otherwise a full build (`urgency` says how soon).
+    private func refreshSearch(_ urgency: TypingHistoryRebuildSchedule.Urgency) {
+        // A full build in flight lands with a patch of whatever changed while it ran.
+        guard changedSinceRebuildStarted == nil else { return }
+        guard base != nil, changedSinceBase.count <= Self.maximumPatchedRecords else {
+            requestRebuild(urgency)
+            return
+        }
+        guard !isPatching else {
+            isPatchOwed = true
+            return
+        }
+        startPatch()
+    }
+
+    /// Layers every record changed since the last full build over it, off the main actor. The
+    /// field being typed in is left out, as in a full build. Replaces any earlier patch.
+    private func startPatch() {
+        guard let inputs = patchInputs() else { return }
+        isPatching = true
+        let version = searchVersion
+        Task { [weak self] in
+            let (patched, duration) = await Task.detached(priority: .utility) {
+                let clock = ContinuousClock()
+                let start = clock.now
+                let patched = inputs.patched()
+                return (patched, clock.now - start)
+            }.value
+            guard let self else { return }
+            self.isPatching = false
+            // Delete All, a newer full build, or a removal patched in at once replaced the search
+            // this patch was made from.
+            let isCurrent = version == self.searchVersion
+            if isCurrent {
+                self.publish(patched)
+            }
+            CotabbyLogger.app.debug("Typing history search patched", metadata: [
+                "stage": .string("history-patch"),
+                "added": .stringConvertible(inputs.adding.count),
+                "removed": .stringConvertible(inputs.removing.count),
+                "patch_ms": .stringConvertible(Self.milliseconds(duration)),
+                "discarded": .stringConvertible(!isCurrent)
+            ])
+            if self.isPatchOwed {
+                self.isPatchOwed = false
+                self.refreshSearch(.debounced)
+            }
+        }
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int {
+        Int(duration.components.seconds) * 1_000 + Int(duration.components.attoseconds / 1_000_000_000_000_000)
     }
 
     // MARK: - Recording
@@ -430,7 +658,12 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         activeRecording = nil
         if changed {
             scheduleSave()
-            rebuildSearchStructures()
+            // Usually a patch of the few records changed since the last full build; a full build,
+            // when one is due, is debounced so a burst of field switches pays for one.
+            refreshSearch(.debounced)
+        } else if recordLeftOutOfSearch == finished.recordID {
+            // Left out of the latest build or patch only because it was being typed in.
+            refreshSearch(.debounced)
         }
     }
 
@@ -487,6 +720,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
                 records.remove(at: existingIndex)
                 recordCount = records.count
                 changeCount += 1
+                markChanged(active.recordID)
                 return true
             }
             return false
@@ -508,13 +742,18 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         }
         recordCount = records.count
         changeCount += 1
+        markChanged(active.recordID)
         return true
     }
 
     private func trimToCapacity() {
         guard records.count > Self.maximumRecords else { return }
         records.sort { $0.updatedAt < $1.updatedAt }
-        records.removeFirst(records.count - Self.maximumRecords)
+        let excess = records.count - Self.maximumRecords
+        for record in records.prefix(excess) {
+            markChanged(record.id)
+        }
+        records.removeFirst(excess)
     }
 
     /// Both example caches describe the index and preferences they were ranked under, so they
@@ -553,7 +792,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             recordCount = records.count
             changeCount += 1
             scheduleSave()
-            rebuildSearchStructures()
+            requestRebuild(.immediate)
         } catch {
             importState = .finished(
                 (error as? LocalizedError)?.errorDescription ?? "Import failed: \(error.localizedDescription)"
@@ -564,7 +803,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// Removes every record, the encrypted file, and its Keychain key. Also the way out of an
     /// archive that can no longer be opened: deleting it lets recording start over.
     func deleteAll() {
-        saveTask?.cancel()
+        cancelScheduledSave()
         persistenceGeneration += 1
         do {
             // Waits for any save already writing, then deletes; saves captured earlier are dropped.
@@ -585,8 +824,18 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         recordCount = 0
         savedChangeCount = changeCount
         search = nil
+        base = nil
+        searchVersion += 1
+        changedSinceBase = []
+        changedSinceRebuildStarted = nil
+        recordLeftOutOfSearch = nil
+        isPatchOwed = false
         invalidateExamples()
+        // Discards a rebuild in flight and forgets waiting requests; there is nothing to rebuild.
         rebuildGeneration += 1
+        rebuildSchedule.cancelPending()
+        rebuildWakeTask?.cancel()
+        rebuildWakeTask = nil
         // An import still reading its file stays in progress; it notices the deletion itself and
         // reports that it was cancelled.
         if case .finished = importState {

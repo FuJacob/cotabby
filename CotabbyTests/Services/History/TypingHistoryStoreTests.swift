@@ -234,6 +234,77 @@ final class TypingHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.recordCount, 1)
     }
 
+    /// Leaving a field asks for a debounced rebuild rather than an immediate one; after a burst of
+    /// field switches the recorded writing still becomes searchable once the debounce passes.
+    func test_aBurstOfRecordedFieldsBecomesSearchableAfterTheDebounce() async {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(), userDefaults: defaults, loadsArchive: false, rebuildDebounce: .milliseconds(100)
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        for field in 0..<6 {
+            store.observe(focus(
+                "Topic \(field): the pilot with Sentinel is going well.\nThanks!\nBest regards, Alex", element: "field-\(field)"
+            )) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+        XCTAssertEqual(store.recordCount, 6)
+
+        let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
+        XCTAssertNil(store.phraseContinuation(for: request, engine: .appleIntelligence), "Not rebuilt before the debounce")
+        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
+        XCTAssertEqual(store.phraseContinuation(for: request, engine: .appleIntelligence), "Alex")
+    }
+
+    /// Once a full build exists, leaving a field patches it instead of rebuilding everything: the
+    /// new writing becomes searchable even though the full-build debounce never ends in this test.
+    func test_afterTheFirstBuildNewWritingIsPatchedInWithoutAFullRebuild() async throws {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(), userDefaults: defaults, loadsArchive: false, rebuildDebounce: .seconds(600)
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
+        let signOff = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
+        await waitUntil { store.phraseContinuation(for: signOff, engine: .appleIntelligence) != nil }
+
+        for field in 0..<4 {
+            store.observe(focus("Note \(field). Ping me before the Lisbon offsite starts.", element: "note-\(field)")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+
+        let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Sure. Ping me before the ")
+        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
+        XCTAssertEqual(store.phraseContinuation(for: request, engine: .appleIntelligence), "Lisbon offsite starts.")
+        XCTAssertEqual(store.phraseContinuation(for: signOff, engine: .appleIntelligence), "Senad", "The full build still answers")
+    }
+
+    /// Excluding an app while typing in a field it already recorded takes that writing out of
+    /// search before `setExcluded` returns, not after a background patch or rebuild.
+    func test_excludingAnAppRemovesItsResumedFieldFromSearchAtOnce() async throws {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(), userDefaults: defaults, loadsArchive: false, rebuildDebounce: .seconds(600)
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
+        let signOff = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
+        await waitUntil { store.phraseContinuation(for: signOff, engine: .appleIntelligence) != nil }
+
+        for field in 0..<3 {
+            store.observe(focus("Note \(field). Ping me before the Lisbon offsite starts.", element: "note-\(field)")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+        let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Sure. Ping me before the ")
+        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
+
+        // Back in the first note, then its app is excluded: two of three records are left.
+        store.observe(focus("Note 0. Ping me before the Lisbon offsite starts.", element: "note-0")) { true }
+        store.setExcluded("com.apple.mail", excluded: true)
+        XCTAssertEqual(store.recordCount, 8)
+        XCTAssertNil(store.phraseContinuation(for: request, engine: .appleIntelligence))
+    }
+
     func test_recordingSkipsSecureFieldsExcludedAppsAndDisallowedContexts() {
         let store = makeStore()
         store.setRecording(true)
@@ -411,6 +482,32 @@ final class TypingHistoryStoreTests: XCTestCase {
         store.flush()
 
         XCTAssertEqual(keyStore.keyLookups, 2, "The quit must not trust a write that hasn't finished")
+    }
+
+    /// The background save runs a fixed delay after the first unsaved change; later keystrokes ride
+    /// along instead of pushing it back, so steady typing cannot keep history unsaved indefinitely.
+    func test_steadyTypingDoesNotPostponeTheBackgroundSave() async throws {
+        let vault = makeVault()
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: vault, userDefaults: defaults, loadsArchive: false, saveDelayNanoseconds: 200_000_000
+        ))
+        store.setRecording(true)
+        var text = "Hi Alex, the pilot with Sentinel is ready"
+        store.observe(focus(text, element: "body")) { true }
+        // A keystroke every 50 ms, never pausing anywhere near the save delay, until the archive
+        // can be read back (bounded at 5 s). A save that every keystroke pushed back would never
+        // land while this loop runs; how soon the detached write finishes is the runner's business.
+        var savedRecords: [TypingHistoryRecord]?
+        for _ in 0..<100 where savedRecords == nil {
+            text += " and more"
+            store.observe(focus(text, element: "body")) { true }
+            try await Task.sleep(nanoseconds: 50_000_000)
+            if FileManager.default.fileExists(atPath: vault.fileURL.path) {
+                savedRecords = try? vault.load()
+            }
+        }
+
+        XCTAssertEqual(savedRecords?.count, 1, "Saved while typing continued")
     }
 
     func test_aFailedDeleteAllKeepsShowingTheHistoryAndCanBeRetried() async throws {
