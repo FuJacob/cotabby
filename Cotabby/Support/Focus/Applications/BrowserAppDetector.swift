@@ -64,6 +64,11 @@ nonisolated enum BrowserAppDetector {
     /// a messenger: its composer is a `contenteditable` in a stock Electron renderer that stays
     /// dormant until primed.
     ///
+    /// Slack (`com.tinyspeck.slackmacgap`, 4.53 / Electron) is the same failure in a workspace chat
+    /// composer. Logged on a Mac running Cotabby (2026-12-02): every poll with Slack frontmost ended in
+    /// "No focused Accessibility element", because nothing ever set `AXManualAccessibility` on it and
+    /// its renderer tree stayed dormant. Issues #756, #776 and #822 report the same symptom.
+    ///
     /// Cursor is intentionally absent: it ships under opaque ToDesktop bundle ids
     /// (`com.todesktop.<hash>`) that change between builds, so there is no stable id to allowlist
     /// here without a broad `com.todesktop.` prefix that would also prime unrelated ToDesktop apps.
@@ -77,7 +82,8 @@ nonisolated enum BrowserAppDetector {
         "com.microsoft.vscodeinsiders",  // VS Code - Insiders
         "com.vscodium",                  // VSCodium (FOSS VS Code build)
         "md.obsidian",                   // Obsidian (Electron, CodeMirror 6 editor) — #791
-        "org.whispersystems.signal-desktop"  // Signal Desktop (Electron chat composer)
+        "org.whispersystems.signal-desktop",  // Signal Desktop (Electron chat composer)
+        "com.tinyspeck.slackmacgap"           // Slack (Electron chat composer) — #756, #776, #822
     ]
 
     private static let codexDesktopBundleIdentifier = "com.openai.codex"
