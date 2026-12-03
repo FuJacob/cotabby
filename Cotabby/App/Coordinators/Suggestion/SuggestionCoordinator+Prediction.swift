@@ -150,17 +150,30 @@ extension SuggestionCoordinator {
         guard SuggestionRequestFactory.shouldGenerateSuggestion(
             for: rawContext.precedingText,
             trailingText: rawContext.trailingText,
-            suggestWithinWords: settingsSnapshot.suggestWithinWords
+            suggestWithinWords: settingsSnapshot.suggestWithinWords,
+            suppressedTriggerPrefixes: settingsSnapshot.suppressedTriggerPrefixes
         ) else {
             // A visual-context refresh may ask for new work while a valid tail is visible.
-            // The boundary preference quiets new suggestions without interrupting type-through.
+            // The boundary preference quiets new suggestions without interrupting type-through,
+            // while `reconcileActiveSession` immediately retires a session that entered a
+            // suppressed trigger token.
             if interactionState.activeSession != nil {
                 reconcileActiveSession(with: snapshot)
             } else {
                 let isEmpty = rawContext.precedingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                retireSuggestion(reason: isEmpty
-                    ? "Overlay hidden because the field has no typed text yet."
-                    : "Overlay hidden while waiting for a word boundary or because the caret is inside a word.")
+                let isTriggerSuppressed = TriggerPrefixSuppressionPolicy.isSuppressed(
+                    precedingText: rawContext.precedingText,
+                    prefixes: settingsSnapshot.suppressedTriggerPrefixes
+                )
+                let hideReason: String
+                if isEmpty {
+                    hideReason = "Overlay hidden because the field has no typed text yet."
+                } else if isTriggerSuppressed {
+                    hideReason = "Overlay hidden because the active token starts with a suppressed trigger prefix."
+                } else {
+                    hideReason = "Overlay hidden while waiting for a word boundary or because the caret is inside a word."
+                }
+                retireSuggestion(reason: hideReason)
             }
             return false
         }
@@ -277,8 +290,10 @@ extension SuggestionCoordinator {
         // little text) or suppress (typo gate). The post-publish regeneration still runs the full
         // gate with its correction semantics; declining here only skips the speculation.
         guard SuggestionRequestFactory.shouldGenerateSuggestion(
-            for: optimistic.precedingText, trailingText: optimistic.trailingText,
-            suggestWithinWords: settingsSnapshot.suggestWithinWords
+            for: optimistic.precedingText,
+            trailingText: optimistic.trailingText,
+            suggestWithinWords: settingsSnapshot.suggestWithinWords,
+            suppressedTriggerPrefixes: settingsSnapshot.suppressedTriggerPrefixes
         ) else {
             return
         }
@@ -347,7 +362,9 @@ extension SuggestionCoordinator {
             after: rawContext, precedingText: session.precedingTextOnceTypedThrough
         )
         guard SuggestionRequestFactory.shouldGenerateSuggestion(
-            for: optimistic.precedingText, trailingText: optimistic.trailingText
+            for: optimistic.precedingText,
+            trailingText: optimistic.trailingText,
+            suppressedTriggerPrefixes: settingsSnapshot.suppressedTriggerPrefixes
         ) else { return }
         hasPrefetchedContinuation = true
 
@@ -1135,6 +1152,19 @@ extension SuggestionCoordinator {
             return
         }
 
+        // If AX published a token that starts with a suppressed trigger (for example after a
+        // Backspace back into `@alice` or a paste), retire the overlay immediately so Tab returns
+        // to the host app's popover.
+        if TriggerPrefixSuppressionPolicy.isSuppressed(
+            precedingText: rawContext.precedingText,
+            prefixes: settingsSnapshot.suppressedTriggerPrefixes
+        ) {
+            invalidateActiveSuggestion(
+                reason: "Overlay hidden because the active token starts with a suppressed trigger prefix."
+            )
+            return
+        }
+
         guard let reconciliation = interactionState.reconcileActiveSession(with: rawContext) else {
             invalidateActiveSuggestion(reason: "Overlay hidden because no ready suggestion remains.")
             return
@@ -1557,7 +1587,8 @@ extension SuggestionCoordinator {
 
         guard SuggestionAvailabilityEvaluator.shouldSchedulePredictionWhenVisualContextBecomesReady(
             focusSnapshot: snapshot,
-            matching: identity
+            matching: identity,
+            suppressedTriggerPrefixes: settingsSnapshot.suppressedTriggerPrefixes
         ) else {
             return
         }

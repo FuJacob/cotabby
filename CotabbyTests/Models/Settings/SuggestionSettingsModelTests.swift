@@ -100,6 +100,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.setMultiLineEnabled(true)
             model.setSuggestWithinWords(false)
             model.setShowFollowingWords(false)
+            model.setSuppressedTriggerPrefixes(["@", "#"])
             model.setEmojiPickerEnabled(false)
             model.setMacroExpansionEnabled(false)
             model.setPreferredEmojiSkinTone(.mediumDark)
@@ -150,6 +151,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertTrue(reloaded.isMultiLineEnabled)
         XCTAssertFalse(reloaded.suggestWithinWords)
         XCTAssertFalse(reloaded.showFollowingWords)
+        XCTAssertEqual(reloaded.suppressedTriggerPrefixes, ["@", "#"])
         XCTAssertFalse(reloaded.isEmojiPickerEnabled)
         XCTAssertFalse(reloaded.isMacroExpansionEnabled)
         XCTAssertEqual(reloaded.preferredEmojiSkinTone, .mediumDark)
@@ -218,6 +220,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setMultiLineEnabled(true)
         model.setSuggestWithinWords(false)
         model.setShowFollowingWords(false)
+        model.setSuppressedTriggerPrefixes(["#", "/"])
         model.setEmojiPickerEnabled(false)
         model.setMacroExpansionEnabled(false)
         model.setPreferredEmojiSkinTone(.mediumDark)
@@ -271,6 +274,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.isMultiLineEnabled, pristine.isMultiLineEnabled)
         XCTAssertEqual(model.suggestWithinWords, pristine.suggestWithinWords)
         XCTAssertEqual(model.showFollowingWords, pristine.showFollowingWords)
+        XCTAssertEqual(model.suppressedTriggerPrefixes, pristine.suppressedTriggerPrefixes)
         XCTAssertEqual(model.isEmojiPickerEnabled, pristine.isEmojiPickerEnabled)
         XCTAssertEqual(model.isMacroExpansionEnabled, pristine.isMacroExpansionEnabled)
         XCTAssertEqual(model.preferredEmojiSkinTone, pristine.preferredEmojiSkinTone)
@@ -912,6 +916,31 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.responseLanguages, LanguageCatalog.defaultLanguages)
     }
 
+    func test_suppressedTriggerPrefixes_addRemoveResetFunnelThroughNormalizationAndPublish() {
+        let model = makeModel()
+        var published: [[String]] = []
+        let subscription = model.snapshotPublisher.sink { published.append($0.suppressedTriggerPrefixes) }
+        defer { subscription.cancel() }
+
+        XCTAssertEqual(model.suppressedTriggerPrefixes, ["@"])
+        XCTAssertEqual(published, [["@"]])
+
+        model.addSuppressedTriggerPrefix("  #  ")
+        model.addSuppressedTriggerPrefix("#")
+        XCTAssertEqual(model.suppressedTriggerPrefixes, ["@", "#"])
+        XCTAssertEqual(model.domainSettings.completion.suppressedTriggerPrefixes, ["@", "#"])
+        XCTAssertEqual(published, [["@"], ["@", "#"]])
+
+        model.removeSuppressedTriggerPrefix("@")
+        model.removeSuppressedTriggerPrefix("#")
+        XCTAssertEqual(model.suppressedTriggerPrefixes, [])
+        XCTAssertEqual(makeModel().suppressedTriggerPrefixes, [], "An explicit empty list must persist")
+
+        model.resetSuppressedTriggerPrefixes()
+        XCTAssertEqual(model.suppressedTriggerPrefixes, TriggerPrefixSuppressionPolicy.defaultPrefixes)
+        XCTAssertEqual(published.last, ["@"])
+    }
+
     // MARK: - Clamps
 
     func test_setCustomWordCountRange_clampsAndOrders() {
@@ -1160,6 +1189,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setMultiLineEnabled(true)
         model.setSuggestWithinWords(false)
         model.setShowFollowingWords(true)
+        model.setSuppressedTriggerPrefixes(["@", "#"])
         model.setAutoAcceptTrailingPunctuation(false)
         model.setAddSpaceAfterAccept(true)
         model.setStreamSuggestionsWhileGenerating(true)
@@ -1196,6 +1226,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(published.isMultiLineEnabled, true)
         XCTAssertEqual(published.suggestWithinWords, false)
         XCTAssertEqual(published.showFollowingWords, true)
+        XCTAssertEqual(published.suppressedTriggerPrefixes, ["@", "#"])
         XCTAssertEqual(published.autoAcceptTrailingPunctuation, false)
         XCTAssertEqual(published.addSpaceAfterAccept, true)
         XCTAssertEqual(published.streamSuggestionsWhileGenerating, true)

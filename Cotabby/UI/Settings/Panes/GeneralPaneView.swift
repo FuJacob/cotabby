@@ -126,6 +126,14 @@ struct GeneralPaneView: View {
                 .settingsItem(.inlineMacros)
             }
 
+            // Chip editor for token prefixes (default `@`) where Cotabby steps aside so host
+            // popovers keep Tab. Suppresses its own title so the Section header carries it.
+            Section("Pause After Triggers") {
+                SuppressedTriggerPrefixesEditor(suggestionSettings: suggestionSettings, showsTitleHeader: false)
+                    .padding(.vertical, 6)
+                    .settingsItem(.suppressedTriggerPrefixes)
+            }
+
             #if DEBUG
             Section("Development") {
                 Toggle(isOn: suggestionSettings.binding(\.showDevelopmentDebugOverlays) { $0.setShowDevelopmentDebugOverlays($1) }) {

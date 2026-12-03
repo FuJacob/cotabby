@@ -21,21 +21,43 @@ enum SuggestionRequestFactory {
     private static let maxClipboardContextCharacters = 1_200
 
     /// Require at least one non-whitespace character so we don't suggest on a blank field.
-    /// The optional word-boundary preference gates new requests, never advancement of an already
-    /// visible tail. Sharing it here keeps ordinary and speculative generation in agreement.
+    /// The optional word-boundary preference and trigger-prefix suppression gate new requests,
+    /// never advancement of an already visible non-trigger tail. Sharing them here keeps ordinary
+    /// and speculative generation in agreement.
     /// Scripts without space-delimited words retain their normal completion path.
-    static func shouldGenerateSuggestion(for precedingText: String, suggestWithinWords: Bool = true) -> Bool {
+    static func shouldGenerateSuggestion(
+        for precedingText: String,
+        suggestWithinWords: Bool = true,
+        suppressedTriggerPrefixes: [String] = []
+    ) -> Bool {
         let trimmed = precedingText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty && (suggestWithinWords || CaretWordContext.unfinishedWord(in: precedingText) == nil)
+        guard !trimmed.isEmpty else { return false }
+        guard !TriggerPrefixSuppressionPolicy.isSuppressed(
+            precedingText: precedingText,
+            prefixes: suppressedTriggerPrefixes
+        ) else {
+            return false
+        }
+        return suggestWithinWords || CaretWordContext.unfinishedWord(in: precedingText) == nil
     }
 
-    /// The full pre-generation gate: some typed text (and, when the boundary preference asks for
-    /// it, a finished word), and a caret that is not parked inside a token (see
-    /// `CaretTokenPosition`), where any completion would duplicate or splice what follows.
+    /// The full pre-generation gate: some typed text (outside suppressed trigger tokens and, when
+    /// the boundary preference asks for it, after a finished word), and a caret that is not parked
+    /// inside a token (see `CaretTokenPosition`), where any completion would duplicate or splice
+    /// what follows.
     static func shouldGenerateSuggestion(
-        for precedingText: String, trailingText: String, suggestWithinWords: Bool = true
+        for precedingText: String,
+        trailingText: String,
+        suggestWithinWords: Bool = true,
+        suppressedTriggerPrefixes: [String] = []
     ) -> Bool {
-        guard shouldGenerateSuggestion(for: precedingText, suggestWithinWords: suggestWithinWords) else { return false }
+        guard shouldGenerateSuggestion(
+            for: precedingText,
+            suggestWithinWords: suggestWithinWords,
+            suppressedTriggerPrefixes: suppressedTriggerPrefixes
+        ) else {
+            return false
+        }
         return !CaretTokenPosition.isInsideToken(precedingText: precedingText, trailingText: trailingText)
     }
 

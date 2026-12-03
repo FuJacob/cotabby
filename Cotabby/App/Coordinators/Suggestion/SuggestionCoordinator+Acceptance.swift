@@ -251,7 +251,9 @@ extension SuggestionCoordinator {
                 after: rawContext, inserting: insertionText
             )
             if SuggestionRequestFactory.shouldGenerateSuggestion(
-                for: expected.precedingText, suggestWithinWords: settingsSnapshot.suggestWithinWords
+                for: expected.precedingText,
+                suggestWithinWords: settingsSnapshot.suggestWithinWords,
+                suppressedTriggerPrefixes: settingsSnapshot.suppressedTriggerPrefixes
             ) {
                 armPostExhaustionAcceptance()
             }

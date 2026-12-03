@@ -546,4 +546,30 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.coordinator.state, .idle)
         XCTAssertNil(rig.interactionState.activeSession)
     }
+
+    // MARK: - Trigger prefix suppression
+
+    func test_typingSuppressedTriggerPrefixInvalidatesActiveSessionEvenWhenGhostMatches() {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hey "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suppressedTriggerPrefixes: ["@"])
+        ))
+        // Even if the active ghost text starts with `@`, typing `@` must retire the session so
+        // `overlayState` goes hidden and `InputMonitor` immediately releases `Tab` to the host.
+        startVisibleSession(in: rig, fullText: "@everyone, let's sync")
+
+        let consumed = rig.coordinator.handleInputEvent(
+            CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "@")
+        )
+
+        XCTAssertFalse(consumed)
+        XCTAssertNil(rig.interactionState.activeSession)
+        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
+        XCTAssertEqual(
+            rig.overlayController.hideReasons.last,
+            "Overlay hidden because the active token starts with a suppressed trigger prefix."
+        )
+        XCTAssertEqual(rig.coordinator.state, .idle, "Trigger suppression must not enter .disabled")
+        XCTAssertEqual(rig.visualContext.cancelCount, 0, "Trigger suppression must keep field context warm")
+    }
 }

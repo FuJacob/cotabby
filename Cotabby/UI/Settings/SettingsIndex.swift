@@ -22,6 +22,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case suggestWithinWords
     case predictAheadWhileTyping
     case showFollowingWords
+    case suppressedTriggerPrefixes
     case inlineMacros
     case onboarding
     case resetAllSettings
@@ -122,6 +123,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .predictAheadWhileTyping: return "Predict Ahead While Typing"
         case .suggestWithinWords: return "Suggest while typing a word"
         case .showFollowingWords: return "Show following words"
+        case .suppressedTriggerPrefixes: return "Pause After Triggers"
         case .acceptPunctuation: return "Accept Punctuation With Word"
         case .addSpaceAfterAccept: return "Add Space After Accepting"
         case .inlineMacros: return "Inline Macros"
@@ -212,6 +214,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .predictAheadWhileTyping: return "bolt.horizontal.circle"
         case .suggestWithinWords: return "text.cursor"
         case .showFollowingWords: return "text.word.spacing"
+        case .suppressedTriggerPrefixes: return "at.circle"
         case .acceptPunctuation: return "textformat.abc"
         case .addSpaceAfterAccept: return "space"
         case .inlineMacros: return "slash.circle"
@@ -298,7 +301,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         #endif
         case .enableGlobally, .useScreenContext, .openAtLogin, .includeClipboardContext, .includeAppContext,
              .allowMultiLine, .suggestWithinWords, .predictAheadWhileTyping, .showFollowingWords,
-             .inlineMacros, .onboarding, .resetAllSettings:
+             .suppressedTriggerPrefixes, .inlineMacros, .onboarding, .resetAllSettings:
             return .general
         case .suggestionDisplay, .streamWhileGenerating, .fadeInSuggestions, .showFieldIndicator,
              .showWordCount, .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle,
@@ -344,6 +347,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .predictAheadWhileTyping: return "Keep on-device predictions ready through matching typing for a faster pause."
         case .suggestWithinWords: return "Show new suggestions inside a word, or wait for a space or punctuation."
         case .showFollowingWords: return "Preview the following phrase, or reveal one word at a time as you type or accept."
+        case .suppressedTriggerPrefixes:
+            return "Pause suggestions while typing tokens starting with prefixes like @, #, /, or :."
         case .acceptPunctuation: return "Also accept trailing commas and periods with a word."
         case .addSpaceAfterAccept: return "Add a space when an accept finishes a word."
         case .inlineMacros: return "Type / for dates, math, units, currency, and randoms."
@@ -463,6 +468,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .showFollowingWords:
             return ["following words", "next words", "phrase preview", "one word", "word at a time",
                     "preview length", "quiet", "distraction", "autocomplete"]
+        case .suppressedTriggerPrefixes:
+            return ["@", "mention", "mentions", "slack", "trigger", "triggers", "prefix", "prefixes",
+                    "pause", "suppress", "tab", "popover", "hashtag", "slash", "colon"]
         case .addSpaceAfterAccept:
             return ["space", "spacebar", "trailing space", "auto space", "add space",
                     "accept", "after accept", "whitespace", "gap", "separator"]

@@ -321,7 +321,13 @@ final class CotabbyAppEnvironment {
             focusModel: focusModel,
             inputMonitor: inputMonitor,
             inserter: suggestionInserter,
-            isEnabled: { suggestionSettings.isEmojiPickerEnabled },
+            isEnabled: {
+                suggestionSettings.isEmojiPickerEnabled
+                    && !TriggerPrefixSuppressionPolicy.suppressesInlineTrigger(
+                        ":",
+                        prefixes: suggestionSettings.suppressedTriggerPrefixes
+                    )
+            },
             emojiPreferences: { suggestionSettings.emojiVariantPreferences },
             emojiUsage: { emojiUsageStore.snapshot() },
             recordEmojiUsage: { emojiUsageStore.record(alias: $0) }
@@ -335,7 +341,13 @@ final class CotabbyAppEnvironment {
             focusModel: focusModel,
             inputMonitor: inputMonitor,
             inserter: suggestionInserter,
-            isEnabled: { suggestionSettings.isMacroExpansionEnabled },
+            isEnabled: {
+                suggestionSettings.isMacroExpansionEnabled
+                    && !TriggerPrefixSuppressionPolicy.suppressesInlineTrigger(
+                        "/",
+                        prefixes: suggestionSettings.suppressedTriggerPrefixes
+                    )
+            },
             acceptKeyLabel: {
                 suggestionSettings.emojiPickerAcceptKeyLabel(
                     forBundleIdentifier: focusModel.snapshot.bundleIdentifier
