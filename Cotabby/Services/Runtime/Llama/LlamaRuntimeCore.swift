@@ -261,7 +261,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         kind: String
     ) throws -> PreparedPrompt {
         guard let preparedRuntime else {
-            throw LlamaRuntimeError.unavailable("The llama model is not loaded.")
+            throw LlamaRuntimeError.modelNotLoaded
         }
 
         let promptBytes = Array(prompt.utf8)

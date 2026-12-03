@@ -226,6 +226,9 @@ struct ResolvedLlamaRuntime: Equatable, Sendable {
 /// Runtime failures surfaced before or during in-process generation.
 enum LlamaRuntimeError: LocalizedError {
     case unavailable(String)
+    /// The core holds no model. Distinct from `unavailable` because the manager reacts to it:
+    /// it means the manager's own record of a loaded model is stale, so it reloads next time.
+    case modelNotLoaded
     case cancelled
     case generationFailed(String)
 
@@ -233,6 +236,8 @@ enum LlamaRuntimeError: LocalizedError {
         switch self {
         case .unavailable(let message), .generationFailed(let message):
             return message
+        case .modelNotLoaded:
+            return "The llama model is not loaded."
         case .cancelled:
             return "Runtime work was cancelled."
         }
