@@ -565,8 +565,8 @@ private struct InlinePredictionReminderCard: View {
                 .font(.subheadline.weight(.medium))
 
             Text(
-                "macOS still shows its own gray inline predictions, and they take Tab too. "
-                    + SystemKeyboardSettingsLabels.current.turnOffInstruction
+                "macOS inline predictions still take Tab too. "
+                    + SystemKeyboardSettingsLabels.current.briefTurnOffInstruction
             )
             .font(.caption)
             .foregroundStyle(.secondary)
