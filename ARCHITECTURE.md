@@ -52,10 +52,10 @@ These rules explain most of the structure:
   reconciliation, layout, and low-level bridging helpers.
 - [CotabbyTests](CotabbyTests): unit tests and microbenchmarks, with emphasis on pure Support and
   Models behavior.
-- CotabbyInference: the llama.cpp Swift wrapper consumed from an external SwiftPM package; native
-  code is not vendored here. The mid-word anchoring needs a required-prefix constraint that is not in
-  `FuJacob/cotabbyinference` main yet, so the package resolves from the `feat/required-prefix` branch
-  of the `Mason363/cotabbyinference` fork that adds it; the pin returns to main once it lands there.
+- CotabbyInference: the llama.cpp Swift wrapper consumed from an external SwiftPM package
+  (`FuJacob/cotabbyinference`), pinned to an exact revision in `project.yml` and in
+  `scripts/prepare_cotabby_workspace.sh`; native code is not vendored here. Native API changes land
+  upstream first, then both pins move together.
 
 [SOURCE_LAYOUT.md](SOURCE_LAYOUT.md) expands this map into the canonical nested source and test
 layout. Child folders name stable responsibilities inside a subsystem; they do not create Swift
@@ -179,6 +179,63 @@ acceptance. When rapid Tab presses cross the exhausted-tail regeneration gap,
 PostExhaustionAcceptanceState can queue at most one unseen accept and has a generation-keyed backstop
 that returns Tab ownership to the host. Corrections commit atomically rather than exposing partial
 acceptance.
+
+### Unfinished-Word Interaction
+
+- `Support/Suggestion/Request/CaretWordContext.swift` distinguishes a still-typed token from a
+  delimiter-committed word. `TypoGate` and the correction replacement planner consume this value;
+  pausing alone never makes correction eligible.
+- `Support/Suggestion/Output/CompletionSeamGuard.swift` returns the same presentation decision for
+  streamed and final output: wait for the first word, reject a malformed join, show a word ending,
+  or show a phrase. A recognized completed word keeps its following phrase even from a one-letter
+  prefix; unknown names and jargon can still show a conservative word ending.
+- `Support/Suggestion/Request/SuggestionRequestFactory.swift` applies the optional
+  `suggestWithinWords` preference to new ordinary and speculative requests. The completion settings
+  domain persists the choice, while active sessions remain free to follow matching typing.
+- `Services/Suggestion/State/SuggestionInteractionState.swift` holds a narrow range of typed
+  characters awaiting Accessibility publication. `SuggestionSessionReconciler` tolerates only an
+  older matching prefix during this handoff, so a typed space preserves the following words without
+  treating unrelated edits as acceptance. Correction sessions never participate in type-through.
+- `Models/Suggestion/Session/ActiveSuggestionSession.swift` separates the full prediction from
+  the visible acceptance boundary. An uncertain word ending can retain following words without
+  offering them early. The `showFollowingWords` completion preference uses the same boundary to
+  show one word at a time; even full acceptance inserts only the current visible offer. Matching
+  typing consumes the buffered prediction, while streaming may extend it without revising it.
+- `Support/Suggestion/Session/SuggestionContinuationPlan.swift` constructs hypothetical completed
+  or corrected text and its exact publication target. A virtual separating space asks for the
+  next words rather than another ending; it never edits the host field. The coordinator's
+  `+Continuation.swift` owns one cancellable lookahead and attaches it to a terminal word ending,
+  or holds it behind a correction until the editor publishes that correction. The live context
+  buffer remains anchored to observed text throughout this work.
+  Additional preaccept lookahead is limited to on-device engines; configured endpoints retain
+  already-generated phrases but do not receive the new hypothetical-edit requests.
+- `Support/Spelling/WordPrefixIndex.swift` supplies immutable exact-prefix candidates and bounded
+  document/glossary vocabulary. `SymSpellCorrector` builds its index on the existing background
+  dictionary queue; fallback never uses spelling edit distance or changes typed letters.
+- `Support/Suggestion/Streaming/TypingCadence.swift` measures recent inter-letter intervals and
+  controls presentation timing independently of generation debounce. `SuggestionStreamingState`
+  memoizes exact-word checks and closes the stream when a final result arrives.
+- `Support/Suggestion/Streaming/TypingPredictionCandidate.swift` tracks matching typed characters
+  against one on-device request and validates their exact Accessibility publication before rebasing
+  the remaining text. `SuggestionCoordinator+TypingPrediction.swift` owns that candidate and its
+  expiry timer. The default-on `predictAheadWhileTyping` setting controls retention independently
+  of streaming display; disabling it cancels retained work through the settings snapshot lifecycle.
+- `Support/Suggestion/Session/SuggestionDismissalMemory.swift` remembers explicit dismissal for at
+  most 15 seconds in the same field and text context. It is bounded and never persisted.
+- `App/Coordinators/Suggestion/SuggestionCoordinator+WordCompletion.swift` adapts these pure values
+  to the existing spell checker, dictionaries, settings, and cancellable presentation work.
+
+Direct tests mirror those folders. `SuggestionCoordinatorWordCompletionTests` replays pauses after
+individual letters, malformed streams, fallback acceptance, dismissal/cache behavior, and cancellation
+against the actual coordinator with synthetic OS and engine boundaries. The phrase accuracy replay
+uses the committed typo gate and final display policy, but deliberately excludes local fallback so
+its score remains attributable to the model. Timing replay and coordinator interaction tests cover
+presentation and acceptance separately; model-only scores do not represent the complete experience.
+`SuggestionCoordinatorContinuityTests` covers buffered acceptance, hidden streaming growth, cached
+word restoration, correction publication, and late cancellation. `TypingExperienceEvalTests` drives
+the production coordinator with the real local engine and a synthetic editor, recording visible
+and buffered text plus actual requests in `build/eval/typing-experience.json`. It does not measure
+third-party editor AX behavior or visual placement.
 
 ## Focus and Accessibility
 
@@ -426,6 +483,23 @@ because the rest of a field is often a quoted thread. History shapes suggestions
 knows how a phrase ends. Both are on-device only: the provider returns nothing
 for the endpoint, the request factory drops examples for it, and the router refuses to send any
 request that still carries them.
+
+### Conversation Context Freshness
+
+- `Support/Focus/FocusedInputPollingSignature.swift` distinguishes navigation using live URL, title,
+  placeholder and field geometry, while ignoring typing and volatile AX wrapper tokens. The focus
+  resolver reads these facts before comparing sessions; surface metadata is not frozen in a cache.
+- `FocusedInputSessionIdentity` in `Models/Focus/FocusModels.swift` carries that boundary through
+  generation, acceptance and speculative work. Prediction memory has a session key separate from
+  the geometry/style key so another conversation cannot restore an old suggestion.
+- `VisualContextCoordinator` refreshes both backend profiles using their existing capture limits.
+  Excerpts expire six seconds after capture starts, even while OCR is pending. Navigation clears
+  the published excerpt immediately, and invalidation retires predictions conditioned on it.
+- `Support/Context/FocusedFieldScreenRegion.swift` keeps the focused field out of that signal: its
+  OCR lines never enter the excerpt and its pixels never miss the OCR cache, so typing is not
+  mistaken for a changed screen while a different conversation still is.
+  `Support/Context/VisualContextExcerptStability.swift` does the same for OCR jitter on unchanged
+  pixels: a near-identical refresh keeps the excerpt in use byte-identical.
 
 ## Presentation and Sibling Features
 

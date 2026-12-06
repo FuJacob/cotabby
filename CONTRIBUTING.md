@@ -261,6 +261,9 @@ instrumentation stores no prompts or typed text. Eval reports contain their synt
 generated suggestions; the existing `-cotabby-debug` LLM I/O log still records prompts/completions
 as documented in [AGENTS.md](AGENTS.md). No new background writing-history collection is enabled.
 
+The Python-driven phrase benchmark, shipping-catalog screen, and candidate-model qualification
+harnesses are documented in [EVALS.md](EVALS.md).
+
 ### Paired CotabbyInference Changes
 
 `project.yml` pins CotabbyInference to an exact upstream revision, so `Cotabby.xcodeproj` builds on
@@ -337,3 +340,13 @@ PRs into `main` run:
 
 If CI fails because of your change, fix the root cause in the same PR. If the failure is unrelated
 infrastructure noise, note that clearly in the PR description.
+
+## Releasing
+
+Push a `v<version>` tag to run the Release workflow, or dispatch it with `release_version` and
+`publish: false` to validate packaging without publishing. It runs
+`scripts/prepare_cotabby_workspace.sh` (so releases compile against the same pinned packages as CI),
+builds the production `Cotabby` scheme, signs, notarizes and staples the DMG, then publishes the
+signed Sparkle appcast, GitHub release, Pages site, and Homebrew cask. The version comes from the
+tag and the build number from the workflow run. `Cotabby Dev` has its own identity and never
+ships Sparkle.
