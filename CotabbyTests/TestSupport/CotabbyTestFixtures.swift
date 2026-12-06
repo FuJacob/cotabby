@@ -270,7 +270,7 @@ enum CotabbyTestFixtures {
         isTemporarilyPaused: Bool = false,
         disabledAppBundleIdentifiers: Set<String> = [],
         suggestInIntegratedTerminals: Bool = false,
-        isLowPowerModeAutoDisableEnabled: Bool = true,
+        isLowPowerModeAutoDisableEnabled: Bool = false,
         selectedEngine: SuggestionEngineKind = .llamaOpenSource,
         selectedWordCountPreset: SuggestionWordCountPreset = .sevenToTwelve,
         isUsingCustomWordCountRange: Bool = false,
