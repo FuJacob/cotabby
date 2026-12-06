@@ -1,0 +1,27 @@
+CONTRIBUTING.md
+  s_593e343bc7b5af::t_95021c27f6a09b 264-266
+  s_593e343bc7b5af::t_8eb1801914b395 343-352
+ARCHITECTURE.md
+  s_593e343bc7b5af::t_2636a0f14a1087 183-239
+  s_593e343bc7b5af::t_253058456a53ad 487-502
+  s_593e343bc7b5af::t_a7ea46cc8b5dde 55-58
+  s_593e343bc7b5af::t_cf73fe3252780a 503
+EVALS.md
+  s_593e343bc7b5af::t_822d536440b68d 1-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ef93b2d84dc9cf3ec622ff0a6341f673c323b30f",
+  "prompts": {},
+  "sessions": {
+    "s_593e343bc7b5af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87445a0b-ad8f-464e-a91f-7f66e13ae5e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
