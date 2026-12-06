@@ -1,0 +1,23 @@
+Cotabby/Support/Onboarding/SystemKeyboardSettingsLabels.swift
+  s_3562286091d996::t_d77dfcc774d2ac 27,33-39
+Cotabby/UI/MenuBar/MenuBarView.swift
+  s_3562286091d996::t_d735d03a4f2330 568-569
+CotabbyTests/Support/Onboarding/SystemKeyboardSettingsLabelsTests.swift
+  s_3562286091d996::t_ba742ad6862c0b 17-21,32-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7abfae725bc0250688675ccf9bf26e3b18cd5457",
+  "prompts": {},
+  "sessions": {
+    "s_3562286091d996": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "de03ac98-b00b-4a19-8cff-683bc347675f",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
