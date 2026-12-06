@@ -1,0 +1,25 @@
+.github/workflows/xcodegen.yml
+  s_7e296ed4b58c45::t_2061cee167860a 12-24,38-41,50,52-71,73,85-86
+CONTRIBUTING.md
+  s_7e296ed4b58c45::t_0a0975d2dedcaa 37-41,94-99
+"Cotabby.xcodeproj/xcshareddata/xcschemes/Cotabby Dev.xcscheme"
+  s_7e296ed4b58c45::t_9189aa5d59fdad 8
+Cotabby.xcodeproj/xcshareddata/xcschemes/Cotabby.xcscheme
+  s_7e296ed4b58c45::t_31998bfab6f5c7 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "634a083c9b3e8dbb7c752617f76e7faf6e9f9f5e",
+  "prompts": {},
+  "sessions": {
+    "s_7e296ed4b58c45": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "65f63c9f-3a58-4ad9-9103-dfe422ccf396",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
