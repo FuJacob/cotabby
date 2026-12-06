@@ -93,7 +93,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.setOfferTypoCorrections(true)
             model.setAutomaticallyFixTypos(true)
             model.setPerformanceTrackingEnabled(true)
-            model.setLowPowerModeAutoDisableEnabled(false)
+            model.setLowPowerModeAutoDisableEnabled(true)
             model.setMenuBarIconVisible(false)
             model.setMenuBarWordCountVisible(false)
             model.setMirrorPreference(.alwaysMirror)
@@ -143,7 +143,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertTrue(reloaded.offerTypoCorrections)
         XCTAssertTrue(reloaded.automaticallyFixTypos)
         XCTAssertTrue(reloaded.isPerformanceTrackingEnabled)
-        XCTAssertFalse(reloaded.isLowPowerModeAutoDisableEnabled)
+        XCTAssertTrue(reloaded.isLowPowerModeAutoDisableEnabled)
         XCTAssertFalse(reloaded.isMenuBarIconVisible)
         XCTAssertFalse(reloaded.isMenuBarWordCountVisible)
         XCTAssertEqual(reloaded.mirrorPreference, .alwaysMirror)
@@ -212,7 +212,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setOfferTypoCorrections(false)
         model.setAutomaticallyFixTypos(true)
         model.setPerformanceTrackingEnabled(true)
-        model.setLowPowerModeAutoDisableEnabled(false)
+        model.setLowPowerModeAutoDisableEnabled(true)
         model.setMenuBarWordCountVisible(false)
         model.setMirrorPreference(.alwaysMirror)
         model.setMultiLineEnabled(true)
@@ -533,7 +533,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
             label: "Return"
         )
         model.setSuggestInIntegratedTerminals(true)
-        model.setLowPowerModeAutoDisableEnabled(false)
+        model.setLowPowerModeAutoDisableEnabled(true)
 
         XCTAssertEqual(latest, model.snapshot)
         // Guards against the comparison passing only because nothing above reached the snapshot.
@@ -1119,9 +1119,9 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(snapshots.last?.isUsingCustomWordCountRange, true)
 
         // The fourth grouped publisher must map to the matching snapshot field.
-        XCTAssertEqual(snapshots.last?.isLowPowerModeAutoDisableEnabled, true)
-        model.setLowPowerModeAutoDisableEnabled(false)
         XCTAssertEqual(snapshots.last?.isLowPowerModeAutoDisableEnabled, false)
+        model.setLowPowerModeAutoDisableEnabled(true)
+        XCTAssertEqual(snapshots.last?.isLowPowerModeAutoDisableEnabled, true)
     }
 
     func test_snapshot_reflectsDisabledBundlesAndExtendedContext() {
@@ -1171,7 +1171,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setExtendedContext("notes")
         model.setSuggestInIntegratedTerminals(true)
         model.setSurfaceContextEnabled(false)
-        model.setLowPowerModeAutoDisableEnabled(false)
+        model.setLowPowerModeAutoDisableEnabled(true)
         model.setUsingCustomWordCountRange(true)
         model.setCustomWordCountRange(low: 3, high: 9)
 
@@ -1206,7 +1206,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(published.extendedContext, "notes")
         XCTAssertEqual(published.suggestInIntegratedTerminals, true)
         XCTAssertEqual(published.isSurfaceContextEnabled, false)
-        XCTAssertEqual(published.isLowPowerModeAutoDisableEnabled, false)
+        XCTAssertEqual(published.isLowPowerModeAutoDisableEnabled, true)
         XCTAssertEqual(published.isUsingCustomWordCountRange, true)
         XCTAssertEqual(published.customWordCountRange, SuggestionWordRange(lowWords: 3, highWords: 9))
     }

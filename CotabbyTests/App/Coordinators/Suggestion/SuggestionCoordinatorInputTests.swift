@@ -438,7 +438,9 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
     // MARK: - Low Power Mode changes
 
     func test_lowPowerModePublisher_disablesPipelineWhenActiveAndAutoDisableEnabled() {
-        let rig = retained(makeCoordinatorRig())
+        let rig = retained(makeCoordinatorRig(
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(isLowPowerModeAutoDisableEnabled: true)
+        ))
 
         rig.lowPowerModeProvider.setLowPowerModeEnabled(true)
 
@@ -457,7 +459,9 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
     }
 
     func test_lowPowerModePublisher_reenablesPipelineWhenModeTurnsOff() {
-        let rig = retained(makeCoordinatorRig())
+        let rig = retained(makeCoordinatorRig(
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(isLowPowerModeAutoDisableEnabled: true)
+        ))
         rig.lowPowerModeProvider.setLowPowerModeEnabled(true)
 
         rig.lowPowerModeProvider.setLowPowerModeEnabled(false)
