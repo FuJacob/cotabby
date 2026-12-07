@@ -21,6 +21,10 @@ nonisolated struct AcceptTapLifecycle: Equatable {
 
         static let suggestion = Reasons(rawValue: 1 << 0)
         static let emojiCapture = Reasons(rawValue: 1 << 1)
+        /// A live suggestion routed to an external editor (Neovim). Kept separate from
+        /// `.suggestion` because the AX coordinator is intentionally inactive inside terminals;
+        /// neither feature may release the tap while the other still needs it.
+        static let externalBridge = Reasons(rawValue: 1 << 2)
     }
 
     nonisolated enum Phase: Equatable {
@@ -73,7 +77,8 @@ nonisolated struct AcceptTapLifecycle: Equatable {
     /// on it. False the moment the tap stops being wanted, so the observer resumes passing keys
     /// through immediately.
     var ownsAcceptKeys: Bool {
-        phase == .intercepting && reasons.contains(.suggestion)
+        guard phase == .intercepting else { return false }
+        return reasons.contains(.suggestion) || reasons.contains(.externalBridge)
     }
 
     /// Whether an installed tap is meant to be enabled. Distinguishes an intentional pause from

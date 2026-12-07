@@ -30,6 +30,10 @@ enum BaseCompletionPromptRenderer {
         visualContextSummary: String? = nil,
         surfaceContext: SurfaceContext? = nil,
         historyExamples: [String] = [],
+        /// Bounded earlier conversation supplied by an external-editor plugin (OpenCode). It is
+        /// reference material the model conditions on, never text the user typed at the caret.
+        /// Nil everywhere except the bridge, so the AX path's prompts are byte-identical.
+        conversationContext: String? = nil,
         usesCompactSurfaceContext: Bool = false,
         contextBudget: Int = defaultContextBudget,
         maxScreenCharacters: Int = 4000,
@@ -78,6 +82,17 @@ enum BaseCompletionPromptRenderer {
         }
         if let history = Self.historySection(historyExamples) {
             sections.append(history)
+        }
+        // Earlier turns from the chat/editor surface the user is writing in. This is situational
+        // context, not text to continue: it sits above the caret prefix and its own label keeps a
+        // base model from copying it as prose.
+        if let conversation = Self.nonEmpty(conversationContext) {
+            sections.append(Self.contextSection(
+                "conversation",
+                "Earlier in this conversation: \(conversation)",
+                priority: 46,
+                maxChars: 2400
+            ))
         }
         let followingText = String(trailingText.prefix(max(0, maxSuffixCharacters)))
         if !followingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

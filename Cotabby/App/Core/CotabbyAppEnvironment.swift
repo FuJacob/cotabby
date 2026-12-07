@@ -35,6 +35,9 @@ final class CotabbyAppEnvironment {
     private let keyboardInputSourceMonitor: KeyboardInputSourceMonitor
     private let clipboardContextProvider: ClipboardContextProvider
     let suggestionCoordinator: SuggestionCoordinator
+    /// Neovim (external editor) bridge. Constructed with the same composed `SuggestionGenerating`
+    /// the coordinator uses, so the plugin gets identical engines, settings, and prompt budgets.
+    let externalEditorBridge: ExternalEditorBridgeCoordinator
     private let emojiPickerController: EmojiPickerController
     private let macroController: MacroController
     let inlineCommandCoordinator: InlineCommandCoordinator
@@ -311,6 +314,33 @@ final class CotabbyAppEnvironment {
             historyProvider: typingHistoryStore
         )
 
+        // The external-editor bridge is intentionally a sibling to the suggestion coordinator, not
+        // a mode of it. It consumes the same composed engine but never the AX/overlay machinery.
+        let externalEditorBridge = ExternalEditorBridgeCoordinator(
+            engine: suggestionEngine,
+            settings: suggestionSettings,
+            configuration: configuration,
+            focusProvider: focusModel,
+            inputMonitor: inputMonitor,
+            statusProvider: { [weak suggestionSettings, weak runtimeModel] in
+                let snapshot = suggestionSettings?.snapshot
+                let reason: String?
+                if snapshot?.isTemporarilyPaused == true {
+                    reason = "paused"
+                } else if snapshot?.isGloballyEnabled == false {
+                    reason = "disabled"
+                } else {
+                    reason = nil
+                }
+                return ExternalEditorStatus(
+                    enabled: snapshot?.isGloballyEnabled ?? false,
+                    engine: snapshot?.selectedEngine.rawValue ?? "unknown",
+                    model: runtimeModel?.selectedModelFilename,
+                    reason: reason
+                )
+            }
+        )
+
         // The emoji picker is a sibling to the suggestion coordinator. It reuses the input monitor,
         // focus model, and inserter, but owns its own trigger state machine and floating panel.
         let emojiPickerController = EmojiPickerController(
@@ -370,6 +400,7 @@ final class CotabbyAppEnvironment {
         self.keyboardInputSourceMonitor = keyboardInputSourceMonitor
         self.clipboardContextProvider = clipboardContextProvider
         self.suggestionCoordinator = suggestionCoordinator
+        self.externalEditorBridge = externalEditorBridge
         self.emojiPickerController = emojiPickerController
         self.macroController = macroController
         self.inlineCommandCoordinator = inlineCommandCoordinator
