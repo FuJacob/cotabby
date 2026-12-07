@@ -200,6 +200,29 @@ final class FoundationModelPromptRendererTests: XCTestCase {
         XCTAssertFalse(FoundationModelPromptRenderer.prompt(for: request).contains("Earlier conversation"))
     }
 
+    /// Apple shares one 4,096-token window between instructions, prompt, and response. A
+    /// 2,400-character Chinese reference costs roughly one token per character, not the ~600 the
+    /// Latin word heuristic reports, so the renderer must trim it against the assembled payload.
+    func test_prompt_boundsConversationContextToTheSharedContextWindow() {
+        let prefix = String(repeating: "字", count: 2_500)
+        let conversation = String(repeating: "会", count: 2_400)
+        let request = makeRequest(prefixText: prefix, conversationContext: conversation)
+
+        let prompt = FoundationModelPromptRenderer.prompt(for: request)
+        let instructions = FoundationModelPromptRenderer.sessionInstructions(for: request)
+        let estimate = FoundationModelPromptRenderer.generousTokenCount(instructions + "\n" + prompt)
+
+        XCTAssertLessThanOrEqual(estimate, 4_096, "the assembled Apple payload must fit the shared window")
+        XCTAssertTrue(prompt.contains("Earlier conversation"))
+        let retainedReferenceCharacters = prompt.filter { $0 == "会" }.count
+        XCTAssertGreaterThan(retainedReferenceCharacters, 0)
+        XCTAssertLessThan(
+            retainedReferenceCharacters,
+            conversation.count,
+            "the reference must be trimmed rather than pushed past the window"
+        )
+    }
+
     /// Each surface fact is independent: a surface with only a placeholder contributes one line.
     func test_prompt_surfaceContextOmitsMissingFacts() {
         let request = makeRequest(

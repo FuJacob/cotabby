@@ -209,9 +209,13 @@ final class ExternalEditorBridgeCoordinator {
             scheduleGeneration(clientID: clientID, sequence: context.sequence)
 
         case .acceptRequest(let sequence, let mode):
-            guard isBridgeEligible else {
+            guard isBridgeEligible,
+                  !settings.isApplicationDisabled(
+                      bundleIdentifier: clients[clientID]?.hostBundleIdentifier
+                  )
+            else {
                 server?.send(
-                    .error(code: "disabled", message: "Cotabby is disabled", sequence: sequence),
+                    .error(code: "disabled", message: "Cotabby is disabled for this app", sequence: sequence),
                     to: clientID
                 )
                 return
@@ -273,6 +277,14 @@ final class ExternalEditorBridgeCoordinator {
         let focus = focusProvider.snapshot
         let bundleIdentifier = context.bundleIdentifier ?? focus.bundleIdentifier ?? ""
         let applicationName = context.applicationName ?? focus.applicationName
+        // Disabled Apps is a product-level opt-out ("Cotabby won't autocomplete in these apps").
+        // The bridge runs before the native per-app gate, so it has to honour the list itself.
+        guard !settings.isApplicationDisabled(
+            bundleIdentifier: state.hostBundleIdentifier ?? bundleIdentifier
+        ) else {
+            hideOutward(clientID: clientID, reason: "disabledApp")
+            return
+        }
         state.generation &+= 1
         clients[clientID] = state
 
@@ -332,11 +344,15 @@ final class ExternalEditorBridgeCoordinator {
         sequence: Int
     ) {
         guard var state = clients[clientID], state.context?.sequence == sequence else { return }
-        // A generation can finish after the user paused or disabled Cotabby. `settingsDidChange`
-        // normally cancels the task first; this re-check closes the window between its snapshot
-        // and this result, so text is never offered after the user turned the feature off.
+        // A generation can finish after the user paused, disabled Cotabby, or added the host app to
+        // Disabled Apps. `settingsDidChange` normally cancels the task first; this re-check closes
+        // the window between its snapshot and this result.
         guard isBridgeEligible else {
             hideOutward(clientID: clientID, reason: "disabled")
+            return
+        }
+        guard !settings.isApplicationDisabled(bundleIdentifier: state.hostBundleIdentifier) else {
+            hideOutward(clientID: clientID, reason: "disabledApp")
             return
         }
         let text = result.text
@@ -376,9 +392,14 @@ final class ExternalEditorBridgeCoordinator {
         // global key. This is deliberately stricter than the native pipeline's terminal blocklist:
         // it works in terminals Cotabby does not enumerate (and terminal-screen-field hosts such as
         // Ghostty), while a client whose offer belongs to another app can never consume this app's
-        // key. Clients that cannot establish a host identity use `accept_request` instead.
+        // key. Disabled Apps still wins: the tap runs before the native per-app gate, so an app the
+        // user opted out of must not have its key consumed here. Clients that cannot establish a
+        // host identity use `accept_request` instead.
         let focusedBundle = focusProvider.snapshot.bundleIdentifier
-        guard let focusedBundle, let target = acceptTarget(focusedBundle: focusedBundle) else {
+        guard let focusedBundle,
+              !settings.isApplicationDisabled(bundleIdentifier: focusedBundle),
+              let target = acceptTarget(focusedBundle: focusedBundle)
+        else {
             return .notHandled
         }
 
@@ -424,7 +445,11 @@ final class ExternalEditorBridgeCoordinator {
         requestedSequence: Int?,
         mode: ExternalEditorAcceptMode
     ) -> Bool {
-        guard isBridgeEligible else {
+        guard isBridgeEligible,
+              !settings.isApplicationDisabled(
+                  bundleIdentifier: clients[clientID]?.hostBundleIdentifier
+              )
+        else {
             // Drop the buffered offer without emitting an extra frame; the caller reports the
             // reason (`.notHandled` for the tap, `error(disabled)` for `accept_request`).
             clearSuggestion(clientID)
@@ -542,19 +567,35 @@ final class ExternalEditorBridgeCoordinator {
         settings.isGloballyEnabled && !settings.isTemporarilyPaused
     }
 
-    /// Retires every pending generation and visible offer when the user pauses or disables Cotabby.
-    /// Cancelling the task alone is not enough: a buffered `suggestion` would keep the accept tap
-    /// armed, so live offers also tell the client to hide.
+    /// Retires pending generation and visible offers when the user pauses, turns Cotabby off, or
+    /// adds a connected client's host app to Disabled Apps. Cancelling the task alone is not enough:
+    /// a buffered `suggestion` would keep the accept tap armed, so live offers also hide.
+    ///
+    /// The disabled-app check reads `snapshot`, not `settings`: `@Published` emits from `willSet`,
+    /// so the model still holds the previous list while this sink runs.
     private func settingsDidChange(to snapshot: SuggestionSettingsSnapshot) {
-        guard !snapshot.isGloballyEnabled || snapshot.isTemporarilyPaused else { return }
-        for clientID in Array(clients.keys) {
-            let hadWork = clients[clientID]?.task != nil || clients[clientID]?.suggestionText != nil
-            cancelTask(clientID)
-            if hadWork {
-                hideOutward(clientID: clientID, reason: "disabled")
+        if !snapshot.isGloballyEnabled || snapshot.isTemporarilyPaused {
+            for clientID in Array(clients.keys) {
+                invalidateOffer(clientID: clientID, reason: "disabled")
             }
+            refreshInterception()
+            return
+        }
+        for clientID in Array(clients.keys) {
+            guard let host = clients[clientID]?.hostBundleIdentifier,
+                  snapshot.disabledAppBundleIdentifiers.contains(host)
+            else { continue }
+            invalidateOffer(clientID: clientID, reason: "disabledApp")
         }
         refreshInterception()
+    }
+
+    private func invalidateOffer(clientID: ExternalEditorClientID, reason: String) {
+        let hadWork = clients[clientID]?.task != nil || clients[clientID]?.suggestionText != nil
+        cancelTask(clientID)
+        if hadWork {
+            hideOutward(clientID: clientID, reason: reason)
+        }
     }
 
     private func focusDidChange(to snapshot: FocusSnapshot) {

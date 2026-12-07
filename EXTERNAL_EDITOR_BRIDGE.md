@@ -126,7 +126,8 @@ Some editors have their own keybinding. This asks Cotabby for the next chunk:
 
 `mode` is `"word"` (one word/phrase) or `"full"` (the whole remaining tail); an unknown `mode`
 falls back to `"word"`. If no live suggestion matches, the answer is `error { code:
-"no_suggestion" }`. While Cotabby is paused or turned off the answer is `error { code: "disabled" }`.
+"no_suggestion" }`. While Cotabby is paused or turned off — or the client's host app is in Disabled
+Apps — the answer is `error { code: "disabled" }`.
 
 ### `cancel` / `dismiss`
 
@@ -219,10 +220,10 @@ the next accept. After a word accept the server also sends a fresh `suggestion` 
 { "type": "hide", "sequence": 142, "reason": "notEligible" }
 ```
 
-Reasons include `notEligible`, `disabled`, `engineError`, `emptyPrefix`, `emptySuggestion`,
-`focusChanged`, plus any suppression reason the engine reports for that generation. A `hide` whose
-`sequence` is present names the context it retires; a client should ignore one for a sequence it has
-already superseded.
+Reasons include `notEligible`, `disabled`, `disabledApp`, `engineError`, `emptyPrefix`,
+`emptySuggestion`, `focusChanged`, plus any suppression reason the engine reports for that
+generation. A `hide` whose `sequence` is present names the context it retires; a client should ignore
+one for a sequence it has already superseded.
 
 ### `status`
 
@@ -270,7 +271,9 @@ never consumes this app's key. A client that cannot establish a host identity sh
 `accept_request`, which is not gated on focus.
 
 Pausing or turning Cotabby off cancels in-flight work and hides live offers; a `context` sent while
-disabled is answered with `hide { reason: "disabled" }` instead of a suggestion.
+disabled is answered with `hide { reason: "disabled" }` instead of a suggestion. Apps on the Disabled
+Apps list behave the same way per app (`hide { reason: "disabledApp" }`), and neither the global key
+nor `accept_request` accepts an offer for one.
 
 Clients that want their own gesture can send `accept_request` instead; both paths share the same
 buffered tail and rules.

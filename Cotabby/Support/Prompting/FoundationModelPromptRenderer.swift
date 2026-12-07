@@ -151,11 +151,10 @@ enum FoundationModelPromptRenderer {
         // material, not text to continue, and it stays out of the instructions channel because it
         // changes with the topic while Apple caches the instructions. The endpoint engine never
         // receives it (the request factory clears it), so this adds no hosted-transmission surface.
-        if let conversation = request.conversationContext, !conversation.isEmpty {
-            sections.append("")
-            sections.append("Earlier conversation, as reference for the current topic (do not repeat it):")
-            sections.append(conversation)
-        }
+        //
+        // Its size is decided below, once the rest of the prompt exists: Apple shares one
+        // 4,096-token window, and the factory's cap is characters, not tokens.
+        let conversationInsertionIndex = sections.count
 
         if let clipboardContext = request.clipboardContext,
            !clipboardContext.isEmpty {
@@ -193,7 +192,83 @@ enum FoundationModelPromptRenderer {
             request.completionLengthInstruction
         ])
 
+        if let conversation = request.conversationContext, !conversation.isEmpty {
+            let header = "Earlier conversation, as reference for the current topic (do not repeat it):"
+            let budget = conversationTokenBudget(
+                for: request,
+                promptWithoutConversation: sections.joined(separator: "\n"),
+                header: header
+            )
+            if let bounded = boundedConversation(conversation, toTokens: budget) {
+                sections.insert(contentsOf: ["", header, bounded], at: conversationInsertionIndex)
+            }
+        }
+
         return sections.joined(separator: "\n")
+    }
+
+    // MARK: - Context-window budgeting
+
+    /// Apple shares a single 4,096-token window between the session instructions, this prompt, and
+    /// the response the model is allowed to generate. It is a framework limit, not a Cotabby budget.
+    private static let foundationModelContextWindowTokens = 4_096
+
+    /// Reserved for chat-role framing, the framework's own wrapping, and estimator error. The
+    /// estimate below deliberately over-counts wide scripts, so this only absorbs small differences.
+    private static let foundationModelContextSafetyMarginTokens = 192
+
+    /// A conservative token estimate for the Foundation Models window.
+    ///
+    /// `TokenCountEstimator` is tuned for Latin words (~4 characters per token). Scripts written
+    /// without spaces, Chinese above all, tokenize close to one token per character, so a
+    /// 2,400-character CJK reference is ~2,400 tokens rather than the ~600 the word heuristic
+    /// reports. Counting every non-ASCII alphabetic scalar on top of the word estimate deliberately
+    /// over-reserves: the safe failure mode is a shorter optional reference, not a rejected request.
+    static func generousTokenCount(_ text: String) -> Int {
+        let wordEstimate = TokenCountEstimator.estimate(text)
+        let wideScalars = text.unicodeScalars.reduce(into: 0) { count, scalar in
+            guard !scalar.isASCII,
+                  scalar.properties.isAlphabetic || scalar.properties.isEmojiPresentation
+            else { return }
+            count += 1
+        }
+        return wordEstimate + wideScalars
+    }
+
+    /// Tokens left for the optional bridge reference after the instructions, the rest of the
+    /// prompt, the requested response length, and the safety margin are accounted for.
+    private static func conversationTokenBudget(
+        for request: SuggestionRequest,
+        promptWithoutConversation: String,
+        header: String
+    ) -> Int {
+        let used = generousTokenCount(sessionInstructions(for: request))
+            + generousTokenCount(promptWithoutConversation)
+            + generousTokenCount(header)
+        return foundationModelContextWindowTokens
+            - max(request.maxPredictionTokens, 0)
+            - foundationModelContextSafetyMarginTokens
+            - used
+    }
+
+    /// The longest prefix of `text` whose conservative estimate fits `budget`. A reference block may
+    /// end mid-sentence; it is dropped entirely only when nothing fits.
+    private static func boundedConversation(_ text: String, toTokens budget: Int) -> String? {
+        guard budget > 0 else { return nil }
+        if generousTokenCount(text) <= budget { return text }
+
+        var low = 0
+        var high = text.count
+        while low < high {
+            let mid = (low + high + 1) / 2
+            if generousTokenCount(String(text.prefix(mid))) <= budget {
+                low = mid
+            } else {
+                high = mid - 1
+            }
+        }
+        guard low > 0 else { return nil }
+        return String(text.prefix(low))
     }
 
     /// Maps the focused app's surface class to a one-line tone cue or nil if no rule matches.
