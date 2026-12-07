@@ -60,13 +60,13 @@ final class ExternalEditorBridgeCoordinator {
         var finishedGeneration: UInt64 = 0
         var task: Task<Void, Never>?
         /// The app that owned the editor when the context arrived. Only this identity may consume
-        /// the global accept key, and focus tracking hides the offer when the user leaves it.
+        /// the global accept key; focus tracking treats it as the app the offer belongs to.
         /// Deliberately not backfilled from a later focus snapshot: if the user switches apps
         /// during the debounce, the suggestion must not become acceptable in the new app.
         var hostBundleIdentifier: String?
-        /// The app whose Disabled Apps rule and surface classification apply to the request. Unlike
-        /// `hostBundleIdentifier`, this may be resolved late (the focused app after the debounce):
-        /// it only gates generation, never which app's keyboard Cotabby may intercept.
+        /// The app whose Disabled Apps rule, surface classification, and focus lifetime apply to
+        /// the request. It keeps the established host and only falls back to the app focused after
+        /// the debounce when no host was captured. It never grants global-key acceptance.
         var requestBundleIdentifier: String?
     }
     private var clients: [ExternalEditorClientID: ClientState] = [:]
@@ -281,19 +281,17 @@ final class ExternalEditorBridgeCoordinator {
         }
 
         let focus = focusProvider.snapshot
-        // Normalize before falling back so a client that sends an empty bundle id still resolves to
-        // the focused app, matching `resolveHost`'s precedence.
-        let bundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(
-            context.bundleIdentifier
-        ) ?? SuggestionSettingsStore.normalizedBundleIdentifier(focus.bundleIdentifier) ?? ""
+        // The request app is the host the client established: the context bundle id, the hello
+        // host, or the app focused when the context arrived. A late focus snapshot may fill it in
+        // only when none of those resolved, so switching apps during the debounce cannot turn a
+        // disabled editor's request into an enabled app's request. This value never becomes
+        // `hostBundleIdentifier`, so it cannot enable global-key acceptance either.
+        let requestBundleIdentifier = state.hostBundleIdentifier
+            ?? SuggestionSettingsStore.normalizedBundleIdentifier(context.bundleIdentifier)
+            ?? SuggestionSettingsStore.normalizedBundleIdentifier(focus.bundleIdentifier)
+        let bundleIdentifier = requestBundleIdentifier ?? ""
         let applicationName = context.applicationName ?? focus.applicationName
-        // The context can arrive before focus settles. Record the app this generation will actually
-        // run for separately from `hostBundleIdentifier`: it gates Disabled Apps and surface
-        // classification, but a late fallback must never make that app eligible to consume the
-        // global accept key (the user may have switched apps during the debounce).
-        state.requestBundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(
-            bundleIdentifier
-        )
+        state.requestBundleIdentifier = requestBundleIdentifier
         clients[clientID] = state
         // Disabled Apps is a product-level opt-out ("Cotabby won't autocomplete in these apps").
         // The bridge runs before the native per-app gate, so it has to honour the list itself.
@@ -636,14 +634,18 @@ final class ExternalEditorBridgeCoordinator {
     private func focusDidChange(to snapshot: FocusSnapshot) {
         let focused = snapshot.bundleIdentifier
         for (clientID, state) in Array(clients) where state.suggestionText != nil {
-            // Hide only on a real host change. A non-terminal client used to be hidden by any
-            // snapshot update (the old check asked "is the focused app a terminal?"), which cleared
-            // a valid completion whenever AX published the edit that requested it.
-            guard let host = state.hostBundleIdentifier else {
+            // Hide only on a real app change. Global-key eligibility stays tied to the context-time
+            // host; when that is unknown, the offer still belongs to the request app, so a snapshot
+            // for that same app keeps it alive for `accept_request` while a move elsewhere retires
+            // it. A non-terminal client used to be hidden by any snapshot update (the old check
+            // asked "is the focused app a terminal?"), which cleared a valid completion whenever AX
+            // published the edit that requested it.
+            guard let expectedHost = state.hostBundleIdentifier ?? state.requestBundleIdentifier
+            else {
                 hideOutward(clientID: clientID, reason: "focusChanged")
                 continue
             }
-            if focused != host {
+            if focused != expectedHost {
                 hideOutward(clientID: clientID, reason: "focusChanged")
             }
         }
