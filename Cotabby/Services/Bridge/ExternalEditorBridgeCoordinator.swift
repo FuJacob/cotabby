@@ -275,12 +275,26 @@ final class ExternalEditorBridgeCoordinator {
         }
 
         let focus = focusProvider.snapshot
-        let bundleIdentifier = context.bundleIdentifier ?? focus.bundleIdentifier ?? ""
+        // Normalize before falling back so a client that sends an empty bundle id still resolves to
+        // the focused app, matching `resolveHost`'s precedence.
+        let bundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(
+            context.bundleIdentifier
+        ) ?? SuggestionSettingsStore.normalizedBundleIdentifier(focus.bundleIdentifier) ?? ""
         let applicationName = context.applicationName ?? focus.applicationName
+        // The context can arrive before focus settles, leaving `hostBundleIdentifier` nil. Record
+        // the app this generation will actually run for, so adding it to Disabled Apps while the
+        // request is in flight can cancel the client and stop its stream. The precedence is the
+        // one `resolveHost` uses minus the client-info step, which was already nil here.
+        if state.hostBundleIdentifier == nil {
+            state.hostBundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(
+                bundleIdentifier
+            )
+        }
+        clients[clientID] = state
         // Disabled Apps is a product-level opt-out ("Cotabby won't autocomplete in these apps").
         // The bridge runs before the native per-app gate, so it has to honour the list itself.
         guard !settings.isApplicationDisabled(
-            bundleIdentifier: state.hostBundleIdentifier ?? bundleIdentifier
+            bundleIdentifier: state.hostBundleIdentifier
         ) else {
             hideOutward(clientID: clientID, reason: "disabledApp")
             return
@@ -547,17 +561,27 @@ final class ExternalEditorBridgeCoordinator {
     /// was focused when the context arrived. Keeping it per-client is what lets focus tracking and
     /// the global accept distinguish "the user moved to another app" from "the same app refreshed
     /// its text or caret" (AX snapshots change on every keystroke).
+    ///
+    /// Values are normalized here (the same trim `isApplicationDisabled` applies) so the stored
+    /// identity, the focus comparison, and the Disabled Apps snapshot membership all agree even if
+    /// a client sends a padded bundle identifier.
     private func resolveHost(
         context: ExternalEditorContext,
         info: ExternalEditorClientInfo?
     ) -> String? {
-        if let bundle = context.bundleIdentifier, !bundle.isEmpty {
+        if let bundle = SuggestionSettingsStore.normalizedBundleIdentifier(
+            context.bundleIdentifier
+        ) {
             return bundle
         }
-        if let bundle = info?.hostBundleIdentifier, !bundle.isEmpty {
+        if let bundle = SuggestionSettingsStore.normalizedBundleIdentifier(
+            info?.hostBundleIdentifier
+        ) {
             return bundle
         }
-        return focusProvider.snapshot.bundleIdentifier
+        return SuggestionSettingsStore.normalizedBundleIdentifier(
+            focusProvider.snapshot.bundleIdentifier
+        )
     }
 
     /// True while Cotabby is enabled and not paused. Reads the live gates directly rather than
@@ -582,7 +606,11 @@ final class ExternalEditorBridgeCoordinator {
             return
         }
         for clientID in Array(clients.keys) {
-            guard let host = clients[clientID]?.hostBundleIdentifier,
+            // Normalize before the membership test: the snapshot stores trimmed identifiers, and
+            // `resolveHost` is the only writer of `hostBundleIdentifier` today, but this keeps the
+            // check correct even if that changes.
+            let storedHost = clients[clientID]?.hostBundleIdentifier
+            guard let host = SuggestionSettingsStore.normalizedBundleIdentifier(storedHost),
                   snapshot.disabledAppBundleIdentifiers.contains(host)
             else { continue }
             invalidateOffer(clientID: clientID, reason: "disabledApp")
