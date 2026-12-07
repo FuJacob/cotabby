@@ -293,13 +293,6 @@ OpenAI-compatible endpoint. `hello_ok.capabilities.extraContext` states this exp
 - Context bounds (`prefix`, `suffix`, `extraContext`) are re-checked server-side; a client cannot
   flood the prompt.
 
-## Compatibility with v1
-
-v1 used loopback TCP, an ephemeral port, a token, and a flat context. It is replaced, not
-negotiated: the discovery file no longer has `port`/`token`, and `hello` no longer carries a token.
-The additive fields above are the only extension surface; a future incompatible change bumps
-`protocol`.
-
 ## Reference client loop (pseudo-code)
 
 ```text
