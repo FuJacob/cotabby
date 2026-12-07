@@ -326,36 +326,9 @@ final class CotabbyAppEnvironment {
             focusProvider: focusModel,
             inputMonitor: inputMonitor,
             statusProvider: { [weak suggestionSettings, weak runtimeModel] in
-                let snapshot = suggestionSettings?.snapshot
-                let reason: String?
-                if snapshot?.isTemporarilyPaused == true {
-                    reason = "paused"
-                } else if snapshot?.isGloballyEnabled == false {
-                    reason = "disabled"
-                } else {
-                    reason = nil
-                }
-                // The model string has to describe the engine that will actually answer. The local
-                // runtime filename is meaningless for the endpoint (and vice versa), and Apple
-                // Intelligence has no user-selected model file at all.
-                let model: String?
-                if let engine = snapshot?.selectedEngine {
-                    switch engine {
-                    case .openAICompatible:
-                        model = suggestionSettings?.openAICompatibleModelName.nonEmpty
-                    case .llamaOpenSource:
-                        model = runtimeModel?.selectedModelFilename
-                    case .appleIntelligence:
-                        model = nil
-                    }
-                } else {
-                    model = nil
-                }
-                return ExternalEditorStatus(
-                    enabled: snapshot?.isGloballyEnabled ?? false,
-                    engine: snapshot?.selectedEngine.rawValue ?? "unknown",
-                    model: model,
-                    reason: reason
+                Self.externalEditorStatus(
+                    settings: suggestionSettings,
+                    runtimeModel: runtimeModel
                 )
             }
         )
@@ -602,6 +575,45 @@ final class CotabbyAppEnvironment {
                 self.openAICompatibleConnectionModel.invalidate()
             }
             .store(in: &cancellables)
+    }
+
+    /// The bridge's `status` payload. Kept out of `init` so the composition root stays within the
+    /// project's cyclomatic-complexity budget, and because the "model belongs to the selected
+    /// engine" rule reads more clearly as one switch than as a closure in the middle of wiring.
+    private static func externalEditorStatus(
+        settings: SuggestionSettingsModel?,
+        runtimeModel: RuntimeBootstrapModel?
+    ) -> ExternalEditorStatus {
+        let snapshot = settings?.snapshot
+        let reason: String?
+        if snapshot?.isTemporarilyPaused == true {
+            reason = "paused"
+        } else if snapshot?.isGloballyEnabled == false {
+            reason = "disabled"
+        } else {
+            reason = nil
+        }
+        // The local runtime filename is meaningless for the endpoint (and vice versa), and Apple
+        // Intelligence has no user-selected model file at all.
+        let model: String?
+        if let engine = snapshot?.selectedEngine {
+            switch engine {
+            case .openAICompatible:
+                model = settings?.openAICompatibleModelName.nonEmpty
+            case .llamaOpenSource:
+                model = runtimeModel?.selectedModelFilename
+            case .appleIntelligence:
+                model = nil
+            }
+        } else {
+            model = nil
+        }
+        return ExternalEditorStatus(
+            enabled: snapshot?.isGloballyEnabled ?? false,
+            engine: snapshot?.selectedEngine.rawValue ?? "unknown",
+            model: model,
+            reason: reason
+        )
     }
 }
 

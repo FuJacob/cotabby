@@ -268,6 +268,22 @@ final class ExternalEditorBridgeCoordinator {
         clients[clientID]?.task = task
     }
 
+    /// Forwards engine partials to a client that asked for streaming, dropping anything that belongs
+    /// to a superseded sequence, a finished generation, or a paused/off app.
+    private func makePartialForwarder(
+        clientID: ExternalEditorClientID,
+        sequence: Int,
+        generation: UInt64
+    ) -> @MainActor (SuggestionResult) -> Void {
+        { [weak self] partial in
+            guard let self, !partial.text.isEmpty, self.isBridgeEligible else { return }
+            guard self.clients[clientID]?.context?.sequence == sequence,
+                  self.clients[clientID]?.finishedGeneration != generation
+            else { return }
+            self.server?.send(.partial(sequence: sequence, text: partial.text), to: clientID)
+        }
+    }
+
     private func generate(clientID: ExternalEditorClientID, sequence: Int) async {
         guard var state = clients[clientID],
               let context = state.context,
@@ -281,14 +297,15 @@ final class ExternalEditorBridgeCoordinator {
         }
 
         let focus = focusProvider.snapshot
-        // The request app is the host the client established: the context bundle id, the hello
-        // host, or the app focused when the context arrived. A late focus snapshot may fill it in
-        // only when none of those resolved, so switching apps during the debounce cannot turn a
-        // disabled editor's request into an enabled app's request. This value never becomes
-        // `hostBundleIdentifier`, so it cannot enable global-key acceptance either.
-        let requestBundleIdentifier = state.hostBundleIdentifier
-            ?? SuggestionSettingsStore.normalizedBundleIdentifier(context.bundleIdentifier)
-            ?? SuggestionSettingsStore.normalizedBundleIdentifier(focus.bundleIdentifier)
+        // Prefers the host the client established; a late focus snapshot may fill it in only when
+        // none was captured, so switching apps during the debounce cannot turn a disabled editor's
+        // request into an enabled app's request. It never becomes `hostBundleIdentifier`, so it
+        // cannot enable global-key acceptance either.
+        let requestBundleIdentifier = resolvedRequestBundleIdentifier(
+            for: state,
+            context: context,
+            focus: focus
+        )
         let bundleIdentifier = requestBundleIdentifier ?? ""
         let applicationName = context.applicationName ?? focus.applicationName
         state.requestBundleIdentifier = requestBundleIdentifier
@@ -319,16 +336,9 @@ final class ExternalEditorBridgeCoordinator {
         let request = built.request
         let wantsStreaming = state.capabilities?.streaming == true
         let generation = state.generation
-        var onPartial: (@MainActor (SuggestionResult) -> Void)?
-        if wantsStreaming {
-            onPartial = { [weak self] partial in
-                guard let self, !partial.text.isEmpty, self.isBridgeEligible else { return }
-                guard self.clients[clientID]?.context?.sequence == sequence,
-                      self.clients[clientID]?.finishedGeneration != generation
-                else { return }
-                self.server?.send(.partial(sequence: sequence, text: partial.text), to: clientID)
-            }
-        }
+        let onPartial = wantsStreaming
+            ? makePartialForwarder(clientID: clientID, sequence: sequence, generation: generation)
+            : nil
 
         do {
             let result: SuggestionResult
@@ -562,6 +572,18 @@ final class ExternalEditorBridgeCoordinator {
         inputMonitor.setExternalBridgeInterceptionActive(live)
     }
 
+    /// The app whose Disabled Apps rule and surface class apply to a request. Prefers the host the
+    /// client established; a late focus snapshot is only a fallback when no host was captured.
+    private func resolvedRequestBundleIdentifier(
+        for state: ClientState,
+        context: ExternalEditorContext,
+        focus: FocusSnapshot
+    ) -> String? {
+        state.hostBundleIdentifier
+            ?? SuggestionSettingsStore.normalizedBundleIdentifier(context.bundleIdentifier)
+            ?? SuggestionSettingsStore.normalizedBundleIdentifier(focus.bundleIdentifier)
+    }
+
     /// The app that owns the client's editor: the bundle id the client reports, else the app that
     /// was focused when the context arrived. Keeping it per-client is what lets focus tracking and
     /// the global accept distinguish "the user moved to another app" from "the same app refreshed
@@ -676,7 +698,7 @@ final class ExternalEditorBridgeCoordinator {
             )
             let payload: [String: Any] = [
                 "socket": socketPath,
-                "protocol": ExternalEditorBridgeProtocol.version,
+                "protocol": ExternalEditorBridgeProtocol.version
             ]
             let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])
             try data.write(to: discoveryURL, options: [.atomic])

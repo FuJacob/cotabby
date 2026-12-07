@@ -18,9 +18,12 @@ import Foundation
 /// writing context, and pulling clipboard/OCR into a socket-driven request would widen the
 /// privacy surface for no benefit.
 enum ExternalEditorRequestFactory {
+    // Six independent inputs to a pure policy builder. Grouping them into a struct would only move
+    // the same values one line up at every call site; `OverlayController.makeLayout` takes the same
+    // scoped exception for the same reason.
     /// Returns `nil` when the context should not produce a request at all (blank prefix, or a
     /// caret parked inside a token where a forward continuation would splice the text).
-    static func buildRequest(
+    static func buildRequest( // swiftlint:disable:this function_parameter_count
         context: ExternalEditorContext,
         settings: SuggestionSettingsSnapshot,
         configuration: SuggestionConfiguration,

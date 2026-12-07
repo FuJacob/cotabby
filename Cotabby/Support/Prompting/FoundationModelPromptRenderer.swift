@@ -192,19 +192,33 @@ enum FoundationModelPromptRenderer {
             request.completionLengthInstruction
         ])
 
-        if let conversation = request.conversationContext, !conversation.isEmpty {
-            let header = "Earlier conversation, as reference for the current topic (do not repeat it):"
-            let budget = conversationTokenBudget(
-                for: request,
-                promptWithoutConversation: sections.joined(separator: "\n"),
-                header: header
-            )
-            if let bounded = boundedConversation(conversation, toTokens: budget) {
-                sections.insert(contentsOf: ["", header, bounded], at: conversationInsertionIndex)
-            }
-        }
+        sections.insert(contentsOf: Self.conversationSection(
+            for: request,
+            promptWithoutConversation: sections.joined(separator: "\n")
+        ), at: conversationInsertionIndex)
 
         return sections.joined(separator: "\n")
+    }
+
+    /// The bridge reference as prompt lines, or nothing when the caller supplied none or the shared
+    /// window is already spent. Extracted so the section builder keeps one branch for it.
+    private static func conversationSection(
+        for request: SuggestionRequest,
+        promptWithoutConversation: String
+    ) -> [String] {
+        guard let conversation = request.conversationContext, !conversation.isEmpty else {
+            return []
+        }
+        let header = "Earlier conversation, as reference for the current topic (do not repeat it):"
+        let budget = conversationTokenBudget(
+            for: request,
+            promptWithoutConversation: promptWithoutConversation,
+            header: header
+        )
+        guard let bounded = boundedConversation(conversation, toTokens: budget) else {
+            return []
+        }
+        return ["", header, bounded]
     }
 
     // MARK: - Context-window budgeting

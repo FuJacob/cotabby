@@ -206,6 +206,47 @@ nonisolated struct ExternalEditorStatus: Encodable, Sendable, Equatable {
     let reason: String?
 }
 
+/// Wire shape for an outgoing server message. File scope rather than nested inside the message
+/// enum so the struct and its `CodingKeys` stay within the project's nesting rule; it exists only
+/// for `encodedLine`.
+private struct Envelope: Encodable {
+    let type: String
+    let protocolVersion: Int?
+    let server: ExternalEditorServerInfo?
+    let capabilities: ExternalEditorServerCapabilities?
+    let status: ExternalEditorStatus?
+    let sequence: Int?
+    let requestID: String?
+    let text: String?
+    let kind: String?
+    let replaceLength: Int?
+    let remaining: String?
+    let mode: String?
+    let reason: String?
+    let code: String?
+    let message: String?
+    let nonce: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case protocolVersion = "protocol"
+        case server
+        case capabilities
+        case status
+        case sequence
+        case requestID
+        case text
+        case kind
+        case replaceLength
+        case remaining
+        case mode
+        case reason
+        case code
+        case message
+        case nonce
+    }
+}
+
 nonisolated enum ExternalEditorServerMessage: Sendable {
     case helloOK(
         server: ExternalEditorServerInfo,
@@ -227,44 +268,6 @@ nonisolated enum ExternalEditorServerMessage: Sendable {
     case status(ExternalEditorStatus)
     case pong(nonce: Int?)
     case error(code: String, message: String, sequence: Int?)
-
-    private struct Envelope: Encodable {
-        let type: String
-        let protocolVersion: Int?
-        let server: ExternalEditorServerInfo?
-        let capabilities: ExternalEditorServerCapabilities?
-        let status: ExternalEditorStatus?
-        let sequence: Int?
-        let requestID: String?
-        let text: String?
-        let kind: String?
-        let replaceLength: Int?
-        let remaining: String?
-        let mode: String?
-        let reason: String?
-        let code: String?
-        let message: String?
-        let nonce: Int?
-
-        private enum CodingKeys: String, CodingKey {
-            case type
-            case protocolVersion = "protocol"
-            case server
-            case capabilities
-            case status
-            case sequence
-            case requestID
-            case text
-            case kind
-            case replaceLength
-            case remaining
-            case mode
-            case reason
-            case code
-            case message
-            case nonce
-        }
-    }
 
     /// Encodes the message plus its trailing newline, ready for a socket write.
     func encodedLine() throws -> Data {
