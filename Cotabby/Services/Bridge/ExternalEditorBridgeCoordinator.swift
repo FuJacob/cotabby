@@ -59,10 +59,15 @@ final class ExternalEditorBridgeCoordinator {
         /// so a late stream frame can never overwrite the final text.
         var finishedGeneration: UInt64 = 0
         var task: Task<Void, Never>?
-        /// The application that owned the editor when the latest context arrived. The global accept
-        /// tap only acts in this application, so a client cannot accept in whatever app happens to
-        /// be focused (and a same-host snapshot update must not retire a valid offer).
+        /// The app that owned the editor when the context arrived. Only this identity may consume
+        /// the global accept key, and focus tracking hides the offer when the user leaves it.
+        /// Deliberately not backfilled from a later focus snapshot: if the user switches apps
+        /// during the debounce, the suggestion must not become acceptable in the new app.
         var hostBundleIdentifier: String?
+        /// The app whose Disabled Apps rule and surface classification apply to the request. Unlike
+        /// `hostBundleIdentifier`, this may be resolved late (the focused app after the debounce):
+        /// it only gates generation, never which app's keyboard Cotabby may intercept.
+        var requestBundleIdentifier: String?
     }
     private var clients: [ExternalEditorClientID: ClientState] = [:]
 
@@ -199,6 +204,7 @@ final class ExternalEditorBridgeCoordinator {
             state.context = context
             state.contextAt = Date()
             state.hostBundleIdentifier = resolveHost(context: context, info: state.info)
+            state.requestBundleIdentifier = state.hostBundleIdentifier
             state.suggestionText = nil
             state.suggestionSequence = nil
             state.suggestionRequestID = ""
@@ -209,10 +215,10 @@ final class ExternalEditorBridgeCoordinator {
             scheduleGeneration(clientID: clientID, sequence: context.sequence)
 
         case .acceptRequest(let sequence, let mode):
+            let requestHost = clients[clientID]?.requestBundleIdentifier
+                ?? clients[clientID]?.hostBundleIdentifier
             guard isBridgeEligible,
-                  !settings.isApplicationDisabled(
-                      bundleIdentifier: clients[clientID]?.hostBundleIdentifier
-                  )
+                  !settings.isApplicationDisabled(bundleIdentifier: requestHost)
             else {
                 server?.send(
                     .error(code: "disabled", message: "Cotabby is disabled for this app", sequence: sequence),
@@ -281,20 +287,18 @@ final class ExternalEditorBridgeCoordinator {
             context.bundleIdentifier
         ) ?? SuggestionSettingsStore.normalizedBundleIdentifier(focus.bundleIdentifier) ?? ""
         let applicationName = context.applicationName ?? focus.applicationName
-        // The context can arrive before focus settles, leaving `hostBundleIdentifier` nil. Record
-        // the app this generation will actually run for, so adding it to Disabled Apps while the
-        // request is in flight can cancel the client and stop its stream. The precedence is the
-        // one `resolveHost` uses minus the client-info step, which was already nil here.
-        if state.hostBundleIdentifier == nil {
-            state.hostBundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(
-                bundleIdentifier
-            )
-        }
+        // The context can arrive before focus settles. Record the app this generation will actually
+        // run for separately from `hostBundleIdentifier`: it gates Disabled Apps and surface
+        // classification, but a late fallback must never make that app eligible to consume the
+        // global accept key (the user may have switched apps during the debounce).
+        state.requestBundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(
+            bundleIdentifier
+        )
         clients[clientID] = state
         // Disabled Apps is a product-level opt-out ("Cotabby won't autocomplete in these apps").
         // The bridge runs before the native per-app gate, so it has to honour the list itself.
         guard !settings.isApplicationDisabled(
-            bundleIdentifier: state.hostBundleIdentifier
+            bundleIdentifier: state.requestBundleIdentifier
         ) else {
             hideOutward(clientID: clientID, reason: "disabledApp")
             return
@@ -365,7 +369,9 @@ final class ExternalEditorBridgeCoordinator {
             hideOutward(clientID: clientID, reason: "disabled")
             return
         }
-        guard !settings.isApplicationDisabled(bundleIdentifier: state.hostBundleIdentifier) else {
+        guard !settings.isApplicationDisabled(
+            bundleIdentifier: state.requestBundleIdentifier ?? state.hostBundleIdentifier
+        ) else {
             hideOutward(clientID: clientID, reason: "disabledApp")
             return
         }
@@ -461,7 +467,8 @@ final class ExternalEditorBridgeCoordinator {
     ) -> Bool {
         guard isBridgeEligible,
               !settings.isApplicationDisabled(
-                  bundleIdentifier: clients[clientID]?.hostBundleIdentifier
+                  bundleIdentifier: clients[clientID]?.requestBundleIdentifier
+                      ?? clients[clientID]?.hostBundleIdentifier
               )
         else {
             // Drop the buffered offer without emitting an extra frame; the caller reports the
@@ -607,9 +614,9 @@ final class ExternalEditorBridgeCoordinator {
         }
         for clientID in Array(clients.keys) {
             // Normalize before the membership test: the snapshot stores trimmed identifiers, and
-            // `resolveHost` is the only writer of `hostBundleIdentifier` today, but this keeps the
-            // check correct even if that changes.
-            let storedHost = clients[clientID]?.hostBundleIdentifier
+            // prefer the request's app, which may have been resolved from focus during generation.
+            let storedHost = clients[clientID]?.requestBundleIdentifier
+                ?? clients[clientID]?.hostBundleIdentifier
             guard let host = SuggestionSettingsStore.normalizedBundleIdentifier(storedHost),
                   snapshot.disabledAppBundleIdentifiers.contains(host)
             else { continue }
