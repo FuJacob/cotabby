@@ -166,6 +166,40 @@ final class FoundationModelPromptRendererTests: XCTestCase {
         )
     }
 
+    /// Bridge conversation context is reference material, not text to continue. The Foundation
+    /// Models path builds its input from request fields and never reads `request.prompt`, so this
+    /// section has to be rendered here too or Apple Intelligence silently drops the editor context.
+    func test_prompt_rendersBridgeConversationContextAsReference() {
+        let request = makeRequest(
+            prefixText: "Let's ",
+            conversationContext: "User: how do I sort?\nAssistant: use sort()."
+        )
+
+        XCTAssertEqual(
+            FoundationModelPromptRenderer.prompt(for: request),
+            [
+                "Screen context:",
+                "User is on TestApp.",
+                "",
+                "Earlier conversation, as reference for the current topic (do not repeat it):",
+                "User: how do I sort?\nAssistant: use sort().",
+                "",
+                "Text before the caret:",
+                "Let's ",
+                "",
+                "Write only the next continuation fragment.",
+                "Return only the next 7 to 12 words."
+            ].joined(separator: "\n")
+        )
+    }
+
+    /// An empty conversation string behaves like nil: no dangling header.
+    func test_prompt_emptyConversationContextAddsNothing() {
+        let request = makeRequest(prefixText: "Hi", conversationContext: "")
+
+        XCTAssertFalse(FoundationModelPromptRenderer.prompt(for: request).contains("Earlier conversation"))
+    }
+
     /// Each surface fact is independent: a surface with only a placeholder contributes one line.
     func test_prompt_surfaceContextOmitsMissingFacts() {
         let request = makeRequest(
@@ -277,6 +311,7 @@ final class FoundationModelPromptRendererTests: XCTestCase {
         maxSuffixCharacters: Int = 192,
         clipboardContext: String? = nil,
         visualContextSummary: String? = nil,
+        conversationContext: String? = nil,
         surfaceContext: SurfaceContext? = nil
     ) -> SuggestionRequest {
         CotabbyTestFixtures.suggestionRequest(
@@ -289,6 +324,7 @@ final class FoundationModelPromptRendererTests: XCTestCase {
             completionLengthInstruction: "Return only the next 7 to 12 words.",
             clipboardContext: clipboardContext,
             visualContextSummary: visualContextSummary,
+            conversationContext: conversationContext,
             surfaceContext: surfaceContext
         )
     }

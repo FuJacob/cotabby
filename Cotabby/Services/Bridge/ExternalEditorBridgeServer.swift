@@ -61,9 +61,20 @@ final class ExternalEditorBridgeServer {
     private var listener: NWListener?
     private var connections: [ExternalEditorClientID: ConnectionState] = [:]
     private var isStopped = false
-    /// True only when *this* listener bound the socket path. `stop()` must not unlink a path another
-    /// running instance owns (a Dev build next to production shares it).
-    private var ownsSocketPath = false
+    /// Held from `start()` until `stop()` (or a bind failure). `flock` serializes the probe-then-bind
+    /// sequence across processes, so production and `Cotabby Dev` — which share this socket path —
+    /// cannot both decide the path is stale and race to unlink each other's fresh inode.
+    private var lockDescriptor: Int32 = -1
+    /// The identity of the socket inode this listener bound. Cleanup compares it before unlinking so
+    /// a replacement socket another instance bound during shutdown is never removed.
+    private var boundSocketIdentity: SocketIdentity?
+
+    /// `lstat` identity of a socket path. Two paths are the same socket only when both fields match:
+    /// a socket can be unlinked and rebound with a different inode at the same path.
+    private struct SocketIdentity: Equatable {
+        let device: dev_t
+        let inode: ino_t
+    }
 
     /// A local socket only ever has a handful of legitimate clients (one per editor window or TUI).
     /// The cap keeps a runaway client from pinning an unbounded number of `NWConnection`s and
@@ -83,10 +94,16 @@ final class ExternalEditorBridgeServer {
         // EADDRINUSE. The app is single-instance *per bundle*, but the socket path is shared between
         // Cotabby and Cotabby Dev, so "clear it and bind" would silently steal the other running
         // instance's clients. Only an inode that nothing is listening on is stale.
+        //
+        // The lock makes the probe and the bind one atomic step. Without it, two instances starting
+        // together could both see a stale inode, both pause in the probe, and then one could unlink
+        // the fresh socket the other had just bound.
+        guard acquireLock() else { return }
         if Self.isLiveSocket(atPath: socketPath) {
             CotabbyLogger.bridge.warning(
                 "Bridge socket is already served by another Cotabby instance; leaving it alone"
             )
+            releaseLock()
             return
         }
         try? FileManager.default.removeItem(atPath: socketPath)
@@ -101,6 +118,7 @@ final class ExternalEditorBridgeServer {
             listener = try NWListener(using: parameters)
         } catch {
             CotabbyLogger.bridge.error("Bridge listener could not be created: \(error.localizedDescription)")
+            releaseLock()
             onFailure?(error)
             return
         }
@@ -118,15 +136,19 @@ final class ExternalEditorBridgeServer {
                         [.posixPermissions: 0o600],
                         ofItemAtPath: self.socketPath
                     )
-                    self.ownsSocketPath = true
+                    // Remember exactly which inode this listener owns. `stop()` only removes that
+                    // inode, so a socket a later instance rebound at the same path survives.
+                    self.boundSocketIdentity = Self.socketIdentity(atPath: self.socketPath)
                     CotabbyLogger.bridge.info("Bridge listening on unix:\(self.socketPath)")
                     self.onReady?(self.socketPath)
                 case .failed(let error):
                     CotabbyLogger.bridge.error("Bridge listener failed: \(error.localizedDescription)")
                     // Forget the dead listener so a later `start()` can retry. The socket inode is
                     // deliberately left alone: the failure may be EADDRINUSE for an inode another
-                    // process just bound, and unlinking that would break it.
+                    // process just bound, and unlinking that would break it. The lock is released
+                    // because this instance has no listener to protect.
                     self.listener = nil
+                    self.releaseLock()
                     self.onFailure?(error)
                 case .cancelled:
                     CotabbyLogger.bridge.info("Bridge listener cancelled")
@@ -156,12 +178,16 @@ final class ExternalEditorBridgeServer {
         listener?.cancel()
         listener = nil
         // Network.framework usually unlinks the inode on cancel; do it explicitly so a crash or a
-        // cancelled listener can never leave a stale path that blocks the next launch. Only when
-        // this listener bound the path: unlinking a live instance's socket would orphan it.
-        if ownsSocketPath {
-            try? FileManager.default.removeItem(atPath: socketPath)
-            ownsSocketPath = false
+        // cancelled listener can never leave a stale path that blocks the next launch. Compare the
+        // inode first: if another instance rebound the path while this one was shutting down, the
+        // path now belongs to that listener and must not be removed.
+        if let identity = boundSocketIdentity {
+            boundSocketIdentity = nil
+            if Self.socketIdentity(atPath: socketPath) == identity {
+                try? FileManager.default.removeItem(atPath: socketPath)
+            }
         }
+        releaseLock()
     }
 
     // MARK: - Connections
@@ -201,11 +227,13 @@ final class ExternalEditorBridgeServer {
                 if let data, !data.isEmpty {
                     self.ingest(data, from: state)
                 }
+                // A `sendAndClose` already in progress owns the cancel. Dropping here would abort
+                // the queued error frame and leave the client with a bare EOF, which is exactly the
+                // behaviour the error-before-close contract promises not to have.
+                if state.closing { return }
                 if isComplete || error != nil {
                     self.drop(state)
-                } else if !state.closing {
-                    // While closing, the pending `sendAndClose` completion owns the cancel; dropping
-                    // here would abort the very error frame the client is about to read.
+                } else {
                     self.receive(on: state)
                 }
             }
@@ -358,6 +386,56 @@ final class ExternalEditorBridgeServer {
             name: "cotabby",
             version: Bundle.main.cotabbyShortVersion ?? "unknown"
         )
+    }
+
+    // MARK: - Socket ownership
+
+    /// Takes the cross-process lock that guards probing and binding. Returns false when another
+    /// instance holds it (the normal "production is already running" case) or when the lock file
+    /// cannot be opened; both leave the existing socket untouched.
+    private func acquireLock() -> Bool {
+        guard lockDescriptor < 0 else { return true }
+        let lockPath = socketPath + ".lock"
+        let descriptor = open(lockPath, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else {
+            let code = errno
+            CotabbyLogger.bridge.error(
+                "Bridge could not open its lock file: \(String(cString: strerror(code)))"
+            )
+            onFailure?(POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO))
+            return false
+        }
+        if flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            let code = errno
+            close(descriptor)
+            if code == EWOULDBLOCK {
+                CotabbyLogger.bridge.warning(
+                    "Bridge socket lock is held by another Cotabby instance; leaving it alone"
+                )
+            } else {
+                CotabbyLogger.bridge.error(
+                    "Bridge could not lock its socket path: \(String(cString: strerror(code)))"
+                )
+                onFailure?(POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO))
+            }
+            return false
+        }
+        lockDescriptor = descriptor
+        return true
+    }
+
+    private func releaseLock() {
+        guard lockDescriptor >= 0 else { return }
+        flock(lockDescriptor, LOCK_UN)
+        close(lockDescriptor)
+        lockDescriptor = -1
+    }
+
+    /// The device/inode pair of whatever currently sits at `path`. `nil` when nothing does.
+    private nonisolated static func socketIdentity(atPath path: String) -> SocketIdentity? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        return SocketIdentity(device: info.st_dev, inode: info.st_ino)
     }
 
     // MARK: - Socket probing

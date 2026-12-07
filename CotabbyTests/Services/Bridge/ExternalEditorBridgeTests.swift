@@ -7,6 +7,25 @@ import XCTest
 /// The coordinator's accept-tap routing is orchestration and is still not exercised here; these
 /// tests keep the contract the editor plugins depend on from drifting.
 final class ExternalEditorBridgeTests: XCTestCase {
+    /// Socket paths this test asked for. Removed in `tearDown`, including the sidecar `.lock` file
+    /// the server keeps for its whole lifetime by design, so a run cannot litter `/tmp`.
+    private var socketArtifacts: Set<String> = []
+
+    override func tearDown() {
+        for path in socketArtifacts {
+            try? FileManager.default.removeItem(atPath: path)
+            try? FileManager.default.removeItem(atPath: path + ".lock")
+        }
+        socketArtifacts.removeAll()
+        super.tearDown()
+    }
+
+    private func makeSocketPath(_ label: String) -> String {
+        let path = Self.shortSocketPath(label)
+        socketArtifacts.insert(path)
+        return path
+    }
+
     // MARK: Message decoding
 
     func testDecodesRichContextMessage() throws {
@@ -290,7 +309,7 @@ final class ExternalEditorBridgeTests: XCTestCase {
     /// The probe decides whether a socket inode is stale or belongs to a live instance. It is the
     /// bridge's only C struct interop, so it is worth a real listening socket rather than a mock.
     func testLiveSocketProbeDistinguishesListenerFromStaleInode() throws {
-        let path = Self.shortSocketPath("probe")
+        let path = makeSocketPath("probe")
         defer { try? FileManager.default.removeItem(atPath: path) }
 
         XCTAssertFalse(ExternalEditorBridgeServer.isLiveSocket(atPath: path))
@@ -308,8 +327,11 @@ final class ExternalEditorBridgeTests: XCTestCase {
     /// is exactly the Cotabby/`Cotabby Dev` case: both use the same Application Support folder.
     @MainActor
     func testServerLeavesAnotherInstancesSocketAndPathAlone() async throws {
-        let path = Self.shortSocketPath("live")
-        defer { try? FileManager.default.removeItem(atPath: path) }
+        let path = makeSocketPath("live")
+        defer {
+            try? FileManager.default.removeItem(atPath: path)
+            try? FileManager.default.removeItem(atPath: path + ".lock")
+        }
         let other = try bindUnixListener(at: path)
         defer { Darwin.close(other) }
 
@@ -471,10 +493,62 @@ final class ExternalEditorBridgeTests: XCTestCase {
         return descriptor
     }
 
+    /// The lock makes "probe then bind" atomic across instances, so a second Cotabby cannot unlink a
+    /// socket the first just bound. `flock` is per open file description, so two descriptors in this
+    /// one process conflict exactly like two processes would.
+    @MainActor
+    func testSecondInstanceCannotTakeASocketThatIsAlreadyLocked() async throws {
+        let (first, path) = try await startServer()
+        defer {
+            first.stop()
+            try? FileManager.default.removeItem(atPath: path + ".lock")
+        }
+
+        let second = ExternalEditorBridgeServer(socketPath: path)
+        let ready = expectation(description: "the second instance must not become ready")
+        ready.isInverted = true
+        second.onReady = { _ in ready.fulfill() }
+        second.start()
+        await fulfillment(of: [ready], timeout: 0.5)
+        second.stop()
+
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: path),
+            "the second instance must not unlink the first instance's socket"
+        )
+        XCTAssertTrue(ExternalEditorBridgeServer.isLiveSocket(atPath: path))
+    }
+
+    /// Cleanup is tied to the inode this listener bound, not to the path. If another instance had
+    /// unlinked and rebound the path during shutdown, removing the path would orphan that listener.
+    @MainActor
+    func testStopLeavesAReplacementSocketAlone() async throws {
+        let (server, path) = try await startServer()
+        defer {
+            server.stop()
+            try? FileManager.default.removeItem(atPath: path)
+            try? FileManager.default.removeItem(atPath: path + ".lock")
+        }
+
+        // Stand in for a replacement listener that took the path while this one was shutting down.
+        try? FileManager.default.removeItem(atPath: path)
+        let replacement = try bindUnixListener(at: path)
+        defer { Darwin.close(replacement) }
+
+        server.stop()
+
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: path),
+            "stop() must only unlink the inode it bound"
+        )
+        XCTAssertTrue(ExternalEditorBridgeServer.isLiveSocket(atPath: path))
+    }
+
     @MainActor
     private func startServer() async throws -> (ExternalEditorBridgeServer, String) {
-        let path = Self.shortSocketPath("server")
+        let path = makeSocketPath("server")
         try? FileManager.default.removeItem(atPath: path)
+        try? FileManager.default.removeItem(atPath: path + ".lock")
         let server = ExternalEditorBridgeServer(socketPath: path)
         let ready = expectation(description: "listener ready at \(path)")
         server.onReady = { _ in ready.fulfill() }
@@ -548,6 +622,20 @@ final class ExternalEditorBridgeTests: XCTestCase {
             }
         }
         guard connected == 0 else { throw POSIXError(.ECONNREFUSED) }
+
+        // The malformed-frame test writes a second line after the server has already closed on the
+        // first. Without this, that write raises SIGPIPE and kills the test host before the
+        // assertion can report anything useful; with it, the write just returns EPIPE.
+        var noSigPipe: Int32 = 1
+        guard setsockopt(
+            descriptor,
+            SOL_SOCKET,
+            SO_NOSIGPIPE,
+            &noSigPipe,
+            socklen_t(MemoryLayout<Int32>.size)
+        ) == 0 else {
+            throw POSIXError(.EIO)
+        }
 
         var bytesWritten = 0
         var writeError: Int32 = 0

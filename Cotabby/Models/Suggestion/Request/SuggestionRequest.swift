@@ -76,6 +76,12 @@ struct SuggestionRequest: Equatable, Sendable {
     /// Always empty for the endpoint engine: history never leaves this Mac, and the router refuses
     /// to send a request that carries any.
     let historyExamples: [String]
+    /// Bounded earlier conversation from an external-editor bridge (for example an OpenCode
+    /// transcript). Reference material the model conditions on, never text to continue. `nil` for
+    /// ordinary AX requests and always `nil` for the endpoint engine. Carried as its own field
+    /// rather than only folded into `prompt` because the Foundation Models path renders its input
+    /// from these fields and never reads `prompt`.
+    let conversationContext: String?
     /// When enabled, the normalizer keeps multiple lines instead of truncating to the first line.
     let isMultiLineEnabled: Bool
     /// The user's word-count preset, so decoding does not stop at a sentence end before the minimum
@@ -109,6 +115,7 @@ struct SuggestionRequest: Equatable, Sendable {
         visualContextSummary: String?,
         surfaceContext: SurfaceContext? = nil,
         historyExamples: [String] = [],
+        conversationContext: String? = nil,
         isMultiLineEnabled: Bool,
         requestID: String = "req_unknown",
         wordRange: SuggestionWordRange? = nil
@@ -134,6 +141,7 @@ struct SuggestionRequest: Equatable, Sendable {
         self.visualContextSummary = visualContextSummary
         self.surfaceContext = surfaceContext
         self.historyExamples = historyExamples
+        self.conversationContext = conversationContext
         self.isMultiLineEnabled = isMultiLineEnabled
         self.requestID = requestID
         self.wordRange = wordRange

@@ -181,6 +181,7 @@ enum SuggestionRequestFactory {
             visualContextSummary: boundedVisualContextSummary,
             surfaceContext: surfaceContext,
             historyExamples: activeHistoryExamples,
+            conversationContext: boundedConversationContext,
             isMultiLineEnabled: effectiveMultiLine,
             requestID: RequestID.generate(),
             wordRange: effectiveWordRange

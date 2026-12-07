@@ -13,7 +13,7 @@ import Logging
 /// 3. **Streaming.** Clients that advertise `streaming` receive cumulative `partial` messages; the
 ///    final `suggestion` is always authoritative.
 /// 4. **Acceptance.** The global accept tap is answered for the client whose context most recently
-///    matched the focused terminal. The same chunking is available explicitly through
+///    matched the focused host application. The same chunking is available explicitly through
 ///    `accept_request`, for editors with their own keybindings.
 ///
 /// Why not reuse `SuggestionCoordinator`:
@@ -41,6 +41,7 @@ final class ExternalEditorBridgeCoordinator {
     /// other running instance (production vs Dev) wrote for the same socket path.
     private var wroteDiscovery = false
     private var focusCancellable: AnyCancellable?
+    private var settingsCancellable: AnyCancellable?
     private var isInterceptionActive = false
 
     /// Per-connection state. A client can be connecting, generating, showing a tail, or idle.
@@ -58,8 +59,10 @@ final class ExternalEditorBridgeCoordinator {
         /// so a late stream frame can never overwrite the final text.
         var finishedGeneration: UInt64 = 0
         var task: Task<Void, Never>?
-        /// The terminal bundle id that produced the latest context; used to gate the global accept.
-        var terminalBundleIdentifier: String?
+        /// The application that owned the editor when the latest context arrived. The global accept
+        /// tap only acts in this application, so a client cannot accept in whatever app happens to
+        /// be focused (and a same-host snapshot update must not retire a valid offer).
+        var hostBundleIdentifier: String?
     }
     private var clients: [ExternalEditorClientID: ClientState] = [:]
 
@@ -133,6 +136,16 @@ final class ExternalEditorBridgeCoordinator {
             self?.focusDidChange(to: snapshot)
         }
 
+        // Settings changes are not just a UI concern: pausing Cotabby or turning it off must retire
+        // the offers the bridge already holds. Without this subscription a client could keep
+        // receiving partials and accept buffered text after the user paused, because the accept tap
+        // is consulted before the native `shouldProcessEventsProvider` gate.
+        settingsCancellable = settings.snapshotPublisher
+            .dropFirst()
+            .sink { [weak self] snapshot in
+                self?.settingsDidChange(to: snapshot)
+            }
+
         CotabbyLogger.bridge.info("External editor bridge started")
     }
 
@@ -148,6 +161,7 @@ final class ExternalEditorBridgeCoordinator {
         server?.stop()
         server = nil
         focusCancellable = nil
+        settingsCancellable = nil
         removeDiscovery()
         CotabbyLogger.bridge.info("External editor bridge stopped")
     }
@@ -184,7 +198,7 @@ final class ExternalEditorBridgeCoordinator {
             state.task = nil
             state.context = context
             state.contextAt = Date()
-            state.terminalBundleIdentifier = resolveTerminal(context: context, info: state.info)
+            state.hostBundleIdentifier = resolveHost(context: context, info: state.info)
             state.suggestionText = nil
             state.suggestionSequence = nil
             state.suggestionRequestID = ""
@@ -195,6 +209,13 @@ final class ExternalEditorBridgeCoordinator {
             scheduleGeneration(clientID: clientID, sequence: context.sequence)
 
         case .acceptRequest(let sequence, let mode):
+            guard isBridgeEligible else {
+                server?.send(
+                    .error(code: "disabled", message: "Cotabby is disabled", sequence: sequence),
+                    to: clientID
+                )
+                return
+            }
             if !accept(clientID: clientID, requestedSequence: sequence, mode: mode) {
                 server?.send(
                     .error(code: "no_suggestion", message: "No active suggestion", sequence: sequence),
@@ -273,7 +294,7 @@ final class ExternalEditorBridgeCoordinator {
         var onPartial: (@MainActor (SuggestionResult) -> Void)?
         if wantsStreaming {
             onPartial = { [weak self] partial in
-                guard let self, !partial.text.isEmpty else { return }
+                guard let self, !partial.text.isEmpty, self.isBridgeEligible else { return }
                 guard self.clients[clientID]?.context?.sequence == sequence,
                       self.clients[clientID]?.finishedGeneration != generation
                 else { return }
@@ -311,6 +332,13 @@ final class ExternalEditorBridgeCoordinator {
         sequence: Int
     ) {
         guard var state = clients[clientID], state.context?.sequence == sequence else { return }
+        // A generation can finish after the user paused or disabled Cotabby. `settingsDidChange`
+        // normally cancels the task first; this re-check closes the window between its snapshot
+        // and this result, so text is never offered after the user turned the feature off.
+        guard isBridgeEligible else {
+            hideOutward(clientID: clientID, reason: "disabled")
+            return
+        }
         let text = result.text
         guard !text.isEmpty else {
             hideOutward(clientID: clientID, reason: result.suppressionReason ?? "emptySuggestion")
@@ -339,20 +367,24 @@ final class ExternalEditorBridgeCoordinator {
 
     /// Called from the global accept tap. Returns `.consume` only when a client accepted.
     private func handleAcceptKey(_ keyEvent: InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision {
-        guard let target = acceptTarget() else { return .notHandled }
+        // The accept tap is consulted before the native process gate, so this path must enforce the
+        // feature's own switch. A disabled or paused Cotabby keeps the tap reason alive only until
+        // `settingsDidChange` retires it; until then, never consume a key on its behalf.
+        guard isBridgeEligible else { return .notHandled }
 
+        // Only the application that owned the editor when the context arrived may accept through the
+        // global key. This is deliberately stricter than the native pipeline's terminal blocklist:
+        // it works in terminals Cotabby does not enumerate (and terminal-screen-field hosts such as
+        // Ghostty), while a client whose offer belongs to another app can never consume this app's
+        // key. Clients that cannot establish a host identity use `accept_request` instead.
         let focusedBundle = focusProvider.snapshot.bundleIdentifier
-        guard TerminalAppDetector.isTerminal(bundleIdentifier: focusedBundle) else {
+        guard let focusedBundle, let target = acceptTarget(focusedBundle: focusedBundle) else {
             return .notHandled
         }
-        if let terminal = target.terminalBundleIdentifier, focusedBundle != terminal {
-            return .notHandled
-        }
-        let bindingBundle = target.terminalBundleIdentifier ?? focusedBundle
 
         let modifiers = ShortcutModifierMask(eventFlags: keyEvent.flags)
-        let wordBinding = settings.resolvedAcceptBinding(forBundleIdentifier: bindingBundle)
-        let fullBinding = settings.resolvedFullAcceptBinding(forBundleIdentifier: bindingBundle)
+        let wordBinding = settings.resolvedAcceptBinding(forBundleIdentifier: focusedBundle)
+        let fullBinding = settings.resolvedFullAcceptBinding(forBundleIdentifier: focusedBundle)
 
         let mode: ExternalEditorAcceptMode
         if wordBinding.isBound,
@@ -367,22 +399,23 @@ final class ExternalEditorBridgeCoordinator {
             return .notHandled
         }
 
-        guard accept(clientID: target.clientID, requestedSequence: nil, mode: mode) else {
+        guard accept(clientID: target, requestedSequence: nil, mode: mode) else {
             return .notHandled
         }
         return .consume
     }
 
-    /// The most recent live suggestion wins. In practice one editor is focused at a time, but
-    /// keeping this explicit lets several clients coexist.
-    private func acceptTarget() -> (clientID: ExternalEditorClientID, terminalBundleIdentifier: String?)? {
+    /// The most recent live suggestion for `focusedBundle` wins. In practice one editor is focused at
+    /// a time, but keeping this explicit lets several clients coexist: a suggestion belonging to a
+    /// different application is not a candidate even if it is newer.
+    private func acceptTarget(focusedBundle: String) -> ExternalEditorClientID? {
         var best: (ExternalEditorClientID, ClientState)?
-        for (clientID, state) in clients where state.suggestionText != nil {
+        for (clientID, state) in clients
+        where state.suggestionText != nil && state.hostBundleIdentifier == focusedBundle {
             if let current = best, state.contextAt < current.1.contextAt { continue }
             best = (clientID, state)
         }
-        guard let best else { return nil }
-        return (best.0, best.1.terminalBundleIdentifier)
+        return best?.0
     }
 
     @discardableResult
@@ -391,6 +424,12 @@ final class ExternalEditorBridgeCoordinator {
         requestedSequence: Int?,
         mode: ExternalEditorAcceptMode
     ) -> Bool {
+        guard isBridgeEligible else {
+            // Drop the buffered offer without emitting an extra frame; the caller reports the
+            // reason (`.notHandled` for the tap, `error(disabled)` for `accept_request`).
+            clearSuggestion(clientID)
+            return false
+        }
         guard var state = clients[clientID],
               let text = state.suggestionText,
               !text.isEmpty
@@ -479,33 +518,56 @@ final class ExternalEditorBridgeCoordinator {
         inputMonitor.setExternalBridgeInterceptionActive(live)
     }
 
-    private func resolveTerminal(
+    /// The app that owns the client's editor: the bundle id the client reports, else the app that
+    /// was focused when the context arrived. Keeping it per-client is what lets focus tracking and
+    /// the global accept distinguish "the user moved to another app" from "the same app refreshed
+    /// its text or caret" (AX snapshots change on every keystroke).
+    private func resolveHost(
         context: ExternalEditorContext,
         info: ExternalEditorClientInfo?
     ) -> String? {
-        if let bundle = context.bundleIdentifier,
-           TerminalAppDetector.isTerminal(bundleIdentifier: bundle) {
+        if let bundle = context.bundleIdentifier, !bundle.isEmpty {
             return bundle
         }
-        if let bundle = info?.hostBundleIdentifier,
-           TerminalAppDetector.isTerminal(bundleIdentifier: bundle) {
+        if let bundle = info?.hostBundleIdentifier, !bundle.isEmpty {
             return bundle
         }
-        let focused = focusProvider.snapshot.bundleIdentifier
-        if TerminalAppDetector.isTerminal(bundleIdentifier: focused) {
-            return focused
+        return focusProvider.snapshot.bundleIdentifier
+    }
+
+    /// True while Cotabby is enabled and not paused. Reads the live gates directly rather than
+    /// building a full settings snapshot: this is consulted per streamed partial, and the snapshot
+    /// aggregates every preference.
+    private var isBridgeEligible: Bool {
+        settings.isGloballyEnabled && !settings.isTemporarilyPaused
+    }
+
+    /// Retires every pending generation and visible offer when the user pauses or disables Cotabby.
+    /// Cancelling the task alone is not enough: a buffered `suggestion` would keep the accept tap
+    /// armed, so live offers also tell the client to hide.
+    private func settingsDidChange(to snapshot: SuggestionSettingsSnapshot) {
+        guard !snapshot.isGloballyEnabled || snapshot.isTemporarilyPaused else { return }
+        for clientID in Array(clients.keys) {
+            let hadWork = clients[clientID]?.task != nil || clients[clientID]?.suggestionText != nil
+            cancelTask(clientID)
+            if hadWork {
+                hideOutward(clientID: clientID, reason: "disabled")
+            }
         }
-        return nil
+        refreshInterception()
     }
 
     private func focusDidChange(to snapshot: FocusSnapshot) {
         let focused = snapshot.bundleIdentifier
         for (clientID, state) in Array(clients) where state.suggestionText != nil {
-            if let terminal = state.terminalBundleIdentifier {
-                if focused != terminal {
-                    hideOutward(clientID: clientID, reason: "focusChanged")
-                }
-            } else if !TerminalAppDetector.isTerminal(bundleIdentifier: focused) {
+            // Hide only on a real host change. A non-terminal client used to be hidden by any
+            // snapshot update (the old check asked "is the focused app a terminal?"), which cleared
+            // a valid completion whenever AX published the edit that requested it.
+            guard let host = state.hostBundleIdentifier else {
+                hideOutward(clientID: clientID, reason: "focusChanged")
+                continue
+            }
+            if focused != host {
                 hideOutward(clientID: clientID, reason: "focusChanged")
             }
         }

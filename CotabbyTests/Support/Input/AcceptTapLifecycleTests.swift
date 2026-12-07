@@ -71,6 +71,17 @@ final class AcceptTapLifecycleTests: XCTestCase {
         XCTAssertEqual(lifecycle.phase, .intercepting, "Emoji capture still needs the tap")
     }
 
+    /// A background bridge offer keeps the tap installed but must not make the observer treat a
+    /// printable key as acceptance. If it did, the native coordinator would miss the text mutation
+    /// when the user types in an app that has no bridge suggestion for the focused host.
+    func test_bridgeReasonAloneDoesNotOwnTheAcceptKey() {
+        var lifecycle = AcceptTapLifecycle()
+        _ = lifecycle.setReason(.externalBridge, active: true, hasPermission: true)
+
+        XCTAssertEqual(lifecycle.phase, .intercepting)
+        XCTAssertFalse(lifecycle.ownsAcceptKeys)
+    }
+
     func test_ownershipEndsTheMomentTheTapIsNoLongerWanted() {
         var lifecycle = interceptingForSuggestion()
 

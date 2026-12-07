@@ -147,6 +147,16 @@ enum FoundationModelPromptRenderer {
             sections.append(contentsOf: examples.map { "\"\($0)\"" })
         }
 
+        // Bounded earlier conversation supplied by an external-editor bridge. It is reference
+        // material, not text to continue, and it stays out of the instructions channel because it
+        // changes with the topic while Apple caches the instructions. The endpoint engine never
+        // receives it (the request factory clears it), so this adds no hosted-transmission surface.
+        if let conversation = request.conversationContext, !conversation.isEmpty {
+            sections.append("")
+            sections.append("Earlier conversation, as reference for the current topic (do not repeat it):")
+            sections.append(conversation)
+        }
+
         if let clipboardContext = request.clipboardContext,
            !clipboardContext.isEmpty {
             sections.append("")

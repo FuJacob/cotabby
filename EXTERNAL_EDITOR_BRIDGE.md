@@ -126,7 +126,7 @@ Some editors have their own keybinding. This asks Cotabby for the next chunk:
 
 `mode` is `"word"` (one word/phrase) or `"full"` (the whole remaining tail); an unknown `mode`
 falls back to `"word"`. If no live suggestion matches, the answer is `error { code:
-"no_suggestion" }`.
+"no_suggestion" }`. While Cotabby is paused or turned off the answer is `error { code: "disabled" }`.
 
 ### `cancel` / `dismiss`
 
@@ -240,7 +240,8 @@ paused or off.
 { "type": "error", "code": "no_suggestion", "message": "No active suggestion", "sequence": 142 }
 ```
 
-Error codes: `malformed_message`, `hello_required`, `unsupported_protocol`, `no_suggestion`.
+Error codes: `malformed_message`, `hello_required`, `unsupported_protocol`, `no_suggestion`,
+`disabled`.
 `malformed_message`, `hello_required`, and `unsupported_protocol` also close the connection, after
 the error frame has been flushed.
 
@@ -260,8 +261,16 @@ debounce; sending one `context` per keystroke is fine.
 
 Cotabby normally owns acceptance: while a suggestion is live for a client, its global accept tap
 consumes the configured key and sends `accept`. The client does not register a keybinding. The
-transport gates this on the focused application matching the client's reported/observed terminal,
-so a stale suggestion cannot steal a key in another app.
+transport gates this on the focused application matching the host identity the context came from
+(`context.bundleIdentifier`, else `hello.client.hostBundleIdentifier`, else the application that was
+focused when the context arrived), so a stale suggestion cannot steal a key in another app. This is
+deliberately not the native pipeline's terminal blocklist: an editor embedded in a terminal Cotabby
+does not enumerate (or in Ghostty) still accepts, while a client whose offer belongs to another app
+never consumes this app's key. A client that cannot establish a host identity should use
+`accept_request`, which is not gated on focus.
+
+Pausing or turning Cotabby off cancels in-flight work and hides live offers; a `context` sent while
+disabled is answered with `hide { reason: "disabled" }` instead of a suggestion.
 
 Clients that want their own gesture can send `accept_request` instead; both paths share the same
 buffered tail and rules.

@@ -315,9 +315,12 @@ final class CotabbyAppEnvironment {
         )
 
         // The external-editor bridge is intentionally a sibling to the suggestion coordinator, not
-        // a mode of it. It consumes the same composed engine but never the AX/overlay machinery.
+        // a mode of it. It consumes the shared router but deliberately *not* the typing-history
+        // wrapper: history shortcuts are a native-field feature, and a socket client could otherwise
+        // ask for a prefix and receive the user's own stored sentence back. Bridge requests already
+        // carry `historyExamples: []`; handing the bridge the bare router closes the phrase path too.
         let externalEditorBridge = ExternalEditorBridgeCoordinator(
-            engine: suggestionEngine,
+            engine: routedEngine,
             settings: suggestionSettings,
             configuration: configuration,
             focusProvider: focusModel,
@@ -332,10 +335,26 @@ final class CotabbyAppEnvironment {
                 } else {
                     reason = nil
                 }
+                // The model string has to describe the engine that will actually answer. The local
+                // runtime filename is meaningless for the endpoint (and vice versa), and Apple
+                // Intelligence has no user-selected model file at all.
+                let model: String?
+                if let engine = snapshot?.selectedEngine {
+                    switch engine {
+                    case .openAICompatible:
+                        model = suggestionSettings?.openAICompatibleModelName.nonEmpty
+                    case .llamaOpenSource:
+                        model = runtimeModel?.selectedModelFilename
+                    case .appleIntelligence:
+                        model = nil
+                    }
+                } else {
+                    model = nil
+                }
                 return ExternalEditorStatus(
                     enabled: snapshot?.isGloballyEnabled ?? false,
                     engine: snapshot?.selectedEngine.rawValue ?? "unknown",
-                    model: runtimeModel?.selectedModelFilename,
+                    model: model,
                     reason: reason
                 )
             }

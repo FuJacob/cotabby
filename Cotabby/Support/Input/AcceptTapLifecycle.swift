@@ -71,14 +71,21 @@ nonisolated struct AcceptTapLifecycle: Equatable {
     /// disabled again) cannot cut a newer idle period short.
     private var generation: UInt64 = 0
 
-    /// Whether the consuming tap owns accept-key semantics. Only a visible suggestion claims the
-    /// accept key: when the tap exists solely for emoji capture, the observer must keep routing the
-    /// accept key to the coordinator so the emoji controller, not the suggestion accept path, acts
-    /// on it. False the moment the tap stops being wanted, so the observer resumes passing keys
+    /// Whether the consuming tap owns accept-key semantics. Only a visible native suggestion claims
+    /// the accept key: when the tap exists solely for emoji capture, the observer must keep routing
+    /// the accept key to the coordinator so the emoji controller, not the suggestion accept path,
+    /// acts on it. False the moment the tap stops being wanted, so the observer resumes passing keys
     /// through immediately.
+    ///
+    /// `.externalBridge` is deliberately not part of this. It is a reason to *retain* the tap (the
+    /// bridge runs inside terminals, where the native pipeline is inactive), but it is not evidence
+    /// that the focused app is ignoring typing. If it claimed the key here, a bridge offer that is
+    /// still buffered while the user switches to TextEdit would make the observer classify a
+    /// printable key as acceptance, skip `onEvent`, and leave the native coordinator without its
+    /// text-mutation notification. The bridge has its own decider on the tap path.
     var ownsAcceptKeys: Bool {
         guard phase == .intercepting else { return false }
-        return reasons.contains(.suggestion) || reasons.contains(.externalBridge)
+        return reasons.contains(.suggestion)
     }
 
     /// Whether an installed tap is meant to be enabled. Distinguishes an intentional pause from

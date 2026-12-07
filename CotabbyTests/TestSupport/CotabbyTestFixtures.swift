@@ -150,6 +150,7 @@ enum CotabbyTestFixtures {
         clipboardContext: String? = nil,
         visualContextSummary: String? = nil,
         historyExamples: [String] = [],
+        conversationContext: String? = nil,
         surfaceContext: SurfaceContext? = nil,
         isMultiLineEnabled: Bool = false
     ) -> SuggestionRequest {
@@ -187,6 +188,7 @@ enum CotabbyTestFixtures {
             visualContextSummary: visualContextSummary,
             surfaceContext: surfaceContext,
             historyExamples: historyExamples,
+            conversationContext: conversationContext,
             isMultiLineEnabled: isMultiLineEnabled
         )
     }
