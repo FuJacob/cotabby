@@ -47,6 +47,8 @@ final class OverlayController: SuggestionOverlayControlling {
     private var inlineView: GhostTextPanelView?
     /// Mirror mode keeps its SwiftUI hosting view; the two modes swap the panel's content view.
     private var mirrorHostingView: NSHostingView<MirrorOverlayView>?
+    private var candidatePlacementTimer: Timer?
+    private var candidateAvoidanceCard: (frame: CGRect, caret: CGRect, screen: CGRect)?
 
     /// Everything needed to re-render the visible inline ghost after a consumed-prefix advance
     /// without touching Accessibility again.
@@ -177,6 +179,7 @@ final class OverlayController: SuggestionOverlayControlling {
         case .inline:
             switch showInline(text: text, geometry: geometry) {
             case .presented(let session):
+                stopCandidatePlacement()
                 lifecycle.presentInline(session, text: text, geometry: geometry)
             case .declined(let reason):
                 showMirror(text: text, geometry: geometry, reason: reason)
@@ -248,6 +251,7 @@ final class OverlayController: SuggestionOverlayControlling {
 
     /// Hides the floating panel and records why the overlay is no longer visible.
     func hide(reason: String) {
+        stopCandidatePlacement()
         CotabbyLogger.suggestion.debug("Overlay hidden", metadata: ["stage": .string("overlay-hide"), "reason": .string(reason)])
         panel.orderOut(nil)
         lifecycle.hide(reason: reason)
@@ -857,8 +861,7 @@ final class OverlayController: SuggestionOverlayControlling {
 
     // MARK: - Mirror card
 
-    /// Mirror-mode rendering. Draws the suggestion inside a Cotabby-owned card anchored beneath the
-    /// best available text line.
+    /// Draws a Cotabby-owned prediction card near the best available text line.
     private func showMirror(
         text: String,
         geometry: SuggestionOverlayGeometry,
@@ -905,7 +908,23 @@ final class OverlayController: SuggestionOverlayControlling {
             panel.contentView = contentView
         }
 
-        let panelFrame = layout.panelFrame
+        let placement = (frame: layout.panelFrame, caret: geometry.caretRect, screen: visibleFrame)
+        let panelFrame: CGRect
+        if PredictionCardPlacement.usesCandidateAvoidance(
+            bundleIdentifier: geometry.bundleIdentifier, urlString: geometry.focusedURLString
+        ) {
+            candidateAvoidanceCard = placement
+            panelFrame = positionedCandidateAvoidanceCard(placement)
+            if candidatePlacementTimer == nil {
+                // A candidate window can appear while the same prediction is on screen.
+                candidatePlacementTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
+                    Task { @MainActor [weak self] in self?.refreshCandidateAvoidancePlacement() }
+                }
+            }
+        } else {
+            stopCandidatePlacement()
+            panelFrame = placement.frame
+        }
         guard AXHelper.rectHasFiniteComponents(panelFrame) else {
             CotabbyLogger.suggestion.warning("Skipped mirror overlay: computed a non-finite frame")
             return
@@ -913,6 +932,51 @@ final class OverlayController: SuggestionOverlayControlling {
         panel.setFrame(panelFrame, display: true)
         panel.orderFrontRegardless()
         logMirrorPresentation(geometry: geometry, reason: reason, panelFrame: panelFrame)
+    }
+
+    private func stopCandidatePlacement() {
+        candidatePlacementTimer?.invalidate()
+        candidatePlacementTimer = nil
+        candidateAvoidanceCard = nil
+    }
+
+    private func refreshCandidateAvoidancePlacement() {
+        guard panel.isVisible, let candidateAvoidanceCard else { return }
+        let frame = positionedCandidateAvoidanceCard(candidateAvoidanceCard)
+        if frame != panel.frame, AXHelper.rectHasFiniteComponents(frame) {
+            panel.setFrame(frame, display: true)
+        }
+    }
+
+    private func positionedCandidateAvoidanceCard(_ card: (frame: CGRect, caret: CGRect, screen: CGRect)) -> CGRect {
+        PredictionCardPlacement.avoidCandidates(
+            card: card.frame, caret: card.caret, screen: card.screen, candidates: inputMethodWindowFrames()
+        )
+    }
+
+    private func inputMethodWindowFrames() -> [CGRect] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]],
+              let globalTop = NSScreen.screens.first?.frame.maxY else { return [] }
+        let identifiers = ["inputmethod", "scim", "tcim", "textinput", "sogou", "rime", "pinyin"]
+        var inputMethodPIDs: [pid_t: Bool] = [:]
+        return windows.compactMap { window in
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  let dictionary = window[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: dictionary as CFDictionary),
+                  rect.width > 10, rect.height > 10 else { return nil }
+            let isInputMethod: Bool
+            if let cached = inputMethodPIDs[pid] {
+                isInputMethod = cached
+            } else {
+                let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier?.lowercased() ?? ""
+                let owner = (window[kCGWindowOwnerName as String] as? String ?? "").lowercased()
+                isInputMethod = identifiers.contains { bundle.contains($0) || owner.contains($0) }
+                inputMethodPIDs[pid] = isInputMethod
+            }
+            guard isInputMethod else { return nil }
+            return CGRect(x: rect.minX, y: globalTop - rect.maxY, width: rect.width, height: rect.height)
+        }
     }
 
     /// Maps the host field's foreground color to a ghost color, or nil to fall back to the default
