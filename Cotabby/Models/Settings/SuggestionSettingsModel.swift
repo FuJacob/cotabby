@@ -121,6 +121,10 @@ final class SuggestionSettingsModel: ObservableObject {
     /// A presentation choice, separate from request timing and prediction length. Keeping the
     /// full prediction lets the session reveal its next word without waiting for another model run.
     @Published private(set) var showFollowingWords: Bool
+    /// Normalized trigger prefixes (default `["@"]`) that pause autocomplete for the active token
+    /// immediately before the caret so host popovers keep Tab. Travels in `snapshot` for the
+    /// suggestion pipeline and is read live by inline-command gates for `:` and `/`.
+    @Published private(set) var suppressedTriggerPrefixes: [String]
     /// Whether the inline `:emoji:` picker is active. Read live by `EmojiPickerController` at event
     /// time, so toggling it takes effect on the next keystroke without restarting capture.
     @Published private(set) var isEmojiPickerEnabled: Bool
@@ -253,6 +257,7 @@ final class SuggestionSettingsModel: ObservableObject {
         isMultiLineEnabled = data.isMultiLineEnabled
         suggestWithinWords = data.suggestWithinWords
         showFollowingWords = data.showFollowingWords
+        suppressedTriggerPrefixes = data.suppressedTriggerPrefixes
         isEmojiPickerEnabled = data.isEmojiPickerEnabled
         isMacroExpansionEnabled = data.isMacroExpansionEnabled
         preferredEmojiSkinTone = data.preferredEmojiSkinTone
@@ -337,6 +342,7 @@ final class SuggestionSettingsModel: ObservableObject {
         isMultiLineEnabled = data.isMultiLineEnabled
         suggestWithinWords = data.suggestWithinWords
         showFollowingWords = data.showFollowingWords
+        suppressedTriggerPrefixes = data.suppressedTriggerPrefixes
         isEmojiPickerEnabled = data.isEmojiPickerEnabled
         isMacroExpansionEnabled = data.isMacroExpansionEnabled
         preferredEmojiSkinTone = data.preferredEmojiSkinTone
@@ -414,6 +420,7 @@ final class SuggestionSettingsModel: ObservableObject {
                 isMultiLineEnabled: isMultiLineEnabled,
                 suggestWithinWords: suggestWithinWords,
                 showFollowingWords: showFollowingWords,
+                suppressedTriggerPrefixes: suppressedTriggerPrefixes,
                 autoAcceptTrailingPunctuation: autoAcceptTrailingPunctuation,
                 addSpaceAfterAccept: addSpaceAfterAccept,
                 streamSuggestionsWhileGenerating: streamSuggestionsWhileGenerating,
@@ -495,6 +502,7 @@ final class SuggestionSettingsModel: ObservableObject {
             isMultiLineEnabled: settings.completion.isMultiLineEnabled,
             suggestWithinWords: settings.completion.suggestWithinWords,
             showFollowingWords: settings.completion.showFollowingWords,
+            suppressedTriggerPrefixes: settings.completion.suppressedTriggerPrefixes,
             autoAcceptTrailingPunctuation: settings.completion.autoAcceptTrailingPunctuation,
             addSpaceAfterAccept: settings.completion.addSpaceAfterAccept,
             streamSuggestionsWhileGenerating: settings.completion.streamSuggestionsWhileGenerating,
@@ -1428,6 +1436,32 @@ final class SuggestionSettingsModel: ObservableObject {
         setLanguages(LanguageCatalog.defaultLanguages)
     }
 
+    /// All trigger-prefix mutations funnel through here so stored prefixes stay trimmed,
+    /// deduplicated, and bounded. An explicit empty list is allowed when a user wants suggestions
+    /// everywhere, including after `@`.
+    func setSuppressedTriggerPrefixes(_ prefixes: [String]) {
+        let normalized = TriggerPrefixSuppressionPolicy.normalize(prefixes)
+        guard suppressedTriggerPrefixes != normalized else {
+            return
+        }
+
+        suppressedTriggerPrefixes = normalized
+        store.saveSuppressedTriggerPrefixes(normalized)
+    }
+
+    func addSuppressedTriggerPrefix(_ prefix: String) {
+        setSuppressedTriggerPrefixes(suppressedTriggerPrefixes + [prefix])
+    }
+
+    func removeSuppressedTriggerPrefix(_ prefix: String) {
+        setSuppressedTriggerPrefixes(suppressedTriggerPrefixes.filter { $0 != prefix })
+    }
+
+    /// Restores `TriggerPrefixSuppressionPolicy.defaultPrefixes` (`["@"]`).
+    func resetSuppressedTriggerPrefixes() {
+        setSuppressedTriggerPrefixes(TriggerPrefixSuppressionPolicy.defaultPrefixes)
+    }
+
     func setAcceptanceKey(keyCode: CGKeyCode, modifiers: ShortcutModifierMask, label: String) {
         let binding = SuggestionShortcutBindingSettings(recordedKeyCode: keyCode, modifiers: modifiers, label: label)
         updateAcceptanceShortcuts { $0.recordAcceptWord(binding) }
@@ -1731,7 +1765,12 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 $focusPollIntervalMilliseconds,
                 // Typing choices travel together so the subscriber receives the incoming
                 // @Published value, rather than re-reading the model before its setter completes.
-                Publishers.CombineLatest3($isMultiLineEnabled, $suggestWithinWords, $showFollowingWords),
+                Publishers.CombineLatest4(
+                    $isMultiLineEnabled,
+                    $suggestWithinWords,
+                    $showFollowingWords,
+                    $suppressedTriggerPrefixes
+                ),
                 Publishers.CombineLatest4(
                     $autoAcceptTrailingPunctuation,
                     $addSpaceAfterAccept,
@@ -1774,7 +1813,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (suppressOnTypo, offerCorrections, automaticallyFixTypos) = typoToggles
                 let (userName, customRules, responseLanguages, enabledSpellingDictionaryCodes) = profile
                 let (debounce, focusPoll, generationToggles, acceptToggles) = timing
-                let (multiLine, suggestWithinWords, showFollowingWords) = generationToggles
+                let (multiLine, suggestWithinWords, showFollowingWords, suppressedTriggerPrefixes) = generationToggles
                 let (autoAcceptPunctuation, addSpaceAfterAccept, streamWhileGenerating, predictAhead) = acceptToggles
                 let (isCustomActive, customLow, customHigh) = customRangeTuple
                 let (granularity, doubleTapAcceptsEntireSuggestion, perAppOverrides, tabLeavesSingleLineFields) =
@@ -1802,6 +1841,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                     isMultiLineEnabled: multiLine,
                     suggestWithinWords: suggestWithinWords,
                     showFollowingWords: showFollowingWords,
+                    suppressedTriggerPrefixes: suppressedTriggerPrefixes,
                     autoAcceptTrailingPunctuation: autoAcceptPunctuation,
                     addSpaceAfterAccept: addSpaceAfterAccept,
                     streamSuggestionsWhileGenerating: streamWhileGenerating,

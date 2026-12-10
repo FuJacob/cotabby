@@ -686,6 +686,33 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         XCTAssertTrue(SuggestionRequestFactory.shouldGenerateSuggestion(for: "Thanks for", trailingText: ""))
     }
 
+    func test_shouldGenerateSuggestion_pausesOnSuppressedTriggerPrefixesAndResumesAfterSpace() {
+        let prefixes = TriggerPrefixSuppressionPolicy.defaultPrefixes
+        XCTAssertFalse(SuggestionRequestFactory.shouldGenerateSuggestion(for: "@", suppressedTriggerPrefixes: prefixes))
+        XCTAssertFalse(SuggestionRequestFactory.shouldGenerateSuggestion(for: "Hey @yur", suppressedTriggerPrefixes: prefixes))
+        XCTAssertFalse(
+            SuggestionRequestFactory.shouldGenerateSuggestion(
+                for: "Hey (@yur",
+                trailingText: "",
+                suppressedTriggerPrefixes: prefixes
+            )
+        )
+        XCTAssertTrue(
+            SuggestionRequestFactory.shouldGenerateSuggestion(
+                for: "@yuriy-kuzmin ",
+                trailingText: "",
+                suppressedTriggerPrefixes: prefixes
+            )
+        )
+        XCTAssertTrue(
+            SuggestionRequestFactory.shouldGenerateSuggestion(
+                for: "alice@example.com",
+                trailingText: "",
+                suppressedTriggerPrefixes: prefixes
+            )
+        )
+    }
+
     func test_buildRequest_carriesTheWordRange() {
         let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Thanks so much, I really ")
         let result = SuggestionRequestFactory.buildRequest(

@@ -507,6 +507,25 @@ extension SuggestionCoordinator {
     func handleInputEvent(_ event: CapturedInputEvent, with session: ActiveSuggestionSession) -> Bool {
         switch event.kind {
         case .textMutation:
+            // Check trigger suppression before matching against the active tail so typing a
+            // suppressed prefix (such as `@`) immediately retires the overlay and releases `Tab`
+            // to the host app's popover—even when the ghost text itself started with that prefix.
+            if !event.characters.isEmpty {
+                let nextPrecedingText = session.baseContext.precedingText
+                    + String(session.fullText.prefix(session.consumedCharacterCount))
+                    + event.characters
+                if TriggerPrefixSuppressionPolicy.isSuppressed(
+                    precedingText: nextPrecedingText,
+                    prefixes: settingsSnapshot.suppressedTriggerPrefixes
+                ) {
+                    invalidateActiveSuggestion(
+                        reason: "Overlay hidden because the active token starts with a suppressed trigger prefix.",
+                        clearDiagnostics: false
+                    )
+                    return false
+                }
+            }
+
             if advanceActiveSessionIfTypedCharactersMatch(event.characters, session: session) {
                 return false
             }

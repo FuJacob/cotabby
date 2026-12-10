@@ -48,6 +48,9 @@ struct SuggestionCompletionSettings: Equatable {
     var suggestWithinWords: Bool
     /// Limits the visible preview, while the session retains following words for subsequent typing.
     var showFollowingWords: Bool
+    /// Token prefixes (such as `@`) that pause autocomplete for the active token so host popovers
+    /// keep control of the accept key until whitespace ends the token.
+    var suppressedTriggerPrefixes: [String]
     var autoAcceptTrailingPunctuation: Bool
     var addSpaceAfterAccept: Bool
     var streamSuggestionsWhileGenerating: Bool
@@ -204,6 +207,8 @@ extension SuggestionSettingsData {
     var suggestWithinWords: Bool { completion.suggestWithinWords }
 
     var showFollowingWords: Bool { completion.showFollowingWords }
+
+    var suppressedTriggerPrefixes: [String] { completion.suppressedTriggerPrefixes }
 
     var autoAcceptTrailingPunctuation: Bool { completion.autoAcceptTrailingPunctuation }
 

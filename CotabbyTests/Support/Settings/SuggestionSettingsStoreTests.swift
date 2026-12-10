@@ -97,6 +97,31 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertEqual(defaults.object(forKey: "cotabbyShowFollowingWords") as? Bool, true)
     }
 
+    func test_suppressedTriggerPrefixes_defaultsToAtPreservesEmptyListNormalizesAndResets() async {
+        let defaults = IsolatedUserDefaults.make()
+        let store = SuggestionSettingsStore(userDefaults: defaults)
+
+        XCTAssertEqual(
+            store.load(configuration: .standard).suppressedTriggerPrefixes,
+            TriggerPrefixSuppressionPolicy.defaultPrefixes
+        )
+        XCTAssertEqual(defaults.stringArray(forKey: "cotabbySuppressedTriggerPrefixes"), ["@"])
+
+        // Explicit empty list must survive reload rather than re-seeding `@`.
+        store.saveSuppressedTriggerPrefixes([])
+        XCTAssertEqual(store.load(configuration: .standard).suppressedTriggerPrefixes, [])
+
+        // Hand-edited values are normalized on load and written back cleanly.
+        defaults.set(["  @  ", "", "#", "@"], forKey: "cotabbySuppressedTriggerPrefixes")
+        XCTAssertEqual(store.load(configuration: .standard).suppressedTriggerPrefixes, ["@", "#"])
+        XCTAssertEqual(defaults.stringArray(forKey: "cotabbySuppressedTriggerPrefixes"), ["@", "#"])
+
+        XCTAssertEqual(
+            store.resetToDefaults(configuration: .standard).suppressedTriggerPrefixes,
+            TriggerPrefixSuppressionPolicy.defaultPrefixes
+        )
+    }
+
     // MARK: - Word-count preset migration (#475)
 
     func test_load_migratesRetiredShortPresetToFourToSeven() async {
@@ -797,6 +822,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         defaults.set("not-an-array", forKey: "cotabbyCustomRules")
         defaults.set("not-an-array", forKey: "cotabbyResponseLanguages")
         defaults.set("not-an-array", forKey: "cotabbyEnabledSpellingDictionaryCodes")
+        defaults.set("not-an-array", forKey: "cotabbySuppressedTriggerPrefixes")
 
         let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
 
@@ -804,6 +830,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertEqual(data.customRules, [])
         XCTAssertEqual(data.responseLanguages, [])
         XCTAssertEqual(data.enabledSpellingDictionaryCodes, [])
+        XCTAssertEqual(data.suppressedTriggerPrefixes, [])
     }
 
     // MARK: - Reset to defaults
@@ -855,6 +882,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveDebounceMilliseconds(15)
         store.saveFocusPollIntervalMilliseconds(30)
         store.saveMultiLineEnabled(true)
+        store.saveSuppressedTriggerPrefixes(["#", "/"])
         store.saveEmojiPickerEnabled(false)
         store.saveMacroExpansionEnabled(false)
         store.savePreferredEmojiSkinTone(.mediumDark)

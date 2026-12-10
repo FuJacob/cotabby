@@ -147,6 +147,9 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// Whether a preview includes following words. Turning this off reveals one word at a time;
     /// the session keeps the complete prediction ready so finishing that word needs no new request.
     let showFollowingWords: Bool
+    /// Normalized prefixes (such as `@`) that pause autocomplete for the active whitespace-delimited
+    /// token immediately before the caret so host popovers can keep the accept key.
+    let suppressedTriggerPrefixes: [String]
     /// When true (the default), accepting a word also takes punctuation attached to it. When false,
     /// trailing punctuation is left as its own acceptance part so a single Tab takes the word alone.
     let autoAcceptTrailingPunctuation: Bool
