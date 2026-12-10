@@ -206,6 +206,7 @@
 		265AF3332C022A75A74358B6 /* SpeculativeBet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 735D54216FD27000B6187738 /* SpeculativeBet.swift */; };
 		26EA96EB13B94A68276FA15E /* MenuBarRecoveryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E267F3BB7FC8DEAEB5E841B /* MenuBarRecoveryPolicy.swift */; };
 		2740742B866BC12043B81268 /* TypefaceEvidence.swift in Sources */ = {isa = PBXBuildFile; fileRef = B616CB46A8624BC4E4FBB01A /* TypefaceEvidence.swift */; };
+		27611CDC6C122B3B55226801 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3045FD78FA6A30A65A853005 /* AppIcon.icon */; };
 		27A09D81E47FA601F279EF11 /* FocusCapabilityResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B8D2232F271197468CBC11 /* FocusCapabilityResolver.swift */; };
 		27A7976690FC7FDA7EE364D8 /* SuggestionTextColorCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11CF768650A90705FC0D2730 /* SuggestionTextColorCodec.swift */; };
 		27B1A99D61398752863DB251 /* RequestIDTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80071E4A5D844CEF5B7C487 /* RequestIDTests.swift */; };
@@ -300,6 +301,7 @@
 		3AFDA4A5BE9486A1B367815B /* SettingsNavigationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1AC5EC06664F49A6AE2B17 /* SettingsNavigationModel.swift */; };
 		3B23D06D21B57E0A8F04645D /* PixelCaretLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A65BCABF4B23690AE3DBE93 /* PixelCaretLocator.swift */; };
 		3B3E08D1204E85F3776D8853 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = BAADA69C6172DD7F4A642E93 /* Sparkle */; };
+		3B619DC5D055E5FF11041013 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3045FD78FA6A30A65A853005 /* AppIcon.icon */; };
 		3BB065B62ABD544C30EF7E89 /* SuggestionCoordinatorTypingPredictionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B6924817244D5A909B9624 /* SuggestionCoordinatorTypingPredictionTests.swift */; };
 		3BB16F9F9F84C7A8D87DF044 /* es-100l.txt in Resources */ = {isa = PBXBuildFile; fileRef = 620D393D3B7E687A08FA9446 /* es-100l.txt */; };
 		3C1D10594D37E35313B86BDD /* LlamaEvalScoringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED4E38B9FE65164C3ABEA12 /* LlamaEvalScoringTests.swift */; };
@@ -1375,6 +1377,7 @@
 		2FCD2572B33EB6DDF1F2110A /* EmojiCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiCatalogTests.swift; sourceTree = "<group>"; };
 		3003832CAC19ED7AE371E845 /* SuggestionPresentationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionPresentationModels.swift; sourceTree = "<group>"; };
 		30452E10F080145EAD9F3667 /* LlamaSuggestionEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LlamaSuggestionEngineTests.swift; sourceTree = "<group>"; };
+		3045FD78FA6A30A65A853005 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		308F8660F70ED64511BDB59F /* RandomMacroEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RandomMacroEvaluator.swift; sourceTree = "<group>"; };
 		30AB3A99BEB2EA978298FC6F /* MidWordContinuationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MidWordContinuationPolicyTests.swift; sourceTree = "<group>"; };
 		3153FB925190B70E0502C43D /* InkCaretAnalyzerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkCaretAnalyzerTests.swift; sourceTree = "<group>"; };
@@ -2181,6 +2184,7 @@
 				E32D8E69FA3AC2B43BBF8F84 /* Services */,
 				F70F608E2356146E1B2D607F /* Support */,
 				B0EBE873B895FB333A0BC26F /* UI */,
+				3045FD78FA6A30A65A853005 /* AppIcon.icon */,
 				BC4F887528AE74AC0DD30314 /* Assets.xcassets */,
 			);
 			path = Cotabby;
@@ -4390,6 +4394,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D4DD6B6D22598BB3B98792DA /* AGPL-3.0.txt in Resources */,
+				3B619DC5D055E5FF11041013 /* AppIcon.icon in Resources */,
 				7B6A63F5DCC2C163CDFD2A5C /* Assets.xcassets in Resources */,
 				6A843A74A244080FFF3C7364 /* CC-BY-SA-4.0.txt in Resources */,
 				9D12E6CDAA9CE87FC512D5CC /* CotabbyInference-MIT.txt in Resources */,
@@ -4443,6 +4448,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1681C0F22323FB1156579D99 /* AGPL-3.0.txt in Resources */,
+				27611CDC6C122B3B55226801 /* AppIcon.icon in Resources */,
 				05CC25E51682528CE2E73446 /* Assets.xcassets in Resources */,
 				5568E558A54E005AE7EFC358 /* CC-BY-SA-4.0.txt in Resources */,
 				56471188E5F78EE0785D7BF7 /* CotabbyInference-MIT.txt in Resources */,
