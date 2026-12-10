@@ -51,6 +51,10 @@ final class FocusTracker {
     // even with no focus change and the user's hands off the keyboard. The transitions live in the
     // pure `FocusPollBackoff` so they can be unit-tested without a live timer.
     private var backoff = FocusPollBackoff()
+    /// Pauses the poll loop while the screen is locked, the screensaver is running, the
+    /// login session is resigned, or the displays are asleep. Owned here so start/stop of
+    /// polling also start/stop the session observers.
+    private let sessionPauseMonitor = FocusSessionPauseMonitor()
 
     // Cached element resolved via cursor hit-testing for Chromium OOPIF editors (e.g. Gmail
     // compose) that the system-wide focused-element query cannot see. Re-validated each tick via
@@ -99,6 +103,12 @@ final class FocusTracker {
 
     /// Starts periodic AX polling and immediately captures an initial snapshot.
     func start() {
+        startSessionPauseMonitoring()
+        if sessionPauseMonitor.policy.isPaused {
+            pausePollingForInactiveSession()
+            return
+        }
+
         guard polling == nil else {
             refreshNow()
             return
@@ -116,6 +126,8 @@ final class FocusTracker {
         CotabbyLogger.focus.info("Focus polling stopped")
         polling?.timer.invalidate()
         polling = nil
+        sessionPauseMonitor.onChange = nil
+        sessionPauseMonitor.stop()
     }
 
     /// The interval the poll timer should currently run at: the base interval stretched by idle
@@ -130,6 +142,12 @@ final class FocusTracker {
     /// the no-op wakeups are removed.
     private func scheduleTimer() {
         polling?.timer.invalidate()
+        polling = nil
+        // A resume (or startup) capture can re-pause synchronously if it finds loginwindow.
+        // Do not arm a timer that would keep waking the main thread while paused.
+        guard !sessionPauseMonitor.policy.isPaused else {
+            return
+        }
         let interval = effectiveInterval()
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -174,6 +192,16 @@ final class FocusTracker {
     /// it only triggers another full AX read. An explicit refresh also resets idle backoff, since it
     /// signals real activity and the poll loop should return to its responsive cadence.
     func refreshNow() {
+        if sessionPauseMonitor.policy.isPaused {
+            // Keystrokes should not occur on the lock screen, but other subsystems can still
+            // request a refresh. Do not walk AX (the password field lives in loginwindow).
+            sessionPauseMonitor.refreshObservedState()
+            if sessionPauseMonitor.policy.isPaused {
+                publishPausedSessionSnapshot()
+                return
+            }
+        }
+
         backoff.reset()
         performCaptureAndPublish()
         rescheduleTimerIfIntervalChanged()
@@ -280,29 +308,18 @@ final class FocusTracker {
             )
         }
 
+        if sessionPauseMonitor.policy.isPaused {
+            return pausedSessionCapture()
+        }
+
         // Prime the frontmost app's web-AX tree before reading focus, so a Chromium/Electron
         // renderer is awake by the next tick. No-op for non-Chromium apps and after first success.
         if let frontmost = NSWorkspace.shared.frontmostApplication {
             chromiumAccessibilityEnabler.primeIfNeeded(application: frontmost)
         }
 
-        let focusedElement: AXUIElement
-        var preresolvedApplication: NSRunningApplication?
         let systemFocused = AXHelper.focusedElement()
-        if let codex = resolveCodexFocusedField(systemFocused: systemFocused) {
-            focusedElement = codex.element
-            preresolvedApplication = codex.application
-        } else if let systemFocused {
-            let resolved = resolvingSystemUIShadow(systemFocused)
-            focusedElement = resolved.element
-            preresolvedApplication = resolved.application
-            // System focus works here, so we are not in the OOPIF fallback mode; drop any stale
-            // hit-test element so it can never shadow a real focus change.
-            chromiumHitTestCache = nil
-        } else if let fallback = resolveChromiumFocusFallback() {
-            focusedElement = fallback.element
-            preresolvedApplication = fallback.application
-        } else {
+        guard let resolved = resolveFocusedElement(systemFocused: systemFocused) else {
             let frontmost = NSWorkspace.shared.frontmostApplication
             return inactiveCapture(
                 applicationName: frontmost?.localizedName ?? "No active application",
@@ -310,6 +327,8 @@ final class FocusTracker {
                 capability: .unsupported("No focused Accessibility element.")
             )
         }
+        let focusedElement = resolved.element
+        let preresolvedApplication = resolved.application
 
         // Identity must come from the app that owns the focused element, not from
         // `frontmostApplication`. Accessory apps with non-activating panels (Raycast, Spotlight,
@@ -326,6 +345,17 @@ final class FocusTracker {
                 bundleIdentifier: nil,
                 capability: .unsupported("No active application.")
             )
+        }
+
+        // The lock-screen process is never a text-input target, and we must not read the
+        // password field. If session notifications missed the lock, this is the safety net:
+        // flip the pause policy and return without resolving.
+        if LoginSessionSurface.shouldSkipFocusCapture(
+            bundleIdentifier: application.bundleIdentifier,
+            applicationName: application.localizedName
+        ) {
+            sessionPauseMonitor.noteLoginSurfaceFrontmost(true)
+            return pausedSessionCapture()
         }
 
         // Cotabby never completes inside its own UI, with one sanctioned exception: the Context pane's
@@ -401,6 +431,27 @@ final class FocusTracker {
             focusChangeSequence: focusChangeSequence
         )
         return FocusCaptureResult(snapshot: finalSnapshot, didChangeFocusedInput: true)
+    }
+
+    /// Picks the Accessibility element to snapshot: a Codex field, the system-wide focus (or the
+    /// frontmost app's own focus when a system-UI shadow owns it), or the Chromium hit-test fallback.
+    private func resolveFocusedElement(
+        systemFocused: AXUIElement?
+    ) -> (element: AXUIElement, application: NSRunningApplication?)? {
+        if let codex = resolveCodexFocusedField(systemFocused: systemFocused) {
+            return (codex.element, codex.application)
+        }
+        if let systemFocused {
+            let resolved = resolvingSystemUIShadow(systemFocused)
+            // System focus works here, so we are not in the OOPIF fallback mode; drop any stale
+            // hit-test element so it can never shadow a real focus change.
+            chromiumHitTestCache = nil
+            return (resolved.element, resolved.application)
+        }
+        if let fallback = resolveChromiumFocusFallback() {
+            return (fallback.element, fallback.application)
+        }
+        return nil
     }
 
     /// Final link in the focus-resolution chain for Chromium-family apps: when both the system-wide
@@ -546,6 +597,64 @@ final class FocusTracker {
         }
         lastSuppressedBundleIdentifier = nil
         CotabbyLogger.focus.info("Focus capture resumed")
+    }
+
+    private func startSessionPauseMonitoring() {
+        sessionPauseMonitor.onChange = { [weak self] policy in
+            self?.handleSessionPausePolicyChange(policy)
+        }
+        sessionPauseMonitor.start()
+    }
+
+    private func handleSessionPausePolicyChange(_ policy: FocusSessionPausePolicy) {
+        if policy.isPaused {
+            pausePollingForInactiveSession()
+        } else {
+            resumePollingAfterInactiveSession()
+        }
+    }
+
+    /// Invalidates the poll timer, publishes a blocked snapshot, and leaves the session
+    /// monitor's watchdog to notice unlock. Logged once per transition because `onChange`
+    /// already fires only when the pause decision changes.
+    private func pausePollingForInactiveSession() {
+        let reason = sessionPauseMonitor.policy.reason ?? "Session is inactive."
+        if polling != nil {
+            CotabbyLogger.focus.info("Focus polling paused: \(reason)")
+        } else if snapshot.capability != .blocked(reason) {
+            CotabbyLogger.focus.info("Focus polling started paused: \(reason)")
+        }
+        polling?.timer.invalidate()
+        polling = nil
+        publishPausedSessionSnapshot()
+    }
+
+    private func resumePollingAfterInactiveSession() {
+        CotabbyLogger.focus.info("Focus polling resumed")
+        backoff.reset()
+        performCaptureAndPublish()
+        if polling == nil {
+            scheduleTimer()
+        } else {
+            rescheduleTimerIfIntervalChanged()
+        }
+    }
+
+    private func publishPausedSessionSnapshot() {
+        let capture = pausedSessionCapture()
+        if capture.snapshot != snapshot {
+            snapshot = capture.snapshot
+        }
+    }
+
+    private func pausedSessionCapture() -> FocusCaptureResult {
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let reason = sessionPauseMonitor.policy.reason ?? "Session is inactive."
+        return inactiveCapture(
+            applicationName: frontmost?.localizedName ?? "Locked session",
+            bundleIdentifier: frontmost?.bundleIdentifier,
+            capability: .blocked(reason)
+        )
     }
 
     private func inactiveCapture(
