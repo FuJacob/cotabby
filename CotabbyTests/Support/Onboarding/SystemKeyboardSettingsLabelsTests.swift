@@ -14,6 +14,11 @@ final class SystemKeyboardSettingsLabelsTests: XCTestCase {
         XCTAssertEqual(labels.textInput, "Texteingabe")
         XCTAssertTrue(labels.turnOffInstruction.contains("Texteingabe \u{203A} Bearbeiten\u{00A0}\u{2026}"))
         XCTAssertTrue(labels.turnOffInstruction.contains("\u{201C}Inline-Textvorschläge einblenden\u{201D}"))
+        XCTAssertEqual(
+            labels.briefTurnOffInstruction,
+            "In Texteingabe \u{203A} Bearbeiten\u{00A0}\u{2026}, turn off "
+                + "\u{201C}Inline-Textvorschläge einblenden\u{201D}."
+        )
     }
 
     func testUnresolvedLabelsFallBackToEnglish() {
@@ -23,6 +28,10 @@ final class SystemKeyboardSettingsLabelsTests: XCTestCase {
             SystemKeyboardSettingsLabels.english.turnOffInstruction,
             "In Keyboard settings, choose Text Input \u{203A} Edit\u{2026} and turn off "
                 + "\u{201C}Show inline predictive text\u{201D} so only Cotabby suggests."
+        )
+        XCTAssertEqual(
+            SystemKeyboardSettingsLabels.english.briefTurnOffInstruction,
+            "In Text Input \u{203A} Edit\u{2026}, turn off \u{201C}Show inline predictive text\u{201D}."
         )
     }
 }
