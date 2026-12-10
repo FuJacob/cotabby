@@ -46,14 +46,24 @@ enum SuggestionRequestFactory {
         configuration: SuggestionConfiguration,
         clipboardContext: String? = nil,
         visualContextSummary: String? = nil,
-        historyExamples: [String] = []
+        historyExamples: [String] = [],
+        /// Bounded earlier conversation from an external-editor bridge (OpenCode). It only shapes
+        /// the prompt of on-device engines; the endpoint backend never receives it, matching how
+        /// typing history is kept local.
+        conversationContext: String? = nil,
+        /// Per-request overrides from an external editor. Nil uses the user's settings, which is
+        /// what the Accessibility path always does.
+        isMultiLineEnabledOverride: Bool? = nil,
+        wordRangeOverride: SuggestionWordRange? = nil
     ) -> SuggestionRequestBuildResult {
         let prefixText = truncatedPromptPrefix(
             from: context.precedingText,
             configuration: configuration,
             engine: settings.selectedEngine
         )
-        let completionLengthInstruction = settings.effectiveWordRange.promptInstruction
+        let effectiveWordRange = wordRangeOverride ?? settings.effectiveWordRange
+        let effectiveMultiLine = isMultiLineEnabledOverride ?? settings.isMultiLineEnabled
+        let completionLengthInstruction = effectiveWordRange.promptInstruction
         let userName = activeUserName(settings: settings)
         // Custom rules are hidden from users (CustomRulesCatalog.isUserFacingEnabled == false): the
         // base-model OSS path cannot obey free-text instructions and the rule text leaks into output,
@@ -79,6 +89,18 @@ enum SuggestionRequestFactory {
             rawSummary: visualContextSummary,
             engine: settings.selectedEngine
         )
+        // Conversation context is on-device only: a remote endpoint's privacy scope must not widen
+        // because an editor plugin attached a transcript. The plugin already bounds its payload;
+        // sanitize and cap again here so a malicious client cannot flood the prompt.
+        let boundedConversationContext: String?
+        if settings.selectedEngine == .openAICompatible {
+            boundedConversationContext = nil
+        } else if let raw = conversationContext {
+            let sanitized = PromptContextSanitizer.sanitize(raw, maxCharacters: 2400)
+            boundedConversationContext = sanitized.isEmpty ? nil : sanitized
+        } else {
+            boundedConversationContext = nil
+        }
         // The composed surface description; nil when the user disabled it or the surface class
         // suppresses it (code editors, terminals, anonymous generic apps). The composer sanitizes
         // titles/placeholders and reduces the URL to a bare domain before anything reaches a prompt.
@@ -100,9 +122,9 @@ enum SuggestionRequestFactory {
         let activeHistoryExamples = settings.selectedEngine == .openAICompatible ? [] : historyExamples
         let maxPredictionTokens = activeMaxPredictionTokens(
             configuration: configuration,
-            wordRange: settings.effectiveWordRange,
+            wordRange: effectiveWordRange,
             responseLanguages: settings.responseLanguages,
-            isMultiLineEnabled: settings.isMultiLineEnabled
+            isMultiLineEnabled: effectiveMultiLine
         )
         // Cotabby 2 is a base-model continuation product on the Open Source path, so the local
         // prompt is always the base render: no instruction blob, exact caret prefix last.
@@ -124,6 +146,7 @@ enum SuggestionRequestFactory {
             visualContextSummary: boundedVisualContextSummary,
             surfaceContext: surfaceContext,
             historyExamples: activeHistoryExamples,
+            conversationContext: boundedConversationContext,
             contextBudget: settings.selectedEngine == .openAICompatible ? 2400 : BaseCompletionPromptRenderer.defaultContextBudget,
             maxScreenCharacters: settings.selectedEngine == .openAICompatible ? 500 : 4000,
             screenPriority: settings.selectedEngine == .openAICompatible ? 30 : 45,
@@ -158,9 +181,10 @@ enum SuggestionRequestFactory {
             visualContextSummary: boundedVisualContextSummary,
             surfaceContext: surfaceContext,
             historyExamples: activeHistoryExamples,
-            isMultiLineEnabled: settings.isMultiLineEnabled,
+            conversationContext: boundedConversationContext,
+            isMultiLineEnabled: effectiveMultiLine,
             requestID: RequestID.generate(),
-            wordRange: settings.effectiveWordRange
+            wordRange: effectiveWordRange
         )
 
         return SuggestionRequestBuildResult(

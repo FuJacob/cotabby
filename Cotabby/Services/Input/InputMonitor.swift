@@ -115,6 +115,15 @@ final class InputMonitor {
     var onEvent: ((CapturedInputEvent) -> Bool)?
     var onSuppressedSyntheticInput: (() -> Void)?
 
+    /// First-look decider for the external-editor bridge's accept keys.
+    ///
+    /// The bridge suggests text for an app Cotabby otherwise ignores (a terminal). Its decider is
+    /// consulted *before* `handleAcceptKeyDown`, which bails out on `shouldProcessEventsProvider`
+    /// and would therefore never let a terminal accept anything. Returning `.notHandled` lets the
+    /// event fall through to the normal suggestion path unchanged, so apps without a live bridge
+    /// offer are unaffected.
+    var externalBridgeAcceptDecider: (@MainActor (InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision)?
+
     /// Reports physical pointer-down locations from the existing listen-only tap. The Calendar AX
     /// compatibility guard uses this to pause focus-tree reads before Calendar handles its fragile
     /// date/time disclosure click. No pointer event is consumed or modified.
@@ -249,6 +258,14 @@ final class InputMonitor {
     /// capture opens or closes, so the tap can consume navigation and commit keys for the duration.
     func setCaptureInterceptionActive(_ active: Bool) {
         setAcceptTapReason(.emojiCapture, active: active)
+    }
+
+    /// External-editor reason for the active tap. The bridge coordinator calls this while a
+    /// suggestion is live for the terminal that produced it. Unlike `.suggestion`, the owning app
+    /// is deliberately one the AX coordinator would skip (a terminal), so the tap is armed here
+    /// even though `shouldProcessEventsProvider` is false for that app.
+    func setExternalBridgeInterceptionActive(_ active: Bool) {
+        setAcceptTapReason(.externalBridge, active: active)
     }
 
     private func setAcceptTapReason(_ reason: AcceptTapLifecycle.Reasons, active: Bool) {
@@ -577,10 +594,6 @@ final class InputMonitor {
                 return Unmanaged.passUnretained(event)
             }
 
-            guard shouldProcessEventsProvider() else {
-                return Unmanaged.passUnretained(event)
-            }
-
             // Holding Accept Word repeats its key-down. The flag lets double-tap recognition treat
             // those repeats as one long press instead of a second tap.
             let keyEvent = InputMonitorKeyEvent(
@@ -588,7 +601,20 @@ final class InputMonitor {
                 flags: event.flags,
                 isAutorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             )
-            switch resolveAcceptKeyDown(keyEvent) {
+
+            // The external-editor bridge is the one consumer that must work in apps the normal
+            // pipeline deliberately skips (terminals), so it is consulted before the process gate.
+            // Everything else keeps the gate: an app Cotabby ignores should not pay classification
+            // work or have inline-command captures activated in it.
+            if let decision = externalBridgeAcceptDecision(keyEvent) {
+                return decision == .consume ? nil : Unmanaged.passUnretained(event)
+            }
+
+            guard shouldProcessEventsProvider() else {
+                return Unmanaged.passUnretained(event)
+            }
+
+            switch resolveAcceptKeyDown(keyEvent, includeExternalBridge: false) {
             case .consume:
                 return nil
             case .notHandled, .passThrough:
@@ -604,7 +630,18 @@ final class InputMonitor {
     /// open, otherwise the suggestion accept-key logic decides. `.notHandled` from the emoji decider
     /// means no capture is active, so the accept-key path takes over. Mirrors `handleAcceptTap`'s
     /// keydown branch without CoreGraphics event allocation.
-    func resolveAcceptKeyDown(_ keyEvent: InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision {
+    func resolveAcceptKeyDown(
+        _ keyEvent: InputMonitorKeyEvent,
+        includeExternalBridge: Bool = true
+    ) -> InputMonitorAcceptTapDecision {
+        // The external-editor bridge gets first look because it operates in terminals, where
+        // `handleAcceptKeyDown` intentionally declines every event. A `.notHandled` answer means
+        // no bridge offer or binding matched, so the original path continues untouched. Production
+        // (`handleAcceptTap`) already consulted it before the process gate, so it passes `false`
+        // to avoid running the decider twice in a non-terminal app.
+        if includeExternalBridge, let decision = externalBridgeAcceptDecision(keyEvent) {
+            return decision
+        }
         if let inlineCommandKeyDecider {
             let decision = inlineCommandKeyDecider(keyEvent)
             if decision != .notHandled {
@@ -612,6 +649,17 @@ final class InputMonitor {
             }
         }
         return handleAcceptKeyDown(keyEvent)
+    }
+
+    /// Returns the bridge's decision when one of its bindings matched, or `nil` when the event is
+    /// not a bridge accept. `nil` (rather than `.notHandled`) lets callers express "the bridge had
+    /// no opinion" without confusing it with a deliberate pass-through.
+    private func externalBridgeAcceptDecision(
+        _ keyEvent: InputMonitorKeyEvent
+    ) -> InputMonitorAcceptTapDecision? {
+        guard let externalBridgeAcceptDecider else { return nil }
+        let decision = externalBridgeAcceptDecider(keyEvent)
+        return decision == .notHandled ? nil : decision
     }
 
     /// Testable accept-tap path for semantic key snapshots.

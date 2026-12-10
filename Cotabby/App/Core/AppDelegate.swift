@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let foundationModelAvailabilityService: FoundationModelAvailabilityService
     let powerSourceMonitor: PowerSourceMonitor
     let suggestionCoordinator: SuggestionCoordinator
+    let externalEditorBridge: ExternalEditorBridgeCoordinator
     let inlineCommandCoordinator: InlineCommandCoordinator
     let welcomeCoordinator: WelcomeCoordinator
     let settingsCoordinator: SettingsCoordinator
@@ -57,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         foundationModelAvailabilityService = environment.foundationModelAvailabilityService
         powerSourceMonitor = environment.powerSourceMonitor
         suggestionCoordinator = environment.suggestionCoordinator
+        externalEditorBridge = environment.externalEditorBridge
         inlineCommandCoordinator = environment.inlineCommandCoordinator
         welcomeCoordinator = environment.welcomeCoordinator
         settingsCoordinator = environment.settingsCoordinator
@@ -168,6 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inputMonitor.start()
         appUpdateManager.start()
         suggestionCoordinator.start()
+        externalEditorBridge.start()
         inlineCommandCoordinator.start()
         welcomeCoordinator.presentIfNeeded()
         welcomeCoordinator.presentPermissionReminderIfNeeded()
@@ -254,6 +257,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activationIndicatorController.hide()
         focusDebugOverlayController?.hide()
         suggestionCoordinator.stop()
+        // Stop the bridge before the input monitor so it can release its accept-tap reason and
+        // clear any live offer while taps still exist.
+        externalEditorBridge.stop()
         // Write the field being typed in now; the debounced background save may not have run yet.
         environment.typingHistoryStore.flush()
         inlineCommandCoordinator.stop()

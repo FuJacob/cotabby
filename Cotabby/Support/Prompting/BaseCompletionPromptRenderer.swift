@@ -30,6 +30,10 @@ enum BaseCompletionPromptRenderer {
         visualContextSummary: String? = nil,
         surfaceContext: SurfaceContext? = nil,
         historyExamples: [String] = [],
+        /// Bounded earlier conversation supplied by an external-editor plugin (OpenCode). It is
+        /// reference material the model conditions on, never text the user typed at the caret.
+        /// Nil everywhere except the bridge, so the AX path's prompts are byte-identical.
+        conversationContext: String? = nil,
         usesCompactSurfaceContext: Bool = false,
         contextBudget: Int = defaultContextBudget,
         maxScreenCharacters: Int = 4000,
@@ -76,9 +80,13 @@ enum BaseCompletionPromptRenderer {
                 "screen", "Nearby on screen: \(screen)", priority: screenPriority, maxChars: maxScreenCharacters
             ))
         }
-        if let history = Self.historySection(historyExamples) {
-            sections.append(history)
-        }
+        // The user's own earlier writing and the editor's earlier turns are both situational
+        // reference material above the caret prefix. One helper keeps their order and labels
+        // together.
+        sections.append(contentsOf: Self.referenceSections(
+            historyExamples: historyExamples,
+            conversationContext: conversationContext
+        ))
         let followingText = String(trailingText.prefix(max(0, maxSuffixCharacters)))
         if !followingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // Base models do not share a universal fill-in-the-middle token format. Describe the
@@ -179,6 +187,27 @@ enum BaseCompletionPromptRenderer {
     }
 
     private static let historyMaxCharacters = 760
+
+    /// The optional reference sections, in prompt order: the user's own earlier writing, then the
+    /// editor's earlier turns. Kept together so the prompt builder needs one branch for both.
+    private static func referenceSections(
+        historyExamples: [String],
+        conversationContext: String?
+    ) -> [PromptSection] {
+        var sections: [PromptSection] = []
+        if let history = historySection(historyExamples) {
+            sections.append(history)
+        }
+        if let conversation = nonEmpty(conversationContext) {
+            sections.append(contextSection(
+                "conversation",
+                "Earlier in this conversation: \(conversation)",
+                priority: 46,
+                maxChars: 2400
+            ))
+        }
+        return sections
+    }
 
     private static func contextSection(
         _ name: String,

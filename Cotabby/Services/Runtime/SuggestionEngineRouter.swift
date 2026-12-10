@@ -94,13 +94,16 @@ final class SuggestionEngineRouter {
             return try await generateWithLlama(for: request, onPartial: onPartial)
         case .openAICompatible:
             // The request was built from a settings snapshot; power-source switching can move the
-            // live engine to the endpoint in between. Typing history must never leave this Mac, so
-            // a request that carries it is dropped rather than sent.
-            guard request.historyExamples.isEmpty else {
-                CotabbyLogger.suggestion.info("Withheld a request carrying typing history from the endpoint", metadata: metadata)
+            // live engine to the endpoint in between. Typing history and bridge conversation
+            // context are on-device reference material, so a request that carries either is dropped
+            // rather than sent.
+            guard request.historyExamples.isEmpty, request.conversationContext == nil else {
+                CotabbyLogger.suggestion.info("Withheld a request carrying on-device context from the endpoint", metadata: metadata)
                 return SuggestionResult(
                     generation: request.generation, rawText: "", text: "", latency: 0,
-                    suppressionReason: "historyWithheldFromEndpoint"
+                    suppressionReason: request.historyExamples.isEmpty
+                        ? "contextWithheldFromEndpoint"
+                        : "historyWithheldFromEndpoint"
                 )
             }
             CotabbyLogger.suggestion.debug("Routing to OpenAI-compatible endpoint", metadata: metadata)

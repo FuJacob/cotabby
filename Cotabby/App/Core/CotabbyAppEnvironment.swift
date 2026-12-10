@@ -35,6 +35,9 @@ final class CotabbyAppEnvironment {
     private let keyboardInputSourceMonitor: KeyboardInputSourceMonitor
     private let clipboardContextProvider: ClipboardContextProvider
     let suggestionCoordinator: SuggestionCoordinator
+    /// Neovim (external editor) bridge. Constructed with the same composed `SuggestionGenerating`
+    /// the coordinator uses, so the plugin gets identical engines, settings, and prompt budgets.
+    let externalEditorBridge: ExternalEditorBridgeCoordinator
     private let emojiPickerController: EmojiPickerController
     private let macroController: MacroController
     let inlineCommandCoordinator: InlineCommandCoordinator
@@ -311,6 +314,25 @@ final class CotabbyAppEnvironment {
             historyProvider: typingHistoryStore
         )
 
+        // The external-editor bridge is intentionally a sibling to the suggestion coordinator, not
+        // a mode of it. It consumes the shared router but deliberately *not* the typing-history
+        // wrapper: history shortcuts are a native-field feature, and a socket client could otherwise
+        // ask for a prefix and receive the user's own stored sentence back. Bridge requests already
+        // carry `historyExamples: []`; handing the bridge the bare router closes the phrase path too.
+        let externalEditorBridge = ExternalEditorBridgeCoordinator(
+            engine: routedEngine,
+            settings: suggestionSettings,
+            configuration: configuration,
+            focusProvider: focusModel,
+            inputMonitor: inputMonitor,
+            statusProvider: { [weak suggestionSettings, weak runtimeModel] in
+                Self.externalEditorStatus(
+                    settings: suggestionSettings,
+                    runtimeModel: runtimeModel
+                )
+            }
+        )
+
         // The emoji picker is a sibling to the suggestion coordinator. It reuses the input monitor,
         // focus model, and inserter, but owns its own trigger state machine and floating panel.
         let emojiPickerController = EmojiPickerController(
@@ -370,6 +392,7 @@ final class CotabbyAppEnvironment {
         self.keyboardInputSourceMonitor = keyboardInputSourceMonitor
         self.clipboardContextProvider = clipboardContextProvider
         self.suggestionCoordinator = suggestionCoordinator
+        self.externalEditorBridge = externalEditorBridge
         self.emojiPickerController = emojiPickerController
         self.macroController = macroController
         self.inlineCommandCoordinator = inlineCommandCoordinator
@@ -552,6 +575,45 @@ final class CotabbyAppEnvironment {
                 self.openAICompatibleConnectionModel.invalidate()
             }
             .store(in: &cancellables)
+    }
+
+    /// The bridge's `status` payload. Kept out of `init` so the composition root stays within the
+    /// project's cyclomatic-complexity budget, and because the "model belongs to the selected
+    /// engine" rule reads more clearly as one switch than as a closure in the middle of wiring.
+    private static func externalEditorStatus(
+        settings: SuggestionSettingsModel?,
+        runtimeModel: RuntimeBootstrapModel?
+    ) -> ExternalEditorStatus {
+        let snapshot = settings?.snapshot
+        let reason: String?
+        if snapshot?.isTemporarilyPaused == true {
+            reason = "paused"
+        } else if snapshot?.isGloballyEnabled == false {
+            reason = "disabled"
+        } else {
+            reason = nil
+        }
+        // The local runtime filename is meaningless for the endpoint (and vice versa), and Apple
+        // Intelligence has no user-selected model file at all.
+        let model: String?
+        if let engine = snapshot?.selectedEngine {
+            switch engine {
+            case .openAICompatible:
+                model = settings?.openAICompatibleModelName.nonEmpty
+            case .llamaOpenSource:
+                model = runtimeModel?.selectedModelFilename
+            case .appleIntelligence:
+                model = nil
+            }
+        } else {
+            model = nil
+        }
+        return ExternalEditorStatus(
+            enabled: snapshot?.isGloballyEnabled ?? false,
+            engine: snapshot?.selectedEngine.rawValue ?? "unknown",
+            model: model,
+            reason: reason
+        )
     }
 }
 
