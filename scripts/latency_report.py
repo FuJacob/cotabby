@@ -12,7 +12,9 @@ It reads `~/Library/Logs/Cotabby/cotabby.jsonl` (pass another path for the dev b
   by input kind (`first-presentation` stage, logged only under `-cotabby-debug`);
 - engine latency: the llama request's own wall time (`Llama generated`);
 - prompt cache: how many generations reused the KV prefix and how many prompt tokens each one
-  decoded; a generation with no reuse record decoded its whole prompt (a cold field or a miss).
+  decoded. A generation that finished (`Decode end`) without a reuse record decoded its whole
+  prompt (a cold field or a miss). One that a newer keystroke superseded before its prompt finished
+  decoding logs neither, so it is counted as cancelled rather than blamed on the cache.
 
 Nothing here reads prompts or completions; the event log holds no typed text for these records.
 """
@@ -58,12 +60,9 @@ def summarize(records):
     reused_deltas = []
     generations = 0
     full_prompts = []
+    cancelled = 0
+    # Prompt tokens of the generate whose prompt decode has not been attributed yet.
     pending_generate = None
-
-    def settle_pending():
-        # A generate whose prompt decode logged no reuse built a fresh sequence.
-        if pending_generate is not None:
-            full_prompts.append(pending_generate)
 
     for record in records:
         message = record.get('message', '')
@@ -76,24 +75,34 @@ def summarize(records):
             if value is not None:
                 engine.append(value)
         elif message == 'Decode start':
-            settle_pending()
+            # The runtime is serialized, so a new decode means the previous one is over. One that
+            # never logged reuse or its end was cancelled (or failed) before its prompt decoded.
+            if pending_generate is not None:
+                cancelled += 1
             pending_generate = None
             # A focus prewarm (`prefill`) decodes too, but no one waits on it.
             if record.get('kind') == 'generate':
                 generations += 1
                 pending_generate = number(record, 'prompt_tokens') or 0
         elif message == 'KV prefix reused' and pending_generate is not None:
+            # Logged only once the reused sequence's whole prompt decoded.
             delta = number(record, 'decoded_delta_tokens')
             if delta is not None:
                 reused_deltas.append(delta)
             pending_generate = None
-    settle_pending()
+        elif message == 'Decode end' and pending_generate is not None:
+            # Finished without a reuse record: the prompt was decoded into a fresh sequence.
+            full_prompts.append(pending_generate)
+            pending_generate = None
+    if pending_generate is not None:
+        cancelled += 1
     return {
         'presentations': presentations,
         'engine': engine,
         'generations': generations,
         'reused_deltas': reused_deltas,
         'full_prompts': full_prompts,
+        'cancelled': cancelled,
     }
 
 
@@ -116,7 +125,11 @@ def render(summary):
     full = summary['full_prompts']
     lines.append('Prompt cache')
     if generations:
-        lines.append(f'  generations {generations}, full prompt decodes {len(full)} ({len(full) / generations:.0%})')
+        cancelled = summary['cancelled']
+        finished = generations - cancelled
+        share = f' ({len(full) / finished:.0%} of finished)' if finished else ''
+        lines.append(f'  generations {generations}, cancelled before the prompt decoded {cancelled}')
+        lines.append(f'  full prompt decodes {len(full)}{share}')
         lines.append(f'  reused-prefix decode   {describe(summary["reused_deltas"], " tok")}')
         lines.append(f'  full-prompt decode     {describe(full, " tok")}')
     else:
