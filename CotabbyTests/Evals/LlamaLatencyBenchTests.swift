@@ -9,8 +9,8 @@ import XCTest
 /// Real requests carry a long field prefix, the text after the caret, screen OCR, the clipboard, and
 /// history examples, and the latency a writer feels is dominated by how much of that prompt each
 /// keystroke has to re-decode. This bench types realistic scenarios one character at a time through
-/// the real `SuggestionRequestFactory` and `LlamaRuntimeCore` and attributes every request's
-/// wall time to the prompt tokens it decoded versus reused.
+/// the real focus-capture window, `SuggestionRequestFactory` and `LlamaRuntimeCore`, and attributes
+/// every request's wall time to the prompt tokens it decoded versus reused.
 ///
 /// Each keystroke waits for its suggestion to finish (a writer pausing after every character), so
 /// the numbers are the settled time-to-ghost of the engine, not cancellation behavior. Focus
@@ -162,7 +162,7 @@ final class LlamaLatencyBenchTests: XCTestCase {
         let typed = Array(scenario.typedText)
         for index in 0 ... typed.count {
             let preceding = scenario.precedingText + String(typed[..<index])
-            let request = Self.request(for: scenario, precedingText: preceding, generation: UInt64(index + 1))
+            let request = Self.request(for: scenario, documentPrecedingText: preceding, generation: UInt64(index + 1))
             let options = LlamaSuggestionEngine.makeGenerationOptions(for: request)
             let start = ContinuousClock.now
             var firstTextMilliseconds: Double?
@@ -191,15 +191,19 @@ final class LlamaLatencyBenchTests: XCTestCase {
         return .init(id: scenario.id, summary: scenario.summary, samples: samples)
     }
 
+    /// Builds the request from what focus capture would hand the pipeline for this field, not the
+    /// whole document: the app never sees more than the caret window, whose front is the start of
+    /// the prompt.
     private static func request(
-        for scenario: LatencyBenchScenario, precedingText: String, generation: UInt64
+        for scenario: LatencyBenchScenario, documentPrecedingText: String, generation: UInt64
     ) -> SuggestionRequest {
-        SuggestionRequestFactory.buildRequest(
+        let window = captured(preceding: documentPrecedingText, trailing: scenario.trailingText)
+        return SuggestionRequestFactory.buildRequest(
             context: CotabbyTestFixtures.focusedInputContext(
                 applicationName: scenario.applicationName,
                 bundleIdentifier: scenario.bundleIdentifier,
-                precedingText: precedingText,
-                trailingText: scenario.trailingText,
+                precedingText: window.preceding,
+                trailingText: window.trailing,
                 generation: generation
             ),
             settings: CotabbyTestFixtures.settingsSnapshot(
@@ -213,8 +217,24 @@ final class LlamaLatencyBenchTests: XCTestCase {
             configuration: .standard,
             clipboardContext: scenario.clipboard,
             visualContextSummary: scenario.screen,
-            historyExamples: scenario.historyExamples(precedingText)
+            historyExamples: scenario.historyExamples(documentPrecedingText)
         ).request
+    }
+
+    /// The production `AXStringForRange` capture (`FocusSnapshotResolver.windowedTextSelection`)
+    /// run over the document, split back into the text before and after the caret.
+    private static func captured(preceding: String, trailing: String) -> (preceding: String, trailing: String) {
+        let document = (preceding + trailing) as NSString
+        guard let window = FocusSnapshotResolver.windowedTextSelection(
+            selection: NSRange(location: (preceding as NSString).length, length: 0),
+            documentLength: document.length,
+            contextWindow: FocusedInputSnapshot.textWindowUTF16,
+            readRange: { document.substring(with: $0) }
+        ) else {
+            return (preceding, trailing)
+        }
+        let text = window.text as NSString
+        return (text.substring(to: window.selection.location), text.substring(from: window.selection.location))
     }
     #endif
 
@@ -292,7 +312,7 @@ struct LatencyBenchScenario {
         ),
         LatencyBenchScenario(
             id: "long-document",
-            summary: "Appending to a 30k-character document (prefix window is full)",
+            summary: "Appending to a 30k-character document (the capture window is full)",
             applicationName: "Notes", bundleIdentifier: "com.apple.Notes",
             precedingText: LatencyBenchCorpus.document(characters: 30_000, seed: 11) + "\n\n",
             typedText: "The main risk for the next quarter is that the vendor contract renews before"
