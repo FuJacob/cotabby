@@ -201,4 +201,29 @@ final class FocusModelsTests: XCTestCase {
         XCTAssertTrue(CotabbyTestFixtures.focusedInputSnapshot(trailingTextUnavailable: true).trailingTextMayBeTruncated)
         XCTAssertFalse(CotabbyTestFixtures.focusedInputSnapshot(trailingTextUnavailable: true).precedingTextMayBeTruncated)
     }
+
+    /// The capture window's front is the start of the llama prompt, whose KV cache survives only up
+    /// to the first changed token, so typing must not move it on every keystroke.
+    func test_capturedTextStart_holdsWhileTypingAndMovesInWholeSteps() {
+        let window = FocusedInputSnapshot.textWindowUTF16
+        let step = FocusedInputSnapshot.textWindowStepUTF16
+
+        XCTAssertEqual(FocusedInputSnapshot.capturedTextStart(caretOffset: 0), 0)
+        XCTAssertEqual(FocusedInputSnapshot.capturedTextStart(caretOffset: window), 0)
+        XCTAssertEqual(FocusedInputSnapshot.capturedTextStart(caretOffset: window + step - 1), 0)
+        XCTAssertEqual(FocusedInputSnapshot.capturedTextStart(caretOffset: window + step), step)
+
+        // A step's worth of typing past 10 windows moves the front once, by exactly one step.
+        let caret = 10 * window + 37
+        let starts = Set((caret..<(caret + step)).map { FocusedInputSnapshot.capturedTextStart(caretOffset: $0) })
+        XCTAssertEqual(starts, [9 * window, 9 * window + step])
+
+        // A cut window holds at least a full window, so precedingTextMayBeTruncated stays true, and
+        // less than one more step.
+        for caret in stride(from: window + 1, to: 6 * window, by: 97) {
+            let length = caret - FocusedInputSnapshot.capturedTextStart(caretOffset: caret)
+            XCTAssertGreaterThanOrEqual(length, window)
+            XCTAssertLessThan(length, window + step)
+        }
+    }
 }

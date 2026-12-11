@@ -192,10 +192,15 @@ final class FocusSnapshotResolverLiveTests: XCTestCase {
         guard let context = snapshot.context else {
             return XCTFail("Expected a context for the large document")
         }
-        XCTAssertLessThanOrEqual(
+        XCTAssertLessThan(
+            context.precedingText.utf16.count,
+            FocusedInputSnapshot.textWindowUTF16 + FocusedInputSnapshot.textWindowStepUTF16,
+            "The caret window must cap what flows into equality checks and signatures"
+        )
+        XCTAssertGreaterThanOrEqual(
             context.precedingText.utf16.count,
             FocusedInputSnapshot.textWindowUTF16,
-            "The caret window must cap what flows into equality checks and signatures"
+            "A cut window still holds a full window, so precedingTextMayBeTruncated stays true"
         )
         XCTAssertTrue(context.precedingText.allSatisfy { $0 == "a" })
         XCTAssertEqual(context.trailingText, "tail")

@@ -109,7 +109,8 @@ enum BaseCompletionPromptRenderer {
                 minChars: 1,
                 maxChars: max(1, prefixText.count),
                 truncation: .preserveEnd,
-                preservesWhitespace: true
+                preservesWhitespace: true,
+                truncationStride: Self.prefixTruncationStride
             )
         )
 
@@ -180,13 +181,23 @@ enum BaseCompletionPromptRenderer {
 
     private static let historyMaxCharacters = 760
 
+    /// Truncation steps (see `PromptSection.truncationStride`). Once the token budget binds, the
+    /// caret prefix loses its oldest text in 512-character steps and context sections shrink in
+    /// 128-character steps, so the prompt head (and its KV cache) stays fixed across keystrokes
+    /// instead of shifting by a character or two on every key.
+    static let prefixTruncationStride = 512
+    static let contextTruncationStride = 128
+
     private static func contextSection(
         _ name: String,
         _ content: String,
         priority: Int,
         maxChars: Int
     ) -> PromptSection {
-        PromptSection(name: name, content: content, priority: priority, minChars: 0, maxChars: maxChars, truncation: .preserveStart)
+        PromptSection(
+            name: name, content: content, priority: priority, minChars: 0, maxChars: maxChars,
+            truncation: .preserveStart, truncationStride: contextTruncationStride
+        )
     }
 
     /// "Written by <name>." when the caret follows a valediction (see `SignOffCue`), nil otherwise.

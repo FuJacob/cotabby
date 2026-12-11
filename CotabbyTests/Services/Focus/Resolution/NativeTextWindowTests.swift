@@ -58,6 +58,24 @@ final class NativeTextWindowTests: XCTestCase {
         XCTAssertEqual(window.selection, NSRange(location: 3, length: 2))
     }
 
+    func testWindowFrontHoldsWhileTypingInALongDocument() throws {
+        // Distinct words, so two different fronts cannot render the same text.
+        let document = (0..<2_000).map { "w\($0)" }.joined(separator: " ") as NSString
+        var fronts = Set<String>()
+        for caret in 1_000..<1_040 {
+            let window = try XCTUnwrap(FocusSnapshotResolver.windowedTextSelection(
+                selection: NSRange(location: caret, length: 0),
+                documentLength: document.length,
+                contextWindow: 400,
+                readRange: { document.substring(with: $0) }
+            ))
+            XCTAssertGreaterThanOrEqual(window.selection.location, 400)
+            XCTAssertLessThan(window.selection.location, 450)
+            fronts.insert(String(window.text.prefix(32)))
+        }
+        XCTAssertEqual(fronts.count, 1, "typing at the caret must not move the captured window's front")
+    }
+
     func testFailedReadBeforeTheCaretFallsBackToTheFullValue() {
         XCTAssertNil(FocusSnapshotResolver.windowedTextSelection(
             selection: NSRange(location: 3, length: 0),

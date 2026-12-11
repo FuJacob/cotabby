@@ -374,7 +374,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// leaves most of the text in place between two observations; sending or switching replaces it.
     ///
     /// A long document is different: focus capture cuts the text before the caret to its window
-    /// (`FocusedInputSnapshot.textWindowUTF16`), whose start slides with every keystroke, and a
+    /// (`FocusedInputSnapshot.textWindowUTF16`), whose start moves as the user types, and a
     /// caret jump shows another part of the same document, so comparing the two ends says nothing.
     /// There, only a new window title together with nothing of the old window left in the new one
     /// marks another document (a different note or file shown in the same view).
