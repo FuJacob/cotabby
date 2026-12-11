@@ -39,6 +39,10 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// front truncation). With `lastReusedPromptTokens` it gives the tokens actually decoded,
     /// which is what a latency benchmark has to attribute a slow request to.
     private(set) var lastPromptTokenCount = 0
+    /// Tokens the most recent generate sampled. Streaming callbacks are not a token count: the
+    /// healing buffer withholds a piece that ends mid-character, so two tokens can arrive as one
+    /// callback.
+    private(set) var lastGeneratedTokenCount = 0
 
     /// The sequence the in-flight autocomplete operation is decoding into, published for
     /// `abortInFlightGeneration` to target from the canceller's thread. Guarded by its own lock
@@ -422,6 +426,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             if tokensGenerated >= options.maxPredictionTokens { break }
         }
 
+        lastGeneratedTokenCount = tokensGenerated
         CotabbyLogger.runtime.debug(
             "Decode end",
             metadata: [

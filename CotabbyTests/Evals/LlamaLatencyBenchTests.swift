@@ -138,10 +138,10 @@ final class LlamaLatencyBenchTests: XCTestCase {
             var perToken: [Double] = []
             for _ in 0 ..< 6 {
                 _ = try core.generate(prompt: prompt, options: options(temperature: temperature))
-                var tokens = 0
                 let start = ContinuousClock.now
-                _ = try core.generate(prompt: prompt, options: options(temperature: temperature)) { _ in tokens += 1 }
+                _ = try core.generate(prompt: prompt, options: options(temperature: temperature))
                 let elapsed = Self.milliseconds(start.duration(to: .now))
+                let tokens = core.lastGeneratedTokenCount
                 if tokens > 0 { perToken.append(elapsed / Double(tokens)) }
             }
             lines.append("\(label): \(String(format: "%.2f", LatencyBenchReport.percentile(perToken, 0.5) ?? 0)) ms/token (p50 of \(perToken.count) warm runs)")
