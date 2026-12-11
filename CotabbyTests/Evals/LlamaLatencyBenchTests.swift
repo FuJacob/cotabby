@@ -22,7 +22,8 @@ import XCTest
 ///   -only-testing:CotabbyTests/LlamaLatencyBenchTests
 /// ```
 /// after a `build-for-testing` with `SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) RUN_LLAMA_EVAL'`.
-/// Set `COTABBY_LATENCY_OUTPUT` to choose the JSON artifact path.
+/// The JSON report lands in `build/eval/` unless `COTABBY_LATENCY_OUTPUT` names another path, and
+/// `COTABBY_LATENCY_SCENARIOS` (comma-separated ids) narrows the run.
 /// Main-actor isolated because it borrows `LlamaSuggestionEngine`'s request-to-options mapping;
 /// generation itself runs synchronously on the calling thread, which is fine for a benchmark.
 @MainActor
@@ -62,9 +63,11 @@ final class LlamaLatencyBenchTests: XCTestCase {
             scenarios: reports
         )
         print(report.rendered())
+        // Same gitignored `build/eval/` home as the typing suite's report.
         let artifact = environment["COTABBY_LATENCY_OUTPUT"].map { URL(fileURLWithPath: $0) }
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("latency-bench-\(modelURL.lastPathComponent).json")
+            ?? URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("build/eval/latency-bench-\(modelURL.lastPathComponent).json")
         try FileManager.default.createDirectory(
             at: artifact.deletingLastPathComponent(), withIntermediateDirectories: true
         )
@@ -74,6 +77,78 @@ final class LlamaLatencyBenchTests: XCTestCase {
         print("Latency bench artifact: \(artifact.path)")
         #else
         throw XCTSkip("Pass SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) RUN_LLAMA_EVAL' to run the latency bench.")
+        #endif
+    }
+
+    /// Decode-only throughput: the same warm prompt generates 48 tokens with every early stop off,
+    /// once with the shipping sampler chain and once greedy, so the per-token cost of CPU-side
+    /// sampling over the full vocabulary can be separated from the model's own decode step.
+    /// Opt in with `COTABBY_DECODE_MICROBENCH=1`.
+    func testReportDecodeThroughput() throws {
+        #if RUN_LLAMA_EVAL
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["COTABBY_DECODE_MICROBENCH"] == "1",
+              let path = environment["COTABBY_EVAL_MODEL_PATH"], path.hasPrefix("/") else {
+            throw XCTSkip("Set COTABBY_DECODE_MICROBENCH=1 and COTABBY_EVAL_MODEL_PATH to run.")
+        }
+        let modelURL = URL(fileURLWithPath: path)
+        let core = LlamaRuntimeCore()
+        let runtimeDefaults = LlamaRuntimeConfiguration.default
+        let batchSize = environment["COTABBY_BENCH_BATCH_SIZE"].flatMap(Int32.init) ?? runtimeDefaults.batchSize
+        _ = try core.prepare(
+            resolvedRuntime: ResolvedLlamaRuntime(modelFileURL: modelURL, modelDisplayName: modelURL.lastPathComponent),
+            configuration: LlamaRuntimeConfiguration(
+                runtimeDirectoryPath: nil, preferredModelNames: [],
+                contextWindowTokens: runtimeDefaults.contextWindowTokens,
+                batchSize: batchSize, gpuLayerCount: runtimeDefaults.gpuLayerCount
+            )
+        )
+        defer { core.shutdown() }
+        // Cold prefill: a reset cache decodes the whole prompt before the first token.
+        var prefillLines: [String] = []
+        for characters in [2_000, 6_000, 12_000] {
+            let coldPrompt = LatencyBenchCorpus.document(characters: characters, seed: 4)
+            var samples: [Double] = []
+            for _ in 0 ..< 3 {
+                core.resetPromptCache()
+                let start = ContinuousClock.now
+                try core.prefill(prompt: coldPrompt, options: LlamaGenerationOptions(
+                    maxPredictionTokens: 1, temperature: 0, topK: 1, topP: 1, minP: 0, repetitionPenalty: 1
+                ))
+                samples.append(Self.milliseconds(start.duration(to: .now)))
+            }
+            let median = LatencyBenchReport.percentile(samples, 0.5) ?? 0
+            let tokens = core.lastPromptTokenCount
+            prefillLines.append("cold prefill \(tokens) tokens: \(Int(median)) ms (\(Int(Double(tokens) / median * 1_000)) tok/s)")
+        }
+        print("Prefill — batch \(batchSize)\n" + prefillLines.joined(separator: "\n"))
+        let prompt = LatencyBenchCorpus.document(characters: 4_000, seed: 2) + "\n\nThe next thing we need to"
+        let shipping = SuggestionConfiguration.standard
+        func options(temperature: Double) -> LlamaGenerationOptions {
+            var options = LlamaGenerationOptions(
+                maxPredictionTokens: 48, temperature: temperature, topK: shipping.topK, topP: shipping.topP,
+                minP: shipping.minP, repetitionPenalty: shipping.repetitionPenalty, seed: 7
+            )
+            options.sentenceStopMinimumTokens = 10_000
+            options.stopAtArgmaxEOG = false
+            return options
+        }
+        var lines: [String] = []
+        for (label, temperature) in [("shipping", shipping.temperature), ("greedy", 0.0)] {
+            var perToken: [Double] = []
+            for _ in 0 ..< 6 {
+                _ = try core.generate(prompt: prompt, options: options(temperature: temperature))
+                var tokens = 0
+                let start = ContinuousClock.now
+                _ = try core.generate(prompt: prompt, options: options(temperature: temperature)) { _ in tokens += 1 }
+                let elapsed = Self.milliseconds(start.duration(to: .now))
+                if tokens > 0 { perToken.append(elapsed / Double(tokens)) }
+            }
+            lines.append("\(label): \(String(format: "%.2f", LatencyBenchReport.percentile(perToken, 0.5) ?? 0)) ms/token (p50 of \(perToken.count) warm runs)")
+        }
+        print("Decode throughput — \(modelURL.lastPathComponent), prompt \(core.lastPromptTokenCount) tokens\n" + lines.joined(separator: "\n"))
+        #else
+        throw XCTSkip("Pass SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) RUN_LLAMA_EVAL' to run.")
         #endif
     }
 
@@ -198,6 +273,22 @@ struct LatencyBenchScenario {
             typedText: "Could you send me the updated schedule before our meeting on Thursday so",
             screen: String(LatencyBenchCorpus.chatThread.prefix(1_500)),
             historyPool: LatencyBenchCorpus.historyPool
+        ),
+        LatencyBenchScenario(
+            id: "email-clipboard",
+            summary: "Email reply with multi-line notes on the clipboard (relevance-distilled)",
+            applicationName: "Mail", bundleIdentifier: "com.apple.mail",
+            precedingText: "Hi Priya,\n\nThanks for the notes from today. ",
+            typedText: "I agree the pricing page should launch before the support coverage is confirmed, and Thursday",
+            clipboard: """
+            Launch review notes
+            - Pricing page copy needs a final pass from marketing
+            - Support coverage for the weekend is still unconfirmed
+            - Press briefing moved to Thursday at 10am
+            - Vendor contract renewal is due at the end of the month
+            - Dashboard numbers must match the board deck
+            - Toronto pilot expansion planned for the fall
+            """
         ),
         LatencyBenchScenario(
             id: "long-document",
