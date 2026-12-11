@@ -34,6 +34,18 @@ struct PromptSection: Equatable, Sendable {
     /// Live editor text must retain its exact caret boundary. Reference notes normally trim their
     /// edges, but opting in keeps spaces and newlines meaningful and counts them against the budget.
     var preservesWhitespace = false
+    /// When set, a section that has to be shortened is shortened in whole steps of this many
+    /// characters instead of to the exact character cap (see `stabilizedCap`). Nil keeps the
+    /// exact cap.
+    ///
+    /// Why: the llama runtime reuses its KV cache only up to the first changed byte of the prompt,
+    /// and on hybrid models (Qwen3.5, LFM2) any change before the near-caret checkpoint re-decodes
+    /// the whole prompt. An exact cap moves with every keystroke once the budget binds: a growing
+    /// caret prefix leaves a little less room for the screen excerpt each time, so its last
+    /// characters (and everything after them) changed on almost every key. A stepped cap holds
+    /// still until the budget moves a whole step, turning a cache miss per keystroke into one per
+    /// step.
+    var truncationStride: Int?
 }
 
 enum PromptSectionBudget {
@@ -75,7 +87,10 @@ enum PromptSectionBudget {
             let contentTokens = max(1, estimate(section.content))
             let charsPerToken = Double(section.content.count) / Double(contentTokens)
             let remainingChars = Int((Double(remainingTokens) * charsPerToken).rounded(.down))
-            let cap = min(section.maxChars, section.content.count, remainingChars)
+            // Only a cap set by the shared budget moves while the user types; a section's own
+            // `maxChars` is constant, so it is applied exactly and never stepped.
+            let sectionCap = min(section.maxChars, section.content.count)
+            let cap = remainingChars < sectionCap ? stabilizedCap(remainingChars, for: section) : sectionCap
             if cap < section.minChars {
                 continue
             }
@@ -93,6 +108,27 @@ enum PromptSectionBudget {
         }
 
         return sections.indices.compactMap { kept[$0] }
+    }
+
+    /// Rounds a binding cap to the section's `truncationStride` so it changes only in whole steps.
+    /// A start-kept section rounds its cap down. An end-kept section (the caret text) rounds the
+    /// number of characters it drops from its start up, measured from the content's first
+    /// character, so the kept text begins at the same character while it grows at the caret.
+    /// A cap that would fall under `minChars` keeps the exact value: stability must never drop a
+    /// required section (the caret text) the exact cap would have kept. An optional section
+    /// stepped down to nothing is dropped, which is also stable.
+    static func stabilizedCap(_ cap: Int, for section: PromptSection) -> Int {
+        let length = section.content.count
+        guard let stride = section.truncationStride, stride > 1, cap < length else { return cap }
+        let stepped: Int
+        switch section.truncation {
+        case .preserveStart:
+            stepped = (cap / stride) * stride
+        case .preserveEnd:
+            let dropped = length - max(0, cap)
+            stepped = length - ((dropped + stride - 1) / stride) * stride
+        }
+        return stepped >= section.minChars ? max(0, stepped) : cap
     }
 
     private static func allocatedContent(for section: PromptSection, characterCap: Int) -> String {
