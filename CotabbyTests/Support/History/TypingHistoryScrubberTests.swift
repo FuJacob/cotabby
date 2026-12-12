@@ -8,7 +8,7 @@ final class TypingHistoryScrubberTests: XCTestCase {
     }
 
     func test_proseAndShortNumbersPassThrough() {
-        let text = "Hi Arnaud, the POC starts on 12 October at 10:30. Kind regards, Senad"
+        let text = "Hi Marcel, the POC starts on 12 October at 10:30. Kind regards, Robin"
         XCTAssertEqual(scrub(text), text)
     }
 
@@ -129,8 +129,8 @@ final class TypingHistoryScrubberTests: XCTestCase {
             "secret=[redacted] api_key: [redacted] apikey=[redacted]"
         )
         XCTAssertEqual(
-            scrub("{\"client_secret\": \"two words\", \"name\": \"Senad\"}"),
-            "{\"client_secret\": [redacted], \"name\": \"Senad\"}"
+            scrub("{\"client_secret\": \"two words\", \"name\": \"Robin\"}"),
+            "{\"client_secret\": [redacted], \"name\": \"Robin\"}"
         )
     }
 
