@@ -55,7 +55,7 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
             let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
             return (response, Data())
         }
-        await assertThrows(makeEngine(), .generationFailed("The endpoint returned HTTP 500."))
+        await assertThrows(makeEngine(), .generationFailed("The server returned HTTP 500."))
 
         EngineStubURLProtocol.handler = { request in
             Self.sse(request, "data: {\"error\":{\"message\":\"model missing\"}}\n\n")
