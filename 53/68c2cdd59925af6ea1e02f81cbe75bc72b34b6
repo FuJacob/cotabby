@@ -1,0 +1,41 @@
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngineTests.swift
+  s_5120a24afcb9f4::t_e7e3eb3c2817d4 58
+CotabbyTests/Support/Runtime/OpenAICompatibleRequestDialectTests.swift
+  s_5120a24afcb9f4::t_8c1ec5bf135b38 9-23,25,27-30,32
+  s_5120a24afcb9f4::t_36986a148306ff 1-8,24,26,31,33-141
+ARCHITECTURE.md
+  s_5120a24afcb9f4::t_18b0b826c640b6 322-325
+CotabbyTests/Support/Runtime/OpenAICompatibleServerErrorTests.swift
+  s_5120a24afcb9f4::t_36986a148306ff 1-7,10-35,38-57
+  s_5120a24afcb9f4::t_8c1ec5bf135b38 8-9,36-37
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_5120a24afcb9f4::t_155ab4664a9ed0 3,14-15,24,46-48,94,117-118,122-125,137-141,143-146,153-182,184-187,202-203,217-220,255-271,316-317,321-323,325-327,331-333,343-345,525-533,535-544,546,548-559,571-572,574-579,591-592,595-640
+  s_5120a24afcb9f4::t_8c1ec5bf135b38 142,147-152,183,188-189,205-206,208-214,229
+Cotabby/Support/Runtime/OpenAICompatibleServerError.swift
+  s_5120a24afcb9f4::t_e7e3eb3c2817d4 40-42
+  s_5120a24afcb9f4::t_e748d8a0e975cb 1-39,43-114
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_5120a24afcb9f4::t_8c1ec5bf135b38 397-399
+  s_5120a24afcb9f4::t_e7e3eb3c2817d4 779
+  s_5120a24afcb9f4::t_36986a148306ff 353-357,363-396,400-451,753-756
+Cotabby/Support/Runtime/OpenAICompatibleRequestDialect.swift
+  s_5120a24afcb9f4::t_f87a24bbc1c2cc 1-146
+Cotabby.xcodeproj/project.pbxproj
+  s_5120a24afcb9f4::t_77acd995569a23 185,233,307,442,555,989,1332,1483,1942,1966,3402-3403,4219-4220,4757-4758,5163-5164,5531-5532
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5368c2cdd59925af6ea1e02f81cbe75bc72b34b6",
+  "prompts": {},
+  "sessions": {
+    "s_5120a24afcb9f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6592c7a-4552-4f80-b4bf-4305ebf8fac1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
