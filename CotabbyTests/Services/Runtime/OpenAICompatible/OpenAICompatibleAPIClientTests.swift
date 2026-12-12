@@ -451,6 +451,31 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertEqual(bodies.last?["max_completion_tokens"] as? Int, 8)
     }
 
+    func test_generation_mergesTheProvidersExtraParameters() async throws {
+        let client = makeClient()
+        EndpointStubURLProtocol.handler = { request in
+            let json = try Self.jsonBody(request)
+            XCTAssertEqual((json["thinking"] as? [String: Any])?["type"] as? String, "disabled")
+            XCTAssertEqual(json["max_tokens"] as? Int, 8, "Cotabby's own fields stay")
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" ok\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        let endpoint = try OpenAICompatibleEndpointConfiguration(
+            baseURLString: "https://api.deepseek.com/v1",
+            modelName: "deepseek-v4-flash",
+            apiMode: .chatCompletions,
+            extraParameters: OpenAICompatibleExtraParameters(text: #"{"thinking": {"type": "disabled"}}"#)
+        )
+
+        let output = try await client.generate(
+            configuration: endpoint, apiKey: "key", prompt: "text", options: Self.options, onPartialRawText: nil
+        )
+        XCTAssertEqual(output, " ok")
+    }
+
     func test_generation_doesNotRetryAnUnrelatedRejection() async throws {
         let client = makeClient()
         var requestCount = 0

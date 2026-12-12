@@ -194,13 +194,14 @@ final class OpenAICompatibleAPIClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         applyHeaders(to: &request, apiKey: apiKey)
-        request.httpBody = try requestBody(
+        let body = try requestBody(
             mode: configuration.apiMode,
             model: configuration.modelName,
             prompt: prompt,
             options: options,
             dialect: dialect
         )
+        request.httpBody = try configuration.extraParameters.merged(into: body)
         return request
     }
 

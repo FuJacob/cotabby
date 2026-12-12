@@ -26,6 +26,9 @@ struct EngineAndModelPaneView: View {
     @State var endpointAPIKeyDraft = ""
     @State var endpointCredentialError: String?
     @State var endpointShowsAdvanced = false
+    /// The extra-parameters text as typed, nil while it matches the saved value for the provider.
+    @State var endpointExtraParametersDraft: String?
+    @State var endpointExtraParametersError: String?
     /// Shows the free-text model field after "Enter a Model ID…", for servers that cannot list models.
     @State var endpointEntersModelManually = false
     /// The LM Studio models directory if it exists, probed once in `onAppear` so the filesystem

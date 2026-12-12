@@ -66,6 +66,7 @@ extension EngineAndModelPaneView {
                     if !endpointProfile.requiresAPIKey, endpointProvider != .custom {
                         endpointAPIKeyRow
                     }
+                    endpointExtraParametersRow
                 }
                 .padding(.top, 8)
             }
@@ -250,6 +251,37 @@ extension EngineAndModelPaneView {
     }
 
     // MARK: - Advanced
+
+    /// Free-form JSON fields added to every request for this provider (#820). Saved on Return or
+    /// Save once it validates; the saved value is what requests use, never the draft.
+    private var endpointExtraParametersRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Extra request parameters")
+            HStack(alignment: .top, spacing: 8) {
+                TextField(
+                    "",
+                    text: endpointExtraParametersBinding,
+                    prompt: Text(#"{"thinking": {"type": "disabled"}}"#),
+                    axis: .vertical
+                )
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .font(.system(.body, design: .monospaced))
+                .lineLimit(1...4)
+                .onSubmit(saveEndpointExtraParameters)
+
+                if endpointExtraParametersDraft != nil {
+                    Button("Save", action: saveEndpointExtraParameters)
+                }
+            }
+            Text(endpointExtraParametersError
+                ?? "JSON added to every request to \(endpointProfile.displayName), for switches Cotabby doesn't set, " +
+                    "such as turning off a model's thinking.")
+                .font(.caption)
+                .foregroundStyle(endpointExtraParametersError == nil ? Color.secondary : Color.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
     private var endpointAPIFormatRow: some View {
         VStack(alignment: .leading, spacing: 4) {
