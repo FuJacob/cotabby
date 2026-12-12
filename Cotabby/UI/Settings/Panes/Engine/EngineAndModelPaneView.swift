@@ -4,8 +4,8 @@ import SwiftUI
 /// Single pane that hosts everything engine-and-model related. The dropdown at the top is both
 /// the active-engine selector and the in-pane switcher: picking Apple Intelligence shows the
 /// availability section; picking Open Source shows the local-runtime stack (model picker,
-/// downloads, Hugging Face browser, folder controls, installed models); picking Local Endpoint
-/// shows the server connection and model controls. The Power section applies to every engine. One
+/// downloads, Hugging Face browser, folder controls, installed models); picking Server or API
+/// shows the provider, connection, and model controls. The Power section applies to every engine. One
 /// pane keeps the settings sidebar flat and gives users a single place to manage everything
 /// model-related.
 struct EngineAndModelPaneView: View {
@@ -20,8 +20,14 @@ struct EngineAndModelPaneView: View {
     /// The Server URL as typed, nil while it matches the saved address. Typing never changes where
     /// Cotabby sends text; only Connect commits this draft (see `connectEndpoint()`).
     @State var endpointBaseURLDraft: String?
+    /// The provider being looked at, nil while it is the saved one. Like the address and key drafts,
+    /// it changes nothing until Connect commits all three together.
+    @State var endpointProviderDraft: OpenAICompatibleProvider?
     @State var endpointAPIKeyDraft = ""
     @State var endpointCredentialError: String?
+    @State var endpointShowsAdvanced = false
+    /// Shows the free-text model field after "Enter a Model ID…", for servers that cannot list models.
+    @State var endpointEntersModelManually = false
     /// The LM Studio models directory if it exists, probed once in `onAppear` so the filesystem
     /// `fileExists` check never runs on the SwiftUI render path. Nil disables the LM Studio toggle.
     @State var lmStudioModelsURL: URL?
@@ -52,7 +58,7 @@ struct EngineAndModelPaneView: View {
                         title: "Engine",
                         description: "Apple Intelligence runs on-device using macOS's built-in model " +
                             "(newer Apple Silicon Macs only). Open Source runs a downloaded model file. " +
-                            "Local Endpoint connects to an OpenAI-compatible server you manage.",
+                            "Server or API uses Ollama, LM Studio, OpenAI, or another service you choose.",
                         systemImage: "cpu"
                     )
                 }

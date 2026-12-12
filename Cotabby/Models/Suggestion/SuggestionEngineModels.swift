@@ -21,7 +21,8 @@ enum SuggestionEngineKind: String, CaseIterable, Equatable, Hashable, Sendable, 
         case .llamaOpenSource:
             return "Open Source"
         case .openAICompatible:
-            return "Local Endpoint"
+            // Not "Local Endpoint": it also reaches hosted services (OpenAI, OpenRouter, …).
+            return "Server or API"
         }
     }
 

@@ -79,6 +79,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case huggingFaceBrowser
     case modelsFolder
     case lmStudio
+    case endpointProvider
     case endpointBaseURL
     case endpointAPIMode
     case endpointAPIKey
@@ -174,11 +175,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "Hugging Face Model Browser"
         case .modelsFolder: return "Models Folder"
         case .lmStudio: return "LM Studio Models"
-        case .endpointBaseURL: return "Endpoint Server URL"
-        case .endpointAPIMode: return "Endpoint API Format"
-        case .endpointAPIKey: return "Endpoint API Key"
-        case .endpointStatus: return "Endpoint Status"
-        case .endpointModel: return "Endpoint Model"
+        case .endpointProvider: return "Server or API Provider"
+        case .endpointBaseURL: return "Server Address"
+        case .endpointAPIMode: return "Server API Format"
+        case .endpointAPIKey: return "Provider API Key"
+        case .endpointStatus: return "Server Status"
+        case .endpointModel: return "Server Model"
         case .acceptanceMode: return "Acceptance Mode"
         case .acceptWord: return "Accept Word"
         case .acceptEntireSuggestion: return "Accept Entire Suggestion"
@@ -264,6 +266,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "magnifyingglass"
         case .modelsFolder: return "folder"
         case .lmStudio: return "square.stack.3d.up"
+        case .endpointProvider: return "square.grid.2x2"
         case .endpointBaseURL: return "network"
         case .endpointAPIMode: return "arrow.left.arrow.right"
         case .endpointAPIKey: return "key"
@@ -315,7 +318,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .appleLanguageFallbackModel, .modelStatus, .selectedModel, .lowPowerModeAutoDisable,
              .powerBasedModelSwitching, .batteryModel, .pluggedInModel,
              .downloadModels, .huggingFaceBrowser, .modelsFolder, .lmStudio,
-             .endpointBaseURL, .endpointAPIMode, .endpointAPIKey, .endpointStatus, .endpointModel:
+             .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointAPIKey, .endpointStatus, .endpointModel:
             return .engineAndModel
         case .acceptanceMode, .acceptWord, .acceptEntireSuggestion, .tabLeavesSingleLineFields, .toggleTabby:
             return .shortcuts
@@ -383,7 +386,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .extendedContext: return "A glossary or notes sent with every suggestion."
         case .typingHistory: return "Learn from what you type, and import Cotypist history."
         case .contextLivePreview: return "A real field that exercises the full pipeline."
-        case .engine: return "Apple Intelligence, bundled Open Source, or a local endpoint."
+        case .engine: return "Apple Intelligence, bundled Open Source, or a server or API you choose."
         case .appleIntelligenceAvailability: return "Whether this Mac can run Apple Intelligence."
         case .appleLanguageFallback: return "Use the local model for languages Apple Intelligence doesn't support."
         case .keepFallbackModelLoaded: return "Preload the fallback model so its first suggestion is fast."
@@ -398,10 +401,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "Search Hugging Face for GGUF models."
         case .modelsFolder: return "Where downloaded model files live on this Mac."
         case .lmStudio: return "Also load models from your LM Studio library."
+        case .endpointProvider: return "Ollama, LM Studio, llama.cpp, OpenAI, OpenRouter, DeepSeek, Groq, or a custom server."
         case .endpointBaseURL: return "The OpenAI-compatible server address; /v1 is added when omitted."
         case .endpointAPIMode: return "Choose Chat Completions or Text Completions for this model."
         case .endpointAPIKey: return "Optional bearer token stored securely in Keychain."
-        case .endpointStatus: return "Whether Cotabby can reach the server and list its models."
+        case .endpointStatus: return "Whether suggestions from the server work, tested when you connect."
         case .endpointModel: return "The model identifier sent to the configured endpoint."
         case .acceptanceMode: return "Whether the accept key takes a word or a phrase."
         case .acceptWord: return "The key that inserts the next word."
@@ -612,8 +616,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .lmStudio:
             return ["lm studio", "lmstudio", "import", "library", "external", "source",
                     "third party"]
+        case .endpointProvider:
+            return ["provider", "ollama", "lm studio", "llama.cpp", "openai", "openrouter", "deepseek",
+                    "groq", "cloud", "api", "server", "custom", "remote", "hosted"]
         case .endpointBaseURL:
-            return ["endpoint", "url", "server", "host", "ollama", "localhost", "openai", "v1"]
+            return ["endpoint", "url", "server", "host", "ollama", "localhost", "openai", "v1", "address"]
         case .endpointAPIMode:
             return ["completion", "chat completion", "text completion", "api", "format",
                     "mode", "request", "openai"]

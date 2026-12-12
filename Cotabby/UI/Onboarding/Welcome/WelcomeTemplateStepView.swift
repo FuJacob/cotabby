@@ -332,7 +332,7 @@ private struct TemplateCard: View {
             guard let model = plan.modelToDownload else { return "Local model" }
             return "\(model.displayName) · \(model.approximateSizeLabel) download"
         case .openAICompatible:
-            return "Local endpoint · configure later in Settings"
+            return "Server or API · choose a provider in Settings"
         }
     }
 

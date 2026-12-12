@@ -105,7 +105,7 @@ final class SuggestionEngineRouter {
             }
             CotabbyLogger.suggestion.debug("Routing to OpenAI-compatible endpoint", metadata: metadata)
             let result = try await openAICompatibleEngine.generateSuggestion(for: request, onPartial: onPartial)
-            return finish(result, modelName: endpointModelNameProvider() ?? "Local Endpoint")
+            return finish(result, modelName: endpointModelNameProvider() ?? SuggestionEngineKind.openAICompatible.displayLabel)
         }
     }
 
