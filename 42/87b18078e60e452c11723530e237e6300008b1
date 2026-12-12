@@ -1,0 +1,59 @@
+CotabbyTests/Support/History/CotypistExportImporterTests.swift
+  s_9990f9098df800::t_13757145a89a3e 12,14-15,23,41,44
+  s_d94158078f40b7::t_07e56f434a79fc 126,137,154
+CotabbyTests/Support/Suggestion/Output/PromptPrefaceEchoFilterTests.swift
+  s_9990f9098df800::t_b02cc80f116232 11,16,74,77
+CotabbyTests/Support/History/TypingHistoryScrubberTests.swift
+  s_9990f9098df800::t_bcba2e8fb87df1 11
+  s_d94158078f40b7::t_d668aeaced7447 132-133
+Cotabby/Support/History/CotypistExportImporter.swift
+  s_9990f9098df800::t_42a70f10858420 162
+CotabbyTests/Support/History/TypingHistoryIndexTests.swift
+  s_9990f9098df800::t_315acf80b0603f 32,37,45,52,55,61-62,73,76,80,85-86,89,91
+CotabbyTests/Support/History/TypingHistoryPhrasePredictorTests.swift
+  s_9990f9098df800::t_b4220d8e12019a 63-64,67,71,77,82,85,91,96,104-105,113
+CotabbyTests/Support/Accessibility/CredentialFieldDetectorTests.swift
+  s_9990f9098df800::t_6461f66e9e2be6 68,70
+CotabbyTests/Services/Runtime/TypingHistoryPhraseEngineTests.swift
+  s_9990f9098df800::t_f74656d0344cc5 39,43
+CotabbyTests/Services/History/TypingHistoryStoreTests.swift
+  s_9990f9098df800::t_c81f1a93f10f39 102,112,162,166,179,229-230,255,266,268,362,364,374,451-452,561,569,579,581,584,590,660,663,677,680,701-702,707,742,747,751,770-771
+Cotabby/Support/History/TypingHistoryPhrasePredictor.swift
+  s_9990f9098df800::t_c7e18c07a3e53e 5,31,49,125
+CotabbyTests/Models/History/TypingHistoryModelsTests.swift
+  s_5120a24afcb9f4::t_0658a183169b94 18
+CotabbyTests/Support/Prompting/TypingHistoryPromptTests.swift
+  s_5120a24afcb9f4::t_fbf2bc72c51f50 12,15,40,44-45,51,63,65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4287b18078e60e452c11723530e237e6300008b1",
+  "prompts": {},
+  "sessions": {
+    "s_5120a24afcb9f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6592c7a-4552-4f80-b4bf-4305ebf8fac1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_9990f9098df800": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "20ed9189-6429-4b6f-8e5e-f630cb169800",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_d94158078f40b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f9b4b72b-d4bc-46f4-9593-c388b18548f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
