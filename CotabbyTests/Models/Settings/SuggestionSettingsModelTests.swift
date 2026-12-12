@@ -404,6 +404,50 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertNil(try credentials.readLegacyAPIKey())
     }
 
+    func test_extraParameters_areValidatedAndOnlySentToTheirProvider() throws {
+        let model = SuggestionSettingsModel(
+            configuration: .standard,
+            userDefaults: defaults,
+            endpointCredentialStore: InMemoryOpenAICompatibleCredentialStore()
+        )
+        try model.approveOpenAICompatibleEndpoint(baseURLString: "https://api.deepseek.com/v1", provider: .deepSeek)
+
+        try model.setOpenAICompatibleExtraParameters(#"{"thinking": {"type": "disabled"}}"#, for: .deepSeek)
+        XCTAssertEqual(try model.openAICompatibleConfiguration.extraParameters.fieldNames, ["thinking"])
+
+        XCTAssertThrowsError(try model.setOpenAICompatibleExtraParameters(#"{"stream": false}"#, for: .deepSeek))
+        XCTAssertEqual(
+            try model.openAICompatibleConfiguration.extraParameters.fieldNames,
+            ["thinking"],
+            "Invalid text changes nothing"
+        )
+
+        try model.approveOpenAICompatibleEndpoint(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        XCTAssertTrue(try model.openAICompatibleConfiguration.extraParameters.isEmpty, "DeepSeek's fields stay with DeepSeek")
+
+        let reloaded = SuggestionSettingsModel(
+            configuration: .standard,
+            userDefaults: defaults,
+            endpointCredentialStore: InMemoryOpenAICompatibleCredentialStore()
+        )
+        XCTAssertEqual(reloaded.openAICompatibleExtraParameters(for: .deepSeek), #"{"thinking": {"type": "disabled"}}"#)
+
+        try model.setOpenAICompatibleExtraParameters("  ", for: .deepSeek)
+        XCTAssertEqual(model.openAICompatibleExtraParameters(for: .deepSeek), "")
+    }
+
+    func test_extraParameters_editedOutsideSettingsAreDroppedWhenInvalid() {
+        defaults.set(["deepSeek": #"{"model": "other"}"#, "ollama": #"{"keep_alive": -1}"#],
+                     forKey: "cotabbyOpenAICompatibleExtraParameters")
+        let model = SuggestionSettingsModel(
+            configuration: .standard,
+            userDefaults: defaults,
+            endpointCredentialStore: InMemoryOpenAICompatibleCredentialStore()
+        )
+        XCTAssertEqual(model.openAICompatibleExtraParameters(for: .deepSeek), "", "A reserved field is never loaded")
+        XCTAssertEqual(model.openAICompatibleExtraParameters(for: .ollama), #"{"keep_alive": -1}"#)
+    }
+
     func test_connect_switchesProviderWithTheAddressAndKeepsKeysApart() throws {
         let credentials = InMemoryOpenAICompatibleCredentialStore()
         let model = SuggestionSettingsModel(

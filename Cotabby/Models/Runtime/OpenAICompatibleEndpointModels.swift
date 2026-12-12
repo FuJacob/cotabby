@@ -79,11 +79,14 @@ nonisolated struct OpenAICompatibleEndpointConfiguration: Equatable, Sendable {
     let modelName: String
     let apiMode: OpenAICompatibleAPIMode
     let hostScope: OpenAICompatibleHostScope
+    /// Fields the user added for this provider (#820), merged into every generation request.
+    let extraParameters: OpenAICompatibleExtraParameters
 
     init(
         baseURLString: String,
         modelName: String,
-        apiMode: OpenAICompatibleAPIMode
+        apiMode: OpenAICompatibleAPIMode,
+        extraParameters: OpenAICompatibleExtraParameters = .none
     ) throws {
         let candidate = baseURLString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var components = URLComponents(string: candidate),
@@ -116,6 +119,7 @@ nonisolated struct OpenAICompatibleEndpointConfiguration: Equatable, Sendable {
         baseURL = normalizedURL
         self.modelName = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.apiMode = apiMode
+        self.extraParameters = extraParameters
         hostScope = scope
     }
 

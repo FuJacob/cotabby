@@ -353,11 +353,38 @@ extension EngineAndModelPaneView {
             }
         }
         endpointCredentialError = nil
+        endpointExtraParametersDraft = nil
+        endpointExtraParametersError = nil
         do {
             endpointAPIKeyDraft = try suggestionSettings.openAICompatibleAPIKey(for: provider) ?? ""
         } catch {
             endpointAPIKeyDraft = ""
             endpointCredentialError = error.localizedDescription
+        }
+    }
+
+    /// Extra parameters belong to the provider being looked at, so the field follows the tiles.
+    var endpointExtraParametersBinding: Binding<String> {
+        Binding(
+            get: {
+                endpointExtraParametersDraft ?? suggestionSettings.openAICompatibleExtraParameters(for: endpointProvider)
+            },
+            set: { value in
+                let saved = suggestionSettings.openAICompatibleExtraParameters(for: endpointProvider)
+                endpointExtraParametersDraft = value == saved ? nil : value
+                endpointExtraParametersError = nil
+            }
+        )
+    }
+
+    func saveEndpointExtraParameters() {
+        guard let draft = endpointExtraParametersDraft else { return }
+        do {
+            try suggestionSettings.setOpenAICompatibleExtraParameters(draft, for: endpointProvider)
+            endpointExtraParametersDraft = nil
+            endpointExtraParametersError = nil
+        } catch {
+            endpointExtraParametersError = error.localizedDescription
         }
     }
 

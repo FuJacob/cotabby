@@ -583,7 +583,10 @@ final class CotabbyAppEnvironment {
         // longer holds, and a pause after repeated refusals must lift so the new choice gets a try.
         Publishers.Merge(
             suggestionSettings.$openAICompatibleModelName.dropFirst().removeDuplicates().map { _ in () },
-            suggestionSettings.$openAICompatibleAPIMode.dropFirst().removeDuplicates().map { _ in () }
+            Publishers.Merge(
+                suggestionSettings.$openAICompatibleAPIMode.dropFirst().removeDuplicates().map { _ in () },
+                suggestionSettings.$endpointExtraParametersByProvider.dropFirst().removeDuplicates().map { _ in () }
+            )
         )
         .sink { [weak self] _ in
             self?.openAICompatibleConnectionModel.resetHealth()
