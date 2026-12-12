@@ -350,9 +350,102 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
             )
             XCTFail("Expected the HTTP error")
         } catch let error as OpenAICompatibleClientError {
-            XCTAssertEqual(error, .server(statusCode: 401))
+            XCTAssertEqual(
+                error,
+                .server(OpenAICompatibleServerError(statusCode: 401, message: "unauthorized")),
+                "The server's own message is kept, not only its status"
+            )
         } catch {
             XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    func test_openAIHost_sendsMaxCompletionTokensFromTheFirstRequest() async throws {
+        let client = makeClient()
+        EndpointStubURLProtocol.handler = { request in
+            let json = try Self.jsonBody(request)
+            XCTAssertEqual(json["max_completion_tokens"] as? Int, 8)
+            XCTAssertNil(json["max_tokens"], "Never send both cap fields")
+            XCTAssertEqual(json["reasoning_effort"] as? String, "none")
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" ok\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+
+        let output = try await client.generate(
+            configuration: configuration(baseURL: "https://api.openai.com/v1"),
+            apiKey: "sk-test",
+            prompt: "text",
+            options: Self.options,
+            onPartialRawText: nil
+        )
+        XCTAssertEqual(output, " ok")
+    }
+
+    func test_generation_retriesWithTheFieldTheServerAsksForAndRemembersIt() async throws {
+        let client = makeClient()
+        var bodies: [[String: Any]] = []
+        EndpointStubURLProtocol.handler = { request in
+            let json = try Self.jsonBody(request)
+            bodies.append(json)
+            if json["max_tokens"] != nil {
+                return Self.response(
+                    request: request,
+                    statusCode: 400,
+                    body: #"{"error":{"message":"Unsupported parameter: 'max_tokens' is not supported with this model. "# +
+                        #"Use 'max_completion_tokens' instead.","type":"invalid_request_error","param":"max_tokens","# +
+                        #""code":"unsupported_parameter"}}"#
+                )
+            }
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" fixed\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        // A proxy in front of OpenAI: not OpenAI's host, so the first request is the standard one.
+        let endpoint = try configuration(baseURL: "https://proxy.example.com/v1")
+
+        let first = try await client.generate(
+            configuration: endpoint, apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+        )
+        XCTAssertEqual(first, " fixed")
+        XCTAssertEqual(bodies.count, 2, "One refused request, one corrected retry")
+        XCTAssertEqual(bodies.last?["max_completion_tokens"] as? Int, 8)
+        XCTAssertNil(bodies.last?["max_tokens"])
+
+        _ = try await client.generate(
+            configuration: endpoint, apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+        )
+        XCTAssertEqual(bodies.count, 3, "The corrected request is remembered, so no second refusal")
+        XCTAssertEqual(bodies.last?["max_completion_tokens"] as? Int, 8)
+    }
+
+    func test_generation_doesNotRetryAnUnrelatedRejection() async throws {
+        let client = makeClient()
+        var requestCount = 0
+        EndpointStubURLProtocol.handler = { request in
+            requestCount += 1
+            return Self.response(
+                request: request,
+                statusCode: 404,
+                body: #"{"error":{"message":"The model 'gemma4:12b-mlx' does not exist","code":"model_not_found"}}"#
+            )
+        }
+
+        do {
+            _ = try await client.generate(
+                configuration: configuration(), apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+            XCTFail("Expected the HTTP error")
+        } catch let error as OpenAICompatibleClientError {
+            XCTAssertEqual(requestCount, 1)
+            XCTAssertEqual(
+                error.localizedDescription,
+                "The server rejected the request (HTTP 404): The model 'gemma4:12b-mlx' does not exist"
+            )
         }
     }
 
@@ -657,7 +750,10 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
             _ = try await client.fetchModels(configuration: configuration(), apiKey: nil)
             XCTFail("Expected the HTTP error")
         } catch {
-            XCTAssertEqual(error as? OpenAICompatibleClientError, .server(statusCode: 429))
+            XCTAssertEqual(
+                error as? OpenAICompatibleClientError,
+                .server(OpenAICompatibleServerError(statusCode: 429, message: ""))
+            )
         }
     }
 
@@ -680,7 +776,7 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         }
         await connection.refresh(configuration: endpoint, apiKey: nil)
         XCTAssertTrue(connection.models.isEmpty, "A failed refresh must not keep the previous catalog")
-        XCTAssertEqual(connection.state, .failed("The endpoint returned HTTP 503."))
+        XCTAssertEqual(connection.state, .failed("The server returned HTTP 503."))
 
         connection.invalidate()
         XCTAssertEqual(connection.state, .idle)

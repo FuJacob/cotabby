@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import Logging
 
 /// Sampling values shared by the completions and chat-completions request shapes.
 nonisolated struct OpenAICompatibleGenerationOptions: Equatable, Sendable {
@@ -10,7 +11,8 @@ nonisolated struct OpenAICompatibleGenerationOptions: Equatable, Sendable {
 
 enum OpenAICompatibleClientError: LocalizedError, Equatable {
     case invalidResponse
-    case server(statusCode: Int)
+    /// A non-success status, carrying what the server said about it (see `OpenAICompatibleServerError`).
+    case server(OpenAICompatibleServerError)
     case malformedResponse
     case streamError(String)
     /// A redirect to another server was refused, so URLSession delivered the 3xx response itself.
@@ -19,7 +21,7 @@ enum OpenAICompatibleClientError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidResponse: return "The endpoint returned an invalid HTTP response."
-        case .server(let code): return "The endpoint returned HTTP \(code)."
+        case .server(let error): return error.userFacingDescription
         case .malformedResponse: return "The endpoint returned an invalid OpenAI-compatible response."
         case .streamError(let message): return "The endpoint reported an error: \(message)"
         case .redirectRefused(let code):
@@ -41,6 +43,9 @@ final class OpenAICompatibleAPIClient {
     /// Passed as the task delegate of every request, so the same-server redirect rule holds even
     /// for a session that was not built by `makeDefaultSession()`.
     private let redirectGuard = OpenAICompatibleRedirectGuard()
+    /// The request format each server and model accepted after correcting Cotabby once, so later
+    /// requests skip the failed first attempt. Lives as long as this client (the app's lifetime).
+    private let dialectMemory = OpenAICompatibleDialectMemory()
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
@@ -86,7 +91,7 @@ final class OpenAICompatibleAPIClient {
         var request = URLRequest(url: configuration.apiURL(path: "models"), timeoutInterval: 10)
         applyHeaders(to: &request, apiKey: apiKey)
         let (data, response) = try await session.data(for: request, delegate: redirectGuard)
-        try Self.validate(response)
+        try Self.validate(response, body: data)
         let payload = try decoder.decode(ModelListResponse.self, from: data)
         return payload.data.sorted { $0.id.localizedCaseInsensitiveCompare($1.id) == .orderedAscending }
     }
@@ -109,11 +114,15 @@ final class OpenAICompatibleAPIClient {
         applyHeaders(to: &request, apiKey: apiKey)
         request.httpBody = try encoder.encode(OllamaPreloadRequest(model: configuration.modelName))
 
-        let (_, response) = try await session.data(for: request, delegate: redirectGuard)
-        try Self.validate(response)
+        let (data, response) = try await session.data(for: request, delegate: redirectGuard)
+        try Self.validate(response, body: data)
         return true
     }
 
+    /// Streams one completion. The request starts in the format this server and model are known to
+    /// accept; when the server refuses one of the optional fields by name (a 400 or 422 before any
+    /// text), the request is sent again with that field renamed or dropped, at most twice. The
+    /// format that worked is remembered so later requests go right the first time.
     func generate(
         configuration: OpenAICompatibleEndpointConfiguration,
         apiKey: String?,
@@ -125,6 +134,59 @@ final class OpenAICompatibleAPIClient {
             throw OpenAICompatibleEndpointError.emptyModelName
         }
 
+        var dialect = dialectMemory.dialect(for: configuration) ?? .initial(for: configuration)
+        var attempt = 0
+        while true {
+            attempt += 1
+            do {
+                let request = try makeGenerationRequest(
+                    configuration: configuration,
+                    apiKey: apiKey,
+                    prompt: prompt,
+                    options: options,
+                    dialect: dialect
+                )
+                let output = try await streamCompletion(
+                    request,
+                    mode: configuration.apiMode,
+                    maxPredictionTokens: options.maxPredictionTokens,
+                    onPartialRawText: onPartialRawText
+                )
+                if attempt > 1 { dialectMemory.remember(dialect, for: configuration) }
+                return output
+            } catch OpenAICompatibleClientError.server(let rejection)
+                where attempt < Self.maximumAttempts {
+                guard let adjusted = dialect.adjusted(after: rejection) else {
+                    throw OpenAICompatibleClientError.server(rejection)
+                }
+                // Only field names and the status reach the log: the server's message can echo
+                // request content, and the prompt is the user's text.
+                CotabbyLogger.runtime.info(
+                    "Endpoint refused a request field; retrying with an adjusted request",
+                    metadata: [
+                        "status": .stringConvertible(rejection.statusCode),
+                        "param": .string(rejection.param ?? "unspecified"),
+                        "token_field": .string(adjusted.tokenLimitField.rawValue),
+                        "sends_sampling": .stringConvertible(adjusted.sendsSampling),
+                        "sends_reasoning_effort": .stringConvertible(adjusted.sendsReasoningEffort)
+                    ]
+                )
+                dialect = adjusted
+            }
+        }
+    }
+
+    /// One request plus its corrections: the first attempt and up to two adjusted retries, one per
+    /// field a server can refuse in turn (the cap's name, then sampling or reasoning).
+    private static let maximumAttempts = 3
+
+    private func makeGenerationRequest(
+        configuration: OpenAICompatibleEndpointConfiguration,
+        apiKey: String?,
+        prompt: String,
+        options: OpenAICompatibleGenerationOptions,
+        dialect: OpenAICompatibleRequestDialect
+    ) throws -> URLRequest {
         var request = URLRequest(
             url: configuration.apiURL(path: configuration.apiMode.route),
             timeoutInterval: 120
@@ -137,13 +199,25 @@ final class OpenAICompatibleAPIClient {
             mode: configuration.apiMode,
             model: configuration.modelName,
             prompt: prompt,
-            options: options
+            options: options,
+            dialect: dialect
         )
+        return request
+    }
 
-        let limits = OpenAICompatibleStreamLimits.forRequest(maxPredictionTokens: options.maxPredictionTokens)
+    private func streamCompletion(
+        _ request: URLRequest,
+        mode: OpenAICompatibleAPIMode,
+        maxPredictionTokens: Int,
+        onPartialRawText: (@MainActor (String) -> Void)?
+    ) async throws -> String {
+        let limits = OpenAICompatibleStreamLimits.forRequest(maxPredictionTokens: maxPredictionTokens)
         let startedAt = ProcessInfo.processInfo.systemUptime
         let (bytes, response) = try await session.bytes(for: request, delegate: redirectGuard)
-        try Self.validate(response)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            try Self.validate(response, body: await Self.errorBody(of: bytes))
+        }
+        try Self.validate(response, body: Data())
 
         var budget = OpenAICompatibleStreamBudget(limits: limits)
         var throttle = OpenAICompatiblePartialThrottle(minimumInterval: partialUpdateInterval)
@@ -152,7 +226,7 @@ final class OpenAICompatibleAPIClient {
         for try await line in Self.lines(of: bytes, limits: limits) {
             try Task.checkCancellation()
             try budget.checkElapsed(ProcessInfo.processInfo.systemUptime - startedAt)
-            switch try OpenAICompatibleSSEDecoder.decode(line, mode: configuration.apiMode) {
+            switch try OpenAICompatibleSSEDecoder.decode(line, mode: mode) {
             case .ignore:
                 continue
             case .done:
@@ -177,6 +251,23 @@ final class OpenAICompatibleAPIClient {
         guard sawEvent else { throw OpenAICompatibleClientError.malformedResponse }
         return accumulated
     }
+
+    /// Reads at most `maximumErrorBodyBytes` of a failed streaming response, so the server's
+    /// explanation reaches the user without letting an error page grow without bound.
+    nonisolated private static func errorBody(of bytes: URLSession.AsyncBytes) async -> Data {
+        var body = Data()
+        do {
+            for try await byte in bytes {
+                body.append(byte)
+                if body.count >= maximumErrorBodyBytes { break }
+            }
+        } catch {
+            // A body that fails mid-read still says something; keep what arrived.
+        }
+        return body
+    }
+
+    nonisolated private static let maximumErrorBodyBytes = 16 * 1_024
 
     /// Reads the body byte by byte on a detached task and yields whole SSE lines. Iterating bytes on
     /// the main actor would hop executors per byte; this keeps the per-line cost `bytes.lines` had
@@ -222,17 +313,24 @@ final class OpenAICompatibleAPIClient {
         mode: OpenAICompatibleAPIMode,
         model: String,
         prompt: String,
-        options: OpenAICompatibleGenerationOptions
+        options: OpenAICompatibleGenerationOptions,
+        dialect: OpenAICompatibleRequestDialect
     ) throws -> Data {
         switch mode {
         case .completions:
-            return try encoder.encode(CompletionRequest(model: model, prompt: prompt, options: options))
+            return try encoder.encode(
+                CompletionRequest(model: model, prompt: prompt, options: options, dialect: dialect)
+            )
         case .chatCompletions:
-            return try encoder.encode(ChatCompletionRequest(model: model, prompt: prompt, options: options))
+            return try encoder.encode(
+                ChatCompletionRequest(model: model, prompt: prompt, options: options, dialect: dialect)
+            )
         }
     }
 
-    private static func validate(_ response: URLResponse) throws {
+    /// `body` is the response body for a failed request (or empty when there is none to read), so
+    /// the thrown error carries what the server said rather than only its status code.
+    private static func validate(_ response: URLResponse, body: Data) throws {
         guard let http = response as? HTTPURLResponse else {
             throw OpenAICompatibleClientError.invalidResponse
         }
@@ -242,7 +340,9 @@ final class OpenAICompatibleAPIClient {
             throw OpenAICompatibleClientError.redirectRefused(statusCode: http.statusCode)
         }
         guard (200..<300).contains(http.statusCode) else {
-            throw OpenAICompatibleClientError.server(statusCode: http.statusCode)
+            throw OpenAICompatibleClientError.server(
+                OpenAICompatibleServerError(statusCode: http.statusCode, body: body)
+            )
         }
     }
 }
@@ -422,26 +522,41 @@ private nonisolated struct OllamaPreloadRequest: Encodable {
     }
 }
 
+/// A JSON key chosen at run time. The request dialect decides some field names (`max_tokens` or
+/// `max_completion_tokens`) and whether others are sent at all, which fixed `CodingKeys` cannot express.
+private nonisolated struct DynamicCodingKey: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+    init(_ stringValue: String) { self.stringValue = stringValue }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+}
+
+/// The optional fields both request shapes share, written as the dialect says.
+private nonisolated func encodeDialectFields(
+    into container: inout KeyedEncodingContainer<DynamicCodingKey>,
+    options: OpenAICompatibleGenerationOptions,
+    dialect: OpenAICompatibleRequestDialect
+) throws {
+    try container.encode(options.maxPredictionTokens, forKey: DynamicCodingKey(dialect.tokenLimitField.rawValue))
+    if dialect.sendsSampling {
+        try container.encode(options.temperature, forKey: DynamicCodingKey("temperature"))
+        try container.encode(options.topP, forKey: DynamicCodingKey("top_p"))
+    }
+}
+
 private nonisolated struct CompletionRequest: Encodable {
     let model: String
     let prompt: String
-    let stream = true
-    let maxTokens: Int
-    let temperature: Double
-    let topP: Double
+    let options: OpenAICompatibleGenerationOptions
+    let dialect: OpenAICompatibleRequestDialect
 
-    init(model: String, prompt: String, options: OpenAICompatibleGenerationOptions) {
-        self.model = model
-        self.prompt = prompt
-        maxTokens = options.maxPredictionTokens
-        temperature = options.temperature
-        topP = options.topP
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case model, prompt, stream, temperature
-        case maxTokens = "max_tokens"
-        case topP = "top_p"
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: DynamicCodingKey.self)
+        try container.encode(model, forKey: DynamicCodingKey("model"))
+        try container.encode(prompt, forKey: DynamicCodingKey("prompt"))
+        try container.encode(true, forKey: DynamicCodingKey("stream"))
+        try encodeDialectFields(into: &container, options: options, dialect: dialect)
     }
 }
 
@@ -453,17 +568,15 @@ private nonisolated struct ChatCompletionRequest: Encodable {
 
     let model: String
     let messages: [Message]
-    let stream = true
-    let maxTokens: Int
-    let temperature: Double
-    let topP: Double
-    /// Autocomplete needs visible continuation tokens immediately. Reasoning-capable local models
-    /// can otherwise spend Cotabby's entire short token budget on an invisible thinking channel.
-    /// `reasoning_effort` is part of the OpenAI-compatible chat surface and is ignored by models
-    /// that do not expose reasoning.
-    let reasoningEffort = "none"
+    let options: OpenAICompatibleGenerationOptions
+    let dialect: OpenAICompatibleRequestDialect
 
-    init(model: String, prompt: String, options: OpenAICompatibleGenerationOptions) {
+    init(
+        model: String,
+        prompt: String,
+        options: OpenAICompatibleGenerationOptions,
+        dialect: OpenAICompatibleRequestDialect
+    ) {
         self.model = model
         // The shared prompt is shaped as a base-model continuation and intentionally ends at the
         // caret. Chat models otherwise tend to answer by repeating that final line, which Cotabby
@@ -475,16 +588,56 @@ private nonisolated struct ChatCompletionRequest: Encodable {
             content: "Continue the text at the end of the context. Reply with only new continuation " +
                 "text; do not repeat or quote existing text.\n\n" + prompt
         )]
-        maxTokens = options.maxPredictionTokens
-        temperature = options.temperature
-        topP = options.topP
+        self.options = options
+        self.dialect = dialect
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case model, messages, stream, temperature
-        case maxTokens = "max_tokens"
-        case topP = "top_p"
-        case reasoningEffort = "reasoning_effort"
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: DynamicCodingKey.self)
+        try container.encode(model, forKey: DynamicCodingKey("model"))
+        try container.encode(messages, forKey: DynamicCodingKey("messages"))
+        try container.encode(true, forKey: DynamicCodingKey("stream"))
+        try encodeDialectFields(into: &container, options: options, dialect: dialect)
+        // Autocomplete needs visible continuation tokens immediately. Reasoning-capable models can
+        // otherwise spend Cotabby's entire short token budget on an invisible thinking channel.
+        // Servers that refuse "none" say so, and the dialect then stops sending it.
+        if dialect.sendsReasoningEffort {
+            try container.encode("none", forKey: DynamicCodingKey("reasoning_effort"))
+        }
+    }
+}
+
+/// Remembers the request format a server and model accepted after correcting Cotabby, keyed by
+/// server origin, model, and route so a different provider or model starts fresh.
+///
+/// Owned by `OpenAICompatibleAPIClient` for the app's lifetime and only touched on the main actor.
+/// It is deliberately in memory: a server upgrade can change what it accepts, and relearning costs
+/// one failed request per launch.
+@MainActor
+final class OpenAICompatibleDialectMemory {
+    private struct Key: Hashable {
+        let origin: String
+        let model: String
+        let mode: OpenAICompatibleAPIMode
+    }
+
+    private var dialects: [Key: OpenAICompatibleRequestDialect] = [:]
+    /// Bounds the table for a user who tries many models; relearning is cheap.
+    private let capacity = 64
+
+    func dialect(for configuration: OpenAICompatibleEndpointConfiguration) -> OpenAICompatibleRequestDialect? {
+        key(for: configuration).flatMap { dialects[$0] }
+    }
+
+    func remember(_ dialect: OpenAICompatibleRequestDialect, for configuration: OpenAICompatibleEndpointConfiguration) {
+        guard let key = key(for: configuration) else { return }
+        if dialects.count >= capacity, dialects[key] == nil { dialects.removeAll() }
+        dialects[key] = dialect
+    }
+
+    private func key(for configuration: OpenAICompatibleEndpointConfiguration) -> Key? {
+        guard let origin = OpenAICompatibleEndpointOrigin(url: configuration.baseURL) else { return nil }
+        return Key(origin: origin.serialized, model: configuration.modelName, mode: configuration.apiMode)
     }
 }
 
