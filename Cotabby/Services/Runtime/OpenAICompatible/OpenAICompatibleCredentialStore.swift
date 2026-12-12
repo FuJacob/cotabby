@@ -1,7 +1,8 @@
 import Foundation
 import Security
 
-/// Stores the optional endpoint bearer token, and the server the user approved, in the Keychain.
+/// Stores the optional endpoint bearer tokens (one per provider), and the server the user approved,
+/// in the Keychain.
 ///
 /// The settings model owns this service for the app lifetime. The service name includes the bundle
 /// identifier so Cotabby and Cotabby Dev do not silently share credentials, and the token is never
@@ -11,7 +12,8 @@ import Security
 @MainActor
 final class KeychainOpenAICompatibleCredentialStore: OpenAICompatibleCredentialStoring {
     private let service: String
-    private let apiKeyAccount = "api-key"
+    /// The account every key used before keys were per provider; read only to migrate it.
+    private let legacyAPIKeyAccount = "api-key"
     private let approvedOriginAccount = "approved-origin"
 
     init(bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "com.jacobfu.tabby") {
@@ -22,23 +24,40 @@ final class KeychainOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
     // invalid isolated deinitializer when this class is retained through the credential protocol.
     deinit {}
 
-    func readAPIKey() throws -> String? {
-        try readString(account: apiKeyAccount, subject: .apiKey)
+    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> String? {
+        try readString(account: Self.apiKeyAccount(for: provider), subject: .apiKey)
     }
 
-    func saveAPIKey(_ apiKey: String?) throws {
+    func saveAPIKey(_ apiKey: String?, for provider: OpenAICompatibleProvider) throws {
         let normalized = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !normalized.isEmpty else {
-            try deleteAPIKey()
+            try deleteAPIKey(for: provider)
             return
         }
-        try saveString(normalized, account: apiKeyAccount, subject: .apiKey)
+        try saveString(normalized, account: Self.apiKeyAccount(for: provider), subject: .apiKey)
     }
 
-    func deleteAPIKey() throws {
-        let status = SecItemDelete(identity(account: apiKeyAccount) as CFDictionary)
+    func deleteAPIKey(for provider: OpenAICompatibleProvider) throws {
+        try deleteItem(account: Self.apiKeyAccount(for: provider), subject: .apiKey)
+    }
+
+    func readLegacyAPIKey() throws -> String? {
+        try readString(account: legacyAPIKeyAccount, subject: .apiKey)
+    }
+
+    func deleteLegacyAPIKey() throws {
+        try deleteItem(account: legacyAPIKeyAccount, subject: .apiKey)
+    }
+
+    /// One Keychain item per provider, named by the provider's persisted raw value.
+    private static func apiKeyAccount(for provider: OpenAICompatibleProvider) -> String {
+        "api-key.\(provider.rawValue)"
+    }
+
+    private func deleteItem(account: String, subject: KeychainCredentialError.Subject) throws {
+        let status = SecItemDelete(identity(account: account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeychainCredentialError(status: status, subject: .apiKey)
+            throw KeychainCredentialError(status: status, subject: subject)
         }
     }
 

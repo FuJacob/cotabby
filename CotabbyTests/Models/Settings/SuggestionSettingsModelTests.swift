@@ -346,24 +346,84 @@ final class SuggestionSettingsModelTests: XCTestCase {
     }
 
     func test_endpointPowerProfileAndCredentialReset() throws {
-        let credentials = InMemoryOpenAICompatibleCredentialStore(apiKey: "secret")
+        let credentials = InMemoryOpenAICompatibleCredentialStore(legacyAPIKey: "secret")
+        let model = SuggestionSettingsModel(
+            configuration: .standard,
+            userDefaults: defaults,
+            endpointCredentialStore: credentials
+        )
+        model.migrateLegacyEndpointAPIKey()
+
+        model.setPowerProfile(.openAICompatible(modelName: "gemma4:12b-mlx"), for: .battery)
+        XCTAssertEqual(model.powerProfile(for: .battery), .openAICompatible(modelName: "gemma4:12b-mlx"))
+        XCTAssertEqual(try model.openAICompatibleAPIKey(), "secret")
+
+        XCTAssertEqual(model.endpointCredentialRevision, 1, "Migrating the legacy key is a credential change")
+
+        try model.saveOpenAICompatibleAPIKey("replacement")
+        XCTAssertEqual(model.endpointCredentialRevision, 2)
+
+        model.resetToDefaults()
+
+        XCTAssertNil(try model.openAICompatibleAPIKey())
+        XCTAssertEqual(model.endpointCredentialRevision, 3)
+    }
+
+    func test_legacyAPIKey_movesToTheProviderOfTheSavedAddressOnce() throws {
+        defaults.set("https://api.openai.com/v1", forKey: "cotabbyOpenAICompatibleBaseURL")
+        let credentials = InMemoryOpenAICompatibleCredentialStore(legacyAPIKey: "sk-old")
         let model = SuggestionSettingsModel(
             configuration: .standard,
             userDefaults: defaults,
             endpointCredentialStore: credentials
         )
 
-        model.setPowerProfile(.openAICompatible(modelName: "gemma4:12b-mlx"), for: .battery)
-        XCTAssertEqual(model.powerProfile(for: .battery), .openAICompatible(modelName: "gemma4:12b-mlx"))
-        XCTAssertEqual(try model.openAICompatibleAPIKey(), "secret")
+        XCTAssertEqual(model.openAICompatibleProvider, .openAI, "Derived from the saved address")
+        model.migrateLegacyEndpointAPIKey()
 
-        try model.saveOpenAICompatibleAPIKey("replacement")
-        XCTAssertEqual(model.endpointCredentialRevision, 1)
+        XCTAssertEqual(try credentials.readAPIKey(for: .openAI), "sk-old")
+        XCTAssertNil(try credentials.readLegacyAPIKey())
+        XCTAssertNil(try credentials.readAPIKey(for: .ollama), "No other provider receives the key")
 
-        model.resetToDefaults()
+        model.migrateLegacyEndpointAPIKey()
+        XCTAssertEqual(try credentials.readAPIKey(for: .openAI), "sk-old", "Running again changes nothing")
+    }
 
-        XCTAssertNil(try model.openAICompatibleAPIKey())
-        XCTAssertEqual(model.endpointCredentialRevision, 2)
+    func test_legacyAPIKey_neverReplacesAProvidersOwnKey() throws {
+        let credentials = InMemoryOpenAICompatibleCredentialStore(legacyAPIKey: "old")
+        try credentials.saveAPIKey("current", for: .ollama)
+        let model = SuggestionSettingsModel(
+            configuration: .standard,
+            userDefaults: defaults,
+            endpointCredentialStore: credentials
+        )
+
+        model.migrateLegacyEndpointAPIKey()
+
+        XCTAssertEqual(try credentials.readAPIKey(for: .ollama), "current")
+        XCTAssertNil(try credentials.readLegacyAPIKey())
+    }
+
+    func test_connect_switchesProviderWithTheAddressAndKeepsKeysApart() throws {
+        let credentials = InMemoryOpenAICompatibleCredentialStore()
+        let model = SuggestionSettingsModel(
+            configuration: .standard,
+            userDefaults: defaults,
+            endpointCredentialStore: credentials
+        )
+        XCTAssertEqual(model.openAICompatibleProvider, .ollama, "The default address is Ollama's")
+        try model.saveOpenAICompatibleAPIKey("local-key")
+
+        try model.approveOpenAICompatibleEndpoint(baseURLString: "https://openrouter.ai/api/v1", provider: .openRouter)
+        XCTAssertEqual(model.openAICompatibleProvider, .openRouter)
+        XCTAssertEqual(defaults.string(forKey: "cotabbyOpenAICompatibleProvider"), "openRouter")
+        XCTAssertNil(try model.openAICompatibleAPIKey(), "Ollama's key is not OpenRouter's")
+
+        try model.saveOpenAICompatibleAPIKey("router-key")
+        try model.approveOpenAICompatibleEndpoint(baseURLString: OpenAICompatibleEndpointConfiguration.defaultBaseURLString)
+        XCTAssertEqual(model.openAICompatibleProvider, .ollama, "Detected from the address when none is given")
+        XCTAssertEqual(try model.openAICompatibleAPIKey(), "local-key")
+        XCTAssertEqual(try model.openAICompatibleAPIKey(for: .openRouter), "router-key")
     }
 
     func test_powerProfile_roundTripsPerSourceWithoutTouchingTheOther() {
@@ -1351,9 +1411,11 @@ private final class UnreadableApprovalCredentialStore: OpenAICompatibleCredentia
     // Explicit for the same Xcode 26.0–26.3 isolated-deinit bug as the production stores.
     deinit {}
 
-    func readAPIKey() throws -> String? { nil }
-    func saveAPIKey(_ apiKey: String?) throws {}
-    func deleteAPIKey() throws {}
+    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> String? { nil }
+    func saveAPIKey(_ apiKey: String?, for provider: OpenAICompatibleProvider) throws {}
+    func deleteAPIKey(for provider: OpenAICompatibleProvider) throws {}
+    func readLegacyAPIKey() throws -> String? { nil }
+    func deleteLegacyAPIKey() throws {}
     func readApprovedOriginRecord() throws -> String? { throw URLError(.userAuthenticationRequired) }
     func saveApprovedOriginRecord(_ record: String) throws { savedRecords.append(record) }
 }

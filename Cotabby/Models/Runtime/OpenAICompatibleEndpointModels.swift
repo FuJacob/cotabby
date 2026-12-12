@@ -256,14 +256,21 @@ enum OpenAICompatibleConnectionState: Equatable {
 
 /// Narrow credential boundary so production uses Keychain while tests use an in-memory fake.
 ///
-/// The approved-server record lives here too, beside the key, rather than in UserDefaults: any
+/// API keys are stored per provider, so switching from one service to another can never send the
+/// first service's key to the second. The single pre-provider key ("legacy") is read only to migrate
+/// it once to the provider the saved address belonged to.
+///
+/// The approved-server record lives here too, beside the keys, rather than in UserDefaults: any
 /// process running as the same user can rewrite the defaults, so a record there could not tell
 /// Cotabby which server the user actually approved.
 @MainActor
 protocol OpenAICompatibleCredentialStoring: AnyObject {
-    func readAPIKey() throws -> String?
-    func saveAPIKey(_ apiKey: String?) throws
-    func deleteAPIKey() throws
+    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> String?
+    func saveAPIKey(_ apiKey: String?, for provider: OpenAICompatibleProvider) throws
+    func deleteAPIKey(for provider: OpenAICompatibleProvider) throws
+    /// The one key saved before keys were per provider, or nil once migrated (or never saved).
+    func readLegacyAPIKey() throws -> String?
+    func deleteLegacyAPIKey() throws
     /// The `OpenAICompatibleOriginApproval.record` last saved, or nil when no record exists yet.
     func readApprovedOriginRecord() throws -> String?
     func saveApprovedOriginRecord(_ record: String) throws
@@ -273,11 +280,13 @@ protocol OpenAICompatibleCredentialStoring: AnyObject {
 /// The app composition root explicitly injects the Keychain implementation.
 @MainActor
 final class InMemoryOpenAICompatibleCredentialStore: OpenAICompatibleCredentialStoring {
-    private var apiKey: String?
+    private var apiKeys: [OpenAICompatibleProvider: String] = [:]
+    private var legacyAPIKey: String?
     private var approvedOriginRecord: String?
 
-    init(apiKey: String? = nil, approvedOriginRecord: String? = nil) {
-        self.apiKey = apiKey
+    /// `legacyAPIKey` stands for a key saved by a build that predates per-provider keys.
+    init(legacyAPIKey: String? = nil, approvedOriginRecord: String? = nil) {
+        self.legacyAPIKey = legacyAPIKey
         self.approvedOriginRecord = approvedOriginRecord
     }
 
@@ -286,15 +295,21 @@ final class InMemoryOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
     // Swift runtime bug; this can be removed once CI no longer supports those toolchains.
     deinit {}
 
-    func readAPIKey() throws -> String? { apiKey }
+    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> String? { apiKeys[provider] }
 
-    func saveAPIKey(_ apiKey: String?) throws {
+    func saveAPIKey(_ apiKey: String?, for provider: OpenAICompatibleProvider) throws {
         let value = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.apiKey = value?.isEmpty == false ? value : nil
+        apiKeys[provider] = value?.isEmpty == false ? value : nil
     }
 
-    func deleteAPIKey() throws {
-        apiKey = nil
+    func deleteAPIKey(for provider: OpenAICompatibleProvider) throws {
+        apiKeys[provider] = nil
+    }
+
+    func readLegacyAPIKey() throws -> String? { legacyAPIKey }
+
+    func deleteLegacyAPIKey() throws {
+        legacyAPIKey = nil
     }
 
     func readApprovedOriginRecord() throws -> String? { approvedOriginRecord }
