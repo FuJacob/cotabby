@@ -64,6 +64,16 @@ nonisolated struct OpenAICompatibleProviderProfile: Equatable, Sendable {
         return .unknown
     }
 
+    /// Why Connect cannot go ahead with this key, or nil when it can. A hosted service always
+    /// refuses an empty key, so Cotabby asks for one instead of sending a request that can only
+    /// fail. Settings and onboarding both check this before Connect sends anything.
+    func apiKeyProblem(_ apiKey: String) -> String? {
+        guard requiresAPIKey, apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return "Paste your \(displayName) API key, then connect."
+    }
+
     /// Substrings that mark models outside text generation, shared by every provider because
     /// OpenAI-style catalogs list embeddings, speech, and image models beside chat models.
     private static let nonTextModelMarkers = [

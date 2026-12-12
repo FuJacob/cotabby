@@ -19,13 +19,17 @@ import SwiftUI
 ///      stays answerable.
 ///
 /// Picking a template applies a curated settings bundle and starts the recommended model download
-/// in the background, so it can finish while the user fills out the remaining steps.
+/// in the background, so it can finish while the user fills out the remaining steps. Picking the
+/// Server or API engine instead connects to a provider on the same step (`WelcomeEndpointSetupView`).
 struct WelcomeView: View {
     @ObservedObject var permissionManager: PermissionManager
     @ObservedObject var runtimeModel: RuntimeBootstrapModel
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
+    /// The app-lifetime endpoint connection, observed so the template step's Continue gate and tier
+    /// labels follow Connect's result (`OnboardingEndpointSetupRules.isEndpointReady`).
+    @ObservedObject var openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
 
     let permissionGuidanceController: PermissionGuidanceController
     let onPreferredWindowSizeChange: (NSSize) -> Void
@@ -64,6 +68,7 @@ struct WelcomeView: View {
         modelDownloadManager: ModelDownloadManager,
         suggestionSettings: SuggestionSettingsModel,
         foundationModelAvailabilityService: FoundationModelAvailabilityService,
+        openAICompatibleConnectionModel: OpenAICompatibleConnectionModel,
         permissionGuidanceController: PermissionGuidanceController,
         onPreferredWindowSizeChange: @escaping (NSSize) -> Void,
         onDismiss: @escaping () -> Void,
@@ -77,6 +82,7 @@ struct WelcomeView: View {
         _modelDownloadManager = ObservedObject(wrappedValue: modelDownloadManager)
         _suggestionSettings = ObservedObject(wrappedValue: suggestionSettings)
         _foundationModelAvailabilityService = ObservedObject(wrappedValue: foundationModelAvailabilityService)
+        _openAICompatibleConnectionModel = ObservedObject(wrappedValue: openAICompatibleConnectionModel)
         self.permissionGuidanceController = permissionGuidanceController
         self.onPreferredWindowSizeChange = onPreferredWindowSizeChange
         self.onDismiss = onDismiss
@@ -212,6 +218,8 @@ extension WelcomeView {
             WelcomeTemplateStepView(
                 modelDownloadManager: modelDownloadManager,
                 foundationModelAvailabilityService: foundationModelAvailabilityService,
+                suggestionSettings: suggestionSettings,
+                openAICompatibleConnectionModel: openAICompatibleConnectionModel,
                 hardware: hardware,
                 selectedEngine: selectedEngine,
                 selectedTemplate: selectedTemplate,
@@ -243,8 +251,9 @@ extension WelcomeView {
                 // With no curated tier chosen, the primary button becomes "Set up later" and applies
                 // the neutral Custom path under the hood, so the user is never blocked on a card.
                 continueTitle: selectedTemplate == nil ? "Set up later" : "Continue",
-                // Only reachable with a tier chosen whose Open Source download has not started yet.
-                disabledHint: "Hang on while your model starts downloading.",
+                // Only reachable with a tier chosen whose engine is not ready yet: an Open Source
+                // download that has not started, or a server that is not connected.
+                disabledHint: OnboardingTemplateRecommender.templateStepBlockedHint(engine: selectedEngine),
                 beforeAdvancing: {
                     if selectedTemplate == nil {
                         applyTemplate(.custom)
@@ -527,7 +536,11 @@ extension WelcomeView {
     fileprivate var canContinueFromTemplate: Bool {
         OnboardingTemplateRecommender.canContinueFromTemplateStep(
             selectedPlan: selectedTemplate.map { resolvedPlan(for: $0) },
-            modelDownloadState: selectedModelDownloadState
+            modelDownloadState: selectedModelDownloadState,
+            endpointIsReady: OnboardingEndpointSetupRules.isEndpointReady(
+                state: openAICompatibleConnectionModel.state,
+                modelName: suggestionSettings.openAICompatibleModelName
+            )
         )
     }
 
@@ -543,7 +556,10 @@ extension WelcomeView {
     /// Switches the engine. Re-applies the already-selected tier under the new engine so the
     /// persisted settings and any download stay consistent; switching to Open Source after a tier
     /// is chosen starts that tier's download (the tap is the user's consent), while Apple
-    /// Intelligence needs none. No download is started until a tier has been chosen.
+    /// Intelligence needs none. No download is started until a tier has been chosen. Server or API
+    /// downloads nothing either, and choosing its card sends nothing: only Connect in
+    /// `WelcomeEndpointSetupView` approves a server, so a newly selected endpoint engine can at most
+    /// reach a server the user approved before.
     fileprivate func selectEngine(_ engine: SuggestionEngineKind) {
         guard selectedEngine != engine else {
             return

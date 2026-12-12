@@ -4,7 +4,8 @@ import XCTest
 /// Tests for the pure rules that turn an onboarding template into a concrete plan and decide which
 /// templates to recommend, warn about, or disable on a given Mac. The engine is now an explicit
 /// input (chosen at the top of the onboarding step), so every tier follows the selected engine:
-/// Apple Intelligence downloads nothing, Open Source maps each tier to its local GGUF. Each case
+/// Apple Intelligence and Server or API download nothing, Open Source maps each tier to its local
+/// GGUF. Each case
 /// pins one product decision so a future tweak has to update an obvious assertion.
 final class OnboardingTemplateRecommenderTests: XCTestCase {
     private func hardware(gigabytes: Double) -> HardwareCapability {
@@ -55,6 +56,33 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         XCTAssertEqual(powerful.wordCountPreset, .twelveToTwenty)
         XCTAssertFalse(powerful.enablesMultiLine)
         XCTAssertTrue(powerful.enablesClipboardContext)
+    }
+
+    // MARK: - resolvePlan: Server or API engine (the server serves the model)
+
+    /// Picking a tier for a server must never start a local download: the connected server serves
+    /// the model, so only the tier's behavior flags apply.
+    func testServerOrAPITiersDownloadNothingButKeepTheirBehaviorFlags() {
+        for template in OnboardingTemplate.allCases {
+            let plan = OnboardingTemplateRecommender.resolvePlan(for: template, engine: .openAICompatible)
+            XCTAssertEqual(plan.engine, .openAICompatible)
+            XCTAssertNil(plan.modelToDownload, "\(template) on Server or API must download nothing.")
+            XCTAssertEqual(plan.wordCountPreset, template.wordCountPreset)
+            XCTAssertEqual(plan.enablesClipboardContext, template.enablesClipboardContext)
+        }
+    }
+
+    func testServerOrAPINeverDisablesOrWarnsAndRecommendsEverydayEvenOnLowMemory() {
+        for template in OnboardingTemplate.allCases {
+            let availability = OnboardingTemplateRecommender.availability(
+                for: template,
+                hardware: hardware(gigabytes: 4),
+                engine: .openAICompatible
+            )
+            XCTAssertFalse(availability.isDisabled, "\(template)")
+            XCTAssertNil(availability.warning, "\(template)")
+            XCTAssertEqual(availability.isRecommended, template == .everyday, "\(template)")
+        }
     }
 
     // MARK: - resolvePlan: Open Source engine (each tier maps to its GGUF)
