@@ -1,0 +1,55 @@
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_5120a24afcb9f4::t_52e8cb3d6300f6 356-357,366-387,389
+  s_5120a24afcb9f4::t_56aa40bb2a39fb 388,390
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_5120a24afcb9f4::t_723a52631a7fd0 407-450
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_5120a24afcb9f4::t_52e8cb3d6300f6 29-31
+Cotabby.xcodeproj/project.pbxproj
+  s_5120a24afcb9f4::t_d0f89d654ec66b 68,546,1301,3423,4786,5197
+  s_5120a24afcb9f4::t_723a52631a7fd0 771,2033,4245,5569
+CotabbyTests/Support/Runtime/OpenAICompatibleExtraParametersTests.swift
+  s_5120a24afcb9f4::t_723a52631a7fd0 1-46
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_5120a24afcb9f4::t_52e8cb3d6300f6 586-587,589
+  s_5120a24afcb9f4::t_d0f89d654ec66b 588
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_5120a24afcb9f4::t_d0f89d654ec66b 136,240,366,572,682,901
+  s_5120a24afcb9f4::t_0a5c541e2ea728 363-365,367,900
+  s_5120a24afcb9f4::t_d8fa88e9c94435 902-903
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_5120a24afcb9f4::t_0a5c541e2ea728 82-83,88-89,122
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_5120a24afcb9f4::t_0a5c541e2ea728 197,204
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_5120a24afcb9f4::t_d0f89d654ec66b 70,241,327,424,590,597,599-600
+  s_5120a24afcb9f4::t_52e8cb3d6300f6 69,579-583,588-589,591-596,598,601-602
+  s_5120a24afcb9f4::t_d5472a98431200 603
+Cotabby/Models/Settings/SuggestionSettingsData.swift
+  s_5120a24afcb9f4::t_d0f89d654ec66b 29,178-179
+  s_5120a24afcb9f4::t_0a5c541e2ea728 27-28
+  s_5120a24afcb9f4::t_52e8cb3d6300f6 180
+Cotabby/Support/Runtime/OpenAICompatibleExtraParameters.swift
+  s_5120a24afcb9f4::t_0a5c541e2ea728 1-92
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_5120a24afcb9f4::t_52e8cb3d6300f6 69,255-284
+  s_5120a24afcb9f4::t_a9176d836ed04f 285
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_5120a24afcb9f4::t_723a52631a7fd0 454-478
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f2ab868d5ff3ede7238f21a8c3b2ad5f2e366fdf",
+  "prompts": {},
+  "sessions": {
+    "s_5120a24afcb9f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6592c7a-4552-4f80-b4bf-4305ebf8fac1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
