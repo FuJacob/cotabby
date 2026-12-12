@@ -123,7 +123,8 @@ individually published UI-facing source of app behavior. Its
 [SuggestionSettingsData.swift](Cotabby/Models/Settings/SuggestionSettingsData.swift) projection groups
 the same values by product domain without replacing the existing API. The immutable snapshot used by
 the pipeline is derived from those domains. [SuggestionSettingsStore.swift](Cotabby/Support/Settings/SuggestionSettingsStore.swift)
-keeps the established flat UserDefaults keys stable; endpoint credentials live in Keychain.
+keeps the established flat UserDefaults keys stable; endpoint credentials live in Keychain, one API
+key per `OpenAICompatibleProvider` (the provider changes only with the address, on Connect).
 
 ## Suggestion State Machine
 

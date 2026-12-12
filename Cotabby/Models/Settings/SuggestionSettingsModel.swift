@@ -60,6 +60,9 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var ghostFontSizeFloor: Double
     @Published private(set) var ghostFontSizeCeiling: Double
     @Published private(set) var selectedEngine: SuggestionEngineKind
+    /// The endpoint's provider; it chooses which provider's API key is sent. Only Connect changes
+    /// it, together with the base URL (see `approveOpenAICompatibleEndpoint`).
+    @Published private(set) var openAICompatibleProvider: OpenAICompatibleProvider
     @Published private(set) var openAICompatibleBaseURL: String
     @Published private(set) var openAICompatibleModelName: String
     @Published private(set) var openAICompatibleAPIMode: OpenAICompatibleAPIMode
@@ -229,6 +232,7 @@ final class SuggestionSettingsModel: ObservableObject {
         ghostFontSizeFloor = data.ghostFontSizeFloor
         ghostFontSizeCeiling = data.ghostFontSizeCeiling
         selectedEngine = data.selectedEngine
+        openAICompatibleProvider = data.openAICompatibleProvider
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
@@ -313,6 +317,7 @@ final class SuggestionSettingsModel: ObservableObject {
         ghostFontSizeFloor = data.ghostFontSizeFloor
         ghostFontSizeCeiling = data.ghostFontSizeCeiling
         selectedEngine = data.selectedEngine
+        openAICompatibleProvider = data.openAICompatibleProvider
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
@@ -370,7 +375,10 @@ final class SuggestionSettingsModel: ObservableObject {
         pluggedInModelFilename = data.pluggedInModelFilename
         pluggedInEndpointModelName = data.pluggedInEndpointModelName
         do {
-            try endpointCredentialStore.deleteAPIKey()
+            for provider in OpenAICompatibleProvider.allCases {
+                try endpointCredentialStore.deleteAPIKey(for: provider)
+            }
+            try endpointCredentialStore.deleteLegacyAPIKey()
             endpointCredentialRevision &+= 1
         } catch {
             CotabbyLogger.app.error("Failed to clear endpoint API key during settings reset: \(error.localizedDescription)")
@@ -405,6 +413,7 @@ final class SuggestionSettingsModel: ObservableObject {
             ),
             engine: SuggestionEngineSettings(
                 selectedEngine: selectedEngine,
+                openAICompatibleProvider: openAICompatibleProvider,
                 openAICompatibleBaseURL: openAICompatibleBaseURL,
                 openAICompatibleModelName: openAICompatibleModelName,
                 openAICompatibleAPIMode: openAICompatibleAPIMode,
@@ -605,11 +614,17 @@ final class SuggestionSettingsModel: ObservableObject {
         return !OpenAICompatibleOriginApprovalPolicy.allows(configuration, approval: openAICompatibleOriginApproval)
     }
 
-    /// Connect: validate the typed address, record its server as approved, then make it the
-    /// configured address. Writing the Keychain record first means a failure leaves both the
-    /// approval and the address exactly as they were. Returns the configuration to connect with.
+    /// Connect: validate the typed address, record its server as approved, then make it (and its
+    /// provider) the configured endpoint. Writing the Keychain record first means a failure leaves
+    /// the approval, the address, and the provider exactly as they were. The provider changes only
+    /// here, together with the address, so a provider's key is never sent to another provider's
+    /// server. With no provider given it is detected from the address. Returns the configuration to
+    /// connect with.
     @discardableResult
-    func approveOpenAICompatibleEndpoint(baseURLString: String) throws -> OpenAICompatibleEndpointConfiguration {
+    func approveOpenAICompatibleEndpoint(
+        baseURLString: String,
+        provider: OpenAICompatibleProvider? = nil
+    ) throws -> OpenAICompatibleEndpointConfiguration {
         let configuration = try OpenAICompatibleEndpointConfiguration(
             baseURLString: baseURLString,
             modelName: openAICompatibleModelName,
@@ -621,6 +636,13 @@ final class SuggestionSettingsModel: ObservableObject {
         let approval = OpenAICompatibleOriginApproval.approved(origin: origin.serialized)
         try endpointCredentialStore.saveApprovedOriginRecord(approval.record)
         openAICompatibleOriginApproval = approval
+        let resolvedProvider = provider ?? OpenAICompatibleProvider.detect(baseURLString: baseURLString)
+        if openAICompatibleProvider != resolvedProvider {
+            openAICompatibleProvider = resolvedProvider
+            store.saveOpenAICompatibleProvider(resolvedProvider)
+            // A different provider means a different key goes out with the next request.
+            endpointCredentialRevision &+= 1
+        }
         setOpenAICompatibleBaseURL(baseURLString)
         return configuration
     }
@@ -630,6 +652,7 @@ final class SuggestionSettingsModel: ObservableObject {
     /// configured (see `OpenAICompatibleOriginApprovalPolicy.restore`). Any Keychain failure leaves
     /// nothing approved and writes nothing, so an unreadable record is never replaced by a guess.
     func restoreOpenAICompatibleOriginApproval() {
+        migrateLegacyEndpointAPIKey()
         do {
             let storedRecord = try endpointCredentialStore.readApprovedOriginRecord()
             let restoration = OpenAICompatibleOriginApprovalPolicy.restore(
@@ -656,13 +679,46 @@ final class SuggestionSettingsModel: ObservableObject {
         }
     }
 
+    /// The configured provider's API key: the one sent with every endpoint request.
     func openAICompatibleAPIKey() throws -> String? {
-        try endpointCredentialStore.readAPIKey()
+        try endpointCredentialStore.readAPIKey(for: openAICompatibleProvider)
+    }
+
+    /// A provider's saved key, for the key field of a provider the user is looking at but has not
+    /// connected to yet.
+    func openAICompatibleAPIKey(for provider: OpenAICompatibleProvider) throws -> String? {
+        try endpointCredentialStore.readAPIKey(for: provider)
     }
 
     func saveOpenAICompatibleAPIKey(_ apiKey: String?) throws {
-        try endpointCredentialStore.saveAPIKey(apiKey)
+        try saveOpenAICompatibleAPIKey(apiKey, for: openAICompatibleProvider)
+    }
+
+    func saveOpenAICompatibleAPIKey(_ apiKey: String?, for provider: OpenAICompatibleProvider) throws {
+        try endpointCredentialStore.saveAPIKey(apiKey, for: provider)
         endpointCredentialRevision &+= 1
+    }
+
+    /// Moves the single key saved before keys were per provider to the provider the saved address
+    /// belongs to, once, at launch. Running at launch rather than on first read matters: a user who
+    /// connects to another provider first would otherwise have the old key adopted by that one.
+    /// A provider that already has its own key keeps it. Any Keychain failure leaves the legacy key
+    /// in place to retry next launch.
+    func migrateLegacyEndpointAPIKey() {
+        do {
+            guard let legacyKey = try endpointCredentialStore.readLegacyAPIKey() else { return }
+            if try endpointCredentialStore.readAPIKey(for: openAICompatibleProvider) == nil {
+                try endpointCredentialStore.saveAPIKey(legacyKey, for: openAICompatibleProvider)
+            }
+            try endpointCredentialStore.deleteLegacyAPIKey()
+            endpointCredentialRevision &+= 1
+            CotabbyLogger.app.info(
+                "Moved the endpoint API key to its provider",
+                metadata: ["provider": .string(openAICompatibleProvider.rawValue)]
+            )
+        } catch {
+            CotabbyLogger.app.error("Failed to migrate the endpoint API key: \(error.localizedDescription)")
+        }
     }
 
     func setAppleLanguageFallbackEnabled(_ enabled: Bool) {
