@@ -67,35 +67,58 @@ final class OnboardingTemplateWizardRulesTests: XCTestCase {
                 "\(template)"
             )
         }
-        // Apple Intelligence downloads nothing, whatever local model is selected.
-        XCTAssertNil(
-            plan(.custom, engine: .appleIntelligence, isReturningUser: true, currentModelFilename: current)
-                .modelToDownload
-        )
+        // Apple Intelligence and Server or API download nothing, whatever local model is selected.
+        for engine in [SuggestionEngineKind.appleIntelligence, .openAICompatible] {
+            XCTAssertNil(
+                plan(.custom, engine: engine, isReturningUser: true, currentModelFilename: current).modelToDownload,
+                "\(engine)"
+            )
+        }
     }
 
     // MARK: - Continue gate on the template step
 
     private func canContinue(
         engine: SuggestionEngineKind?,
-        downloadState: ModelDownloadState?
+        downloadState: ModelDownloadState?,
+        endpointIsReady: Bool = false
     ) -> Bool {
         OnboardingTemplateRecommender.canContinueFromTemplateStep(
             selectedPlan: engine.map { OnboardingTemplateRecommender.resolvePlan(for: .everyday, engine: $0) },
-            modelDownloadState: downloadState
+            modelDownloadState: downloadState,
+            endpointIsReady: endpointIsReady
         )
     }
 
     func test_noTierChosen_neverBlocksBecauseTheButtonIsSetUpLater() {
         XCTAssertTrue(canContinue(engine: nil, downloadState: nil))
         XCTAssertTrue(canContinue(engine: nil, downloadState: .idle))
+        XCTAssertTrue(canContinue(engine: nil, downloadState: nil, endpointIsReady: false))
     }
 
-    func test_appleIntelligenceAndEndpointTiers_neverBlock() {
-        for engine in [SuggestionEngineKind.appleIntelligence, .openAICompatible] {
-            XCTAssertTrue(canContinue(engine: engine, downloadState: nil), "\(engine)")
-            XCTAssertTrue(canContinue(engine: engine, downloadState: .idle), "\(engine)")
-        }
+    func test_appleIntelligenceTier_neverBlocks() {
+        XCTAssertTrue(canContinue(engine: .appleIntelligence, downloadState: nil))
+        XCTAssertTrue(canContinue(engine: .appleIntelligence, downloadState: .idle))
+    }
+
+    /// A Server or API tier waits for Connect: without a connected server and a model, the user
+    /// would finish onboarding with an engine that cannot suggest anything.
+    func test_endpointTier_blocksUntilAServerIsConnectedWithAModel() {
+        XCTAssertFalse(canContinue(engine: .openAICompatible, downloadState: nil, endpointIsReady: false))
+        XCTAssertTrue(canContinue(engine: .openAICompatible, downloadState: nil, endpointIsReady: true))
+        // A download state has nothing to do with a server.
+        XCTAssertFalse(canContinue(engine: .openAICompatible, downloadState: .downloaded, endpointIsReady: false))
+    }
+
+    func test_blockedHint_namesWhatEachEngineIsWaitingFor() {
+        XCTAssertEqual(
+            OnboardingTemplateRecommender.templateStepBlockedHint(engine: .openAICompatible),
+            "Connect a provider to continue."
+        )
+        XCTAssertEqual(
+            OnboardingTemplateRecommender.templateStepBlockedHint(engine: .llamaOpenSource),
+            "Hang on while your model starts downloading."
+        )
     }
 
     func test_openSourceTier_blocksUntilTheDownloadIsUnderwayOrDone() {

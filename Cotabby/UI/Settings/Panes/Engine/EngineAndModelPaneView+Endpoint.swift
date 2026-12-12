@@ -24,7 +24,8 @@ extension EngineAndModelPaneView {
         } header: {
             Text("Provider")
         } footer: {
-            endpointPrivacyNote
+            OpenAICompatiblePrivacyLabel(note: endpointPrivacy)
+                .font(.caption)
         }
 
         Section("Connection") {
@@ -77,43 +78,8 @@ extension EngineAndModelPaneView {
     // MARK: - Provider
 
     private var endpointProviderGrid: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            endpointProviderGroup("On this Mac", providers: OpenAICompatibleProvider.allCases.filter(\.isLocal))
-            endpointProviderGroup(
-                "Cloud",
-                providers: OpenAICompatibleProvider.allCases.filter { !$0.isLocal }
-            )
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func endpointProviderGroup(_ title: String, providers: [OpenAICompatibleProvider]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
-                ForEach(providers) { provider in
-                    EndpointProviderTile(
-                        provider: provider,
-                        isSelected: provider == endpointProvider,
-                        action: { selectEndpointProvider(provider) }
-                    )
-                }
-            }
-        }
-    }
-
-    /// Says where typed text goes for the address that Connect would use, not the provider's label,
-    /// so a local provider pointed at another machine is described honestly.
-    private var endpointPrivacyNote: some View {
-        Label {
-            Text(endpointPrivacyText)
-        } icon: {
-            Image(systemName: endpointPrivacyIsLocal ? "lock" : "globe")
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        OpenAICompatibleProviderPicker(selection: endpointProvider, onSelect: selectEndpointProvider)
+            .padding(.vertical, 4)
     }
 
     // MARK: - Connection
@@ -297,53 +263,6 @@ extension EngineAndModelPaneView {
                 .font(.caption)
                 .foregroundStyle(endpointAPIFormatIsUnsupported ? Color.orange : Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
-/// One selectable provider in the grid: an icon that says where it runs, and its name.
-///
-/// Its own type so the grid stays readable and the selected look is defined once. It owns no state;
-/// the pane passes whether it is selected and what tapping it does.
-private struct EndpointProviderTile: View {
-    let provider: OpenAICompatibleProvider
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                    .frame(width: 18)
-                Text(provider.profile.displayName)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isSelected ? Color.accentColor.opacity(0.12) : Color(nsColor: .controlBackgroundColor))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? Color.accentColor : Color(nsColor: .separatorColor),
-                        lineWidth: isSelected ? 1.5 : 0.5
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var symbol: String {
-        switch provider.profile.location {
-        case .thisMac: return "desktopcomputer"
-        case .cloud: return "cloud"
-        case .userDefined: return "slider.horizontal.3"
         }
     }
 }

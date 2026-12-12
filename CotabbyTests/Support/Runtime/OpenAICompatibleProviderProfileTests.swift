@@ -54,6 +54,16 @@ final class OpenAICompatibleProviderProfileTests: XCTestCase {
         }
     }
 
+    func test_apiKeyProblem_asksForAKeyOnlyWhereTheProviderRequiresOne() {
+        XCTAssertEqual(
+            OpenAICompatibleProvider.openAI.profile.apiKeyProblem("   "),
+            "Paste your OpenAI API key, then connect."
+        )
+        XCTAssertNil(OpenAICompatibleProvider.openAI.profile.apiKeyProblem("sk-test"))
+        XCTAssertNil(OpenAICompatibleProvider.ollama.profile.apiKeyProblem(""), "Local servers need no key")
+        XCTAssertNil(OpenAICompatibleProvider.custom.profile.apiKeyProblem(""), "Custom's key is optional")
+    }
+
     func test_modelGuidance_leadsWithRecommendedAndFlagsModelsThatCannotWork() {
         let openAI = OpenAICompatibleProvider.openAI.profile
         XCTAssertEqual(openAI.guidance(forModel: "gpt-6-luna"), .recommended)
