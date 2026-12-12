@@ -1,0 +1,44 @@
+CotabbyTests/Support/Runtime/OpenAICompatibleProviderProfileTests.swift
+  s_5120a24afcb9f4::t_7a8466f1915d0d 1-72
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_5120a24afcb9f4::t_93ff384be10311 132,235,350-355,561,670,879-880
+  s_5120a24afcb9f4::t_04abd11fe8b77d 881-882
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleCredentialStore.swift
+  s_5120a24afcb9f4::t_93ff384be10311 4-5,15-16,27-28,31,34,37,40-58,60
+Cotabby/Models/Runtime/OpenAICompatibleProvider.swift
+  s_5120a24afcb9f4::t_c2fcc44b5c9515 1-25,44-51,57-58,60-61
+  s_5120a24afcb9f4::t_ad50ef42c4ea66 26-38,52-56,59
+  s_5120a24afcb9f4::t_21a56c2e00ef43 39-43
+Cotabby/Support/Runtime/OpenAICompatibleProviderProfile.swift
+  s_5120a24afcb9f4::t_4ce9330d653555 1-184
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_5120a24afcb9f4::t_7a8466f1915d0d 361-362,364,369-426
+  s_5120a24afcb9f4::t_e66f2a108267d0 349,355,1414-1418
+Cotabby/Models/Settings/SuggestionSettingsData.swift
+  s_5120a24afcb9f4::t_93ff384be10311 21-23,169
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_5120a24afcb9f4::t_93ff384be10311 259-263,268-273,283-284,287-289,298,300,302-306,309-312
+Cotabby.xcodeproj/project.pbxproj
+  s_5120a24afcb9f4::t_7a8466f1915d0d 160,739,1086,1142,1201,1300,1359,1783,3410,3515,4229,4768-4769,5176-5177,5546
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_5120a24afcb9f4::t_e66f2a108267d0 63-65,235,320,378-381,416,617-622,624-627,639-645,655,682,684-690,694-698,702-722
+  s_5120a24afcb9f4::t_143100122119b4 723
+ARCHITECTURE.md
+  s_5120a24afcb9f4::t_01bb86bd01933a 126-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b2578d9c84b2f6d559bd811a34f3ebaaa37501fb",
+  "prompts": {},
+  "sessions": {
+    "s_5120a24afcb9f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6592c7a-4552-4f80-b4bf-4305ebf8fac1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
