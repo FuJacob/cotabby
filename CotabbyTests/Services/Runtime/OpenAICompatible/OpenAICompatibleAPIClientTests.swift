@@ -787,6 +787,75 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
 
     /// A re-query keeps listing the last catalog until it answers, and a refresh superseded by
     /// `invalidate` can no longer change what is published.
+    func test_connectionTest_reportsWorkingEmptyAndRefusedRequests() async throws {
+        let client = makeClient()
+        let connection = OpenAICompatibleConnectionModel(client: client)
+        TestLifetime.retain(connection)
+        let endpoint = try configuration()
+
+        EndpointStubURLProtocol.handler = { request in
+            let json = try Self.jsonBody(request)
+            let messages = try XCTUnwrap(json["messages"] as? [[String: Any]])
+            XCTAssertTrue(
+                (messages.first?["content"] as? String)?.hasSuffix(OpenAICompatibleConnectionModel.testPrompt) == true,
+                "The test sends a fixed prompt, never the user's text"
+            )
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" lazy dog\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        await connection.runTest(configuration: endpoint, apiKey: nil)
+        guard case .working(let model, _) = connection.health else {
+            return XCTFail("Expected working, got \(connection.health)")
+        }
+        XCTAssertEqual(model, "gemma4:12b-mlx")
+
+        EndpointStubURLProtocol.handler = { request in
+            Self.response(request: request, contentType: "text/event-stream", body: "data: [DONE]\n\n")
+        }
+        await connection.runTest(configuration: endpoint, apiKey: nil)
+        XCTAssertEqual(connection.health.failure?.kind, .noVisibleText, "An empty answer means the model only reasoned")
+
+        EndpointStubURLProtocol.handler = { request in
+            Self.response(request: request, statusCode: 401, body: #"{"error":{"message":"Incorrect API key"}}"#)
+        }
+        await connection.runTest(configuration: endpoint, apiKey: nil)
+        XCTAssertEqual(connection.health.failure?.kind, .rejected)
+        XCTAssertEqual(
+            connection.attentionDetail,
+            "The server rejected the request (HTTP 401): Incorrect API key"
+        )
+    }
+
+    func test_connectionHealth_pausesAfterRepeatedRefusalsAndLiftsOnReset() {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        let refusal = OpenAICompatibleClientError.server(.init(statusCode: 404, message: "No such model"))
+
+        connection.recordGenerationFailure(refusal)
+        connection.recordGenerationFailure(refusal)
+        XCTAssertNil(connection.pausedReason)
+        connection.recordGenerationFailure(refusal)
+        XCTAssertEqual(connection.health.failure?.kind, .paused)
+        XCTAssertNotNil(connection.pausedReason)
+
+        connection.resetHealth()
+        XCTAssertNil(connection.pausedReason)
+        XCTAssertEqual(connection.health, .unknown)
+
+        connection.recordGenerationFailure(refusal)
+        connection.recordGenerationSuccess(model: "m", latency: 0.2)
+        XCTAssertEqual(connection.health, .working(model: "m", latencyMilliseconds: 200))
+        connection.recordGenerationFailure(refusal)
+        connection.recordGenerationFailure(refusal)
+        XCTAssertNil(connection.pausedReason, "A success in between restarts the count")
+
+        connection.invalidate()
+        XCTAssertEqual(connection.health, .unknown, "A new server or key forgets health too")
+    }
+
     func test_connectionModel_keepsThePreviousCatalogWhileRefreshing() async throws {
         let client = makeClient()
         let connection = OpenAICompatibleConnectionModel(client: client)

@@ -324,6 +324,9 @@ text. Posting events is not treated as proof of success; the later AX snapshot i
   fields, so each request is written in an `OpenAICompatibleRequestDialect`: `max_tokens` by default,
   `max_completion_tokens` on OpenAI and Azure chat, and when a server refuses a field by name
   (`OpenAICompatibleServerError`) the client retries with it renamed or dropped and remembers what worked.
+  `OpenAICompatibleConnectionModel` holds the model catalog and separately the endpoint's health: Connect
+  sends a fixed test prompt, every real generation reports its outcome, and after three identical
+  refusals (`OpenAICompatibleFailureStreak`) automatic requests pause until the server, key, or model changes.
 
 LlamaRuntimeCore is a nonisolated lock/condition-protected native boundary, not a Swift actor. Its
 autocomplete lock serializes cache/decode state, and its lifecycle condition prevents shutdown from
