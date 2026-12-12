@@ -318,3 +318,48 @@ final class InMemoryOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
         approvedOriginRecord = record
     }
 }
+
+/// Why the endpoint is not producing suggestions, as the user should hear it.
+nonisolated struct OpenAICompatibleEndpointFailure: Equatable, Sendable {
+    nonisolated enum Kind: Equatable, Sendable {
+        /// The server answered and refused the request (a 4xx other than a timeout or rate limit).
+        case rejected
+        /// The server could not be reached, timed out, rate-limited, or failed on its side.
+        case unavailable
+        /// The test request succeeded but the model wrote nothing visible, which almost always
+        /// means it spent the whole token budget reasoning.
+        case noVisibleText
+        /// Cotabby stopped sending after the same refusal repeated (`OpenAICompatibleFailureStreak`).
+        case paused
+    }
+
+    let kind: Kind
+    let message: String
+}
+
+/// Whether the endpoint actually produces suggestions, as opposed to whether it lists models.
+///
+/// `OpenAICompatibleConnectionState` only says `GET /models` worked, which was the root of #983:
+/// Settings read "Connected · 12 models" while every suggestion request failed. Health is fed by
+/// real generations and by the test request Connect sends, so the status users see is the one that
+/// matters. Owned by `OpenAICompatibleConnectionModel`, which publishes it to Settings and Home.
+nonisolated enum OpenAICompatibleEndpointHealth: Equatable, Sendable {
+    case unknown
+    case testing
+    case working(model: String, latencyMilliseconds: Int)
+    case failing(OpenAICompatibleEndpointFailure)
+
+    var summary: String? {
+        switch self {
+        case .unknown: return nil
+        case .testing: return "Testing…"
+        case .working(let model, let latency): return "Working · \(model) · \(latency) ms"
+        case .failing(let failure): return failure.message
+        }
+    }
+
+    var failure: OpenAICompatibleEndpointFailure? {
+        guard case .failing(let failure) = self else { return nil }
+        return failure
+    }
+}

@@ -77,6 +77,29 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
         XCTAssertEqual(EngineStubURLProtocol.requestedURLs, ["http://127.0.0.1:11434/api/generate"])
     }
 
+    func test_generation_reportsOutcomesAndStopsSendingWhilePaused() async {
+        let reporter = RecordingHealthReporter()
+        EngineStubURLProtocol.handler = { request in
+            Self.sse(request, "data: {\"choices\":[{\"text\":\" world\"}]}\n\ndata: [DONE]\n\n")
+        }
+        let engine = makeEngine(reporter: reporter)
+
+        _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
+        XCTAssertEqual(reporter.successes, ["local-model"])
+
+        EngineStubURLProtocol.handler = { request in
+            let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+            return (response, Data())
+        }
+        _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
+        XCTAssertEqual(reporter.failures, 1)
+
+        reporter.pausedReason = "Paused after the same error 3 times."
+        EngineStubURLProtocol.requestedURLs = []
+        await assertThrows(engine, .unavailable("Paused after the same error 3 times."))
+        XCTAssertTrue(EngineStubURLProtocol.requestedURLs.isEmpty, "A paused endpoint receives nothing")
+    }
+
     // MARK: - Helpers
 
     private func makeEngine(
@@ -97,9 +120,23 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
         )
     }
 
+    private func makeEngine(reporter: OpenAICompatibleHealthReporting) -> OpenAICompatibleSuggestionEngine {
+        makeEngine(
+            configuration: {
+                try OpenAICompatibleEndpointConfiguration(
+                    baseURLString: OpenAICompatibleEndpointConfiguration.defaultBaseURLString,
+                    modelName: "local-model",
+                    apiMode: .completions
+                )
+            },
+            reporter: reporter
+        )
+    }
+
     private func makeEngine(
         configuration: @escaping @MainActor () throws -> OpenAICompatibleEndpointConfiguration,
-        apiKey: String? = nil
+        apiKey: String? = nil,
+        reporter: OpenAICompatibleHealthReporting? = nil
     ) -> OpenAICompatibleSuggestionEngine {
         let sessionConfiguration = URLSessionConfiguration.ephemeral
         sessionConfiguration.protocolClasses = [EngineStubURLProtocol.self]
@@ -107,8 +144,10 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
         let engine = OpenAICompatibleSuggestionEngine(
             client: client,
             configurationProvider: configuration,
-            apiKeyProvider: { apiKey }
+            apiKeyProvider: { apiKey },
+            healthReporter: reporter
         )
+        if let reporter { TestLifetime.retain(reporter) }
         TestLifetime.retain(client)
         return TestLifetime.retain(engine)
     }
@@ -188,4 +227,17 @@ private final class EngineStubURLProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+}
+
+/// Records what the engine reports, and lets a test pause it.
+@MainActor
+private final class RecordingHealthReporter: OpenAICompatibleHealthReporting {
+    var pausedReason: String?
+    private(set) var successes: [String] = []
+    private(set) var failures = 0
+
+    deinit {}
+
+    func recordGenerationSuccess(model: String, latency: TimeInterval) { successes.append(model) }
+    func recordGenerationFailure(_ error: Error) { failures += 1 }
 }

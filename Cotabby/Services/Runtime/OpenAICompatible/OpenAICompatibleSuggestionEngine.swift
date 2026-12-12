@@ -9,17 +9,22 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
     private let client: OpenAICompatibleAPIClient
     private let configurationProvider: @MainActor () throws -> OpenAICompatibleEndpointConfiguration
     private let apiKeyProvider: @MainActor () throws -> String?
+    /// Receives every real generation's outcome so Settings shows whether suggestions work, and can
+    /// pause requests after repeated refusals. Weak: the connection model outlives nothing here.
+    private weak var healthReporter: OpenAICompatibleHealthReporting?
     /// Owned for the engine's lifetime so focus-scoped warmup calls share one in-flight model load.
     private let preloadWorkController = OllamaPreloadWorkController()
 
     init(
         client: OpenAICompatibleAPIClient,
         configurationProvider: @escaping @MainActor () throws -> OpenAICompatibleEndpointConfiguration,
-        apiKeyProvider: @escaping @MainActor () throws -> String?
+        apiKeyProvider: @escaping @MainActor () throws -> String?,
+        healthReporter: OpenAICompatibleHealthReporting? = nil
     ) {
         self.client = client
         self.configurationProvider = configurationProvider
         self.apiKeyProvider = apiKeyProvider
+        self.healthReporter = healthReporter
     }
 
     func generateSuggestion(for request: SuggestionRequest) async throws -> SuggestionResult {
@@ -35,6 +40,10 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
             "engine": .string(SuggestionEngineKind.openAICompatible.logLabel)
         ]
         let startTime = Date()
+        // Refused the same way several times in a row: say why instead of sending it again.
+        if let pausedReason = healthReporter?.pausedReason {
+            throw SuggestionClientError.unavailable(pausedReason)
+        }
         do {
             let configuration = try configurationProvider()
             let apiKey = try apiKeyProvider()
@@ -82,6 +91,7 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
 
             let normalization = SuggestionTextNormalizer.normalizeDetailed(raw, for: request)
             let latency = Date().timeIntervalSince(startTime)
+            healthReporter?.recordGenerationSuccess(model: configuration.modelName, latency: latency)
             let latencyMs = Int((latency * 1_000).rounded())
             let suppression = normalization.suppression?.rawValue ?? "none"
             CotabbyLogger.suggestion.debug(
@@ -121,6 +131,7 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
         } catch let error as OpenAICompatibleEndpointError {
             throw SuggestionClientError.unavailable(error.localizedDescription)
         } catch {
+            healthReporter?.recordGenerationFailure(error)
             CotabbyLogger.suggestion.error(
                 "OpenAI-compatible endpoint failed: \(error.localizedDescription)",
                 metadata: metadata

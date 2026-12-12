@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import Logging
 
@@ -368,82 +367,6 @@ nonisolated final class OpenAICompatibleRedirectGuard: NSObject, URLSessionTaskD
         )
         // nil tells URLSession to deliver the 3xx response instead of following it.
         completionHandler(allowed ? request : nil)
-    }
-}
-
-/// Observable model catalog shared by Settings and the Home status card.
-/// A refresh generation prevents a slow response for an old URL from replacing a newer catalog.
-@MainActor
-final class OpenAICompatibleConnectionModel: ObservableObject {
-    /// The catalog lives inside the phase that produced it, so a published model list can never
-    /// disagree with the connection state's model count or outlive a failure.
-    private enum Phase {
-        case idle
-        /// A refresh keeps listing the previous catalog until its answer arrives, so the model
-        /// picker does not empty out while the endpoint is re-queried.
-        case connecting(retained: [OpenAICompatibleModelOption])
-        case ready([OpenAICompatibleModelOption])
-        case failed(String)
-    }
-
-    @Published private var phase: Phase = .idle
-
-    var models: [OpenAICompatibleModelOption] {
-        switch phase {
-        case .connecting(let models), .ready(let models):
-            return models
-        case .idle, .failed:
-            return []
-        }
-    }
-
-    var state: OpenAICompatibleConnectionState {
-        switch phase {
-        case .idle:
-            return .idle
-        case .connecting:
-            return .connecting
-        case .ready(let models):
-            return .ready(modelCount: models.count)
-        case .failed(let message):
-            return .failed(message)
-        }
-    }
-
-    private let client: OpenAICompatibleAPIClient
-    private var refreshGeneration: UInt64 = 0
-
-    init(client: OpenAICompatibleAPIClient) {
-        self.client = client
-    }
-
-    func invalidate() {
-        refreshGeneration &+= 1
-        phase = .idle
-    }
-
-    func setFailure(_ message: String) {
-        refreshGeneration &+= 1
-        phase = .failed(message)
-    }
-
-    func refresh(
-        configuration: OpenAICompatibleEndpointConfiguration,
-        apiKey: String?
-    ) async {
-        refreshGeneration &+= 1
-        let generation = refreshGeneration
-        phase = .connecting(retained: models)
-        do {
-            let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
-            guard refreshGeneration == generation else { return }
-            phase = .ready(fetched)
-        } catch is CancellationError {
-            return
-        } catch {
-            guard refreshGeneration == generation else { return }
-            phase = .failed(error.localizedDescription)
-        }
     }
 }
 
