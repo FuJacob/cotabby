@@ -1,0 +1,38 @@
+Cotabby/Support/Suggestion/Request/SuggestionAvailabilityEvaluator.swift
+  s_9990f9098df800::t_1f8553d91ef105 62-65,94-97,112-136
+ARCHITECTURE.md
+  s_9990f9098df800::t_023392a9c753ed 464-469
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorInputTests.swift
+  s_9990f9098df800::t_6cf33ec0e261c0 264-286
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Input.swift
+  s_9990f9098df800::t_63ff81e08c1b34 62-66
+  s_9990f9098df800::t_f5b7b474b7057b 67-71
+  s_d94158078f40b7::t_6cc8914bcfc702 72-73
+CotabbyTests/Support/Suggestion/Request/SuggestionAvailabilityEvaluatorTests.swift
+  s_9990f9098df800::t_391226d8a0cbdb 276-319
+  s_9990f9098df800::t_295660d0cb206a 431-434
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "66d8c2e2d515cbd5481a5ab5996b7c8bfc9a5621",
+  "prompts": {},
+  "sessions": {
+    "s_9990f9098df800": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "20ed9189-6429-4b6f-8e5e-f630cb169800",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_d94158078f40b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f9b4b72b-d4bc-46f4-9593-c388b18548f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
