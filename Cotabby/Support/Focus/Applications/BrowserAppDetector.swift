@@ -69,6 +69,7 @@ nonisolated enum BrowserAppDetector {
     /// here without a broad `com.todesktop.` prefix that would also prime unrelated ToDesktop apps.
     private static let electronEditorBundleIdentifiers: Set<String> = [
         "com.anthropic.claudefordesktop",  // Claude desktop (Electron chat composer) — #861
+        "com.automattic.beeper.desktop",   // Beeper Desktop (Electron chat composer)
         "com.clickup.desktop-app",
         // The Chromium-based ChatGPT/Codex desktop build identifies as com.openai.codex.
         // Match its bundle identity, not its display name, so focus recovery can reach its composer.
