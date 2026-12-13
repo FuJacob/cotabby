@@ -23,6 +23,7 @@ final class AppSurfaceClassifierTests: XCTestCase {
             ("net.whatsapp.WhatsApp", .chat),
             ("com.microsoft.teams2", .chat),
             ("org.whispersystems.signal-desktop", .chat),
+            ("com.automattic.beeper.desktop", .chat),
             ("com.apple.Safari", .browser),
             ("com.google.Chrome", .browser),
             ("org.mozilla.firefox", .browser),
