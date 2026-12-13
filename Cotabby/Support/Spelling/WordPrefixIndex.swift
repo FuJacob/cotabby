@@ -22,12 +22,14 @@ nonisolated struct WordPrefixIndex: Sendable {
         words = contents.split(separator: "\n").compactMap { line in
             let fields = line.split(whereSeparator: { $0.isWhitespace })
             guard fields.count >= 2, let count = Int64(fields[1]), count > 0 else { return nil }
-            let word = String(fields[0])
+            // Fold before the letters-only test: Swift counts ʼ (U+02BC) as a letter, so an unfolded
+            // "пʼять" would slip through as written and never match a folded prefix.
+            let word = allowsApostrophes ? SpellingApostrophe.folded(String(fields[0])) : String(fields[0])
             if word.allSatisfy({ $0.isLetter }) {
                 return Candidate(word: word, frequency: count)
             }
             guard allowsApostrophes, SpellingApostrophe.isLettersWithInnerApostrophes(word) else { return nil }
-            return Candidate(word: SpellingApostrophe.folded(word), frequency: count)
+            return Candidate(word: word, frequency: count)
         }.sorted { $0.word < $1.word }
     }
 
@@ -100,7 +102,8 @@ nonisolated enum WordCompletionFallback {
         guard word.count > prefix.count,
               comparable(String(word.prefix(prefix.count)), locale: locale) == loweredPrefix else { return nil }
         let suffix = SpellingApostrophe.restoring(styleOf: prefix, in: String(word.dropFirst(prefix.count)))
-        let letters = prefix.filter(\.isLetter)
+        // ʼ counts as a letter in Swift but has no case, so it must not stop "ПАМʼ" reading as all caps.
+        let letters = prefix.filter { $0.isLetter && !SpellingApostrophe.variants.contains($0) }
         return letters.allSatisfy({ $0.isUppercase }) ? suffix.uppercased(with: locale) : suffix
     }
 

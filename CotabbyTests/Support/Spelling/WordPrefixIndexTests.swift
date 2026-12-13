@@ -98,6 +98,11 @@ final class WordPrefixIndexTests: XCTestCase {
                      "a prefix must start with a letter")
     }
 
+    func testAllCapsPrefixWithAModifierApostropheGetsAnUppercasedSuffix() {
+        let candidates = [Candidate(word: "пам'ять", frequency: 500)]
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "ПАМ\u{02BC}", references: [], dictionaryCandidates: candidates), "ЯТЬ")
+    }
+
     func testDocumentWordsMatchAcrossApostropheVariants() {
         XCTAssertEqual(WordCompletionFallback.suffix(for: "сім'", references: ["сім\u{2019}я"], dictionaryCandidates: []), "я")
         XCTAssertEqual(WordCompletionFallback.suffix(for: "сі\u{02BC}", references: ["сі'мя"], dictionaryCandidates: []), "мя")
