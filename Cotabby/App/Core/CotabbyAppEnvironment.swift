@@ -265,7 +265,11 @@ final class CotabbyAppEnvironment {
         // "Clear History" control can reach it, and before the picker which reads and writes it.
         let emojiUsageStore = EmojiUsageStore()
 
-        let appIconController = AppIconController(suggestionSettings: suggestionSettings)
+        // Inside the XCTest host the controller never reads the user's imported picture.
+        let appIconController = AppIconController(
+            suggestionSettings: suggestionSettings,
+            loadsStoredIcon: !Self.isRunningUnderXCTest
+        )
         let settingsCoordinator = SettingsCoordinator(
             appUpdateManager: appUpdateManager,
             permissionManager: permissionManager,

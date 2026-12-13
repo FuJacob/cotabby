@@ -30,15 +30,18 @@ final class AppIconController: ObservableObject {
     /// icon on a Retina screen, small enough that the stored PNG stays a few hundred kilobytes.
     static let customIconPixelSize = 1024
 
+    /// `loadsStoredIcon` is false only in the XCTest host, which must not read the user's own files:
+    /// the controller then starts with no custom picture, like `TypingHistoryStore(loadsArchive:)`.
     init(
         suggestionSettings: SuggestionSettingsModel,
         customIconURL: URL = AppIconController.standardCustomIconURL(),
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        loadsStoredIcon: Bool = true
     ) {
         self.suggestionSettings = suggestionSettings
         self.customIconURL = customIconURL
         self.fileManager = fileManager
-        customIcon = NSImage(contentsOf: customIconURL)
+        customIcon = loadsStoredIcon ? NSImage(contentsOf: customIconURL) : nil
     }
 
     // Without this, a `@MainActor` class with stored properties tears down through

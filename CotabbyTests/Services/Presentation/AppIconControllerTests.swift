@@ -41,6 +41,20 @@ final class AppIconControllerTests: XCTestCase {
         XCTAssertEqual(rep.colorAt(x: 32, y: 32)?.alphaComponent ?? 0, 1, accuracy: 0.01)
     }
 
+    /// The XCTest host builds the controller with `loadsStoredIcon: false`, so an imported picture
+    /// on disk is never read there.
+    func test_controllerThatDoesNotLoadStoredIconIgnoresAnExistingFile() throws {
+        let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
+        let iconURL = directory.appendingPathComponent("CustomAppIcon.png")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try XCTUnwrap(AppIconController.squarePNGData(from: makeImage(width: 40, height: 40), pixelSize: 40))
+            .write(to: iconURL)
+
+        XCTAssertNotNil(AppIconController(suggestionSettings: settings, customIconURL: iconURL).customIcon)
+        XCTAssertNil(AppIconController(suggestionSettings: settings, customIconURL: iconURL, loadsStoredIcon: false)
+            .customIcon)
+    }
+
     func test_importSelectsCustomAndRemoveFallsBackToDefault() throws {
         let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
         let iconURL = directory.appendingPathComponent("CustomAppIcon.png")
