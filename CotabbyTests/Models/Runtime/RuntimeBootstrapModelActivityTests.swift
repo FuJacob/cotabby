@@ -71,7 +71,8 @@ final class RuntimeBootstrapModelActivityTests: XCTestCase {
     }
 
     /// A start cancelled by `stop()` finishes later than the stop. When it does, it must not mark
-    /// the model idle while the start that followed the stop is still in flight.
+    /// the model idle while the start that followed the stop is still in flight. (That start's
+    /// load only begins once the stop has unloaded, which waits for the cancelled load.)
     func test_startAfterStop_staysBusyWhenTheStoppedStartFinishes() async throws {
         let loader = GatedModelLoader()
         loader.holdLoads()
@@ -82,7 +83,6 @@ final class RuntimeBootstrapModelActivityTests: XCTestCase {
         model.stop()
         XCTAssertEqual(model.state, .idle)
         model.startIfNeeded()
-        try await loader.waitForStartedLoads(2)
 
         loader.release(call: 0)
         // Give the stopped start time to unwind; there is no state change to await because the
@@ -91,6 +91,7 @@ final class RuntimeBootstrapModelActivityTests: XCTestCase {
         await model.selectModel("beta.gguf")
         XCTAssertEqual(model.selectedModelFilename, "alpha.gguf", "The second start is still in flight")
 
+        try await loader.waitForStartedLoads(2)
         loader.release(call: 1)
         try await waitForState(of: model, .ready("Loaded alpha.gguf in-process."))
     }

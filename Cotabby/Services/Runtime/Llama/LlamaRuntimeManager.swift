@@ -18,12 +18,21 @@ final class LlamaRuntimeManager: ObservableObject {
     private let runtimeLocator: BundledRuntimeLocator
     private let core: LlamaRuntimeCore
     private let loadModel: ModelLoader
+    private let unloadModel: ModelUnloader
     private var loadPhase: LoadPhase = .unloaded
+    /// The unload the latest `stop()` started. Every load waits for it first: the core still
+    /// holds the old model until it runs, so a load that went ahead would find that model, report
+    /// it ready, and then have the unload free it under a manager that believes it is loaded.
+    /// Each stop chains onto the previous one, so unloads also run one at a time.
+    private var pendingUnload: Task<Void, Never>?
     private var selectedModelFilename: String?
 
     /// Loads one resolved model off the main actor. Production uses `LlamaRuntimeCore.prepare`;
     /// tests substitute a controllable loader so the load lifecycle can be driven without a GGUF.
     typealias ModelLoader = @Sendable (ResolvedLlamaRuntime, LlamaRuntimeConfiguration) throws -> PreparedLlamaRuntime
+    /// Frees the loaded model off the main actor. Production uses `LlamaRuntimeCore.shutdown`;
+    /// tests substitute one they can hold open to model a slow unload.
+    typealias ModelUnloader = @Sendable () -> Void
 
     /// Where the manager is in loading the selected model.
     private enum LoadPhase {
@@ -63,7 +72,8 @@ final class LlamaRuntimeManager: ObservableObject {
     init(
         configuration: LlamaRuntimeConfiguration,
         runtimeLocator: BundledRuntimeLocator,
-        loadModel: ModelLoader? = nil
+        loadModel: ModelLoader? = nil,
+        unloadModel: ModelUnloader? = nil
     ) {
         self.configuration = configuration
         self.runtimeLocator = runtimeLocator
@@ -71,6 +81,9 @@ final class LlamaRuntimeManager: ObservableObject {
         self.core = core
         self.loadModel = loadModel ?? { resolvedRuntime, configuration in
             try core.prepare(resolvedRuntime: resolvedRuntime, configuration: configuration)
+        }
+        self.unloadModel = unloadModel ?? {
+            core.shutdown()
         }
         refreshAvailableModels()
     }
@@ -167,6 +180,9 @@ final class LlamaRuntimeManager: ObservableObject {
             throw LlamaRuntimeError.cancelled
         } catch let error as LlamaRuntimeError {
             CotabbyLogger.runtime.error("Generation runtime error: \(error.localizedDescription)")
+            if case .modelNotLoaded = error {
+                forgetStaleLoadedModel()
+            }
             throw error
         } catch {
             CotabbyLogger.runtime.error("Generation failed: \(error.localizedDescription)")
@@ -191,24 +207,39 @@ final class LlamaRuntimeManager: ObservableObject {
         let task = Task.detached {
             try core.prefill(prompt: prompt, options: options, operationID: operationID)
         }
-        try await withTaskCancellationHandler {
-            try await task.value
-            try Task.checkCancellation()
-        } onCancel: {
-            task.cancel()
-            // A prefill is superseded the moment a real generation arrives; abort its native
-            // work between batches so generation need not wait for the entire stale prompt.
-            core.abortInFlightGeneration(operationID: operationID)
+        do {
+            try await withTaskCancellationHandler {
+                try await task.value
+                try Task.checkCancellation()
+            } onCancel: {
+                task.cancel()
+                // A prefill is superseded the moment a real generation arrives; abort its native
+                // work between batches so generation need not wait for the entire stale prompt.
+                core.abortInFlightGeneration(operationID: operationID)
+            }
+        } catch LlamaRuntimeError.modelNotLoaded {
+            forgetStaleLoadedModel()
+            throw LlamaRuntimeError.modelNotLoaded
         }
     }
 
     /// Cancels any retained prepared runtime and releases backend resources.
-    /// Shutdown runs on a detached thread so it does not block the main actor.
+    /// Shutdown runs on a detached thread so it does not block the main actor; the next load
+    /// waits for it (see `pendingUnload`).
     func stop() {
         CotabbyLogger.runtime.info("Runtime stop requested")
+        // A load in flight keeps running natively after it is abandoned (loading does not observe
+        // cancellation), so the unload waits for it rather than freeing the engine mid-load.
+        var abandonedLoad: Task<PreparedLlamaRuntime, Error>?
+        if case .loading(_, _, let task) = loadPhase {
+            abandonedLoad = task
+        }
         prepareForStop()
-        Task.detached { [core] in
-            core.shutdown()
+        let previousUnload = pendingUnload
+        pendingUnload = Task.detached { [unloadModel] in
+            await previousUnload?.value
+            _ = try? await abandonedLoad?.value
+            unloadModel()
         }
     }
 
@@ -226,6 +257,17 @@ final class LlamaRuntimeManager: ObservableObject {
     private func prepareForStop() {
         unload()
         state = .idle
+    }
+
+    /// The core answered that it holds no model while this manager holds one as loaded. Forget it,
+    /// so the next request loads again instead of every later request failing the same way until
+    /// the app restarts. Only a `.loaded` phase is stale: a load in flight is already replacing it.
+    private func forgetStaleLoadedModel() {
+        guard case .loaded = loadPhase else {
+            return
+        }
+        CotabbyLogger.runtime.error("The runtime core holds no model; it will be loaded again on the next request")
+        loadPhase = .unloaded
     }
 
     /// Forgets the loaded model or abandons the load in flight. Anyone still awaiting an abandoned
@@ -259,7 +301,11 @@ final class LlamaRuntimeManager: ObservableObject {
         }
 
         let loadID = UUID()
+        let unloadToFinish = pendingUnload
         let task = Task<PreparedLlamaRuntime, Error> { [weak self, loadModel, configuration] in
+            // A stop just before this load (Low Power Mode toggling, a settings change) may not
+            // have unloaded yet; loading first would return the model that unload then frees.
+            await unloadToFinish?.value
             let result: Result<PreparedLlamaRuntime, Error>
             do {
                 // Detached so the blocking native load never runs on the main actor.

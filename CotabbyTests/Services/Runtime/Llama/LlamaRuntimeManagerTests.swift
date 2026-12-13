@@ -12,6 +12,10 @@ final class LlamaRuntimeManagerTests: XCTestCase {
         try loader.makeManager(in: makeTemporaryDirectory(), filenames: ["alpha.gguf", "beta.gguf"])
     }
 
+    private let options = LlamaGenerationOptions(
+        maxPredictionTokens: 8, temperature: 0.1, topK: 20, topP: 0.7, minP: 0.08, repetitionPenalty: 1.05, seed: nil
+    )
+
     private func assertCancelled(
         _ task: Task<Void, Error>,
         file: StaticString = #filePath,
@@ -122,6 +126,107 @@ final class LlamaRuntimeManagerTests: XCTestCase {
 
         XCTAssertEqual(manager.state, .idle, "A load that finishes after stop must not mark the runtime ready")
         XCTAssertNil(manager.loadedModelFileURL, "A load that finishes after stop must not be kept in memory")
+    }
+
+    /// `stop()` unloads in the background. A load requested before that unload has run must wait
+    /// for it: loading first would find the old model still in memory, report it ready, and then
+    /// have the unload free it underneath a manager that believes it is loaded.
+    func test_loadAfterStopWaitsForTheStopsUnload() async throws {
+        let loader = GatedModelLoader()
+        let manager = try makeManager(loader)
+        try await manager.prepare()
+
+        loader.holdUnloads()
+        manager.stop()
+        let reload = Task { try await manager.prepare() }
+        try await loader.waitForEvent("unload")
+        // Nothing to await: the point is that the load does not start while the unload runs.
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(loader.startedFilenames, ["alpha.gguf"], "The reload must not start before the unload finishes")
+
+        loader.releaseUnload(call: 0)
+        try await reload.value
+        XCTAssertEqual(loader.events, ["load alpha.gguf", "unload", "unloaded", "load alpha.gguf"])
+        XCTAssertEqual(manager.state, .ready("Loaded alpha.gguf in-process."))
+    }
+
+    /// A load abandoned by `stop()` still finishes natively, so the stop's unload waits for it
+    /// instead of freeing the engine while the model is being read in.
+    func test_stopDuringLoadUnloadsOnlyAfterTheAbandonedLoadFinishes() async throws {
+        let loader = GatedModelLoader()
+        loader.holdLoads()
+        let manager = try makeManager(loader)
+
+        let load = Task { try await manager.prepare() }
+        try await loader.waitForStartedLoads(1)
+        manager.stop()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(loader.events, ["load alpha.gguf"], "The unload must wait for the load it abandoned")
+
+        loader.release(call: 0)
+        await assertCancelled(load)
+        try await loader.waitForEvent("unloaded")
+        XCTAssertEqual(loader.events, ["load alpha.gguf", "unload", "unloaded"])
+        XCTAssertEqual(manager.state, .idle)
+    }
+
+    /// Two stops in a row unload twice, one after the other, and a load waits for both.
+    func test_loadAfterTwoStopsWaitsForBothUnloads() async throws {
+        let loader = GatedModelLoader()
+        let manager = try makeManager(loader)
+        try await manager.prepare()
+
+        loader.holdUnloads()
+        manager.stop()
+        manager.stop()
+        let reload = Task { try await manager.prepare() }
+        try await loader.waitForEvent("unload")
+        loader.releaseUnload(call: 0)
+        try await loader.waitForEvent("unload", count: 2)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(loader.startedFilenames, ["alpha.gguf"])
+
+        loader.releaseUnload(call: 1)
+        try await reload.value
+        XCTAssertEqual(loader.events, ["load alpha.gguf", "unload", "unloaded", "unload", "unloaded", "load alpha.gguf"])
+    }
+
+    /// If the core ever answers that no model is loaded while the manager holds one as loaded,
+    /// the manager forgets it, so the next request loads again instead of every later request
+    /// failing the same way until the app restarts. The test loader never loads anything into the
+    /// real core, which is exactly that mismatch.
+    func test_generateFindingNoModelInTheCoreReloadsOnTheNextRequest() async throws {
+        let loader = GatedModelLoader()
+        let manager = try makeManager(loader)
+        try await manager.prepare()
+
+        do {
+            _ = try await manager.generate(prompt: "Hello", options: options, onPartialRawText: nil)
+            XCTFail("Expected the core to report that no model is loaded")
+        } catch LlamaRuntimeError.modelNotLoaded {
+            // Expected.
+        }
+        XCTAssertNil(manager.loadedModelFileURL)
+
+        try await manager.prepare()
+        XCTAssertEqual(loader.startedFilenames, ["alpha.gguf", "alpha.gguf"])
+        XCTAssertEqual(manager.state, .ready("Loaded alpha.gguf in-process."))
+    }
+
+    func test_prefillFindingNoModelInTheCoreReloadsOnTheNextRequest() async throws {
+        let loader = GatedModelLoader()
+        let manager = try makeManager(loader)
+        try await manager.prepare()
+
+        do {
+            try await manager.prefill(prompt: "Hello", options: options)
+            XCTFail("Expected the core to report that no model is loaded")
+        } catch LlamaRuntimeError.modelNotLoaded {
+            // Expected.
+        }
+
+        try await manager.prepare()
+        XCTAssertEqual(loader.startedFilenames, ["alpha.gguf", "alpha.gguf"])
     }
 
     func test_failedLoadReachesEveryWaiterAndAllowsARetry() async throws {
