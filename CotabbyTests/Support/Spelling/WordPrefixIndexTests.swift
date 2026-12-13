@@ -70,4 +70,57 @@ final class WordPrefixIndexTests: XCTestCase {
         XCTAssertNil(WordCompletionFallback.suffix(for: "Cota", references: ["Cotabby", "Cotangent"], dictionaryCandidates: []))
         XCTAssertNil(WordCompletionFallback.suffix(for: "schedu", references: [], dictionaryCandidates: []))
     }
+
+    // MARK: - Apostrophe words
+
+    func testApostropheWordsAreIndexedOnlyWhenTheLanguageAllowsThem() {
+        let contents = "м'ясо 500\nм'ясний 50\nз' 900\nз'їзд 40\n"
+        XCTAssertTrue(WordPrefixIndex(contents: contents).candidates(for: "м'я").isEmpty)
+
+        let index = WordPrefixIndex(contents: contents, allowsApostrophes: true)
+        XCTAssertEqual(index.candidates(for: "м'я").map(\.word), ["м'ясо", "м'ясний"])
+        XCTAssertEqual(index.candidates(for: "з'ї").map(\.word), ["з'їзд"], "an edge apostrophe entry (з') is skipped")
+    }
+
+    func testEveryTypedApostropheMatchesTheFoldedEntry() {
+        let index = WordPrefixIndex(contents: "п\u{02BC}ять 500\n", allowsApostrophes: true)
+        XCTAssertEqual(index.candidates(for: "п\u{2019}я").map(\.word), ["п'ять"])
+        XCTAssertEqual(index.candidates(for: "п\u{02BC}я").map(\.word), ["п'ять"])
+    }
+
+    func testSuffixCompletesThroughAnApostropheInTheUsersStyle() {
+        let candidates = [Candidate(word: "пам'ять", frequency: 500)]
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "пам", references: [], dictionaryCandidates: candidates), "'ять")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "пам\u{02BC}", references: [], dictionaryCandidates: candidates), "ять")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "м\u{2019}я", references: [],
+                                                   dictionaryCandidates: [Candidate(word: "м'ясо", frequency: 9)]), "со")
+        XCTAssertNil(WordCompletionFallback.suffix(for: "'па", references: [], dictionaryCandidates: candidates),
+                     "a prefix must start with a letter")
+    }
+
+    func testAllCapsPrefixWithAModifierApostropheGetsAnUppercasedSuffix() {
+        let candidates = [Candidate(word: "пам'ять", frequency: 500)]
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "ПАМ\u{02BC}", references: [], dictionaryCandidates: candidates), "ЯТЬ")
+    }
+
+    func testDocumentWordsMatchAcrossApostropheVariants() {
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "сім'", references: ["сім\u{2019}я"], dictionaryCandidates: []), "я")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "сі\u{02BC}", references: ["сі'мя"], dictionaryCandidates: []), "мя")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "пам\u{02BC}", references: ["пам\u{2019}ятник\u{2019}ів"],
+                                                   dictionaryCandidates: []), "ятник\u{02BC}ів",
+                       "every apostrophe in the ending follows the one the user typed")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "сім", references: ["сім\u{2019}я"], dictionaryCandidates: []),
+                       "\u{2019}я", "with no typed apostrophe the document word keeps its own")
+    }
+
+    /// Document words reach `suffix` through `referenceWords`, which must keep every apostrophe
+    /// form inside a word rather than splitting сім’я into сім and я.
+    func testReferenceWordsKeepApostrophesInsideWords() {
+        for written in ["сім'я", "сім\u{2019}я", "сім\u{02BC}я"] {
+            let words = WordCompletionFallback.referenceWords(precedingText: "", trailingText: written, glossary: "")
+            XCTAssertEqual(words, [written], written)
+            XCTAssertEqual(WordCompletionFallback.suffix(for: "сім\u{2019}", references: words, dictionaryCandidates: []),
+                           "я", written)
+        }
+    }
 }

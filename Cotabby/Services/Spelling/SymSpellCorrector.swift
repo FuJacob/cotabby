@@ -61,13 +61,18 @@ nonisolated final class SymSpellCorrector: @unchecked Sendable {
 
         // Case conversion follows the dictionary's language: Turkish "I" lowercases to "ı", not "i".
         let locale = language.caseLocale
-        let lowered = word.lowercased(with: locale)
+        // Ukrainian "мʼясо" must match the stored "м'ясо" exactly, not count as a one-edit typo.
+        let query = language.foldsApostrophes ? SpellingApostrophe.folded(word) : word
+        let lowered = query.lowercased(with: locale)
         guard let suggestion = symSpell.bestSuggestion(for: lowered),
               suggestion.distance > 0,
               suggestion.term.lowercased(with: locale) != lowered else {
             return nil
         }
-        return TypoCaseTransfer.applying(caseOf: word, to: suggestion.term, locale: locale)
+        let recased = TypoCaseTransfer.applying(caseOf: query, to: suggestion.term, locale: locale)
+        return language.foldsApostrophes
+            ? SpellingApostrophe.restoring(styleOf: word, in: recased)
+            : recased
     }
 
     /// Returns no candidates while the language is cold. Index construction shares the existing
@@ -142,7 +147,9 @@ nonisolated final class SymSpellCorrector: @unchecked Sendable {
         let normalized = SpellingDictionaryCaseNormalizer.lowercased(contents, locale: language.caseLocale)
         let symSpell = makeEmptyIndex()
         symSpell.loadDictionary(contents: normalized)
-        return Indexes(symSpell: symSpell, prefixes: WordPrefixIndex(contents: normalized, locale: language.caseLocale))
+        let prefixes = WordPrefixIndex(contents: normalized, locale: language.caseLocale,
+                                       allowsApostrophes: language.foldsApostrophes)
+        return Indexes(symSpell: symSpell, prefixes: prefixes)
     }
 
     private func makeEmptyIndex() -> SymSpell {

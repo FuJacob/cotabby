@@ -15,6 +15,7 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
     case russian = "ru"
     case turkish = "tr"
     case macedonian = "mk"
+    case ukrainian = "uk"
 
     var id: String { rawValue }
 
@@ -30,6 +31,7 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
         case .russian: return "Russian"
         case .turkish: return "Turkish"
         case .macedonian: return "Macedonian"
+        case .ukrainian: return "Ukrainian"
         }
     }
 
@@ -45,6 +47,7 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
         case .russian: return "Русский (Russian)"
         case .turkish: return "Türkçe (Turkish)"
         case .macedonian: return "Македонски (Macedonian)"
+        case .ukrainian: return "Українська (Ukrainian)"
         }
     }
 
@@ -60,11 +63,21 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
         case .hebrew: return "he-100k"
         case .italian: return "it-100k"
         case .russian: return "ru-100k"
-        // Not from SymSpell (it publishes no Turkish or Macedonian list): built from OpenSubtitles
-        // frequencies filtered through Hunspell, as documented in SpellingDictionaries/NOTICE.md.
+        // Not from SymSpell (it publishes no Turkish, Macedonian, or Ukrainian list): built from
+        // corpus frequencies filtered through Hunspell, as documented in SpellingDictionaries/NOTICE.md.
         case .turkish: return "tr-100k"
         case .macedonian: return "mk-100k"
+        case .ukrainian: return "uk-100k"
         }
+    }
+
+    /// Ukrainian writes the apostrophe inside words (м'ясо, п'ять) and people type it three ways:
+    /// ASCII ', typographic ’, and the modifier letter ʼ that the Ukrainian standard prefers. The
+    /// bundled list stores only the ASCII form, so lookups fold the typed variant to it and the
+    /// correction gets the user's variant back. Word completion likewise offers apostrophe words
+    /// (typing "пам" can finish "пам'ять"). Other languages keep their exact existing lookups.
+    var foldsApostrophes: Bool {
+        self == .ukrainian
     }
 
     /// Locale for case conversion. Turkish pairs dotted and dotless i differently from every

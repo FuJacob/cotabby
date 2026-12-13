@@ -553,7 +553,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .spellingDictionaries:
             return ["dictionary", "dictionaries", "spelling", "language", "multilingual",
                     "english", "german", "spanish", "french", "hebrew", "italian",
-                    "russian", "symspell", "autocorrect"]
+                    "russian", "turkish", "macedonian", "ukrainian", "symspell", "autocorrect"]
         case .automaticallyFixTypos:
             return ["typo", "automatic", "automatically", "autocorrect", "fix", "spelling",
                     "replace", "space", "instant", "without accepting"]

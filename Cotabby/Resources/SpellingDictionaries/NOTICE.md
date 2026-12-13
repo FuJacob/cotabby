@@ -65,5 +65,29 @@ method SymSpell used (corpus frequencies intersected with a Hunspell word list) 
 | Turkish | MIT (Harun Reşit Zafer) | `Licenses/tr.txt` |
 | Macedonian | GPL-3.0-or-later (Dimitrij Mijoski) | `Licenses/mk.txt` |
 
+## Ukrainian
+
+SymSpell publishes no Ukrainian dictionary either. `uk-100k.txt` is built by the same script
+(`scripts/build_hunspell_frequency_dictionary.py uk`), which reproduces it byte for byte:
+
+| File | Language | SHA-256 |
+| --- | --- | --- |
+| `uk-100k.txt` | Ukrainian | `24b8920c5f678abc7eec49c576d48b7acf967e5896ad0fd6f4fee4890da8feb1` |
+
+- **Frequencies:** the `wordfreq` package, version 3.1.1 (https://github.com/rspeer/wordfreq,
+  Robyn Speer), "large" Ukrainian list. wordfreq combines word counts from Wikipedia, OpenSubtitles,
+  news, web text, and other corpora, and licenses its data under CC BY-SA 4.0
+  (`Licenses/CC-BY-SA-4.0.txt`); the derived file is distributed under the same license. It is used
+  instead of `hermitdave/FrequencyWords` because that list splits Ukrainian words at the apostrophe
+  (м'ясо becomes "м" and "ясо"). Frequencies are scaled to integer counts (proportion × 10⁹), and
+  every apostrophe variant is stored as the ASCII apostrophe.
+- **Spelling validation:** `wooorm/dictionaries` commit `8cfea406b505e4d7df52d5a19bce525df98c54ab`
+  (Ukrainian dictionary from `brown-uk/dict_uk`), checked with Hunspell 1.7.2. Only Cyrillic words
+  Hunspell accepts are kept, with at most one apostrophe between letters.
+
+| Language | Hunspell dictionary license | Bundled notice |
+| --- | --- | --- |
+| Ukrainian | GPL-3.0 (brown-uk/dict_uk) | `Licenses/uk.txt` |
+
 Google Books Ngram data is licensed under
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
