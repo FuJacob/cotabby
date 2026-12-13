@@ -195,6 +195,16 @@ final class UkrainianDictionaryTests: XCTestCase {
                        "a typo with no apostrophe gets the dictionary's ASCII form")
     }
 
+    func test_ukrainianWordCompletionOffersApostropheWords() {
+        let corrector = SymSpellCorrector(preloadLanguage: nil)
+        corrector.loadForTesting(contents: "пам'ять 900\nпам'ятник 100\nпанорама 10\n", language: .ukrainian)
+
+        XCTAssertEqual(corrector.completionCandidates(for: "пам\u{02BC}", language: .ukrainian).map(\.word),
+                       ["пам'ять", "пам'ятник"])
+        XCTAssertTrue(SpellingDictionaryLanguage.ukrainian.completesApostropheWords)
+        XCTAssertFalse(SpellingDictionaryLanguage.english.completesApostropheWords)
+    }
+
     func test_apostropheHelperFoldsAndRestoresEveryVariant() {
         XCTAssertEqual(SpellingApostrophe.folded("сім\u{02BC}я сім\u{2019}я"), "сім'я сім'я")
         XCTAssertEqual(SpellingApostrophe.restoring(styleOf: "п\u{02BC}ть", in: "п'ять"), "п\u{02BC}ять")

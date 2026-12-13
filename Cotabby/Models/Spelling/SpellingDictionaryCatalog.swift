@@ -79,6 +79,16 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
         self == .ukrainian
     }
 
+    /// Languages whose word completion may offer dictionary words spelled with an inner apostrophe
+    /// (м'ясо, aujourd'hui, dell'anno). English stays letters-only: its list gives every contraction
+    /// the same placeholder count, which would let "don't" crowd out real frequency rankings.
+    var completesApostropheWords: Bool {
+        switch self {
+        case .ukrainian, .french, .italian: return true
+        default: return false
+        }
+    }
+
     /// Locale for case conversion. Turkish pairs dotted and dotless i differently from every
     /// other bundled language (I ↔ ı, İ ↔ i), so locale-free `lowercased()` would turn a
     /// capitalized Turkish word into one the dictionary does not contain.

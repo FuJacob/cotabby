@@ -12,19 +12,28 @@ nonisolated struct WordPrefixIndex: Sendable {
     private let words: [Candidate]
     /// The dictionary's case rules, so a typed "İst" matches the lowercase entry "ist..." in Turkish.
     private let locale: Locale?
+    /// Whether entries such as Ukrainian "м'ясо" or French "aujourd'hui" are indexed. Their
+    /// apostrophes are stored, and typed prefixes are matched, in the single folded ASCII form.
+    private let allowsApostrophes: Bool
 
-    init(contents: String, locale: Locale? = nil) {
+    init(contents: String, locale: Locale? = nil, allowsApostrophes: Bool = false) {
         self.locale = locale
+        self.allowsApostrophes = allowsApostrophes
         words = contents.split(separator: "\n").compactMap { line in
             let fields = line.split(whereSeparator: { $0.isWhitespace })
-            guard fields.count >= 2, let count = Int64(fields[1]), count > 0,
-                  fields[0].allSatisfy({ $0.isLetter }) else { return nil }
-            return Candidate(word: String(fields[0]), frequency: count)
+            guard fields.count >= 2, let count = Int64(fields[1]), count > 0 else { return nil }
+            let word = String(fields[0])
+            if word.allSatisfy({ $0.isLetter }) {
+                return Candidate(word: word, frequency: count)
+            }
+            guard allowsApostrophes, SpellingApostrophe.isLettersWithInnerApostrophes(word) else { return nil }
+            return Candidate(word: SpellingApostrophe.folded(word), frequency: count)
         }.sorted { $0.word < $1.word }
     }
 
     func candidates(for prefix: String) -> [Candidate] {
-        let prefix = prefix.lowercased(with: locale)
+        let typed = allowsApostrophes ? SpellingApostrophe.folded(prefix) : prefix
+        let prefix = typed.lowercased(with: locale)
         guard prefix.count >= 3 else { return [] }
         var low = 0
         var high = words.count
@@ -63,16 +72,20 @@ nonisolated enum WordCompletionFallback {
 
     /// Unique document/glossary matches take precedence. Corpus candidates need a clear frequency
     /// margin; frequency is a fallback ranking signal, never permission to change typed letters.
+    ///
+    /// A prefix may contain an apostrophe after its first letter ("м'я", "aujourd'"). Every
+    /// apostrophe variant compares equal, and the suffix uses the variant the user already typed.
     static func suffix(
         for prefix: String, references: Set<String>, dictionaryCandidates: [WordPrefixIndex.Candidate],
         locale: Locale? = nil
     ) -> String? {
-        guard prefix.count >= 3, prefix.allSatisfy({ $0.isLetter }) else { return nil }
-        let loweredPrefix = prefix.lowercased(with: locale)
+        guard prefix.count >= 3, prefix.first?.isLetter == true,
+              prefix.allSatisfy({ $0.isLetter || SpellingApostrophe.variants.contains($0) }) else { return nil }
+        let loweredPrefix = comparable(prefix, locale: locale)
         let matches = references.filter {
-            $0.count > prefix.count && $0.lowercased(with: locale).hasPrefix(loweredPrefix)
+            $0.count > prefix.count && comparable($0, locale: locale).hasPrefix(loweredPrefix)
         }
-        let uniqueSpellings = Set(matches.map { $0.lowercased(with: locale) })
+        let uniqueSpellings = Set(matches.map { comparable($0, locale: locale) })
         let word: String
         if uniqueSpellings.count == 1, let match = matches.sorted().first {
             word = match
@@ -85,8 +98,14 @@ nonisolated enum WordCompletionFallback {
             word = first.word
         }
         guard word.count > prefix.count,
-              String(word.prefix(prefix.count)).lowercased(with: locale) == loweredPrefix else { return nil }
-        let suffix = String(word.dropFirst(prefix.count))
-        return prefix.allSatisfy({ $0.isUppercase }) ? suffix.uppercased(with: locale) : suffix
+              comparable(String(word.prefix(prefix.count)), locale: locale) == loweredPrefix else { return nil }
+        let suffix = SpellingApostrophe.restoring(styleOf: prefix, in: String(word.dropFirst(prefix.count)))
+        let letters = prefix.filter(\.isLetter)
+        return letters.allSatisfy({ $0.isUppercase }) ? suffix.uppercased(with: locale) : suffix
+    }
+
+    /// Case- and apostrophe-insensitive form; folding is one character for one, so counts still align.
+    private static func comparable(_ word: String, locale: Locale?) -> String {
+        SpellingApostrophe.folded(word).lowercased(with: locale)
     }
 }

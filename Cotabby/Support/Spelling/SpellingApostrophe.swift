@@ -15,6 +15,19 @@ nonisolated enum SpellingApostrophe {
         String(word.map { variants.contains($0) ? canonical : $0 })
     }
 
+    /// True for a word of letters with apostrophes only between letters: "м'ясо", "aujourd'hui",
+    /// but not "l'" or "'tis", whose apostrophe marks an elision at the word's edge.
+    static func isLettersWithInnerApostrophes(_ word: String) -> Bool {
+        guard word.first?.isLetter == true, word.last?.isLetter == true else { return false }
+        var previousWasApostrophe = false
+        for character in word {
+            let isApostrophe = variants.contains(character)
+            guard character.isLetter || isApostrophe, !(isApostrophe && previousWasApostrophe) else { return false }
+            previousWasApostrophe = isApostrophe
+        }
+        return true
+    }
+
     /// Rewrites the canonical apostrophes in `correction` with the first variant `typed` used. A
     /// typo with no apostrophe keeps the dictionary's ASCII form.
     static func restoring(styleOf typed: String, in correction: String) -> String {

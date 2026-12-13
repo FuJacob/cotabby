@@ -147,7 +147,9 @@ nonisolated final class SymSpellCorrector: @unchecked Sendable {
         let normalized = SpellingDictionaryCaseNormalizer.lowercased(contents, locale: language.caseLocale)
         let symSpell = makeEmptyIndex()
         symSpell.loadDictionary(contents: normalized)
-        return Indexes(symSpell: symSpell, prefixes: WordPrefixIndex(contents: normalized, locale: language.caseLocale))
+        let prefixes = WordPrefixIndex(contents: normalized, locale: language.caseLocale,
+                                       allowsApostrophes: language.completesApostropheWords)
+        return Indexes(symSpell: symSpell, prefixes: prefixes)
     }
 
     private func makeEmptyIndex() -> SymSpell {

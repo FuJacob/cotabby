@@ -70,4 +70,39 @@ final class WordPrefixIndexTests: XCTestCase {
         XCTAssertNil(WordCompletionFallback.suffix(for: "Cota", references: ["Cotabby", "Cotangent"], dictionaryCandidates: []))
         XCTAssertNil(WordCompletionFallback.suffix(for: "schedu", references: [], dictionaryCandidates: []))
     }
+
+    // MARK: - Apostrophe words
+
+    func testApostropheWordsAreIndexedOnlyWhenTheLanguageAllowsThem() {
+        let contents = "м'ясо 500\nм'ясний 50\nl' 900\naujourd'hui 400\n"
+        XCTAssertTrue(WordPrefixIndex(contents: contents).candidates(for: "м'я").isEmpty)
+
+        let index = WordPrefixIndex(contents: contents, allowsApostrophes: true)
+        XCTAssertEqual(index.candidates(for: "м'я").map(\.word), ["м'ясо", "м'ясний"])
+        XCTAssertEqual(index.candidates(for: "auj").map(\.word), ["aujourd'hui"])
+        XCTAssertTrue(index.candidates(for: "l'").isEmpty, "an edge apostrophe is an elision, not a word")
+    }
+
+    func testEveryTypedApostropheMatchesTheFoldedEntry() {
+        let index = WordPrefixIndex(contents: "п\u{02BC}ять 500\n", allowsApostrophes: true)
+        XCTAssertEqual(index.candidates(for: "п\u{2019}я").map(\.word), ["п'ять"])
+        XCTAssertEqual(index.candidates(for: "п\u{02BC}я").map(\.word), ["п'ять"])
+    }
+
+    func testSuffixCompletesThroughAnApostropheInTheUsersStyle() {
+        let candidates = [Candidate(word: "пам'ять", frequency: 500)]
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "пам", references: [], dictionaryCandidates: candidates), "'ять")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "пам\u{02BC}", references: [], dictionaryCandidates: candidates), "ять")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "м\u{2019}я", references: [],
+                                                   dictionaryCandidates: [Candidate(word: "м'ясо", frequency: 9)]), "со")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "aujourd\u{2019}", references: [],
+                                                   dictionaryCandidates: [Candidate(word: "aujourd'hui", frequency: 9)]), "hui")
+        XCTAssertNil(WordCompletionFallback.suffix(for: "'па", references: [], dictionaryCandidates: candidates),
+                     "a prefix must start with a letter")
+    }
+
+    func testDocumentWordsMatchAcrossApostropheVariants() {
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "сім'", references: ["сім\u{2019}я"], dictionaryCandidates: []), "я")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "сі\u{02BC}", references: ["сі'мя"], dictionaryCandidates: []), "мя")
+    }
 }
