@@ -249,15 +249,39 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             domain: String(repeating: "subdomain.", count: 20) + "example.com",
             fieldPlaceholder: String(repeating: "f", count: 60)
         )
-        for availableSurfaceCharacters in [24, 240] {
+        // At its own 240-character ceiling the surface fills exactly. Squeezed by the shared budget,
+        // it shrinks in whole `contextTruncationStride` steps so it does not change with every
+        // keystroke; 24 characters is less than one step, so the section is left out entirely.
+        let roomy = BaseCompletionPromptRenderer.prompt(
+            prefixText: prefix, userName: nil, surfaceContext: surface, contextBudget: prefix.count + 240
+        )
+        XCTAssertTrue(roomy.hasSuffix("\n\n" + prefix), "metadata must not displace or normalize the caret prefix")
+        // Section allocation counts content; the renderer adds its two newline separators.
+        XCTAssertEqual(roomy.count, prefix.count + 240 + 2)
+
+        let tight = BaseCompletionPromptRenderer.prompt(
+            prefixText: prefix, userName: nil, surfaceContext: surface, contextBudget: prefix.count + 24
+        )
+        XCTAssertEqual(tight, prefix, "a sub-step remainder must drop the section, not displace the prefix")
+    }
+
+    /// The head of the prompt is what the llama KV cache keeps between keystrokes. When the caret
+    /// text grows against a binding budget, the context sections before it must not shrink by a
+    /// character per keystroke (each such change re-decoded the whole prompt on hybrid models).
+    func test_budgetBoundContextStaysByteStableWhileTheCaretTextGrows() {
+        let screen = (0 ..< 60).map { "Line \($0): the quarterly review notes are attached." }.joined(separator: "\n")
+        let base = String(repeating: "Our plan for the next quarter is ambitious. ", count: 60)
+        func head(_ typed: String) -> Substring {
             let prompt = BaseCompletionPromptRenderer.prompt(
-                prefixText: prefix, userName: nil,
-                surfaceContext: surface, contextBudget: prefix.count + availableSurfaceCharacters
+                prefixText: base + typed, userName: nil, visualContextSummary: screen, tokenBudget: 1_000
             )
-            XCTAssertTrue(prompt.hasSuffix("\n\n" + prefix), "metadata must not displace or normalize the caret prefix")
-            // Section allocation counts content; the renderer adds its two newline separators.
-            XCTAssertEqual(prompt.count, prefix.count + availableSurfaceCharacters + 2)
+            return prompt[..<prompt.range(of: "\n\n" + base)!.lowerBound]
         }
+        let reference = head("")
+        XCTAssertTrue(reference.hasPrefix("Nearby on screen:"), "the screen section should survive the budget")
+        let typed = "We will hire two engineers"
+        let changes = (1 ... typed.count).filter { head(String(typed.prefix($0))) != head(String(typed.prefix($0 - 1))) }
+        XCTAssertLessThanOrEqual(changes.count, 1, "the screen section changed at keystrokes \(changes)")
     }
 
     // MARK: - Token budget

@@ -676,7 +676,8 @@ struct FocusSnapshotResolver {
     }
 
     /// Returns a caret-adjacent text window and rewrites `selection` into that window's coordinate
-    /// space. `NSRange` is UTF-16 based, so all slicing goes through `NSString`.
+    /// space. `NSRange` is UTF-16 based, so all slicing goes through `NSString`. The window's front
+    /// moves in steps (`FocusedInputSnapshot.capturedTextStart`) so typing does not change it.
     private func boundedContextWindow(text: String, selection: NSRange) -> (text: String, selection: NSRange) {
         let nsText = text as NSString
         guard nsText.length > 0 else {
@@ -684,7 +685,7 @@ struct FocusSnapshotResolver {
         }
 
         let (safeLocation, safeEnd) = Self.clampedSelectionBounds(selection, length: nsText.length)
-        let beforeStart = max(0, safeLocation - FocusedInputSnapshot.textWindowUTF16)
+        let beforeStart = FocusedInputSnapshot.capturedTextStart(caretOffset: safeLocation)
         let afterEnd = min(nsText.length, safeEnd + FocusedInputSnapshot.textWindowUTF16)
         let rawWindow = NSRange(location: beforeStart, length: afterEnd - beforeStart)
         let composedWindow = nsText.rangeOfComposedCharacterSequences(for: rawWindow)
@@ -1325,15 +1326,15 @@ struct FocusSnapshotResolver {
     /// document coordinates, and their difference is the window's document origin.
     ///
     /// The hard case is a paragraph that starts before the window. Its real start is unknowable here,
-    /// and the window's own origin is not a usable stand-in: `nativeTextWindow` keeps
-    /// `FocusedInputSnapshot.textWindowUTF16` units before the caret, so the origin advances with every
-    /// character typed, and a key built from it would miss the cache on every keystroke — putting
-    /// three blocking AX calls back on the typing path. Instead the origin is bucketed by that same
-    /// window size, so the key changes at most once per window's worth of typing. Buckets cannot merge
-    /// two different such paragraphs: a caret whose paragraph start is out of view sits more than one
-    /// window past that start, which is itself past any earlier paragraph, so two such carets'
-    /// origins always differ by more than a bucket. The `p` and `u` prefixes keep the two key kinds
-    /// from ever colliding.
+    /// and the window's own origin is not a usable stand-in: `nativeTextWindow` keeps about
+    /// `FocusedInputSnapshot.textWindowUTF16` units before the caret, so the origin advances as the
+    /// user types (in steps, see `FocusedInputSnapshot.capturedTextStart`), and a key built from it
+    /// would miss the cache whenever it moved — putting three blocking AX calls back on the typing
+    /// path. Instead the origin is bucketed by the window size, so the key changes at most once per
+    /// window's worth of typing. Buckets cannot merge two different such paragraphs: a caret whose
+    /// paragraph start is out of view sits more than one window past that start, which is itself
+    /// past any earlier paragraph, so two such carets' origins always differ by more than a bucket.
+    /// The `p` and `u` prefixes keep the two key kinds from ever colliding.
     ///
     /// A caret at its paragraph's very start shares the paragraph's key. Right after Return that
     /// caret's line is still empty, so the lookup finds nothing to measure; that outcome is retried
@@ -1478,8 +1479,8 @@ struct FocusSnapshotResolver {
 
         let (safeLocation, safeEnd) = clampedSelectionBounds(selection, length: documentLength)
 
-        let beforeLength = min(safeLocation, contextWindow)
-        let beforeStart = safeLocation - beforeLength
+        let beforeStart = FocusedInputSnapshot.capturedTextStart(caretOffset: safeLocation, window: contextWindow)
+        let beforeLength = safeLocation - beforeStart
         let afterStart = safeEnd
         let afterLength = min(max(documentLength - afterStart, 0), contextWindow)
 

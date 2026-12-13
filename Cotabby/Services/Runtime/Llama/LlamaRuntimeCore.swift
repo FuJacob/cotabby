@@ -35,6 +35,14 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// (0 after a fresh build). Integration tests read it to prove reuse actually happened;
     /// equal outputs alone cannot distinguish a reused cache from a silent rebuild.
     private(set) var lastReusedPromptTokens = 0
+    /// Prompt tokens the most recent generate/prefill needed in native KV (after healing and
+    /// front truncation). With `lastReusedPromptTokens` it gives the tokens actually decoded,
+    /// which is what a latency benchmark has to attribute a slow request to.
+    private(set) var lastPromptTokenCount = 0
+    /// Tokens the most recent generate sampled. Streaming callbacks are not a token count: the
+    /// healing buffer withholds a piece that ends mid-character, so two tokens can arrive as one
+    /// callback.
+    private(set) var lastGeneratedTokenCount = 0
 
     /// The sequence the in-flight autocomplete operation is decoding into, published for
     /// `abortInFlightGeneration` to target from the canceller's thread. Guarded by its own lock
@@ -138,6 +146,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             // Tokenization reads native vocabulary; lifecycle ownership must begin before that
             // read so shutdown cannot free the model while this request waits for the cache lock.
             let preparation = try preparedPrompt(prompt: prompt, options: options, kind: "generate")
+            lastPromptTokenCount = preparation.promptTokens.count
             // Registered before `obtainAutocompleteSequence` because that call publishes the abort
             // target ahead of its prompt decode; every exit (including a cancelled prefill
             // throwing) must clear it so a late abort can never flag a recycled sequence slot.
@@ -173,6 +182,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     ) throws {
         try withActiveOperation {
             let preparation = try preparedPrompt(prompt: prompt, options: options, kind: "prefill")
+            lastPromptTokenCount = preparation.promptTokens.count
             // Same exit guarantee as `generate`: see the comment there.
             defer { clearAbortTarget() }
 
@@ -416,6 +426,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             if tokensGenerated >= options.maxPredictionTokens { break }
         }
 
+        lastGeneratedTokenCount = tokensGenerated
         CotabbyLogger.runtime.debug(
             "Decode end",
             metadata: [

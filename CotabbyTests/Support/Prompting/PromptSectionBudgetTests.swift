@@ -30,6 +30,57 @@ final class PromptSectionBudgetTests: XCTestCase {
         )
     }
 
+    // MARK: - Stepped truncation
+
+    /// A budget-bound section with a stride shrinks in whole steps: its content is identical for
+    /// every budget inside one step, so a growing caret section does not change it per keystroke.
+    func test_allocate_truncationStrideHoldsStartKeptContentWithinAStep() {
+        var context = section("screen", String(repeating: "s", count: 400), priority: 5)
+        context.truncationStride = 64
+        let contents = (100 ... 127).map { budget in
+            PromptSectionBudget.allocate([context], totalChars: budget).first?.content.count
+        }
+        XCTAssertEqual(Set(contents), [64])
+        XCTAssertEqual(PromptSectionBudget.allocate([context], totalChars: 128).first?.content.count, 128)
+        XCTAssertTrue(PromptSectionBudget.allocate([context], totalChars: 63).isEmpty, "a sub-step remainder drops the section")
+    }
+
+    /// The caret section drops its oldest text in whole steps counted from its first character,
+    /// so the kept text starts at the same character while it grows at the end.
+    func test_allocate_truncationStrideHoldsEndKeptStartWhileContentGrows() {
+        var starts: Set<Int> = []
+        for extra in 0 ..< 28 {
+            let text = String((0 ..< 300 + extra).map { Character(UnicodeScalar(65 + $0 % 26)!) })
+            var caret = caretSection(text)
+            caret = PromptSection(
+                name: caret.name, content: caret.content, priority: caret.priority, minChars: 1,
+                maxChars: text.count, truncation: .preserveEnd, preservesWhitespace: true, truncationStride: 64
+            )
+            let kept = PromptSectionBudget.allocate([caret], totalChars: 200).first!.content
+            XCTAssertTrue(text.hasSuffix(kept))
+            XCTAssertLessThanOrEqual(kept.count, 200)
+            starts.insert(text.count - kept.count)
+        }
+        XCTAssertEqual(starts.count, 1, "the kept caret text started at \(starts.sorted())")
+    }
+
+    /// A section's own `maxChars` is constant, so it is applied exactly even with a stride.
+    func test_allocate_truncationStrideIgnoresTheSectionsOwnCeiling() {
+        var context = section("clipboard", String(repeating: "c", count: 500), priority: 5, max: 400)
+        context.truncationStride = 128
+        XCTAssertEqual(PromptSectionBudget.allocate([context], totalChars: 1_000).first?.content.count, 400)
+    }
+
+    /// Stepping never drops a required section that the exact cap would keep.
+    func test_allocate_truncationStrideKeepsARequiredSectionBelowOneStep() {
+        let text = String(repeating: "x", count: 300)
+        let caret = PromptSection(
+            name: "prefix", content: text, priority: 100, minChars: 1, maxChars: 300,
+            truncation: .preserveEnd, preservesWhitespace: true, truncationStride: 512
+        )
+        XCTAssertEqual(PromptSectionBudget.allocate([caret], totalChars: 100).first?.content.count, 100)
+    }
+
     // MARK: - Character allocate
 
     /// Fill order is by priority, but survivors come back in input order so the renderer, not the

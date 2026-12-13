@@ -110,10 +110,36 @@ final class SuggestionRequestFactoryTests: XCTestCase {
 
     func test_truncatedPromptPrefix_preservesSeparatorsWhenWordBudgetDropsOldText() {
         // Sized from the shipped word budget so the window binds on words, not characters.
-        let retainedText = String(repeating: "w\n\t", count: SuggestionConfiguration.standard.maxPrefixWords - 1) + "last  \n"
+        let maxWords = SuggestionConfiguration.standard.maxPrefixWords
+        let step = maxWords / SuggestionRequestFactory.prefixWindowStepDivisor
+        let retainedText = String(repeating: "w\n\t", count: maxWords - 1) + "last  \n"
         let text = "discard this " + retainedText
         let prefix = SuggestionRequestFactory.truncatedPromptPrefix(from: text, configuration: .standard)
-        XCTAssertEqual(prefix, retainedText)
+        // Two words over budget drop one whole step of the oldest words, cut at a word start.
+        XCTAssertEqual(prefix, String(repeating: "w\n\t", count: maxWords - step + 1) + "last  \n")
+        XCTAssertTrue(retainedText.hasSuffix(prefix))
+    }
+
+    /// A field past the prefix window must keep the window's first character while the user
+    /// types at the caret, or every keystroke re-decodes the whole prefix from the KV cache.
+    func test_truncatedPromptPrefix_windowStartHoldsWhileTypingAtTheCaret() {
+        let configuration = SuggestionConfiguration.standard
+        let sentence = "The vendor renewed the contract after a long review. "
+        let document = String(repeating: sentence, count: configuration.maxPrefixCharacters / sentence.count + 40)
+        let typed = String(repeating: "We should revisit pricing next month. ", count: 4)
+        var starts: [Int] = []
+        for count in 0 ... typed.count {
+            let text = document + typed.prefix(count)
+            let prefix = SuggestionRequestFactory.truncatedPromptPrefix(from: text, configuration: configuration)
+            XCTAssertTrue(text.hasSuffix(prefix))
+            XCTAssertLessThanOrEqual(prefix.count, configuration.maxPrefixCharacters)
+            XCTAssertGreaterThan(
+                prefix.count,
+                configuration.maxPrefixCharacters - configuration.maxPrefixCharacters / SuggestionRequestFactory.prefixWindowStepDivisor
+            )
+            starts.append(text.count - prefix.count)
+        }
+        XCTAssertEqual(Set(starts).count, 1, "typing \(typed.count) characters moved the window start")
     }
 
     func test_truncatedPromptPrefix_characterWindowKeepsUnicodeAndTrailingWhitespace() {
@@ -598,9 +624,13 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             let freeTokens = contextWindow
                 - SuggestionConfiguration.llamaPromptSafetyMarginTokens
                 - TokenCountEstimator.estimate(request.prompt)
-            XCTAssertEqual(
-                freeTokens,
-                max(SuggestionConfiguration.llamaPromptOutputCeilingTokens, request.maxPredictionTokens),
+            // The caret prefix is cut in whole `prefixTruncationStride` steps so it stays stable
+            // while the user types; this fixture is two characters per estimated token, so a step
+            // frees at most half its characters in tokens beyond the reserve.
+            let reserve = max(SuggestionConfiguration.llamaPromptOutputCeilingTokens, request.maxPredictionTokens)
+            XCTAssertGreaterThanOrEqual(freeTokens, reserve, "\(testCase.outputTokens) output tokens")
+            XCTAssertLessThan(
+                freeTokens, reserve + BaseCompletionPromptRenderer.prefixTruncationStride / 2,
                 "\(testCase.outputTokens) output tokens"
             )
         }
