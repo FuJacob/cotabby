@@ -63,7 +63,8 @@ final class AcceptedWordTallyTests: XCTestCase {
         }
 
         XCTAssertLessThanOrEqual(tally.dailyCounts.count, AcceptedWordTally.retainedDayCount)
-        let latest = calendar.date(byAdding: .day, value: 29, to: start)!
+        // 2026-11-29 is a Sunday, the last day of a Monday-start week, so its week is seven full days.
+        let latest = calendar.date(byAdding: .day, value: 28, to: start)!
         XCTAssertEqual(tally.count(inWeekOf: latest, calendar: calendar), 7,
                        "pruning never drops a day of the current week")
     }

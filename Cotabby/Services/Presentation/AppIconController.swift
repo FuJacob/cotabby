@@ -41,6 +41,13 @@ final class AppIconController: ObservableObject {
         customIcon = NSImage(contentsOf: customIconURL)
     }
 
+    // Without this, a `@MainActor` class with stored properties tears down through
+    // `swift_task_deinitOnExecutorMainActorBackDeploy`, whose StopLookupScope over-releases and aborts
+    // ("pointer being freed was not allocated"); it crashed the app-hosted tests on macOS 15. Releasing
+    // the stored references (settings model, URL, file manager, Combine cancellables, an NSImage) is
+    // safe from any thread, so the teardown needs no main-actor hop. Same fix as `EmojiUsageStore`.
+    nonisolated deinit {}
+
     /// Applies the stored choice now and follows later changes. Called once from
     /// `AppDelegate.applicationDidFinishLaunching`, so unit-test hosts never touch the Dock icon.
     func start() {
