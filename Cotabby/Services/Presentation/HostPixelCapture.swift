@@ -24,10 +24,32 @@ final class HostPixelCapture {
     enum CaptureError: Error {
         case noDisplay
         case noImage
+        /// Captures have been failing and the retry wait (`PixelCaptureRetryPolicy`) has not passed.
+        /// Nothing was asked of ScreenCaptureKit; the caller takes its fallback as for any failure.
+        case coolingDown
     }
 
-    /// Enumerating shareable content costs tens of milliseconds, so the first answer is reused.
+    /// One active display as Core Graphics reports it: its ID and its bounds in global coordinates.
+    private struct DisplayLayoutEntry: Equatable {
+        let id: CGDirectDisplayID
+        let bounds: CGRect
+    }
+
+    /// Enumerating shareable content costs tens of milliseconds, so an answer is reused for as long
+    /// as the display layout it was taken under stands. Its displays carry the frames and IDs of
+    /// that moment: kept across a display change (one reconnected, rearranged, rescaled), a region
+    /// on screen falls outside every stale frame (`noDisplay`) or is aimed at a display that no
+    /// longer exists (ScreenCaptureKit fails to start the stream). Measured 2026-12-01: once that
+    /// happened, every baseline calibration failed until the app quit.
     private var shareableContent: SCShareableContent?
+    /// The display layout `shareableContent` was enumerated under; nil when it could not be read.
+    private var shareableContentLayout: [DisplayLayoutEntry]?
+    private var retryPolicy = PixelCaptureRetryPolicy()
+    private let now: () -> TimeInterval
+
+    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.now = now
+    }
 
     // Xcode 26.0-26.3 emits an isolated deinit for a stored-property @MainActor class whose
     // teardown double-frees when a test-scoped instance deallocates ("pointer being freed was not
@@ -39,7 +61,25 @@ final class HostPixelCapture {
     /// drifts across the width): measured 2026-09-10 on Chrome's address bar, glyph stems came back
     /// four pixels wide instead of three and no candidate face correlated above 0.3, while a
     /// pixel-aligned screenshot of the same text scored 0.95. Whole pixels in, the copy is exact.
+    ///
+    /// A failed capture also drops the cached shareable content, whatever the error: a stale
+    /// enumeration is the likeliest cause, and the next attempt then enumerates afresh. Failures in
+    /// a row space the next attempt out (`PixelCaptureRetryPolicy`) instead of paying a
+    /// ScreenCaptureKit round trip on every keystroke for a capture that keeps failing.
     func capture(_ requested: CGRect) async throws -> Capture {
+        guard retryPolicy.allowsCapture(at: now()) else { throw CaptureError.coolingDown }
+        do {
+            let capture = try await captureUnchecked(requested)
+            retryPolicy.noteSuccess()
+            return capture
+        } catch {
+            shareableContent = nil
+            retryPolicy.noteFailure(at: now())
+            throw error
+        }
+    }
+
+    private func captureUnchecked(_ requested: CGRect) async throws -> Capture {
         let content = try await currentShareableContent()
         let scale = NSScreen.screens.first { $0.frame.contains(CGPoint(x: requested.midX, y: requested.midY)) }?.backingScaleFactor ?? 2
         let region = Self.snappedToPixels(requested, scale: scale)
@@ -74,7 +114,13 @@ final class HostPixelCapture {
     }
 
     private func currentShareableContent() async throws -> SCShareableContent {
-        if let shareableContent {
+        // Reading the active display list is a few microseconds against the tens of milliseconds
+        // of an enumeration, so the layout is checked on every capture rather than trusting a
+        // screen-change notification to arrive before the next keystroke does.
+        // A layout that cannot be read proves nothing, so the cache is reused only when both the
+        // current layout and the one it was taken under were read and match.
+        let layout = Self.activeDisplayLayout()
+        if let shareableContent, let layout, layout == shareableContentLayout {
             return shareableContent
         }
         let content: SCShareableContent = try await withCheckedThrowingContinuation { continuation in
@@ -89,7 +135,18 @@ final class HostPixelCapture {
             }
         }
         shareableContent = content
+        shareableContentLayout = layout
         return content
+    }
+
+    /// The active displays' IDs and bounds, in Core Graphics' order. Nil when the list cannot be
+    /// read (or is empty), so a failed query never vouches for a cached enumeration.
+    private static func activeDisplayLayout() -> [DisplayLayoutEntry]? {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return nil }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return nil }
+        return ids.prefix(Int(count)).map { DisplayLayoutEntry(id: $0, bounds: CGDisplayBounds($0)) }
     }
 
     private static func captureImage(filter: SCContentFilter, configuration: SCStreamConfiguration) async throws -> CGImage {
