@@ -6,7 +6,7 @@ import Combine
 ///
 /// `NSApplication.applicationIconImage` changes the icon the Dock, the app switcher, and alerts show
 /// while Cotabby runs. It does not touch the bundle on disk, so the code signature, Sparkle updates,
-/// and the Finder icon are unaffected, and choosing Default simply hands the bundle icon back. Cotabby
+/// and the Finder icon are unaffected. Cotabby
 /// is an accessory app most of the time, so the effect is visible whenever Settings brings it into
 /// the Dock.
 ///
@@ -84,32 +84,30 @@ final class AppIconController: ObservableObject {
         }
     }
 
-    /// Deletes the imported picture and falls back to the default icon if it was in use.
+    /// Deletes the imported picture and falls back to the default Blue icon if it was in use.
     func removeCustomIcon() {
         try? fileManager.removeItem(at: customIconURL)
         customIcon = nil
         if suggestionSettings.appIconChoice == .custom {
-            suggestionSettings.setAppIconChoice(.standard)
+            suggestionSettings.setAppIconChoice(.blue)
         }
     }
 
-    /// The image the given choice resolves to, or nil for the bundle icon. Also used by the settings
-    /// pane for thumbnails, so the preview and the Dock always agree.
+    /// The image the given choice resolves to. Also used by the settings pane for thumbnails, so the
+    /// preview and the Dock always agree. Nil only for Custom before an image has been imported.
     func image(for choice: AppIconChoice) -> NSImage? {
         switch choice {
-        case .standard:
-            return nil
         case .custom:
             return customIcon
-        case .classic, .blue, .red:
+        case .blue, .red:
             return choice.assetName.flatMap { NSImage(named: $0) }
         }
     }
 
     private func apply(_ choice: AppIconChoice) {
-        // Assigning nil restores the icon from the bundle. A missing custom file lands here too,
-        // so a deleted Application Support folder degrades to the default instead of a blank icon.
-        NSApp.applicationIconImage = image(for: choice)
+        // A missing custom file (say, a deleted Application Support folder) falls back to Blue
+        // rather than a blank icon. Assigning nil would restore the bundle's own icon instead.
+        NSApp.applicationIconImage = image(for: choice) ?? image(for: .blue)
     }
 
     /// `Application Support/<app name>/CustomAppIcon.png`. Keyed by bundle name, like the typing

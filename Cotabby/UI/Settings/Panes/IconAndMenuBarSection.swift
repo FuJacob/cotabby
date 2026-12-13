@@ -47,7 +47,7 @@ struct IconAndMenuBarSection: View {
                 SettingsRowLabel(
                     title: "App Icon",
                     description: "The icon Cotabby shows in the Dock and app switcher while it runs. " +
-                        "Choose a bundled style or your own square image.",
+                        "Choose blue, red, or your own square image.",
                     systemImage: "app.badge"
                 )
             }
@@ -109,7 +109,7 @@ struct IconAndMenuBarSection: View {
     @ViewBuilder
     private func appIconTile(for choice: AppIconChoice) -> some View {
         let isSelected = suggestionSettings.appIconChoice == choice
-        let image = appIconThumbnail(for: choice)
+        let image = appIconController.image(for: choice)
 
         Button {
             if choice == .custom, appIconController.customIcon == nil {
@@ -149,15 +149,6 @@ struct IconAndMenuBarSection: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(choice.displayLabel) app icon")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    /// Default previews the bundle's own icon, read from disk so it stays right even while another
-    /// choice has replaced `NSApp.applicationIconImage`.
-    private func appIconThumbnail(for choice: AppIconChoice) -> NSImage? {
-        if choice == .standard {
-            return NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
-        }
-        return appIconController.image(for: choice)
     }
 
     private func chooseCustomIcon() {

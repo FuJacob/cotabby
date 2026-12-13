@@ -379,7 +379,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         let fresh = store.load(configuration: .standard)
         XCTAssertEqual(fresh.menuBarWordCountPeriod, .allTime, "existing installs keep the all-time total")
         XCTAssertEqual(fresh.menuBarGlyph, .classic)
-        XCTAssertEqual(fresh.appIconChoice, .standard)
+        XCTAssertEqual(fresh.appIconChoice, .blue)
 
         store.saveMenuBarWordCountPeriod(.thisWeek)
         store.saveMenuBarGlyph(.paw)
@@ -388,6 +388,10 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.menuBarWordCountPeriod, .thisWeek)
         XCTAssertEqual(reloaded.menuBarGlyph, .paw)
         XCTAssertEqual(reloaded.appIconChoice, .custom)
+
+        defaults.set("standard", forKey: "cotabbyAppIconChoice")
+        XCTAssertEqual(store.load(configuration: .standard).appIconChoice, .blue,
+                       "a retired icon choice falls back to Blue")
 
         defaults.set("not-a-glyph", forKey: "cotabbyMenuBarGlyph")
         XCTAssertEqual(store.load(configuration: .standard).menuBarGlyph, .classic,

@@ -102,7 +102,7 @@ struct SuggestionPresentationSettings: Equatable {
     /// Which template glyph the status item draws.
     var menuBarGlyph: MenuBarGlyph = .classic
     /// Which picture the running app uses as its Dock and app-switcher icon.
-    var appIconChoice: AppIconChoice = .standard
+    var appIconChoice: AppIconChoice = .blue
     /// UI-only developer preference. Release builds ignore it; it never enters inference snapshots.
     var showDevelopmentDebugOverlays: Bool = false
 }

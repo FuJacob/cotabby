@@ -48,15 +48,15 @@ final class SuggestionSettingsModelTests: XCTestCase {
     func test_iconChoicesPersistAndResetToDefaults() {
         let model = makeModel()
         model.setMenuBarGlyph(.pawHeart)
-        model.setAppIconChoice(.blue)
+        model.setAppIconChoice(.red)
 
         let reloaded = makeModel()
         XCTAssertEqual(reloaded.menuBarGlyph, .pawHeart)
-        XCTAssertEqual(reloaded.appIconChoice, .blue)
+        XCTAssertEqual(reloaded.appIconChoice, .red)
 
         reloaded.resetToDefaults()
         XCTAssertEqual(reloaded.menuBarGlyph, .classic)
-        XCTAssertEqual(reloaded.appIconChoice, .standard)
+        XCTAssertEqual(reloaded.appIconChoice, .blue)
         XCTAssertEqual(reloaded.menuBarWordCountPeriod, .allTime)
     }
 

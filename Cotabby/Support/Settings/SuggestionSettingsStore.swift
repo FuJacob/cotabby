@@ -622,7 +622,7 @@ struct SuggestionSettingsStore {
                     forKey: Self.menuBarWordCountPeriodDefaultsKey, default: MenuBarWordCountPeriod.allTime
                 ),
                 menuBarGlyph: rawValue(forKey: Self.menuBarGlyphDefaultsKey, default: MenuBarGlyph.classic),
-                appIconChoice: rawValue(forKey: Self.appIconChoiceDefaultsKey, default: AppIconChoice.standard),
+                appIconChoice: rawValue(forKey: Self.appIconChoiceDefaultsKey, default: AppIconChoice.blue),
                 showDevelopmentDebugOverlays: userDefaults.bool(forKey: Self.showDevelopmentDebugOverlaysDefaultsKey)
             ),
             inlineFeatures: SuggestionInlineFeatureSettings(

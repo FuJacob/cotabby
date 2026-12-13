@@ -58,7 +58,7 @@ final class AppIconControllerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: iconURL.path))
 
         controller.removeCustomIcon()
-        XCTAssertEqual(settings.appIconChoice, .standard)
+        XCTAssertEqual(settings.appIconChoice, .blue)
         XCTAssertNil(controller.customIcon)
         XCTAssertFalse(FileManager.default.fileExists(atPath: iconURL.path))
     }
@@ -74,7 +74,7 @@ final class AppIconControllerTests: XCTestCase {
         try Data("hello".utf8).write(to: textURL)
 
         XCTAssertThrowsError(try controller.importCustomIcon(from: textURL))
-        XCTAssertEqual(settings.appIconChoice, .standard)
+        XCTAssertEqual(settings.appIconChoice, .blue)
     }
 
     func test_everyBundledChoiceAndGlyphHasAnAsset() {

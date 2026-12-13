@@ -11,13 +11,10 @@ import Foundation
 
 /// The picture Cotabby shows as its application icon while it is running.
 ///
-/// `standard` leaves the bundle's own icon untouched, so a user who never opens this setting keeps
-/// whatever icon the build ships with (including the red one the Dev build carries). The bundled
-/// alternatives are asset-catalog images, and `custom` reads an image the user imported, which
-/// `AppIconController` keeps in Application Support.
+/// Blue is the default and Red the alternative; both are rounded-square macOS-style icons bundled
+/// as asset-catalog images. `custom` reads an image the user imported, which `AppIconController`
+/// keeps in Application Support. A stored value this build does not know falls back to `blue`.
 enum AppIconChoice: String, CaseIterable, Identifiable, Sendable {
-    case standard
-    case classic
     case blue
     case red
     case custom
@@ -26,20 +23,16 @@ enum AppIconChoice: String, CaseIterable, Identifiable, Sendable {
 
     var displayLabel: String {
         switch self {
-        case .standard: return "Default"
-        case .classic: return "Classic"
         case .blue: return "Blue"
         case .red: return "Red"
         case .custom: return "Custom"
         }
     }
 
-    /// Asset-catalog image for the bundled alternatives. `standard` and `custom` have none:
-    /// the first uses the bundle icon, the second a file on disk.
+    /// Asset-catalog image for the bundled icons; `custom` has none because it is a file on disk.
     var assetName: String? {
         switch self {
-        case .standard, .custom: return nil
-        case .classic: return "AppIconChoiceClassic"
+        case .custom: return nil
         case .blue: return "AppIconChoiceBlue"
         case .red: return "AppIconChoiceRed"
         }
