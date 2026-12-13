@@ -28,12 +28,13 @@ nonisolated enum SpellingApostrophe {
         return true
     }
 
-    /// Rewrites the canonical apostrophes in `correction` with the first variant `typed` used. A
-    /// typo with no apostrophe keeps the dictionary's ASCII form.
+    /// Rewrites every apostrophe variant in `correction` with the first variant `typed` used, so a
+    /// document word spelled with ’ still follows a user who types ʼ. When `typed` has no
+    /// apostrophe, `correction` keeps its own (the dictionary's ASCII form, or a document word's).
     static func restoring(styleOf typed: String, in correction: String) -> String {
-        guard let style = typed.first(where: { variants.contains($0) }), style != canonical else {
+        guard let style = typed.first(where: { variants.contains($0) }) else {
             return correction
         }
-        return String(correction.map { $0 == canonical ? style : $0 })
+        return String(correction.map { variants.contains($0) ? style : $0 })
     }
 }

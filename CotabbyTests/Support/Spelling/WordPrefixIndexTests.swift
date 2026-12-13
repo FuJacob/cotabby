@@ -106,5 +106,10 @@ final class WordPrefixIndexTests: XCTestCase {
     func testDocumentWordsMatchAcrossApostropheVariants() {
         XCTAssertEqual(WordCompletionFallback.suffix(for: "сім'", references: ["сім\u{2019}я"], dictionaryCandidates: []), "я")
         XCTAssertEqual(WordCompletionFallback.suffix(for: "сі\u{02BC}", references: ["сі'мя"], dictionaryCandidates: []), "мя")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "пам\u{02BC}", references: ["пам\u{2019}ятник\u{2019}ів"],
+                                                   dictionaryCandidates: []), "ятник\u{02BC}ів",
+                       "every apostrophe in the ending follows the one the user typed")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "сім", references: ["сім\u{2019}я"], dictionaryCandidates: []),
+                       "\u{2019}я", "with no typed apostrophe the document word keeps its own")
     }
 }

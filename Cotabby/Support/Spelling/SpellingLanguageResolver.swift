@@ -33,7 +33,9 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         guard !sample.isEmpty else {
             return nil
         }
-        if let byLetters = Self.cyrillicLanguageByLetters(in: sample, enabledLanguages: enabledLanguages) {
+        if let byLetters = Self.cyrillicLanguageByLetters(
+            in: sample, currentWord: currentWord, enabledLanguages: enabledLanguages
+        ) {
             return byLetters
         }
 
@@ -73,15 +75,24 @@ nonisolated struct SpellingLanguageResolver: Sendable {
     /// The letter closest to the caret decides. The sample spans up to 800 characters, so a
     /// Ukrainian sentence followed by Russian prose holds both sets; the word being typed belongs to
     /// the text around it, not to whichever language merely appeared somewhere earlier.
+    ///
+    /// The shortcut only covers the Cyrillic run nearest the caret. A non-Cyrillic letter before
+    /// any decisive one (English typed after a Ukrainian sentence), or a non-Cyrillic letter in the
+    /// word being typed, ends the scan so Natural Language judges the switch instead.
     static func cyrillicLanguageByLetters(
         in sample: String,
+        currentWord: String = "",
         enabledLanguages: [SpellingDictionaryLanguage]
     ) -> SpellingDictionaryLanguage? {
-        guard enabledLanguages.contains(.macedonian) || enabledLanguages.contains(.ukrainian) else {
+        guard enabledLanguages.contains(.macedonian) || enabledLanguages.contains(.ukrainian),
+              !currentWord.contains(where: isNonCyrillicLetter) else {
             return nil
         }
         let enabledAlphabets = cyrillicAlphabets.filter { enabledLanguages.contains($0.key) }
         for character in sample.lowercased().reversed() where !sharedCyrillicLetters.contains(character) {
+            if isNonCyrillicLetter(character) {
+                return nil
+            }
             let owners = enabledAlphabets.filter { $0.value.contains(character) }
             if owners.count == 1, let owner = owners.first {
                 return owner.key
@@ -95,6 +106,12 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         .ukrainian: Set("абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"),
         .macedonian: Set("абвгдѓежзѕијклљмнњопрстќуфхцчџш")
     ]
+
+    /// Apostrophe variants are skipped: Swift counts ʼ as a letter, and Ukrainian writes it mid-word.
+    private static func isNonCyrillicLetter(_ character: Character) -> Bool {
+        guard character.isLetter, !SpellingApostrophe.variants.contains(character) else { return false }
+        return !character.unicodeScalars.allSatisfy { (0x0400...0x04FF).contains($0.value) }
+    }
 
     /// Letters in every bundled Cyrillic alphabet carry no signal about which one is being typed.
     private static let sharedCyrillicLetters: Set<Character> = cyrillicAlphabets.values

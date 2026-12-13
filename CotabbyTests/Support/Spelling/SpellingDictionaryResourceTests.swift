@@ -176,6 +176,28 @@ final class UkrainianDictionaryTests: XCTestCase {
         )
     }
 
+    /// An earlier Ukrainian sentence must not claim English typed after it.
+    func test_laterLatinTextEndsTheCyrillicLetterShortcut() {
+        let languages: [SpellingDictionaryLanguage] = [.english, .ukrainian]
+        XCTAssertNil(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Я їду додому. See you tomorrow ", enabledLanguages: languages)
+        )
+        XCTAssertNil(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Я їду додому ", currentWord: "tomorow",
+                                                               enabledLanguages: languages)
+        )
+        XCTAssertEqual(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "See you. Я їду додому ", currentWord: "сьгодні",
+                                                               enabledLanguages: languages),
+            .ukrainian
+        )
+        XCTAssertEqual(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Я їдуʼ ", enabledLanguages: languages),
+            .ukrainian,
+            "ʼ counts as a letter in Swift but must not end the Cyrillic run"
+        )
+    }
+
     func test_anyTypedApostropheMatchesTheStoredWordWithoutACorrection() {
         let corrector = SymSpellCorrector(preloadLanguage: nil)
         corrector.loadForTesting(contents: "м'ясо 500\nмісто 400\n", language: .ukrainian)
@@ -209,5 +231,10 @@ final class UkrainianDictionaryTests: XCTestCase {
         XCTAssertEqual(SpellingApostrophe.folded("сім\u{02BC}я сім\u{2019}я"), "сім'я сім'я")
         XCTAssertEqual(SpellingApostrophe.restoring(styleOf: "п\u{02BC}ть", in: "п'ять"), "п\u{02BC}ять")
         XCTAssertEqual(SpellingApostrophe.restoring(styleOf: "пять", in: "п'ять"), "п'ять")
+        XCTAssertEqual(SpellingApostrophe.restoring(styleOf: "пам\u{02BC}", in: "п\u{2019}ять"), "п\u{02BC}ять",
+                       "a typed apostrophe replaces every variant, not only the ASCII one")
+        XCTAssertEqual(SpellingApostrophe.restoring(styleOf: "пам'", in: "п\u{2019}ять"), "п'ять")
+        XCTAssertEqual(SpellingApostrophe.restoring(styleOf: "пам", in: "п\u{2019}ять"), "п\u{2019}ять",
+                       "with no typed apostrophe the word keeps its own")
     }
 }
