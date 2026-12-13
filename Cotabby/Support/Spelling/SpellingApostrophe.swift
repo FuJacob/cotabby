@@ -15,8 +15,8 @@ nonisolated enum SpellingApostrophe {
         String(word.map { variants.contains($0) ? canonical : $0 })
     }
 
-    /// True for a word of letters with apostrophes only between letters: "м'ясо", "aujourd'hui",
-    /// but not "l'" or "'tis", whose apostrophe marks an elision at the word's edge.
+    /// True for a word of letters with apostrophes only between letters: "м'ясо", "сім'я",
+    /// but not "з'" or "'tis", whose apostrophe sits at the word's edge.
     static func isLettersWithInnerApostrophes(_ word: String) -> Bool {
         guard word.first?.isLetter == true, word.last?.isLetter == true else { return false }
         var previousWasApostrophe = false

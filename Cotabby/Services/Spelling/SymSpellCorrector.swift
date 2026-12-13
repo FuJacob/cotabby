@@ -148,7 +148,7 @@ nonisolated final class SymSpellCorrector: @unchecked Sendable {
         let symSpell = makeEmptyIndex()
         symSpell.loadDictionary(contents: normalized)
         let prefixes = WordPrefixIndex(contents: normalized, locale: language.caseLocale,
-                                       allowsApostrophes: language.completesApostropheWords)
+                                       allowsApostrophes: language.foldsApostrophes)
         return Indexes(symSpell: symSpell, prefixes: prefixes)
     }
 

@@ -201,8 +201,8 @@ final class UkrainianDictionaryTests: XCTestCase {
 
         XCTAssertEqual(corrector.completionCandidates(for: "пам\u{02BC}", language: .ukrainian).map(\.word),
                        ["пам'ять", "пам'ятник"])
-        XCTAssertTrue(SpellingDictionaryLanguage.ukrainian.completesApostropheWords)
-        XCTAssertFalse(SpellingDictionaryLanguage.english.completesApostropheWords)
+        XCTAssertTrue(SpellingDictionaryLanguage.ukrainian.foldsApostrophes)
+        XCTAssertFalse(SpellingDictionaryLanguage.english.foldsApostrophes)
     }
 
     func test_apostropheHelperFoldsAndRestoresEveryVariant() {

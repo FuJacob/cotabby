@@ -74,19 +74,10 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
     /// Ukrainian writes the apostrophe inside words (м'ясо, п'ять) and people type it three ways:
     /// ASCII ', typographic ’, and the modifier letter ʼ that the Ukrainian standard prefers. The
     /// bundled list stores only the ASCII form, so lookups fold the typed variant to it and the
-    /// correction gets the user's variant back. Other languages keep their exact existing lookups.
+    /// correction gets the user's variant back. Word completion likewise offers apostrophe words
+    /// (typing "пам" can finish "пам'ять"). Other languages keep their exact existing lookups.
     var foldsApostrophes: Bool {
         self == .ukrainian
-    }
-
-    /// Languages whose word completion may offer dictionary words spelled with an inner apostrophe
-    /// (м'ясо, aujourd'hui, dell'anno). English stays letters-only: its list gives every contraction
-    /// the same placeholder count, which would let "don't" crowd out real frequency rankings.
-    var completesApostropheWords: Bool {
-        switch self {
-        case .ukrainian, .french, .italian: return true
-        default: return false
-        }
     }
 
     /// Locale for case conversion. Turkish pairs dotted and dotless i differently from every

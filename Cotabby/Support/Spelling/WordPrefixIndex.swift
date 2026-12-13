@@ -12,7 +12,7 @@ nonisolated struct WordPrefixIndex: Sendable {
     private let words: [Candidate]
     /// The dictionary's case rules, so a typed "İst" matches the lowercase entry "ist..." in Turkish.
     private let locale: Locale?
-    /// Whether entries such as Ukrainian "м'ясо" or French "aujourd'hui" are indexed. Their
+    /// Whether entries with an inner apostrophe, such as Ukrainian "м'ясо", are indexed. Their
     /// apostrophes are stored, and typed prefixes are matched, in the single folded ASCII form.
     private let allowsApostrophes: Bool
 
@@ -73,7 +73,7 @@ nonisolated enum WordCompletionFallback {
     /// Unique document/glossary matches take precedence. Corpus candidates need a clear frequency
     /// margin; frequency is a fallback ranking signal, never permission to change typed letters.
     ///
-    /// A prefix may contain an apostrophe after its first letter ("м'я", "aujourd'"). Every
+    /// A prefix may contain an apostrophe after its first letter ("м'я", "пам'"). Every
     /// apostrophe variant compares equal, and the suffix uses the variant the user already typed.
     static func suffix(
         for prefix: String, references: Set<String>, dictionaryCandidates: [WordPrefixIndex.Candidate],
