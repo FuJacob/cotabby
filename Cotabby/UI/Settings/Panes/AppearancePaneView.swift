@@ -1,12 +1,15 @@
 import SwiftUI
 
 /// File overview:
-/// "Appearance" detail pane: everything about how suggestions are presented. Two sections: Display
-/// (where and how the suggestion shows) and Appearance (the ghost text's color, style, opacity, and
-/// size). The `Suggestion Display` label matches the menu-bar quick control so users can connect
-/// the two.
+/// "Appearance" detail pane: everything about how suggestions and Cotabby itself are presented.
+/// Three sections: Display (where and how the suggestion shows), Appearance (the ghost text's color,
+/// style, opacity, and size), and Icon & Menu Bar (the app icon, the menu bar glyph, and the word
+/// count beside it). The `Suggestion Display` label matches the menu-bar quick control so users can
+/// connect the two. The icon section is its own view, `IconAndMenuBarSection`.
 struct AppearancePaneView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
+    /// Applies the app icon and owns the imported custom picture; observed for its thumbnail.
+    @ObservedObject var appIconController: AppIconController
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -89,25 +92,6 @@ struct AppearancePaneView: View {
                     )
                 }
                 .settingsItem(.showFieldIndicator)
-
-                Toggle(isOn: suggestionSettings.binding(\.isMenuBarWordCountVisible) { $0.setMenuBarWordCountVisible($1) }) {
-                    SettingsRowLabel(
-                        title: "Show Word Count in Menu Bar",
-                        description: "Show a running count of words you've accepted next to the menu bar icon.",
-                        systemImage: "number"
-                    )
-                }
-                .disabled(!suggestionSettings.isMenuBarIconVisible)
-                .settingsItem(.showWordCount)
-
-                Toggle(isOn: suggestionSettings.binding(\.isMenuBarIconVisible) { $0.setMenuBarIconVisible($1) }) {
-                    SettingsRowLabel(
-                        title: "Show Cotabby in Menu Bar",
-                        description: "Keep Cotabby's icon in the menu bar. If hidden, open Cotabby again to show Settings.",
-                        systemImage: "menubar.rectangle"
-                    )
-                }
-                .settingsItem(.showMenuBarIcon)
 
                 Toggle(isOn: suggestionSettings.binding(\.showAcceptanceHint) { $0.setShowAcceptanceHint($1) }) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -261,6 +245,11 @@ struct AppearancePaneView: View {
                 .settingsItem(.ghostTextSizeCeiling)
                 .disabled(suggestionSettings.matchesHostTextSize)
             }
+
+            IconAndMenuBarSection(
+                suggestionSettings: suggestionSettings,
+                appIconController: appIconController
+            )
         }
     }
 

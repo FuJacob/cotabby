@@ -30,6 +30,8 @@ struct SettingsContainerView: View {
     let clearEmojiHistory: () -> Void
     /// Owned by `CotabbyAppEnvironment`; the Context pane observes it for the Typing History section.
     let typingHistoryStore: TypingHistoryStore
+    /// Owned by `CotabbyAppEnvironment`; the Appearance pane imports and previews app icons through it.
+    let appIconController: AppIconController
     let onQuit: () -> Void
 
     @AppStorage("cotabbySettingsSelectedCategoryV2")
@@ -124,7 +126,10 @@ struct SettingsContainerView: View {
                 onShowWelcome: onShowWelcome
             )
         case .appearance:
-            AppearancePaneView(suggestionSettings: suggestionSettings)
+            AppearancePaneView(
+                suggestionSettings: suggestionSettings,
+                appIconController: appIconController
+            )
         case .emoji:
             EmojiPaneView(
                 suggestionSettings: suggestionSettings,

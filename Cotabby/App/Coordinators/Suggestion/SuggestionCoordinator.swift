@@ -23,6 +23,9 @@ final class SuggestionCoordinator: ObservableObject {
     @Published var visualContextStatus: VisualContextStatus = .idle
     @Published var latestVisualContextText: String?
     @Published var totalTabAcceptedWordCount: Int = 0
+    /// Per-day companion to the all-time total, so the menu bar can show today's or this week's
+    /// count. Persisted under `acceptedWordCountsByDayDefaultsKey`.
+    @Published var acceptedWordTally = AcceptedWordTally()
 
     // Core collaborators. The coordinator depends on capability-shaped protocols here so its
     // orchestration logic stays separated from concrete service implementations.
@@ -67,6 +70,7 @@ final class SuggestionCoordinator: ObservableObject {
     var inlineCommandObserver: ((CapturedInputEvent) -> Bool)?
 
     static let totalTabAcceptedWordCountDefaultsKey = "cotabbyTotalAcceptedWordCount"
+    static let acceptedWordCountsByDayDefaultsKey = "cotabbyAcceptedWordCountsByDay"
 
     // Mutable coordinator state from here down. The session and the debounce/generation tasks
     // live in `interactionState` and `workController`; what remains is grouped by concern:
@@ -250,6 +254,10 @@ final class SuggestionCoordinator: ObservableObject {
         overlayPresenter = SuggestionOverlayPresenter(overlayController: overlayController)
         logger = SuggestionDebugLogger()
         totalTabAcceptedWordCount = max(storedTotalTabAcceptedWordCount, 0)
+        acceptedWordTally = AcceptedWordTally(
+            dailyCounts: userDefaults.dictionary(forKey: Self.acceptedWordCountsByDayDefaultsKey)?
+                .compactMapValues { $0 as? Int } ?? [:]
+        )
         visualContextStatus = visualContextCoordinator.status
         latestVisualContextText = visualContextCoordinator.latestExcerpt
 
