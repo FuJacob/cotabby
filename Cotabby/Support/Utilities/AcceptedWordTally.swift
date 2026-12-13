@@ -48,15 +48,27 @@ struct AcceptedWordTally: Equatable {
         while day <= today {
             total += dailyCounts[Self.dayKey(for: day, calendar: calendar)] ?? 0
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            day = next
+            // Snap back to midnight each step. In a zone whose DST change skips midnight, the week
+            // can start at 01:00; adding a day keeps 01:00, which would overshoot `today` (00:00)
+            // and drop the current day from the total.
+            day = calendar.startOfDay(for: next)
         }
         return total
     }
 
     /// Calendar-day key in the calendar's own time zone. Built from date components rather than a
     /// `DateFormatter` so it never depends on the user's locale or numbering system.
+    ///
+    /// The components always come from a Gregorian calendar, even when the user's calendar is
+    /// Buddhist, Japanese, Chinese, or another system. Keys are stored, so they must not change if
+    /// the user switches calendars later, and a lunisolar calendar's leap month would otherwise
+    /// give two different days the same year-month-day numbers. Only the *labels* are Gregorian;
+    /// which day a moment falls on still follows `calendar.timeZone`, and the week still starts on
+    /// the user's own first weekday.
     static func dayKey(for date: Date, calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 

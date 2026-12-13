@@ -57,10 +57,47 @@ final class AppIconControllerTests: XCTestCase {
         XCTAssertNotNil(controller.customIcon)
         XCTAssertTrue(FileManager.default.fileExists(atPath: iconURL.path))
 
-        controller.removeCustomIcon()
+        try controller.removeCustomIcon()
         XCTAssertEqual(settings.appIconChoice, .blue)
         XCTAssertNil(controller.customIcon)
         XCTAssertFalse(FileManager.default.fileExists(atPath: iconURL.path))
+    }
+
+    func test_removeKeepsThePictureWhenTheFileCannotBeDeleted() throws {
+        let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
+        let iconURL = directory.appendingPathComponent("CustomAppIcon.png")
+        let controller = AppIconController(suggestionSettings: settings, customIconURL: iconURL)
+        let sourceURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppIconControllerTests-source-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+        try XCTUnwrap(AppIconController.squarePNGData(from: makeImage(width: 40, height: 40), pixelSize: 40))
+            .write(to: sourceURL)
+        try controller.importCustomIcon(from: sourceURL)
+
+        // A read-only folder refuses to delete the file inside it.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path) }
+
+        XCTAssertThrowsError(try controller.removeCustomIcon())
+        XCTAssertEqual(settings.appIconChoice, .custom)
+        XCTAssertNotNil(controller.customIcon)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: iconURL.path))
+    }
+
+    func test_removeTreatsAnAlreadyMissingFileAsRemoved() throws {
+        let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
+        let iconURL = directory.appendingPathComponent("CustomAppIcon.png")
+        let controller = AppIconController(suggestionSettings: settings, customIconURL: iconURL)
+        let sourceURL = directory.appendingPathComponent("source.png")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try XCTUnwrap(AppIconController.squarePNGData(from: makeImage(width: 40, height: 40), pixelSize: 40))
+            .write(to: sourceURL)
+        try controller.importCustomIcon(from: sourceURL)
+        try FileManager.default.removeItem(at: iconURL)
+
+        XCTAssertNoThrow(try controller.removeCustomIcon())
+        XCTAssertEqual(settings.appIconChoice, .blue)
+        XCTAssertNil(controller.customIcon)
     }
 
     func test_importRejectsAFileThatIsNotAnImage() throws {

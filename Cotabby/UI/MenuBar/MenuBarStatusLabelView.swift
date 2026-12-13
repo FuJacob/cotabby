@@ -29,9 +29,7 @@ struct MenuBarStatusLabelView: View {
                let label = WordCountFormatter.compactLabel(
                    for: suggestionCoordinator.acceptedWordCount(
                        for: suggestionSettings.menuBarWordCountPeriod,
-                       // Reading `currentDate` ties this label to the day-change refresh below;
-                       // `max` with now keeps the count right even if a notification was missed.
-                       at: max(currentDate, Date())
+                       at: countDate
                    )
                ) {
                 Text(label)
@@ -46,9 +44,18 @@ struct MenuBarStatusLabelView: View {
         }
     }
 
-    /// The date the period counts are read against. Kept as state only so the day-change
-    /// notification above can invalidate the view; acceptances redraw through the coordinator.
+    /// Bumped by the day-change notification above. Kept as state only to invalidate the view;
+    /// acceptances redraw through the coordinator.
     @State private var currentDate = Date()
+
+    /// The date the period counts are read against: always the real clock. Reading `currentDate`
+    /// first registers the day-change dependency, but its value is not used, because it can be
+    /// *later* than now after the clock is set back, and the coordinator records new words under
+    /// the clock's actual day.
+    private var countDate: Date {
+        _ = currentDate
+        return Date()
+    }
 
     /// VoiceOver needs the persistent global disable state distinguished from a temporary pause.
     /// Global disable takes precedence when both states are present because it remains in effect

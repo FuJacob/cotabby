@@ -13,7 +13,7 @@ struct IconAndMenuBarSection: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     @ObservedObject var appIconController: AppIconController
 
-    @State private var importError: String?
+    @State private var iconError: String?
 
     /// Five glyph tiles per row keeps the grid inside the form's value column at the window's
     /// minimum width.
@@ -30,15 +30,15 @@ struct IconAndMenuBarSection: View {
                     }
                     HStack(spacing: 8) {
                         if appIconController.customIcon != nil {
-                            Button("Remove Custom") { appIconController.removeCustomIcon() }
+                            Button("Remove Custom") { removeCustomIcon() }
                         }
                         Button(appIconController.customIcon == nil ? "Choose Image…" : "Replace Image…") {
                             chooseCustomIcon()
                         }
                     }
                     .controlSize(.small)
-                    if let importError {
-                        Text(importError)
+                    if let iconError {
+                        Text(iconError)
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
@@ -125,7 +125,7 @@ struct IconAndMenuBarSection: View {
                         Image(nsImage: image)
                             .resizable()
                             .interpolation(.high)
-                            .aspectRatio(contentMode: .fit)
+                            .scaledToFit()
                     } else {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3]))
@@ -160,9 +160,18 @@ struct IconAndMenuBarSection: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try appIconController.importCustomIcon(from: url)
-            importError = nil
+            iconError = nil
         } catch {
-            importError = "That file couldn't be used as an icon."
+            iconError = "That file couldn't be used as an icon."
+        }
+    }
+
+    private func removeCustomIcon() {
+        do {
+            try appIconController.removeCustomIcon()
+            iconError = nil
+        } catch {
+            iconError = "The custom image couldn't be removed."
         }
     }
 

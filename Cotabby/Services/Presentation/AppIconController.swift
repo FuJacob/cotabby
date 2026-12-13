@@ -85,8 +85,16 @@ final class AppIconController: ObservableObject {
     }
 
     /// Deletes the imported picture and falls back to the default Blue icon if it was in use.
-    func removeCustomIcon() {
-        try? fileManager.removeItem(at: customIconURL)
+    /// Throws, leaving the picture and the choice untouched, when the file exists but cannot be
+    /// deleted: clearing the state anyway would make Remove look successful while the file stayed
+    /// behind and came back as the Custom option on the next launch. A file that is already gone
+    /// counts as removed.
+    func removeCustomIcon() throws {
+        do {
+            try fileManager.removeItem(at: customIconURL)
+        } catch CocoaError.fileNoSuchFile {
+            // Already absent (say, deleted by hand): nothing left to remove.
+        }
         customIcon = nil
         if suggestionSettings.appIconChoice == .custom {
             suggestionSettings.setAppIconChoice(.blue)
