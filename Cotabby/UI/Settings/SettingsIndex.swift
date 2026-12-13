@@ -35,6 +35,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case showFieldIndicator
     case showWordCount
     case showMenuBarIcon
+    case appIcon
+    case menuBarIcon
     case showKeyHint
     case ghostTextColor
     case ghostTextStyle
@@ -134,8 +136,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .streamWhileGenerating: return "Stream Suggestions While Generating"
         case .fadeInSuggestions: return "Fade In Suggestions"
         case .showFieldIndicator: return "Show Field Indicator"
-        case .showWordCount: return "Show Word Count in Menu Bar"
+        case .showWordCount: return "Word Count in Menu Bar"
         case .showMenuBarIcon: return "Show Cotabby in Menu Bar"
+        case .appIcon: return "App Icon"
+        case .menuBarIcon: return "Menu Bar Icon"
         case .showKeyHint: return "Show Accept-Key Hint"
         case .ghostTextColor: return "Ghost Text Color"
         case .ghostTextStyle: return "Ghost Text Style"
@@ -226,6 +230,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .showFieldIndicator: return "dot.viewfinder"
         case .showWordCount: return "number"
         case .showMenuBarIcon: return "menubar.rectangle"
+        case .appIcon: return "app.badge"
+        case .menuBarIcon: return "menubar.arrow.up.rectangle"
         case .showKeyHint: return "keyboard"
         case .ghostTextColor: return "paintpalette"
         case .ghostTextStyle: return "bold.italic.underline"
@@ -301,7 +307,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .inlineMacros, .onboarding, .resetAllSettings:
             return .general
         case .suggestionDisplay, .streamWhileGenerating, .fadeInSuggestions, .showFieldIndicator,
-             .showWordCount, .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle,
+             .showWordCount, .showMenuBarIcon, .appIcon, .menuBarIcon, .showKeyHint, .ghostTextColor,
+             .ghostTextStyle,
              .ghostTextOpacity, .matchHostTextSize, .ghostTextSize, .ghostTextSizeFloor, .ghostTextSizeCeiling:
             return .appearance
         case .emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
@@ -356,7 +363,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .streamWhileGenerating: return "Reveal ghost text token by token as the model writes."
         case .fadeInSuggestions: return "Fade new suggestions in smoothly instead of all at once."
         case .showFieldIndicator: return "Show a small icon when a field is ready for suggestions."
-        case .showWordCount: return "Count accepted words next to the menu bar icon."
+        case .showWordCount: return "Show today's, this week's, or all-time accepted words in the menu bar."
+        case .appIcon: return "Pick a bundled app icon or use your own image."
+        case .menuBarIcon: return "Choose the cat or paw symbol shown in the menu bar."
         case .showMenuBarIcon: return "Hide menu bar clutter while Cotabby keeps running."
         case .showKeyHint: return "Show the accept-key badge beside the ghost text."
         case .ghostTextColor: return "Pick the color of the inline suggestion."
@@ -493,7 +502,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "show", "hide"]
         case .showWordCount:
             return ["word count", "words", "menu bar", "menubar", "stats", "counter",
-                    "statistics", "show count"]
+                    "statistics", "show count", "today", "week", "daily", "weekly", "all time"]
+        case .appIcon:
+            return ["app icon", "dock", "dock icon", "custom icon", "upload", "image", "logo",
+                    "change icon", "app switcher"]
+        case .menuBarIcon:
+            return ["menu bar icon", "status icon", "glyph", "symbol", "paw", "cat", "tray icon",
+                    "menubar"]
         case .showMenuBarIcon:
             return ["menu bar", "menubar", "status item", "icon", "hide", "hidden",
                     "clutter", "launch", "reopen", "settings"]

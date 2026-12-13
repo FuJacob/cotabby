@@ -13,7 +13,7 @@ struct MenuBarStatusLabelView: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            Image("MenuBarCatIcon")
+            Image(suggestionSettings.menuBarGlyph.assetName)
                 .renderingMode(.template)
                 // Match the asset's 18-point canvas so macOS uses its native 1x/2x strokes.
                 .frame(width: 18, height: 18)
@@ -27,13 +27,28 @@ struct MenuBarStatusLabelView: View {
 
             if suggestionSettings.isMenuBarWordCountVisible,
                let label = WordCountFormatter.compactLabel(
-                   for: suggestionCoordinator.totalTabAcceptedWordCount
+                   for: suggestionCoordinator.acceptedWordCount(
+                       for: suggestionSettings.menuBarWordCountPeriod,
+                       // Reading `currentDate` ties this label to the day-change refresh below;
+                       // `max` with now keeps the count right even if a notification was missed.
+                       at: max(currentDate, Date())
+                   )
                ) {
                 Text(label)
                     .font(.system(size: 10, weight: .medium).monospacedDigit())
             }
         }
+        // Today and This Week roll over at midnight with no word accepted to trigger a redraw.
+        // The system posts this notification when the calendar day changes (including after
+        // sleep and time-zone changes), so the label re-reads the tally then.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            currentDate = Date()
+        }
     }
+
+    /// The date the period counts are read against. Kept as state only so the day-change
+    /// notification above can invalidate the view; acceptances redraw through the coordinator.
+    @State private var currentDate = Date()
 
     /// VoiceOver needs the persistent global disable state distinguished from a temporary pause.
     /// Global disable takes precedence when both states are present because it remains in effect

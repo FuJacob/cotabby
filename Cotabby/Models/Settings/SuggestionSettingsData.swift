@@ -97,6 +97,12 @@ struct SuggestionPresentationSettings: Equatable {
     /// Draws the ghost at exactly the size measured for the host's own text, so the size multiplier
     /// and the floor/ceiling above are not applied. Off by default, which keeps the user's tuning.
     var matchesHostTextSize: Bool = false
+    /// Which period the menu bar word count covers when it is visible.
+    var menuBarWordCountPeriod: MenuBarWordCountPeriod = .allTime
+    /// Which template glyph the status item draws.
+    var menuBarGlyph: MenuBarGlyph = .classic
+    /// Which picture the running app uses as its Dock and app-switcher icon.
+    var appIconChoice: AppIconChoice = .standard
     /// UI-only developer preference. Release builds ignore it; it never enters inference snapshots.
     var showDevelopmentDebugOverlays: Bool = false
 }
@@ -254,6 +260,12 @@ extension SuggestionSettingsData {
     var isMenuBarIconVisible: Bool { presentation.isMenuBarIconVisible }
 
     var isMenuBarWordCountVisible: Bool { presentation.isMenuBarWordCountVisible }
+
+    var menuBarWordCountPeriod: MenuBarWordCountPeriod { presentation.menuBarWordCountPeriod }
+
+    var menuBarGlyph: MenuBarGlyph { presentation.menuBarGlyph }
+
+    var appIconChoice: AppIconChoice { presentation.appIconChoice }
 
     var mirrorPreference: MirrorPreference { presentation.mirrorPreference }
 

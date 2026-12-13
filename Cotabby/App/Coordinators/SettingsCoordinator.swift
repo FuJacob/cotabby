@@ -26,6 +26,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
     private let onShowWelcome: () -> Void
     private let clearEmojiHistory: () -> Void
     private let typingHistoryStore: TypingHistoryStore
+    private let appIconController: AppIconController
 
     private var settingsWindowController: NSWindowController?
 
@@ -51,7 +52,8 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         systemMetricsStore: SystemMetricsStore,
         onShowWelcome: @escaping () -> Void,
         clearEmojiHistory: @escaping () -> Void,
-        typingHistoryStore: TypingHistoryStore
+        typingHistoryStore: TypingHistoryStore,
+        appIconController: AppIconController
     ) {
         self.appUpdateManager = appUpdateManager
         self.permissionManager = permissionManager
@@ -68,6 +70,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         self.onShowWelcome = onShowWelcome
         self.clearEmojiHistory = clearEmojiHistory
         self.typingHistoryStore = typingHistoryStore
+        self.appIconController = appIconController
     }
 
     /// Shows the settings window, reusing the existing instance if it is already open.
@@ -104,6 +107,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
                     onShowWelcome: onShowWelcome,
                     clearEmojiHistory: clearEmojiHistory,
                     typingHistoryStore: typingHistoryStore,
+                    appIconController: appIconController,
                     onQuit: { NSApplication.shared.terminate(nil) }
                 )
             )

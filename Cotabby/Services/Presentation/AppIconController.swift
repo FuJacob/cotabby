@@ -1,0 +1,159 @@
+import AppKit
+import Combine
+
+/// File overview:
+/// Applies the user's app icon choice to the running process and owns the imported custom image.
+///
+/// `NSApplication.applicationIconImage` changes the icon the Dock, the app switcher, and alerts show
+/// while Cotabby runs. It does not touch the bundle on disk, so the code signature, Sparkle updates,
+/// and the Finder icon are unaffected, and choosing Default simply hands the bundle icon back. Cotabby
+/// is an accessory app most of the time, so the effect is visible whenever Settings brings it into
+/// the Dock.
+///
+/// This is its own service, rather than code in the settings pane, because it has side effects (it
+/// writes a file and mutates `NSApp`) and must run at launch, before any Settings view exists.
+/// `CotabbyAppEnvironment` creates the single instance; the settings pane observes it to preview
+/// the custom image and to import or remove one. The choice itself lives in
+/// `SuggestionSettingsModel` so it resets with every other setting.
+@MainActor
+final class AppIconController: ObservableObject {
+    /// The imported image, or nil when none has been imported. Published so the settings pane can
+    /// show it as the Custom option's thumbnail.
+    @Published private(set) var customIcon: NSImage?
+
+    private let suggestionSettings: SuggestionSettingsModel
+    private let customIconURL: URL
+    private let fileManager: FileManager
+    private var cancellables = Set<AnyCancellable>()
+
+    /// Imported pictures are redrawn into a square of this size: large enough for the biggest Dock
+    /// icon on a Retina screen, small enough that the stored PNG stays a few hundred kilobytes.
+    static let customIconPixelSize = 1024
+
+    init(
+        suggestionSettings: SuggestionSettingsModel,
+        customIconURL: URL = AppIconController.standardCustomIconURL(),
+        fileManager: FileManager = .default
+    ) {
+        self.suggestionSettings = suggestionSettings
+        self.customIconURL = customIconURL
+        self.fileManager = fileManager
+        customIcon = NSImage(contentsOf: customIconURL)
+    }
+
+    /// Applies the stored choice now and follows later changes. Called once from
+    /// `AppDelegate.applicationDidFinishLaunching`, so unit-test hosts never touch the Dock icon.
+    func start() {
+        // `@Published` emits the new value before the property changes, so use the emitted value.
+        suggestionSettings.$appIconChoice
+            .removeDuplicates()
+            .sink { [weak self] choice in
+                self?.apply(choice)
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Copies `sourceURL` into Application Support as a square PNG and switches to it.
+    /// Throws when the file is not an image AppKit can read.
+    func importCustomIcon(from sourceURL: URL) throws {
+        guard let source = NSImage(contentsOf: sourceURL),
+              let png = Self.squarePNGData(from: source, pixelSize: Self.customIconPixelSize)
+        else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+
+        try fileManager.createDirectory(
+            at: customIconURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try png.write(to: customIconURL, options: .atomic)
+        customIcon = NSImage(data: png)
+
+        if suggestionSettings.appIconChoice == .custom {
+            // The choice did not change, so the publisher will not fire; apply the new picture here.
+            apply(.custom)
+        } else {
+            suggestionSettings.setAppIconChoice(.custom)
+        }
+    }
+
+    /// Deletes the imported picture and falls back to the default icon if it was in use.
+    func removeCustomIcon() {
+        try? fileManager.removeItem(at: customIconURL)
+        customIcon = nil
+        if suggestionSettings.appIconChoice == .custom {
+            suggestionSettings.setAppIconChoice(.standard)
+        }
+    }
+
+    /// The image the given choice resolves to, or nil for the bundle icon. Also used by the settings
+    /// pane for thumbnails, so the preview and the Dock always agree.
+    func image(for choice: AppIconChoice) -> NSImage? {
+        switch choice {
+        case .standard:
+            return nil
+        case .custom:
+            return customIcon
+        case .classic, .blue, .red:
+            return choice.assetName.flatMap { NSImage(named: $0) }
+        }
+    }
+
+    private func apply(_ choice: AppIconChoice) {
+        // Assigning nil restores the icon from the bundle. A missing custom file lands here too,
+        // so a deleted Application Support folder degrades to the default instead of a blank icon.
+        NSApp.applicationIconImage = image(for: choice)
+    }
+
+    /// `Application Support/<app name>/CustomAppIcon.png`. Keyed by bundle name, like the typing
+    /// history vault, so the release and Dev builds keep separate pictures.
+    nonisolated static func standardCustomIconURL(bundle: Bundle = .main) -> URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let appName = (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? "Cotabby"
+        return support.appendingPathComponent(appName).appendingPathComponent("CustomAppIcon.png")
+    }
+
+    /// Redraws `image` aspect-fit and centred into a transparent square bitmap. Drawing through a
+    /// fresh `NSBitmapImageRep` normalises every input (HEIC, multi-representation ICNS, odd DPI)
+    /// into one predictable PNG, and keeps a non-square picture from being stretched in the Dock.
+    static func squarePNGData(from image: NSImage, pixelSize: Int) -> Data? {
+        guard image.size.width > 0, image.size.height > 0,
+              let rep = NSBitmapImageRep(
+                  bitmapDataPlanes: nil,
+                  pixelsWide: pixelSize,
+                  pixelsHigh: pixelSize,
+                  bitsPerSample: 8,
+                  samplesPerPixel: 4,
+                  hasAlpha: true,
+                  isPlanar: false,
+                  colorSpaceName: .deviceRGB,
+                  bytesPerRow: 0,
+                  bitsPerPixel: 0
+              )
+        else {
+            return nil
+        }
+        rep.size = NSSize(width: pixelSize, height: pixelSize)
+
+        let side = CGFloat(pixelSize)
+        let scale = min(side / image.size.width, side / image.size.height)
+        let drawSize = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+        let drawRect = NSRect(
+            x: (side - drawSize.width) / 2,
+            y: (side - drawSize.height) / 2,
+            width: drawSize.width,
+            height: drawSize.height
+        )
+
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.current = context
+        context.imageInterpolation = .high
+        image.draw(in: drawRect, from: .zero, operation: .copy, fraction: 1)
+        context.flushGraphics()
+
+        return rep.representation(using: .png, properties: [:])
+    }
+}

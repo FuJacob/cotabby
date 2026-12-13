@@ -779,6 +779,19 @@ extension SuggestionCoordinator {
 
         totalTabAcceptedWordCount += acceptedWordCount
         userDefaults.set(totalTabAcceptedWordCount, forKey: Self.totalTabAcceptedWordCountDefaultsKey)
+        acceptedWordTally.record(acceptedWordCount, at: Date())
+        userDefaults.set(acceptedWordTally.dailyCounts, forKey: Self.acceptedWordCountsByDayDefaultsKey)
+    }
+
+    /// The number the menu bar shows for `period`. Today and this week read the per-day tally;
+    /// all time keeps reading the original total, which also covers words accepted before the
+    /// tally existed.
+    func acceptedWordCount(for period: MenuBarWordCountPeriod, at date: Date = Date()) -> Int {
+        switch period {
+        case .today: return acceptedWordTally.count(onDayOf: date)
+        case .thisWeek: return acceptedWordTally.count(inWeekOf: date)
+        case .allTime: return totalTabAcceptedWordCount
+        }
     }
 
     /// Gives the host app ~30ms to process the synthetic keystroke, then forces an AX snapshot
