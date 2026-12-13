@@ -109,3 +109,95 @@ final class TurkishMacedonianDictionaryTests: XCTestCase {
         XCTAssertEqual(index.candidates(for: "İsta").map(\.word), ["istanbul", "istasyon"])
     }
 }
+
+/// Ukrainian: the bundled list, Ukrainian/Russian/Macedonian selection, and apostrophe folding.
+final class UkrainianDictionaryTests: XCTestCase {
+    private let resolver = SpellingLanguageResolver()
+
+    func test_bundledListStartsWithCommonWordsAndKeepsApostropheWords() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: SpellingDictionaryLanguage.ukrainian.resourceName,
+                                                withExtension: "txt"))
+        let words = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+            .map { String($0.split(separator: " ")[0]) }
+        XCTAssertEqual(words.prefix(3), ["в", "на", "не"])
+        XCTAssertTrue(words.contains("п'ять"))
+        XCTAssertFalse(words.contains { $0.contains("\u{2019}") || $0.contains("\u{02BC}") },
+                       "apostrophes are stored only in their ASCII form")
+    }
+
+    func test_ukrainianOnlyLettersSelectUkrainianOverRussian() {
+        XCTAssertEqual(
+            resolver.resolve(precedingText: "Я їду додому, бо там є гарний ", currentWord: "кафк",
+                             enabledLanguages: [.russian, .ukrainian]),
+            .ukrainian
+        )
+    }
+
+    func test_russianOnlyLettersSelectRussianOverUkrainian() {
+        XCTAssertEqual(
+            resolver.resolve(precedingText: "Мы были в этом городе и ", currentWord: "видели",
+                             enabledLanguages: [.russian, .ukrainian]),
+            .russian
+        )
+    }
+
+    /// й, щ, ь, ю, я exist in both Russian and Ukrainian, so between those two they must not decide;
+    /// the nearest letter only one of them has does.
+    func test_lettersSharedByRussianAndUkrainianDoNotDecide() {
+        XCTAssertEqual(
+            resolver.resolve(precedingText: "Ще одна історія про мою сім'ю ", currentWord: "якаа",
+                             enabledLanguages: [.russian, .ukrainian]),
+            .ukrainian
+        )
+        XCTAssertNil(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "щастя моя", enabledLanguages: [.russian, .ukrainian])
+        )
+    }
+
+    func test_theMostRecentCyrillicMarkerDecidesAcrossAllThreeCyrillicDictionaries() {
+        let languages: [SpellingDictionaryLanguage] = [.russian, .ukrainian, .macedonian]
+        XCTAssertEqual(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Мы были там. Я їду ", enabledLanguages: languages),
+            .ukrainian
+        )
+        XCTAssertEqual(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Я їду. Ќе дојдам ", enabledLanguages: languages),
+            .macedonian
+        )
+        XCTAssertEqual(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Я їду. Мы были ", enabledLanguages: languages),
+            .russian
+        )
+    }
+
+    func test_ukrainianLettersAreIgnoredWhenUkrainianIsNotEnabled() {
+        XCTAssertNil(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Я їду додому", enabledLanguages: [.russian, .english])
+        )
+    }
+
+    func test_anyTypedApostropheMatchesTheStoredWordWithoutACorrection() {
+        let corrector = SymSpellCorrector(preloadLanguage: nil)
+        corrector.loadForTesting(contents: "м'ясо 500\nмісто 400\n", language: .ukrainian)
+
+        XCTAssertNil(corrector.bestCorrection(for: "м'ясо", language: .ukrainian))
+        XCTAssertNil(corrector.bestCorrection(for: "м\u{2019}ясо", language: .ukrainian))
+        XCTAssertNil(corrector.bestCorrection(for: "м\u{02BC}ясо", language: .ukrainian))
+    }
+
+    func test_correctionKeepsTheApostropheTheUserTyped() {
+        let corrector = SymSpellCorrector(preloadLanguage: nil)
+        corrector.loadForTesting(contents: "м'ясо 500\nп'ять 300\n", language: .ukrainian)
+
+        XCTAssertEqual(corrector.bestCorrection(for: "м\u{02BC}ясл", language: .ukrainian), "м\u{02BC}ясо")
+        XCTAssertEqual(corrector.bestCorrection(for: "М\u{2019}ясл", language: .ukrainian), "М\u{2019}ясо")
+        XCTAssertEqual(corrector.bestCorrection(for: "мясо", language: .ukrainian), "м'ясо",
+                       "a typo with no apostrophe gets the dictionary's ASCII form")
+    }
+
+    func test_apostropheHelperFoldsAndRestoresEveryVariant() {
+        XCTAssertEqual(SpellingApostrophe.folded("сім\u{02BC}я сім\u{2019}я"), "сім'я сім'я")
+        XCTAssertEqual(SpellingApostrophe.restoring(styleOf: "п\u{02BC}ть", in: "п'ять"), "п\u{02BC}ять")
+        XCTAssertEqual(SpellingApostrophe.restoring(styleOf: "пять", in: "п'ять"), "п'ять")
+    }
+}

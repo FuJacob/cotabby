@@ -103,6 +103,11 @@ the same way from OpenSubtitles 2018 word frequencies published by `hermitdave/F
 (Turkish: MIT; Macedonian: GPL-3.0-or-later). Pinned commits, hashes, and the build script are listed
 in `Cotabby/Resources/SpellingDictionaries/NOTICE.md`.
 
+Ukrainian (`uk-100k.txt`) is not a SymSpell file either. It was built by the same script from the
+`wordfreq` 3.1.1 Ukrainian word frequencies (https://github.com/rspeer/wordfreq, data licensed
+CC BY-SA 4.0) filtered through the Ukrainian Hunspell dictionary in `wooorm/dictionaries`
+(from `brown-uk/dict_uk`, GPL-3.0). Details are in the same NOTICE.
+
 Chinese is intentionally not bundled: SymSpell's generation notes do not identify
 the source word list and license for that file, and Cotabby's current typo gate does
 not yet provide reliable word segmentation for languages without whitespace.

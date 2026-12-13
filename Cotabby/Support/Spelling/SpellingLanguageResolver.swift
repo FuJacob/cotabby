@@ -60,29 +60,45 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         return best.key
     }
 
-    /// Macedonian and Russian share the Cyrillic script, and Natural Language has no Macedonian model
-    /// (it labels Macedonian text Bulgarian). Letters that exist in only one of the two alphabets
-    /// settle it without guessing: ѓ ќ ѕ ј љ њ џ are Macedonian, ы э ё щ ъ й are Russian. Only used
-    /// when Macedonian is enabled, so every other combination keeps its existing detection.
+    /// Russian, Ukrainian, and Macedonian share the Cyrillic script, and Natural Language confuses
+    /// them on short samples (it has no Macedonian model at all and labels Macedonian text
+    /// Bulgarian). Letters that only some of these alphabets have settle it without guessing:
+    /// і ї є ґ are Ukrainian, ы э ё ъ are Russian, ѓ ќ ѕ ј љ њ џ are Macedonian, and й щ ь ю я
+    /// rule out Macedonian. A letter decides when exactly one enabled Cyrillic dictionary has it.
+    /// Letters every bundled Cyrillic alphabet shares (а, и, о, ...) never decide, so with
+    /// Ukrainian or Macedonian enabled beside a Latin-script language only their distinctive letters
+    /// short-circuit detection. Only used when Macedonian or Ukrainian is enabled, so every other
+    /// combination keeps its existing Natural Language detection.
     ///
     /// The letter closest to the caret decides. The sample spans up to 800 characters, so a
-    /// Macedonian sentence followed by Russian prose holds both sets; the word being typed belongs to
+    /// Ukrainian sentence followed by Russian prose holds both sets; the word being typed belongs to
     /// the text around it, not to whichever language merely appeared somewhere earlier.
     static func cyrillicLanguageByLetters(
         in sample: String,
         enabledLanguages: [SpellingDictionaryLanguage]
     ) -> SpellingDictionaryLanguage? {
-        guard enabledLanguages.contains(.macedonian) else { return nil }
-        let russianEnabled = enabledLanguages.contains(.russian)
-        for character in sample.lowercased().reversed() {
-            if macedonianOnlyLetters.contains(character) { return .macedonian }
-            if russianEnabled, russianOnlyLetters.contains(character) { return .russian }
+        guard enabledLanguages.contains(.macedonian) || enabledLanguages.contains(.ukrainian) else {
+            return nil
+        }
+        let enabledAlphabets = cyrillicAlphabets.filter { enabledLanguages.contains($0.key) }
+        for character in sample.lowercased().reversed() where !sharedCyrillicLetters.contains(character) {
+            let owners = enabledAlphabets.filter { $0.value.contains(character) }
+            if owners.count == 1, let owner = owners.first {
+                return owner.key
+            }
         }
         return nil
     }
 
-    private static let macedonianOnlyLetters: Set<Character> = ["ѓ", "ќ", "ѕ", "ј", "љ", "њ", "џ"]
-    private static let russianOnlyLetters: Set<Character> = ["ы", "э", "ё", "щ", "ъ", "й"]
+    private static let cyrillicAlphabets: [SpellingDictionaryLanguage: Set<Character>] = [
+        .russian: Set("абвгдеёжзийклмнопрстуфхцчшщъыьэюя"),
+        .ukrainian: Set("абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"),
+        .macedonian: Set("абвгдѓежзѕијклљмнњопрстќуфхцчџш")
+    ]
+
+    /// Letters in every bundled Cyrillic alphabet carry no signal about which one is being typed.
+    private static let sharedCyrillicLetters: Set<Character> = cyrillicAlphabets.values
+        .reduce(cyrillicAlphabets[.russian] ?? []) { $0.intersection($1) }
 
     /// Removes the known typo from the end so a malformed current word cannot outweigh the valid
     /// sentence before it. When no earlier context exists, the word itself remains useful for
@@ -112,6 +128,7 @@ nonisolated private extension SpellingDictionaryLanguage {
         case .italian: return .italian
         case .russian: return .russian
         case .turkish: return .turkish
+        case .ukrainian: return .ukrainian
         // Natural Language has no Macedonian model and reports Macedonian text as Bulgarian, so
         // Bulgarian stands in for it when Macedonian competes with other enabled dictionaries.
         case .macedonian: return .bulgarian
