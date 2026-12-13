@@ -186,6 +186,30 @@ final class UkrainianDictionaryTests: XCTestCase {
                        [.english, .russian, .ukrainian], "a word without letters gives no evidence")
     }
 
+    /// Hebrew is its own script, not "not Cyrillic": a Latin word never goes to the Hebrew list
+    /// and a Hebrew word never to a Latin one.
+    func test_latinHebrewAndCyrillicDictionariesAreSeparateScripts() {
+        let all: [SpellingDictionaryLanguage] = [.english, .hebrew, .russian]
+        XCTAssertEqual(SpellingLanguageResolver.languages(all, matchingScriptOf: "tomorow"), [.english])
+        XCTAssertEqual(SpellingLanguageResolver.languages(all, matchingScriptOf: "שלום"), [.hebrew])
+        XCTAssertEqual(SpellingLanguageResolver.languages(all, matchingScriptOf: "привет"), [.russian])
+        XCTAssertNil(SpellingLanguageResolver().resolve(precedingText: "שלום tomorow", currentWord: "tomorow",
+                                                        enabledLanguages: [.hebrew, .russian]))
+        XCTAssertNil(SpellingLanguageResolver().resolve(precedingText: "Hello שלום", currentWord: "שלום",
+                                                        enabledLanguages: [.english, .russian]))
+    }
+
+    /// A decomposed ї (і + U+0308) is the same Ukrainian letter as the composed one.
+    func test_decomposedCyrillicLettersCountAsCyrillic() {
+        let decomposed = "\u{0456}\u{0308}\u{0456}\u{0308}"
+        for word in ["її", decomposed] {
+            XCTAssertEqual(SpellingLanguageResolver().resolve(precedingText: "Hello. " + word, currentWord: word,
+                                                              enabledLanguages: [.english, .ukrainian]), .ukrainian)
+        }
+        XCTAssertEqual(SpellingLanguageResolver.cyrillicLanguageByLetters(
+            in: "Я \u{0456}\u{0308}ду ", currentWord: decomposed, enabledLanguages: [.russian, .ukrainian]), .ukrainian)
+    }
+
     /// Nearer letters rule dictionaries out for good: щ and я are not Macedonian, so an earlier
     /// Macedonian ј cannot select Macedonian for the word after them.
     func test_nearerLettersExcludeADictionaryAnEarlierLetterWouldPick() {

@@ -93,14 +93,16 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         enabledLanguages: [SpellingDictionaryLanguage]
     ) -> SpellingDictionaryLanguage? {
         guard enabledLanguages.contains(.macedonian) || enabledLanguages.contains(.ukrainian),
-              !currentWord.contains(where: isNonCyrillicLetter) else {
+              !currentWord.precomposedStringWithCanonicalMapping.contains(where: isNonCyrillicLetter) else {
             return nil
         }
         let enabledAlphabets = cyrillicAlphabets.filter { enabledLanguages.contains($0.key) }
         // Nearer letters narrow the field and later (earlier-typed) letters only choose within it:
         // in `Ќе дојдам. Щастя`, щ and я rule out Macedonian, so the earlier ј cannot pick it back.
         var possible = Set(enabledAlphabets.keys)
-        for character in sample.lowercased().reversed() where !sharedCyrillicLetters.contains(character) {
+        // Composed form, so a decomposed ї (і + U+0308) matches the alphabet's ї.
+        let letters = sample.precomposedStringWithCanonicalMapping.lowercased()
+        for character in letters.reversed() where !sharedCyrillicLetters.contains(character) {
             if isNonCyrillicLetter(character) {
                 return nil
             }
@@ -115,17 +117,18 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         return nil
     }
 
-    /// Keeps the dictionaries whose script can spell `word`: only Cyrillic ones for a Cyrillic word,
-    /// none of them for a word in another script. A word with no letters, or with letters from both,
-    /// gives no evidence and leaves the list unchanged.
+    /// Keeps the dictionaries whose script can spell `word`: Cyrillic ones for a Cyrillic word,
+    /// Hebrew for a Hebrew word, Latin-script ones for a Latin word, and none when no enabled
+    /// dictionary uses the word's script. A word with no letters, letters from several scripts, or
+    /// a script no bundled dictionary uses gives no evidence and leaves the list unchanged.
     static func languages(
         _ enabledLanguages: [SpellingDictionaryLanguage], matchingScriptOf word: String
     ) -> [SpellingDictionaryLanguage] {
-        let letters = word.filter { $0.isLetter && !SpellingApostrophe.variants.contains($0) }
-        guard !letters.isEmpty else { return enabledLanguages }
-        let isCyrillicWord = !letters.contains(where: isNonCyrillicLetter)
-        guard isCyrillicWord || letters.allSatisfy(isNonCyrillicLetter) else { return enabledLanguages }
-        return enabledLanguages.filter { (cyrillicAlphabets[$0] != nil) == isCyrillicWord }
+        let scripts = Set(word.precomposedStringWithCanonicalMapping
+            .filter { $0.isLetter && !SpellingApostrophe.variants.contains($0) }
+            .map(DictionaryScript.init))
+        guard scripts.count == 1, let script = scripts.first, script != .other else { return enabledLanguages }
+        return enabledLanguages.filter { $0.dictionaryScript == script }
     }
 
     private static let cyrillicAlphabets: [SpellingDictionaryLanguage: Set<Character>] = [
@@ -135,9 +138,10 @@ nonisolated struct SpellingLanguageResolver: Sendable {
     ]
 
     /// Apostrophe variants are skipped: Swift counts ʼ as a letter, and Ukrainian writes it mid-word.
+    /// The script comes from the base letter, so a decomposed ї (і + U+0308) is still Cyrillic.
     private static func isNonCyrillicLetter(_ character: Character) -> Bool {
         guard character.isLetter, !SpellingApostrophe.variants.contains(character) else { return false }
-        return !character.unicodeScalars.allSatisfy { (0x0400...0x04FF).contains($0.value) }
+        return DictionaryScript(character) != .cyrillic
     }
 
     /// Letters in every bundled Cyrillic alphabet carry no signal about which one is being typed.
@@ -158,6 +162,33 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         let trimmedContext = contextWithoutWord.trimmingCharacters(in: .whitespacesAndNewlines)
         let source = trimmedContext.isEmpty ? currentWord : trimmedContext
         return String(source.suffix(maximumContextCharacters))
+    }
+}
+
+/// The writing system a bundled dictionary's words use. Only scripts with a bundled dictionary are
+/// named; a letter from any other script is `.other` and never rules a dictionary out.
+nonisolated enum DictionaryScript: Equatable, Hashable {
+    case latin, cyrillic, hebrew, other
+
+    /// Judged by the character's first scalar, its base letter: combining marks such as the U+0308
+    /// in a decomposed ї belong to no script of their own.
+    init(_ character: Character) {
+        switch character.unicodeScalars.first?.value ?? 0 {
+        case 0x0041...0x024F, 0x1E00...0x1EFF: self = .latin
+        case 0x0400...0x052F: self = .cyrillic
+        case 0x0590...0x05FF, 0xFB1D...0xFB4F: self = .hebrew
+        default: self = .other
+        }
+    }
+}
+
+nonisolated extension SpellingDictionaryLanguage {
+    var dictionaryScript: DictionaryScript {
+        switch self {
+        case .english, .german, .spanish, .french, .italian, .turkish: return .latin
+        case .russian, .ukrainian, .macedonian: return .cyrillic
+        case .hebrew: return .hebrew
+        }
     }
 }
 
