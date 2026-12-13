@@ -170,6 +170,33 @@ final class UkrainianDictionaryTests: XCTestCase {
         )
     }
 
+    /// The word being typed decides the script: a Latin typo after a Ukrainian sentence goes to a
+    /// Latin dictionary, and a Cyrillic word after English text to a Cyrillic one, even though the
+    /// sample Natural Language would read holds only the other language.
+    func test_theWordsScriptRulesOutDictionariesThatCannotSpellIt() {
+        let resolver = SpellingLanguageResolver()
+        XCTAssertEqual(resolver.resolve(precedingText: "Я їду додому tomorow", currentWord: "tomorow",
+                                        enabledLanguages: [.english, .ukrainian]), .english)
+        XCTAssertEqual(resolver.resolve(precedingText: "See you there. Пʼять", currentWord: "Пʼять",
+                                        enabledLanguages: [.english, .ukrainian]), .ukrainian)
+        XCTAssertNil(resolver.resolve(precedingText: "Я їду додому tomorow", currentWord: "tomorow",
+                                      enabledLanguages: [.russian, .ukrainian]),
+                     "no enabled dictionary can spell a Latin word, so native spell-check takes it")
+        XCTAssertEqual(SpellingLanguageResolver.languages([.english, .russian, .ukrainian], matchingScriptOf: "123"),
+                       [.english, .russian, .ukrainian], "a word without letters gives no evidence")
+    }
+
+    /// Nearer letters rule dictionaries out for good: щ and я are not Macedonian, so an earlier
+    /// Macedonian ј cannot select Macedonian for the word after them.
+    func test_nearerLettersExcludeADictionaryAnEarlierLetterWouldPick() {
+        let languages: [SpellingDictionaryLanguage] = [.russian, .ukrainian, .macedonian]
+        XCTAssertNil(SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Ќе дојдам. Щастя ", enabledLanguages: languages))
+        XCTAssertEqual(
+            SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Ќе дојдам. Їду, щастя ", enabledLanguages: languages),
+            .ukrainian
+        )
+    }
+
     func test_ukrainianLettersAreIgnoredWhenUkrainianIsNotEnabled() {
         XCTAssertNil(
             SpellingLanguageResolver.cyrillicLanguageByLetters(in: "Я їду додому", enabledLanguages: [.russian, .english])

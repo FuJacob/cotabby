@@ -112,4 +112,15 @@ final class WordPrefixIndexTests: XCTestCase {
         XCTAssertEqual(WordCompletionFallback.suffix(for: "сім", references: ["сім\u{2019}я"], dictionaryCandidates: []),
                        "\u{2019}я", "with no typed apostrophe the document word keeps its own")
     }
+
+    /// Document words reach `suffix` through `referenceWords`, which must keep every apostrophe
+    /// form inside a word rather than splitting сім’я into сім and я.
+    func testReferenceWordsKeepApostrophesInsideWords() {
+        for written in ["сім'я", "сім\u{2019}я", "сім\u{02BC}я"] {
+            let words = WordCompletionFallback.referenceWords(precedingText: "", trailingText: written, glossary: "")
+            XCTAssertEqual(words, [written], written)
+            XCTAssertEqual(WordCompletionFallback.suffix(for: "сім\u{2019}", references: words, dictionaryCandidates: []),
+                           "я", written)
+        }
+    }
 }

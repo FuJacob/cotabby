@@ -29,22 +29,30 @@ nonisolated struct SpellingLanguageResolver: Sendable {
             return enabledLanguages[0]
         }
 
+        // A dictionary in another script cannot hold the word being typed. Without this, a Latin
+        // typo after a Ukrainian sentence reaches Natural Language with only the Ukrainian sentence
+        // as evidence (the typo is left out of the sample) and is sent to the Ukrainian list.
+        let candidates = Self.languages(enabledLanguages, matchingScriptOf: currentWord)
+        if candidates.count <= 1 {
+            return candidates.first
+        }
+
         let sample = Self.contextSample(precedingText: precedingText, currentWord: currentWord)
         guard !sample.isEmpty else {
             return nil
         }
         if let byLetters = Self.cyrillicLanguageByLetters(
-            in: sample, currentWord: currentWord, enabledLanguages: enabledLanguages
+            in: sample, currentWord: currentWord, enabledLanguages: candidates
         ) {
             return byLetters
         }
 
         let recognizer = NLLanguageRecognizer()
-        recognizer.languageConstraints = enabledLanguages.map(\.naturalLanguage)
+        recognizer.languageConstraints = candidates.map(\.naturalLanguage)
         recognizer.processString(sample)
 
-        let hypotheses = recognizer.languageHypotheses(withMaximum: enabledLanguages.count)
-        let supportedScores = Dictionary(uniqueKeysWithValues: enabledLanguages.map {
+        let hypotheses = recognizer.languageHypotheses(withMaximum: candidates.count)
+        let supportedScores = Dictionary(uniqueKeysWithValues: candidates.map {
             ($0, hypotheses[$0.naturalLanguage] ?? 0)
         })
         return Self.confidentLanguage(from: supportedScores)
@@ -89,16 +97,35 @@ nonisolated struct SpellingLanguageResolver: Sendable {
             return nil
         }
         let enabledAlphabets = cyrillicAlphabets.filter { enabledLanguages.contains($0.key) }
+        // Nearer letters narrow the field and later (earlier-typed) letters only choose within it:
+        // in `Ќе дојдам. Щастя`, щ and я rule out Macedonian, so the earlier ј cannot pick it back.
+        var possible = Set(enabledAlphabets.keys)
         for character in sample.lowercased().reversed() where !sharedCyrillicLetters.contains(character) {
             if isNonCyrillicLetter(character) {
                 return nil
             }
-            let owners = enabledAlphabets.filter { $0.value.contains(character) }
-            if owners.count == 1, let owner = owners.first {
-                return owner.key
+            let owners = possible.filter { enabledAlphabets[$0]?.contains(character) == true }
+            // A letter no remaining dictionary has says nothing about which of them is meant.
+            guard !owners.isEmpty else { continue }
+            possible = owners
+            if possible.count == 1 {
+                return possible.first
             }
         }
         return nil
+    }
+
+    /// Keeps the dictionaries whose script can spell `word`: only Cyrillic ones for a Cyrillic word,
+    /// none of them for a word in another script. A word with no letters, or with letters from both,
+    /// gives no evidence and leaves the list unchanged.
+    static func languages(
+        _ enabledLanguages: [SpellingDictionaryLanguage], matchingScriptOf word: String
+    ) -> [SpellingDictionaryLanguage] {
+        let letters = word.filter { $0.isLetter && !SpellingApostrophe.variants.contains($0) }
+        guard !letters.isEmpty else { return enabledLanguages }
+        let isCyrillicWord = !letters.contains(where: isNonCyrillicLetter)
+        guard isCyrillicWord || letters.allSatisfy(isNonCyrillicLetter) else { return enabledLanguages }
+        return enabledLanguages.filter { (cyrillicAlphabets[$0] != nil) == isCyrillicWord }
     }
 
     private static let cyrillicAlphabets: [SpellingDictionaryLanguage: Set<Character>] = [
