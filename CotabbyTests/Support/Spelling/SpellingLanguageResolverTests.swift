@@ -106,3 +106,48 @@ final class SpellingLanguageResolverTests: XCTestCase {
         )
     }
 }
+
+/// The active keyboard layout only breaks ties the text cannot settle.
+final class SpellingLanguageResolverKeyboardLayoutTests: XCTestCase {
+    private let resolver = SpellingLanguageResolver()
+
+    func test_layoutPicksTheDictionaryWhenThereIsNoTextYet() {
+        XCTAssertEqual(
+            resolver.resolve(precedingText: "", currentWord: "", enabledLanguages: [.russian, .ukrainian],
+                             keyboardLanguage: .ukrainian),
+            .ukrainian
+        )
+        XCTAssertNil(resolver.resolve(precedingText: "", currentWord: "", enabledLanguages: [.russian, .ukrainian]))
+    }
+
+    func test_textThatDecidesWinsOverTheLayout() {
+        XCTAssertEqual(
+            resolver.resolve(precedingText: "Мы были в этом городе и ", currentWord: "видели",
+                             enabledLanguages: [.russian, .ukrainian], keyboardLanguage: .ukrainian),
+            .russian
+        )
+    }
+
+    func test_layoutCannotPickADictionaryInAnotherScriptThanTheTypedWord() {
+        XCTAssertEqual(
+            resolver.resolve(precedingText: "", currentWord: "tomorow", enabledLanguages: [.english, .ukrainian],
+                             keyboardLanguage: .ukrainian),
+            .english
+        )
+    }
+
+    func test_layoutForADisabledDictionaryIsIgnored() {
+        XCTAssertNil(
+            resolver.resolve(precedingText: "", currentWord: "", enabledLanguages: [.russian, .macedonian],
+                             keyboardLanguage: .ukrainian)
+        )
+    }
+
+    func test_inputSourceLanguageTagsMapToBundledDictionaries() {
+        XCTAssertEqual(SpellingDictionaryCatalog.language(forInputSourceLanguage: "uk"), .ukrainian)
+        XCTAssertEqual(SpellingDictionaryCatalog.language(forInputSourceLanguage: "en-US"), .english)
+        XCTAssertEqual(SpellingDictionaryCatalog.language(forInputSourceLanguage: "ru_RU"), .russian)
+        XCTAssertNil(SpellingDictionaryCatalog.language(forInputSourceLanguage: "ja"))
+        XCTAssertNil(SpellingDictionaryCatalog.language(forInputSourceLanguage: nil))
+    }
+}

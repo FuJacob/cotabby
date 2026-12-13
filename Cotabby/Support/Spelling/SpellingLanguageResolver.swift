@@ -7,6 +7,11 @@ import NaturalLanguage
 /// destructive correction, while returning `nil` simply falls back to `NSSpellChecker`. When only
 /// one dictionary is enabled, the user's explicit choice wins without detection. With several
 /// enabled dictionaries, Natural Language must identify one with sufficient confidence.
+///
+/// The active keyboard layout is only a tie-breaker: it picks a dictionary when the text cannot
+/// (no context yet, or no confident hypothesis), never overrides one the text chose, and must
+/// still match the script of the word being typed. People often type a word or two in another
+/// language without switching layouts, so the text stays the stronger signal.
 nonisolated struct SpellingLanguageResolver: Sendable {
     /// Enough recent prose for reliable language identification without repeatedly scanning a large
     /// editor buffer on the typing path.
@@ -26,7 +31,8 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         precedingText: String,
         currentWord: String,
         enabledLanguages: [SpellingDictionaryLanguage],
-        currentWordMayBeMisspelled: Bool = true
+        currentWordMayBeMisspelled: Bool = true,
+        keyboardLanguage: SpellingDictionaryLanguage? = nil
     ) -> SpellingDictionaryLanguage? {
         guard !enabledLanguages.isEmpty else {
             return nil
@@ -45,10 +51,11 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         if candidates.count <= 1 {
             return candidates.first
         }
+        let layoutTieBreaker = keyboardLanguage.flatMap { candidates.contains($0) ? $0 : nil }
 
         let sample = Self.contextSample(precedingText: precedingText, currentWord: currentWord)
         guard !sample.isEmpty else {
-            return nil
+            return layoutTieBreaker
         }
         // A correction arrives with the delimiter that finished the word ("teh "), so its sample still
         // ends with the typo. One mistyped letter must not outvote the sentence before it, so that
@@ -74,7 +81,7 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         let supportedScores = Dictionary(uniqueKeysWithValues: candidates.map {
             ($0, hypotheses[$0.naturalLanguage] ?? 0)
         })
-        return Self.confidentLanguage(from: supportedScores)
+        return Self.confidentLanguage(from: supportedScores) ?? layoutTieBreaker
     }
 
     /// Pure selection rule split from Apple's recognizer so confidence behavior can be tested

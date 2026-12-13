@@ -111,6 +111,13 @@ nonisolated enum SpellingDictionaryCatalog {
             .map(\.rawValue)
     }
 
+    /// Maps a keyboard input source's primary language (a BCP 47 tag such as "uk", "en-US", or
+    /// "ru") to a bundled dictionary, or nil when none is bundled for it.
+    static func language(forInputSourceLanguage tag: String?) -> SpellingDictionaryLanguage? {
+        guard let base = tag?.split(whereSeparator: { $0 == "-" || $0 == "_" }).first else { return nil }
+        return SpellingDictionaryLanguage(rawValue: base.lowercased())
+    }
+
     static func languages(for codes: [String]) -> [SpellingDictionaryLanguage] {
         normalize(codes).compactMap(SpellingDictionaryLanguage.init(rawValue:))
     }

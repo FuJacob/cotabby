@@ -21,6 +21,10 @@ final class KeyboardInputSourceMonitor {
     /// notification, so reads at accept time are cheap and (since switching sources fires the
     /// notification first) current.
     private(set) var isComposingIMEActive = false
+    /// Primary language of the selected input source (for example "uk" for the Ukrainian layout),
+    /// or nil when it reports none. The spelling-dictionary resolver uses it only as a tie-breaker
+    /// when the surrounding text cannot decide the language.
+    private(set) var primaryLanguageTag: String?
 
     private var observer: NSObjectProtocol?
 
@@ -64,9 +68,11 @@ final class KeyboardInputSourceMonitor {
     private func refresh() {
         guard let unmanagedSource = TISCopyCurrentKeyboardInputSource() else {
             isComposingIMEActive = false
+            primaryLanguageTag = nil
             return
         }
         let source = unmanagedSource.takeRetainedValue()
+        primaryLanguageTag = Self.firstLanguage(source)
 
         let isKeyboardLayout = Self.stringProperty(source, kTISPropertyInputSourceType)
             == (kTISTypeKeyboardLayout as String)
@@ -76,6 +82,16 @@ final class KeyboardInputSourceMonitor {
             isKeyboardLayout: isKeyboardLayout,
             inputModeID: inputModeID
         )
+    }
+
+    /// The first entry of `kTISPropertyInputSourceLanguages`, a CFArray of BCP 47 tags ordered by
+    /// how well the source supports each language; the first is the one it is made for.
+    private static func firstLanguage(_ source: TISInputSource) -> String? {
+        guard let pointer = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages) else {
+            return nil
+        }
+        let languages = Unmanaged<CFArray>.fromOpaque(pointer).takeUnretainedValue() as? [String]
+        return languages?.first
     }
 
     /// Reads a CFString-valued TIS property as a Swift `String`. `TISGetInputSourceProperty` returns a

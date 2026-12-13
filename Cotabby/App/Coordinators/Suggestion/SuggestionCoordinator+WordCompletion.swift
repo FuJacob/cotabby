@@ -64,7 +64,8 @@ extension SuggestionCoordinator {
         let languages = SpellingDictionaryCatalog.languages(for: settingsSnapshot.enabledSpellingDictionaryCodes)
         let language = spellingLanguageResolver.resolve(precedingText: context.precedingText,
                                                        currentWord: prefix, enabledLanguages: languages,
-                                                       currentWordMayBeMisspelled: false)
+                                                       currentWordMayBeMisspelled: false,
+                                                       keyboardLanguage: keyboardLanguageProvider())
         let candidates = language.map { symSpellCorrector.completionCandidates(for: prefix, language: $0) } ?? []
         return WordCompletionFallback.suffix(for: prefix, references: completionReferenceWords(context: context),
                                              dictionaryCandidates: candidates, locale: language?.caseLocale)

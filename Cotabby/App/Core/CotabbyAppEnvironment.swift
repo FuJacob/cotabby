@@ -355,6 +355,11 @@ final class CotabbyAppEnvironment {
             qualityMetricsStore: qualityMetricsStore,
             historyProvider: typingHistoryStore
         )
+        // The active keyboard layout only breaks ties when the text cannot decide which enabled
+        // spelling dictionary to use (see `SpellingLanguageResolver`).
+        suggestionCoordinator.keyboardLanguageProvider = { [weak keyboardInputSourceMonitor] in
+            SpellingDictionaryCatalog.language(forInputSourceLanguage: keyboardInputSourceMonitor?.primaryLanguageTag)
+        }
 
         inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard, weak suggestionCoordinator] point in
             calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)
