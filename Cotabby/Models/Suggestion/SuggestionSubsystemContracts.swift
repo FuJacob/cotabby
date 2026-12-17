@@ -202,19 +202,25 @@ protocol ClipboardRelevanceFiltering: AnyObject {
 protocol SuggestionInserting: AnyObject {
     var lastErrorMessage: String? { get }
 
-    func insert(_ suggestion: String) -> Bool
+    /// Types `suggestion` into the focused field. `target` is the app whose field the caller just
+    /// validated; the inserter re-checks it immediately before posting and returns false, having
+    /// posted nothing, when keyboard focus has moved away or a secure field has taken it.
+    func insert(_ suggestion: String, into target: InsertionTarget) -> Bool
 
     /// Deletes `deletingUTF16Count` already-typed units and types `text` in one suppressed synthetic
     /// burst. The correction-acceptance path uses this to swap a typo'd word for the corrected word.
     /// `SuggestionInserter` already implements it (the emoji picker shares the same primitive).
-    func replace(deletingUTF16Count: Int, with text: String) -> Bool
+    /// `target` is re-checked before posting exactly as in `insert(_:into:)`.
+    func replace(deletingUTF16Count: Int, with text: String, in target: InsertionTarget) -> Bool
 }
 
 /// The inline-command features' slice of the inserter: replace a run of already-typed characters
 /// (the literal `:query` or `/query`) with the chosen text in one suppressed synthetic burst.
+/// `target` is the app whose field held the capture, taken when the commit key arrived, not after
+/// the deferred hop.
 @MainActor
 protocol InlineCommandTextInserting: AnyObject {
-    func replace(deletingUTF16Count: Int, with text: String) -> Bool
+    func replace(deletingUTF16Count: Int, with text: String, in target: InsertionTarget) -> Bool
 }
 
 /// The emoji picker's slice of its floating panel: present/move/hide the match list. Behind a
@@ -241,6 +247,15 @@ protocol SuggestionOverlayControlling: AnyObject {
     /// genuinely stale ghost. Nil whenever nothing is held.
     var heldPresentationText: String? { get }
 
+    /// The head of `state`'s text that is actually painted, when the inline ghost stopped short of
+    /// all of it: a host that offers one row shows only what fits and stops at a newline, a
+    /// multi-row ghost stops at the field's bottom edge, and the rest is revealed as the user
+    /// accepts. Nil when every character is on screen, when nothing
+    /// is visible, and in card mode (the card shows its own ellipsis, and SwiftUI places it, so its
+    /// painted extent is not known exactly). Acceptance never inserts past this head in one press,
+    /// so the accept key only types text the user has been shown.
+    var truncatedDisplayText: String? { get }
+
     func showSuggestion(_ text: String, geometry: SuggestionOverlayGeometry)
     func hide(reason: String)
 
@@ -260,6 +275,9 @@ protocol SuggestionOverlayControlling: AnyObject {
 extension SuggestionOverlayControlling {
     /// Default: presentations are applied synchronously, so nothing is ever held.
     var heldPresentationText: String? { nil }
+
+    /// Default: conformers that paint no inline layout never cut the text short.
+    var truncatedDisplayText: String? { nil }
 
     /// Default: not supported, so conformers that do not render an inline panel (e.g. test doubles)
     /// transparently fall back to the caret-anchored present path.

@@ -13,7 +13,8 @@ final class GhostTextLayoutTests: XCTestCase {
         pitch: CGFloat? = 16,
         band: ClosedRange<CGFloat>? = 100...400,
         allowsMultipleRows: Bool = true,
-        keycapWidth: CGFloat = 0
+        keycapWidth: CGFloat = 0,
+        rowFloor: CGFloat? = nil
     ) -> GhostTextLayout.Input {
         GhostTextLayout.Input(
             fullText: text,
@@ -25,7 +26,8 @@ final class GhostTextLayoutTests: XCTestCase {
             linePitch: pitch,
             wrapBand: band,
             allowsMultipleRows: allowsMultipleRows,
-            keycapWidth: keycapWidth
+            keycapWidth: keycapWidth,
+            rowFloor: rowFloor
         )
     }
 
@@ -142,6 +144,58 @@ final class GhostTextLayoutTests: XCTestCase {
         XCTAssertTrue(layout.contentBounds.contains(keycap))
     }
 
+    // MARK: - The field's bottom edge
+
+    /// Safari, 2026-10-10: the caret sat on the composer's last visible line and the ghost
+    /// "?\nHi, I am interested in this bag." put its second row below the field. A row whose box
+    /// would reach below the floor is not drawn; the caret row shows its head and the rest is
+    /// revealed as the user accepts.
+    func testRowsStopAtTheFieldBottom() throws {
+        // The caret row's box spans y 184...200; the next row would span 168...184.
+        let layout = try XCTUnwrap(GhostTextLayout.make(input(text: "?\nHi, I am interested in this bag.", rowFloor: 182)))
+        XCTAssertEqual(layout.rows.count, 1)
+        XCTAssertEqual(layout.rows[0].text, "?", "the hard line break is not drawn at the end of the last row")
+        XCTAssertTrue(layout.isTruncated)
+    }
+
+    func testWrappedRowsStopAtTheFieldBottom() throws {
+        let text = " alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike"
+        // Room for the caret row and one more (168...184), not a third (152...168).
+        let layout = try XCTUnwrap(GhostTextLayout.make(input(text: text, anchor: CGPoint(x: 300, y: 200), rowFloor: 166)))
+        XCTAssertEqual(layout.rows.count, 2)
+        XCTAssertTrue(layout.isTruncated)
+        XCTAssertFalse(layout.rows[1].text.hasSuffix(" "), "the head ends at a word, not a hanging space")
+    }
+
+    /// No word fits beside the caret, so the text would start on the next line (the empty caret
+    /// row path). Below the floor there is no next line, and an empty caret row alone is no ghost.
+    func testEmptyCaretRowDoesNotStepBelowTheFieldBottom() {
+        // Caret row box 184...200 (baseline 187); the next row's would be 164...184.
+        XCTAssertNil(GhostTextLayout.make(input(text: "alpha bravo", anchor: CGPoint(x: 395, y: 200), pitch: 20, rowFloor: 182)))
+    }
+
+    func testEmptyCaretRowStillWrapsWithRoomBelow() throws {
+        let layout = try XCTUnwrap(GhostTextLayout.make(
+            input(text: "alpha bravo", anchor: CGPoint(x: 395, y: 200), pitch: 20, rowFloor: 164)
+        ))
+        XCTAssertEqual(layout.rows.map(\.text), ["", "alpha bravo"])
+        XCTAssertFalse(layout.isTruncated)
+    }
+
+    func testRowsWithRoomBelowStillWrap() throws {
+        let layout = try XCTUnwrap(GhostTextLayout.make(input(text: "?\nHi, I am interested in this bag.", rowFloor: 100)))
+        XCTAssertEqual(layout.rows.count, 2)
+        XCTAssertFalse(layout.isTruncated)
+    }
+
+    /// A head cut at the field's bottom follows the rule every truncated head follows: the text
+    /// matters more than its hint, so the accept-key pill is dropped rather than squeezed in.
+    func testHeadCutAtTheFloorDropsTheKeycapLikeOtherTruncatedHeads() throws {
+        let layout = try XCTUnwrap(GhostTextLayout.make(input(text: "?\nHi, I am interested in this bag.", keycapWidth: 30, rowFloor: 182)))
+        XCTAssertEqual(layout.rows.map(\.text), ["?"])
+        XCTAssertNil(layout.keycapFrame)
+    }
+
     func testFullyConsumedTextHasNoLayout() {
         XCTAssertNil(GhostTextLayout.make(input(text: " world", consumed: 6)))
     }
@@ -155,6 +209,26 @@ final class GhostTextLayoutTests: XCTestCase {
 
     func testHardNewlineAtTheCaretInSingleRowModeDeclines() {
         XCTAssertNil(GhostTextLayout.make(input(text: "\ntwo", pitch: nil)))
+    }
+
+    /// Acceptance stops one press at a truncated layout's `remainingText` (the overlay reports it as
+    /// `truncatedDisplayText`), so that head must be a strict prefix of the unconsumed text, after
+    /// an advance as well as on the first present, or the cap would describe text never offered.
+    func testTruncatedHeadIsAStrictPrefixOfTheUnconsumedText() throws {
+        let text = " alpha bravo charlie delta echo foxtrot golf hotel"
+        for consumed in [0, 6] {
+            let layout = try XCTUnwrap(GhostTextLayout.make(
+                input(text: text, consumed: consumed, anchor: CGPoint(x: 290, y: 200), pitch: nil)
+            ))
+            let unconsumed = (text as NSString).substring(from: consumed)
+            XCTAssertTrue(layout.isTruncated)
+            XCTAssertFalse(layout.remainingText.isEmpty)
+            XCTAssertTrue(unconsumed.hasPrefix(layout.remainingText))
+            XCTAssertLessThan(layout.remainingText.count, unconsumed.count)
+        }
+
+        let newlineCut = try XCTUnwrap(GhostTextLayout.make(input(text: " one\ntwo", pitch: nil)))
+        XCTAssertEqual(newlineCut.remainingText, " one", "Nothing after a hard newline is painted on one row")
     }
 
     // MARK: - Wrapping at the caret

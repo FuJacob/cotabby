@@ -176,9 +176,11 @@ remains authoritative and can replace or suppress provisional text.
 Normal sessions support exact type-through, word or phrase acceptance, full-tail acceptance, CJK-aware
 segmentation, punctuation handling, optional trailing space, and speculative generation after final
 acceptance. When rapid Tab presses cross the exhausted-tail regeneration gap,
-PostExhaustionAcceptanceState can queue at most one unseen accept and has a generation-keyed backstop
-that returns Tab ownership to the host. Corrections commit atomically rather than exposing partial
-acceptance.
+PostExhaustionAcceptanceState swallows them (so focus stays in the field) without ever replaying one
+as an accept of the continuation it predates, and has a generation-keyed backstop that returns Tab
+ownership to the host. One press never inserts past the head of the suggestion the overlay actually
+painted (`SuggestionOverlayControlling.truncatedDisplayText`). Corrections commit atomically rather
+than exposing partial acceptance.
 
 ### Unfinished-Word Interaction
 
@@ -315,7 +317,9 @@ text. Posting events is not treated as proof of success; the later AX snapshot i
 - [OpenAICompatibleSuggestionEngine.swift](Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngine.swift)
   for completion/chat APIs and SSE streams. The default is loopback Ollama at
   http://127.0.0.1:11434/v1; LAN and public HTTPS endpoints are supported, while insecure public HTTP
-  is rejected.
+  is rejected. `OpenAICompatibleAPIClient` uses its own ephemeral session (no cookies, cache, or stored
+  credentials), follows redirects only on the same server, and bounds every stream's line size, total
+  bytes, text, and duration (`OpenAICompatibleTransportPolicy`).
 
 LlamaRuntimeCore is a nonisolated lock/condition-protected native boundary, not a Swift actor. Its
 autocomplete lock serializes cache/decode state, and its lifecycle condition prevents shutdown from
@@ -461,23 +465,35 @@ Local excerpts use confidence/line hygiene without the legacy English token whit
 recognized names, ordinary words, dates and amounts instead of silently stripping them.
 
 Secure fields cannot schedule generation, show a suggestion, accept text, or open an inline command,
-so their context cannot flow into an engine request. VisualContextCoordinator also rejects secure
-fields before starting screenshot/OCR work. FocusSnapshotResolver still creates a bounded AX context
-before marking a secure field blocked; that lower-level acquisition remains separate privacy debt.
+so their context cannot flow into an engine request. Screenshot/OCR never starts in a secure field,
+a sign-in or verification field, a Mail header row, or a search box, and entering one drops the
+previous field's excerpt (`SuggestionAvailabilityEvaluator.excludesFieldFromVisualContext`);
+VisualContextCoordinator also rejects secure fields itself. FocusSnapshotResolver still creates a
+bounded AX context before marking a secure field blocked; that lower-level acquisition remains
+separate privacy debt.
 
 Endpoint credentials are stored in Keychain. A remote endpoint receives its bounded, legacy-scope
 request; its privacy scope must remain visible in settings and documentation.
 
+The server URL and engine choice are UserDefaults keys, which any same-user process can rewrite, so
+they do not decide on their own where text goes. Pressing Connect records the server's origin
+(scheme, host, port) in the same Keychain service as the API key. Generation, Ollama warmup, and
+model discovery read `SuggestionSettingsModel.openAICompatibleApprovedConfiguration`, which refuses
+any other origin before the API key is even read; Settings then asks the user to confirm the server.
+Typing in the Server URL field only edits a draft. On the first launch with this rule, an existing
+endpoint user adopts the origin already configured, once (`OpenAICompatibleOriginApprovalPolicy`).
+
 Typing history (Settings → Context → Typing History) is the one store of the user's writing that
 outlives its field. Both of its switches are off by default. When recording is on,
 `TypingHistoryStore` keeps the text of fields where Cotabby is active (the same
-`SuggestionAvailabilityEvaluator` rule as suggestions; never secure fields, terminals, or excluded
-apps), one record per piece of writing (a chat composer that clears after sending yields one record
-per message), scrubs secret-like tokens and card numbers (`TypingHistoryScrubber`), and seals the
+`SuggestionAvailabilityEvaluator` rule as suggestions; never secure fields, terminals, password
+managers (`TypingHistoryDefaultExclusions`), or excluded apps), one record per piece of writing (a
+chat composer that clears after sending yields one record per message), scrubs secret-like tokens,
+labelled secrets and one-time codes, SSNs, and card numbers (`TypingHistoryScrubber`), and seals the
 archive with AES-GCM under a Keychain key that never syncs (`TypingHistoryVault`). Nothing is
 written until something is recorded or imported. Delete All removes the file and the key. A Cotypist
-`user_inputs.json` export can be imported. Only text that was before the caret is learned from,
-because the rest of a field is often a quoted thread. History shapes suggestions in two ways:
+`user_inputs.json` export of up to 50 MB and 250,000 rows can be imported. Only text that was
+before the caret is learned from, because the rest of a field is often a quoted thread. History shapes suggestions in two ways:
 `TypingHistoryIndex` adds two short passages of similar past writing to the prompt, and
 `TypingHistoryPhraseEngine` answers from `TypingHistoryPhrasePredictor` when history confidently
 knows how a phrase ends. Both are on-device only: the provider returns nothing
@@ -624,12 +640,16 @@ SuggestionCoordinator just because that is where its symptom becomes visible.
 ## Debugging and Validation
 
 Development schemes launch with -cotabby-debug. That enables local privacy-sensitive diagnostics in
-addition to unified logging:
+addition to unified logging, all in one owner-only directory (`~/Library/Logs/Cotabby Dev/` for the
+dev identity) that CotabbyDebugArtifacts owns:
 
 - ~/Library/Logs/Cotabby/cotabby.jsonl: structured event stream.
 - ~/Library/Logs/Cotabby/llm-io.jsonl: full prompt/completion records.
-- ~/Desktop/cotabby-ax-dump.txt: most recent Chrome focus AX tree.
-- ~/Desktop/cotabby-debug-screenshots/: retained visual-context capture/OCR pairs.
+- ~/Library/Logs/Cotabby/ax-dump.txt: most recent Chrome focus AX tree, secure values redacted.
+- ~/Library/Logs/Cotabby/screenshots/: retained visual-context capture/OCR pairs.
+
+The flag works in release builds too, for user bug reports, and a release build shows "Debug logging
+is on" in the menu bar panel while it is set. Typing history's Delete All removes these artifacts.
 
 Every prediction carries a request_id through coordinator, router, engine, and LLM-I/O records. Start
 with category focus for field/geometry failures, suggestion for state/acceptance failures, runtime for
