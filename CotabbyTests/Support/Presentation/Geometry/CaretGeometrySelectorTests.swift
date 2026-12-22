@@ -121,4 +121,24 @@ final class CaretGeometrySelectorTests: XCTestCase {
         XCTAssertEqual(deep.source, "exact deep")
         XCTAssertNil(deep.sourceDetail)
     }
+
+    func test_select_theRoundingFactFollowsOnlyTheRectItDescribes() throws {
+        func select(_ quality: CaretGeometryQuality, deep: CaretGeometryResult?) throws -> CaretGeometrySelector.Selected {
+            try XCTUnwrap(CaretGeometrySelector.select(
+                primaryRect: primaryRect,
+                primaryQuality: quality,
+                primaryObservedCharWidth: nil,
+                primarySourceDetail: .textMarker,
+                primaryIsRoundingCorrected: true,
+                deepResult: deep
+            ))
+        }
+        let primary = try select(.exact, deep: nil)
+        XCTAssertTrue(primary.isRoundingCorrected)
+        XCTAssertEqual(primary.sourceDetail, .textMarker, "the source still names the host answer")
+
+        let deep = try select(.estimated, deep: CaretGeometryResult(rect: deepRect, quality: .derived))
+        XCTAssertEqual(deep.rect, deepRect)
+        XCTAssertFalse(deep.isRoundingCorrected)
+    }
 }

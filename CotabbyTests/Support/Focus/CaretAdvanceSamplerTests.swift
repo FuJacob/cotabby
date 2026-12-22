@@ -228,4 +228,43 @@ final class CaretAdvanceSamplerTests: XCTestCase {
         XCTAssertEqual(sample?.text, String(long.suffix(CaretAdvanceSampler.maximumLength)))
         XCTAssertEqual(sample?.width ?? 0, 7.5 * CGFloat(CaretAdvanceSampler.maximumLength), accuracy: 0.001)
     }
+
+    // MARK: - Chromium's rounding undone in some polls
+
+    private func corrected(_ text: String, x: CGFloat) -> CaretAdvanceSampler.Observation {
+        var observation = observation(text, x: x)
+        observation.isRoundingCorrected = true
+        return observation
+    }
+
+    /// One query of a corrected field failed, so that poll's caret still carries Chromium's rounding.
+    /// Its half point must not be read as text, and the run must not start over because of it.
+    func testAPollThatMissedTheCorrectionIsSkipped() {
+        var sampler = CaretAdvanceSampler()
+        var text = "as"
+        var x: CGFloat = 500
+        sampler.observe(corrected(text, x: x))
+        for (index, character) in "the user writes".enumerated() {
+            text.append(character)
+            x += 7.5
+            sampler.observe(index == 6 ? observation(text, x: x + 0.5) : corrected(text, x: x))
+        }
+        XCTAssertEqual(sampler.sample?.text, "the user writes")
+        XCTAssertEqual(sampler.sample?.width ?? 0, 7.5 * 15, accuracy: 0.001)
+    }
+
+    func testTheFirstCorrectedCaretStartsANewRun() {
+        var sampler = CaretAdvanceSampler()
+        let x = typed("the user", after: "as", from: 500, advance: 7.5, into: &sampler)
+        var text = "asthe user"
+        var caretX = x - 0.25
+        sampler.observe(corrected(text, x: caretX))
+        for character in " writes again" {
+            text.append(character)
+            caretX += 7.5
+            sampler.observe(corrected(text, x: caretX))
+        }
+        XCTAssertEqual(sampler.sample?.text, " writes again", "nothing from before the correction is counted")
+        XCTAssertEqual(sampler.sample?.width ?? 0, 7.5 * 13, accuracy: 0.001)
+    }
 }

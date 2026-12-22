@@ -23,6 +23,8 @@ enum CaretGeometrySelector {
         let observedContentEdges: ObservedContentEdges?
         /// How the chosen source placed the caret (e.g. the caret-to-run mapping mode), when it said.
         var sourceDetail: CaretSourceDetail?
+        /// Whether Chromium's box rounding was undone in `rect` (see `ChromiumCaretRounding`).
+        var isRoundingCorrected = false
     }
 
     /// Whether the primary (focused-input) caret geometry is too weak to trust, so the resolver
@@ -65,6 +67,7 @@ enum CaretGeometrySelector {
         primaryObservedCharWidth: CGFloat?,
         primaryObservedContentEdges: ObservedContentEdges? = nil,
         primarySourceDetail: CaretSourceDetail? = nil,
+        primaryIsRoundingCorrected: Bool = false,
         deepResult: CaretGeometryResult?
     ) -> Selected? {
         if let primary = primaryRect, primaryQuality == .exact {
@@ -74,7 +77,8 @@ enum CaretGeometrySelector {
                 quality: .exact,
                 observedCharWidth: primaryObservedCharWidth,
                 observedContentEdges: primaryObservedContentEdges,
-                sourceDetail: primarySourceDetail
+                sourceDetail: primarySourceDetail,
+                isRoundingCorrected: primaryIsRoundingCorrected
             )
         }
         if let primary = primaryRect, primaryQuality == .derived {

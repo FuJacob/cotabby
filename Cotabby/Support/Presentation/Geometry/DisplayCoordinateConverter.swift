@@ -73,6 +73,12 @@ enum DisplayCoordinateConverter {
         }
     }
 
+    /// The scale of the display an AppKit rect's middle is on, or nil when it is on none. Never the
+    /// main display's as a stand-in: a caret on a second display is drawn at that display's scale.
+    static func backingScaleFactor(atAppKitRect rect: CGRect, displays: [DisplayGeometry]) -> CGFloat? {
+        displays.first { $0.appKitFrame.contains(CGPoint(x: rect.midX, y: rect.midY)) }?.backingScaleFactor
+    }
+
     private static func appKitRect(
         fromCoreGraphicsRect rect: CGRect,
         on display: DisplayGeometry

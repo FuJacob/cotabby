@@ -429,10 +429,62 @@ enum AXHelper {
     /// This bypasses the need to translate `NSRange` manually and forces the browser to resolve
     /// the physical layout of its own internal selection object.
     static func textMarkerCaretRect(on element: AXUIElement) -> CGRect? {
-        guard let markerRange = copyOpaqueAttribute(selectedTextMarkerRangeAttribute, on: element) else {
+        textMarkerCaret(on: element)?.box
+    }
+
+    /// The host's selection marker range and its box, in Accessibility coordinates. The range is kept
+    /// so follow-up marker queries about the same caret need not ask for it again; like every marker
+    /// it is opaque, and must not outlive the poll that read it.
+    struct TextMarkerCaret {
+        let range: CFTypeRef
+        let box: CGRect
+    }
+
+    static func textMarkerCaret(on element: AXUIElement) -> TextMarkerCaret? {
+        guard let range = selectedTextMarkerRange(on: element),
+              let box = cgRect(from: copyOpaqueParameterized(boundsForMarkerRangeAttribute, parameter: range, on: element))
+        else {
             return nil
         }
-        return cgRect(from: copyOpaqueParameterized(boundsForMarkerRangeAttribute, parameter: markerRange, on: element))
+        return TextMarkerCaret(range: range, box: box)
+    }
+
+    static func selectedTextMarkerRange(on element: AXUIElement) -> CFTypeRef? {
+        copyOpaqueAttribute(selectedTextMarkerRangeAttribute, on: element)
+    }
+
+    /// Whether the element advertises every query `characterBox(beforeCaret:on:)` and
+    /// `lineText(beforeCaret:on:)` send. (`AXBoundsForTextMarkerRange` is left out: some Chromium
+    /// versions answer it without listing it.)
+    static func readsTextAroundMarkerCaret(parameterizedAttributes: Set<String>) -> Bool {
+        [previousMarkerAttribute, markerRangeForMarkersAttribute, lineRangeForMarkerAttribute, stringForMarkerRangeAttribute]
+            .allSatisfy { parameterizedAttributes.contains($0 as String) }
+    }
+
+    /// The box of the character before a caret's marker range, in Accessibility coordinates: two round
+    /// trips. The range's own start marker is read locally (`textMarkerEndpoints`).
+    static func characterBox(beforeCaret range: CFTypeRef, on element: AXUIElement) -> CGRect? {
+        guard let caret = textMarkerEndpoints(from: range)?.start,
+              let previous = copyOpaqueParameterized(previousMarkerAttribute, parameter: caret, on: element),
+              let character = orderedMarkerRange(from: previous, to: caret, on: element)
+        else {
+            return nil
+        }
+        return markerRangeRect(character, on: element, requiresWidth: false)
+    }
+
+    /// The text from the start of the caret marker's *own* visual line up to the caret, empty when
+    /// the caret starts that line: two round trips. A caret at a soft wrap has one text offset for
+    /// two places; its marker is the only thing that tells them apart.
+    static func lineText(beforeCaret range: CFTypeRef, on element: AXUIElement) -> String? {
+        guard let caret = textMarkerEndpoints(from: range)?.start,
+              let line = copyOpaqueParameterized(lineRangeForMarkerAttribute, parameter: caret, on: element),
+              let lineStart = textMarkerEndpoints(from: line)?.start,
+              let beforeCaret = orderedMarkerRange(from: lineStart, to: caret, on: element)
+        else {
+            return nil
+        }
+        return stringForMarkerRange(beforeCaret, on: element)
     }
 
     // MARK: - Text Markers (Chromium / WebKit contenteditable selection)
@@ -778,6 +830,19 @@ enum AXHelper {
     ) -> CFTypeRef? {
         let markers = [start, end] as CFArray
         return copyOpaqueParameterized(markerRangeForMarkersAttribute, parameter: markers, on: element)
+    }
+
+    /// The range between two markers already known to be in document order. HIServices builds it in
+    /// this process, which saves the host query above: Chromium's answer to that one only puts the two
+    /// markers in order. The host is still asked when it vends some other kind of marker object.
+    static func orderedMarkerRange(from start: CFTypeRef, to end: CFTypeRef, on element: AXUIElement) -> CFTypeRef? {
+        guard CFGetTypeID(start) == AXTextMarkerGetTypeID(), CFGetTypeID(end) == AXTextMarkerGetTypeID() else {
+            return markerRange(from: start, to: end, on: element)
+        }
+        // Both type IDs were just checked, so the casts cannot reinterpret another object.
+        return AXTextMarkerRangeCreate(
+            kCFAllocatorDefault, unsafeBitCast(start, to: AXTextMarker.self), unsafeBitCast(end, to: AXTextMarker.self)
+        )
     }
 
     /// Reads the plain text spanned by an opaque marker range.
@@ -1280,6 +1345,11 @@ enum AXHelper {
         queue: .main
     ) { _ in
         cachedDisplayGeometries = nil
+    }
+
+    /// Pixels per point of the display holding `cocoaRect`'s middle, or nil when none does.
+    static func displayScale(at cocoaRect: CGRect) -> CGFloat? {
+        DisplayCoordinateConverter.backingScaleFactor(atAppKitRect: cocoaRect, displays: displayGeometries())
     }
 
     private static func displayGeometries() -> [DisplayGeometry] {

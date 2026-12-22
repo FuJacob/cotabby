@@ -427,6 +427,10 @@ nonisolated struct FocusedInputSnapshot: Equatable {
     let hostMarkedTextRange: NSRange?
     let caretSource: String
     let caretQuality: CaretGeometryQuality
+    /// True when `caretRect` already has Chromium's box rounding undone (`ChromiumCaretRounding`), so
+    /// presentation must not adjust it for that rounding again. A fact about this poll's geometry:
+    /// like the rect itself it takes no part in `identity`, `contentSignature` or the polling signature.
+    let isCaretRoundingCorrected: Bool
     /// Average character width in points observed from AX child frame measurements.
     /// Nil when the caret was resolved via BoundsForRange (no child walk needed).
     let observedCharWidth: CGFloat?
@@ -505,6 +509,7 @@ nonisolated struct FocusedInputSnapshot: Equatable {
         inputFrameRect: CGRect?,
         caretSource: String,
         caretQuality: CaretGeometryQuality,
+        isCaretRoundingCorrected: Bool = false,
         observedCharWidth: CGFloat?,
         observedContentEdges: ObservedContentEdges? = nil,
         precedingText: String,
@@ -533,6 +538,7 @@ nonisolated struct FocusedInputSnapshot: Equatable {
         self.inputFrameRect = inputFrameRect
         self.caretSource = caretSource
         self.caretQuality = caretQuality
+        self.isCaretRoundingCorrected = isCaretRoundingCorrected
         self.observedCharWidth = observedCharWidth
         self.observedContentEdges = observedContentEdges
         self.precedingText = precedingText

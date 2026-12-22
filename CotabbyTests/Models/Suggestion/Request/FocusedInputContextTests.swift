@@ -147,4 +147,21 @@ final class FocusedInputContextTests: XCTestCase {
             )
         }
     }
+
+    /// The fact may differ between two polls of one untouched field (a query that timed out), so
+    /// nothing that decides whether a result is stale may see it.
+    func test_theCaretsRoundingFactIsCarriedButNotPartOfAnyIdentity() {
+        let plain = CotabbyTestFixtures.focusedInputSnapshot()
+        let corrected = CotabbyTestFixtures.focusedInputSnapshot(isCaretRoundingCorrected: true)
+
+        XCTAssertEqual(corrected.contentSignature, plain.contentSignature)
+        XCTAssertEqual(corrected.identity, plain.identity)
+        XCTAssertEqual(corrected.sessionIdentity, plain.sessionIdentity)
+        XCTAssertEqual(FocusedInputPollingSignature(context: corrected), FocusedInputPollingSignature(context: plain))
+
+        let context = FocusedInputContext(snapshot: corrected, generation: 1)
+        XCTAssertTrue(context.isCaretRoundingCorrected)
+        XCTAssertEqual(context.contentSignature, plain.contentSignature)
+        XCTAssertFalse(FocusedInputContext(snapshot: plain, generation: 1).isCaretRoundingCorrected)
+    }
 }

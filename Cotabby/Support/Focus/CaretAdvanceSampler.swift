@@ -23,6 +23,10 @@ import Foundation
 ///     by its share of the run's characters spreads the run frame evenly over them, so both are
 ///     simply skipped, never reset on: CodeMirror's polls alternate between the two (Obsidian,
 ///     2026-09-10), and resetting on every such poll left the field without a sample for good;
+///   - a caret with Chromium's rounding undone and one without it are never subtracted from each
+///     other: up to a point of the difference would be the correction, not text. When one query of
+///     a corrected field fails, that poll's caret comes uncorrected, and it is skipped in the same
+///     way; a field whose carets are never corrected samples as it always did;
 ///   - an observation extends the running sample only when it is on the same line (a wrap or a new
 ///     paragraph moves the caret to another y), the caret did not move backward, the document
 ///     caret grew by a keystroke's worth (`maximumStep`) and the text before the new characters
@@ -65,6 +69,8 @@ nonisolated struct CaretAdvanceSampler: Equatable, Sendable {
         /// True when the caret is a measured glyph position (see
         /// `FocusSnapshotResolver.caretMeasuresGlyphs`); other polls are skipped.
         let isPositioned: Bool
+        /// True when Chromium's box rounding was undone in `caretX` (see `ChromiumCaretRounding`).
+        var isRoundingCorrected = false
     }
 
     struct Sample: Equatable, Sendable {
@@ -136,8 +142,9 @@ nonisolated struct CaretAdvanceSampler: Equatable, Sendable {
     @discardableResult
     mutating func observe(_ observation: Observation) -> Sample? {
         guard observation.isPositioned else { return sample }
+        if let last, last.isRoundingCorrected, !observation.isRoundingCorrected { return sample }
         defer { last = observation }
-        guard let previous = last else {
+        guard let previous = last, previous.isRoundingCorrected == observation.isRoundingCorrected else {
             startOver()
             return nil
         }

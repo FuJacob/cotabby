@@ -88,6 +88,10 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
     /// Its X still follows the text, but the line may sit well above or below the host's real one,
     /// so the mirror card anchors under the field instead of under that guessed line.
     let isCaretLineVerticallyUncalibrated: Bool
+    /// True when Chromium's box rounding is already undone in `caretRect`
+    /// (`FocusedInputSnapshot.isCaretRoundingCorrected`), which `GhostCaretRefinement` would otherwise
+    /// try to undo a second time.
+    let isCaretRoundingCorrected: Bool
 
     init(
         caretRect: CGRect,
@@ -112,7 +116,8 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
         pixelBaselineOffset: CGFloat? = nil,
         pixelLineInkWidth: CGFloat? = nil,
         observedContentEdges: ObservedContentEdges? = nil,
-        isCaretLineVerticallyUncalibrated: Bool = false
+        isCaretLineVerticallyUncalibrated: Bool = false,
+        isCaretRoundingCorrected: Bool = false
     ) {
         self.caretRect = caretRect
         self.inputFrameRect = inputFrameRect
@@ -137,6 +142,7 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
         self.pixelLineInkWidth = pixelLineInkWidth
         self.observedContentEdges = observedContentEdges
         self.isCaretLineVerticallyUncalibrated = isCaretLineVerticallyUncalibrated
+        self.isCaretRoundingCorrected = isCaretRoundingCorrected
     }
 
     /// Returns a copy with only `caretRect` replaced. Used to advance the ghost by an exact measured
@@ -163,7 +169,8 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
             lineTextBeforeCaret: lineTextBeforeCaret,
             wrappedRun: wrappedRun,
             observedContentEdges: observedContentEdges,
-            isCaretLineVerticallyUncalibrated: isCaretLineVerticallyUncalibrated
+            isCaretLineVerticallyUncalibrated: isCaretLineVerticallyUncalibrated,
+            isCaretRoundingCorrected: isCaretRoundingCorrected
         )
     }
 

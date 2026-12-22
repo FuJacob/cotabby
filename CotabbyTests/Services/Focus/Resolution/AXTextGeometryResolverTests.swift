@@ -374,4 +374,126 @@ final class AXTextGeometryResolverTests: XCTestCase {
         XCTAssertNil(noRange.queries.nonEmptyLine(containing: 3))
         XCTAssertEqual(noRange.calls, ["lineForIndex", "rangeForLine"])
     }
+
+    // MARK: - Chromium's caret boxes, against an injected host
+
+    /// The caret after "hello" in a text field: the previous character ends at 101, the caret box is at 100.
+    private func typedFieldHost() -> ScriptedCaretHost {
+        let host = ScriptedCaretHost()
+        host.bounds = [
+            NSRange(location: 4, length: 1): CGRect(x: 92, y: 500, width: 9, height: 18),
+            NSRange(location: 5, length: 0): CGRect(x: 100, y: 500, width: 0, height: 18)
+        ]
+        return host
+    }
+
+    private func resolve(
+        _ host: ScriptedCaretHost, text: String = "hello", caret: Int = 5, isChromium: Bool
+    ) -> CaretGeometryResult? {
+        resolver.resolveCaretRect(
+            for: AXUIElementCreateSystemWide(),
+            selection: NSRange(location: caret, length: 0),
+            supportsBoundsForRange: true,
+            supportsFrame: false,
+            cocoaAnchorFrame: nil,
+            textValue: text,
+            supportsLineQueries: true,
+            chromiumSupport: isChromium ? ChromiumCaretReader.Support(readsTextMarkers: true, isSingleLineField: false) : nil,
+            queries: host.queries
+        )
+    }
+
+    func test_previousCharacterBranch_correctsOnlyChromium() throws {
+        let chromium = typedFieldHost()
+        let corrected = try XCTUnwrap(resolve(chromium, isChromium: true))
+        XCTAssertEqual(corrected.rect.minX, 100.25)
+        XCTAssertEqual(corrected.rect.width, 2)
+        XCTAssertTrue(corrected.isRoundingCorrected)
+        XCTAssertEqual(corrected.sourceDetail, .previousCharacter)
+        XCTAssertEqual(chromium.calls, ["bounds 4+1", "bounds 5+0"])
+
+        let other = typedFieldHost()
+        let untouched = try XCTUnwrap(resolve(other, isChromium: false))
+        XCTAssertEqual(untouched.rect.minX, 101)
+        XCTAssertFalse(untouched.isRoundingCorrected)
+        XCTAssertEqual(other.calls, ["bounds 4+1"])
+    }
+
+    func test_previousCharacterBranch_fallsBackToTheHostsCaretWhenNothingIsCorrected() throws {
+        let declined = typedFieldHost()
+        declined.bounds[NSRange(location: 5, length: 0)] = nil
+        // "hello" before a right-to-left word: the caret's own box is at the far side of that word.
+        let farBox = typedFieldHost()
+        farBox.bounds[NSRange(location: 5, length: 0)] = CGRect(x: 140, y: 500, width: 0, height: 18)
+        for host in [declined, farBox] {
+            let result = try XCTUnwrap(resolve(host, isChromium: true))
+            XCTAssertEqual(result.rect.minX, 101)
+            XCTAssertFalse(result.isRoundingCorrected)
+            XCTAssertEqual(host.calls, ["bounds 4+1", "bounds 5+0"])
+        }
+    }
+
+    func test_aCharacterWithoutWidthIsCorrectedInChromiumAndLeftToTheZeroLengthQueryElsewhere() throws {
+        func ligatureHost() -> ScriptedCaretHost {
+            let host = typedFieldHost()
+            host.bounds[NSRange(location: 4, length: 1)] = CGRect(x: 100, y: 500, width: 0, height: 18)
+            return host
+        }
+        let chromium = try XCTUnwrap(resolve(ligatureHost(), isChromium: true))
+        XCTAssertEqual(chromium.rect.minX, 100)
+        XCTAssertTrue(chromium.isRoundingCorrected)
+
+        let other = try XCTUnwrap(resolve(ligatureHost(), isChromium: false))
+        XCTAssertEqual(other.rect.minX, 100)
+        XCTAssertEqual(other.sourceDetail, .zeroLength)
+        XCTAssertFalse(other.isRoundingCorrected)
+    }
+
+    func test_zeroLengthBranch_asksChromiumNoLineQueries() throws {
+        // The caret starts the second line; the host numbers it as the first one, 24pt higher.
+        func lineStartHost() -> ScriptedCaretHost {
+            let host = ScriptedCaretHost()
+            host.bounds = [
+                NSRange(location: 6, length: 0): CGRect(x: 20, y: 524, width: 0, height: 18),
+                NSRange(location: 0, length: 6): CGRect(x: 20, y: 500, width: 81, height: 18)
+            ]
+            host.line = (index: 0, range: NSRange(location: 0, length: 6))
+            return host
+        }
+        let chromium = lineStartHost(), other = lineStartHost()
+        let own = try XCTUnwrap(resolve(chromium, text: "hello\nthere", caret: 6, isChromium: true))
+        let lineBox = try XCTUnwrap(resolve(other, text: "hello\nthere", caret: 6, isChromium: false))
+
+        XCTAssertEqual(own.sourceDetail, .zeroLength)
+        XCTAssertEqual(chromium.calls, ["bounds 6+0"])
+        XCTAssertEqual(lineBox.sourceDetail, .zeroLengthWithLine)
+        XCTAssertEqual(other.calls, ["bounds 6+0", "line", "line range", "bounds 0+6", "string"])
+        XCTAssertEqual(lineBox.rect.minY - own.rect.minY, 24)
+    }
+
+    func test_textMarkerBranch_correctsOnlyChromiumAndOnlyBesideACharacter() throws {
+        func editableHost() -> ScriptedCaretHost {
+            let host = ScriptedCaretHost()
+            host.markerCaretBox = CGRect(x: 100, y: 500, width: 0, height: 18)
+            host.characterBoxBeforeMarker = CGRect(x: 92, y: 500, width: 9, height: 18)
+            return host
+        }
+        let chromium = editableHost()
+        let corrected = try XCTUnwrap(resolve(chromium, isChromium: true))
+        XCTAssertEqual(corrected.rect.minX, 100.25)
+        XCTAssertTrue(corrected.isRoundingCorrected)
+        XCTAssertEqual(corrected.sourceDetail, .textMarker)
+        XCTAssertEqual(chromium.calls, ["bounds 4+1", "bounds 5+0", "marker caret", "character"])
+
+        let other = editableHost()
+        let untouched = try XCTUnwrap(resolve(other, isChromium: false))
+        XCTAssertEqual(untouched.rect.minX, 100)
+        XCTAssertFalse(untouched.isRoundingCorrected)
+        XCTAssertEqual(other.calls, ["bounds 4+1", "bounds 5+0", "marker caret"])
+
+        let afterReturn = editableHost()
+        let lineStart = try XCTUnwrap(resolve(afterReturn, text: "hello\n", caret: 6, isChromium: true))
+        XCTAssertFalse(lineStart.isRoundingCorrected)
+        XCTAssertEqual(afterReturn.calls, ["bounds 6+0", "marker caret"])
+    }
 }
