@@ -107,6 +107,9 @@ struct AXTextGeometryResolver {
             support: chromiumSupport, selection: selection, previousCharacter: previousCharacter,
             queries: queries, anchorFrame: cocoaAnchorFrame
         )
+        // The caret's own box, for `chromiumCaret` in Branch 1 and for Branch 1.2. `lazy` asks once and
+        // only when needed, and remembers a missing answer too: a host that timed out is not asked again.
+        lazy var zeroLengthBox = queries.line.boundsForRange(NSRange(location: selection.location, length: 0))
 
         // Branch 1 (previous-character trailing edge). Ask the host for the bounds of the character
         // before the caret and take its trailing edge: for left-to-right text that IS the insertion
@@ -129,8 +132,8 @@ struct AXTextGeometryResolver {
                 anchorFrame: cocoaAnchorFrame
             )
             if let result = previousCharacterResult(
-                cocoaRect, caretLocation: selection.location, textValue: textValue,
-                chromiumCaret: chromiumCaret, anchorFrame: cocoaAnchorFrame
+                cocoaRect, textValue: textValue, chromiumCaret: chromiumCaret,
+                zeroLengthBox: { zeroLengthBox }, anchorFrame: cocoaAnchorFrame
             ) {
                 return result
             }
@@ -141,8 +144,7 @@ struct AXTextGeometryResolver {
         // height, not `isEmpty` (which is true for any zero-width rect and used to discard every
         // legitimate caret box here).
         if supportsBoundsForRange,
-            let rect = queries.line.boundsForRange(NSRange(location: selection.location, length: 0)),
-            rect.height > 0, AXHelper.rectHasFiniteComponents(rect) {
+            let rect = zeroLengthBox, rect.height > 0, AXHelper.rectHasFiniteComponents(rect) {
             let cocoaRect = AXHelper.validatedCocoaTextRect(
                 fromAccessibilityRect: rect,
                 anchorFrame: cocoaAnchorFrame
@@ -234,10 +236,11 @@ struct AXTextGeometryResolver {
     /// corrected, which has no trailing edge to trust (the "i" of a joined "fi"); both are left to the
     /// zero-length query.
     private func previousCharacterResult(
-        _ box: CGRect, caretLocation: Int, textValue: String?, chromiumCaret: ChromiumCaretReader?, anchorFrame: CGRect?
+        _ box: CGRect, textValue: String?, chromiumCaret: ChromiumCaretReader?,
+        zeroLengthBox: () -> CGRect?, anchorFrame: CGRect?
     ) -> CaretGeometryResult? {
         guard AXHelper.isRect(box, nearAnchor: anchorFrame) else { return nil }
-        let corrected = chromiumCaret?.correctedCaret(previousCharacterBox: box, caretLocation: caretLocation)
+        let corrected = chromiumCaret?.correctedCaret(previousCharacterBox: box, zeroLengthBox: zeroLengthBox)
         if let result = Self.correctedChromiumResult(corrected, sourceDetail: .previousCharacter) { return result }
         guard box.width > 0 else { return nil }
         let isRightToLeft = textValue.map(TextDirectionDetector.isRightToLeft) ?? false

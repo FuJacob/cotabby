@@ -74,6 +74,14 @@ final class ChromiumCaretRoundingTests: XCTestCase {
         XCTAssertEqual(decide(caret: caret(100), previous: character(endingAt: 98.5)), .keepHostAnswer)
     }
 
+    /// A sliver touches the caret on both sides, so its box cannot say which way the text runs: read as
+    /// left-to-right, a right-to-left one put the caret a quarter point off at 2x.
+    func test_aCharacterNoWiderThanTheRoundingLeavesTheHostsCaret() {
+        XCTAssertEqual(decide(caret: caret(100), previous: character(endingAt: 101, width: 1)), .keepHostAnswer)
+        XCTAssertEqual(decide(caret: caret(100), previous: character(endingAt: 100, width: 1)), .keepHostAnswer)
+        XCTAssertEqual(decide(caret: caret(100), previous: character(endingAt: 101, width: 3)), .corrected(caret(100.25)))
+    }
+
     func test_aCharacterWithoutWidthLeavesTheCaretsOwnEdge() {
         // The "i" of a joined "fi" has no box of its own to average with.
         XCTAssertEqual(decide(caret: caret(100), previous: character(endingAt: 100, width: 0)), .corrected(caret(100)))

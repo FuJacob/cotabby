@@ -90,16 +90,17 @@ enum ChromiumCaretRounding {
         guard abs(previous.midY - caret.midY) < caret.height / 2 else {
             return decideAcrossLines(caret, previous: previous, lineText: input.lineTextBeforeCaret, isAt2x: isAt2x)
         }
-        if abs(previous.maxX - caret.minX) <= maximumEdgeGap {
-            let middle = (previous.maxX + caret.minX) / 2
-            return .corrected(edge(middle - (isAt2x ? middleBiasAt2x : 0), on: caret))
-        }
+        // The side of the character the caret touches is the way the text runs. Neither side: the caret
+        // stands where two directions meet ("mixed " before a Hebrew word) and its box is drawn at the
+        // far side of the other run, 28 to 102pt away in all 10 recorded text-field carets of that
+        // shape. Both sides: a sliver no wider than the rounding, which cannot say which way it runs.
+        let touchesRightEdge = abs(previous.maxX - caret.minX) <= maximumEdgeGap
+        let touchesLeftEdge = abs(previous.minX - caret.minX) <= maximumEdgeGap
+        guard touchesRightEdge != touchesLeftEdge else { return .keepHostAnswer }
         // Right-to-left text: the character is drawn to the right of the caret and ends at its left edge.
-        if abs(previous.minX - caret.minX) <= maximumEdgeGap { return .corrected(edge(caret.minX, on: caret)) }
-        // The caret touches neither side of the character: it stands where two directions meet ("mixed "
-        // before a Hebrew word) and its box is drawn at the far side of the other run, 28 to 102pt away
-        // in all 10 recorded text-field carets of that shape.
-        return .keepHostAnswer
+        guard touchesRightEdge else { return .corrected(edge(caret.minX, on: caret)) }
+        let middle = (previous.maxX + caret.minX) / 2
+        return .corrected(edge(middle - (isAt2x ? middleBiasAt2x : 0), on: caret))
     }
 
     /// The previous character is on another line than the caret's box: the caret starts a line, or it

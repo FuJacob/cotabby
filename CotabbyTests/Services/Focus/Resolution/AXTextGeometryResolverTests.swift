@@ -449,6 +449,15 @@ final class AXTextGeometryResolverTests: XCTestCase {
         XCTAssertFalse(other.isRoundingCorrected)
     }
 
+    /// The reader and the zero-length branch share one answer. A host that gave none may have timed
+    /// out, and a second identical question would hold the main thread for a second timeout.
+    func test_aMissingZeroLengthAnswerIsNotAskedForTwice() {
+        let host = typedFieldHost()
+        host.bounds = [NSRange(location: 4, length: 1): CGRect(x: 100, y: 500, width: 0, height: 18)]
+        _ = resolve(host, isChromium: true)
+        XCTAssertEqual(host.calls, ["bounds 4+1", "bounds 5+0", "marker caret"])
+    }
+
     func test_zeroLengthBranch_asksChromiumNoLineQueries() throws {
         // The caret starts the second line; the host numbers it as the first one, 24pt higher.
         func lineStartHost() -> ScriptedCaretHost {

@@ -61,15 +61,12 @@ struct ChromiumCaretReader {
     }
 
     /// The corrected caret of a `<textarea>` or `<input>`, whose previous character's box (in Cocoa
-    /// points) the resolver has just read. The caret's own box comes from a zero-length
-    /// `AXBoundsForRange`: it equals the text marker's in all 448 recorded carets where both answered,
-    /// and unlike the marker's it also answers at the end of the text, where people type.
-    func correctedCaret(previousCharacterBox: CGRect, caretLocation: Int) -> CGRect? {
-        guard !ChromiumCaretRounding.keepsHostCaret(
-                  inSingleLineField: support.isSingleLineField, displayScale: queries.displayScale(previousCharacterBox)
-              ),
-              let caretBox = cocoaBox(queries.line.boundsForRange(NSRange(location: caretLocation, length: 0)))
-        else {
+    /// points) the resolver has just read. `zeroLengthBox` asks for the caret's own box, a zero-length
+    /// `AXBoundsForRange` as answered: it equals the text marker's in all 448 recorded carets where
+    /// both answered, and unlike the marker's it also answers at the end of the text, where people
+    /// type. The resolver passes it in because a later branch may need the same answer.
+    func correctedCaret(previousCharacterBox: CGRect, zeroLengthBox: () -> CGRect?) -> CGRect? {
+        guard !keepsHostCaret(at: previousCharacterBox), let caretBox = cocoaBox(zeroLengthBox()) else {
             return nil
         }
         return correctedCaret(caretBox: caretBox, previousCharacterBox: previousCharacterBox) {
@@ -79,9 +76,11 @@ struct ChromiumCaretReader {
 
     /// The corrected caret of a contenteditable, whose marker range and its box (in Cocoa points) the
     /// resolver has just read. Its root answers no index query at all. A box as wide as an empty line
-    /// is left alone before anything is asked: its left edge is already the caret.
+    /// is left alone before anything is asked: its left edge is already the caret. An `<input>` whose
+    /// index queries failed on this poll comes here too, and keeps to the same policy as on the others.
     func correctedCaret(markerRange: CFTypeRef, caretBox: CGRect) -> CGRect? {
         guard support.readsTextMarkers, caretBox.width <= ChromiumCaretRounding.maximumCaretWidth,
+              !keepsHostCaret(at: caretBox),
               let previousBox = cocoaBox(queries.characterBoxBeforeMarker(markerRange))
         else {
             return nil
@@ -89,6 +88,13 @@ struct ChromiumCaretReader {
         return correctedCaret(caretBox: caretBox, previousCharacterBox: previousBox) {
             queries.lineTextBeforeMarker(markerRange)
         }
+    }
+
+    /// See `ChromiumCaretRounding.keepsHostCaret`, for the display `box` is on.
+    private func keepsHostCaret(at box: CGRect) -> Bool {
+        ChromiumCaretRounding.keepsHostCaret(
+            inSingleLineField: support.isSingleLineField, displayScale: queries.displayScale(box)
+        )
     }
 
     /// Decides, and asks for the line's text only if the decision needs it.

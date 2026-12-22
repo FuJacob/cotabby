@@ -24,6 +24,13 @@ final class ChromiumCaretReaderTests: XCTestCase {
         )
     }
 
+    /// A text field's caret, with the zero-length question asked the way the resolver asks it.
+    private func fieldCaret(_ host: ScriptedCaretHost, _ reader: ChromiumCaretReader?) -> CGRect? {
+        reader?.correctedCaret(previousCharacterBox: cocoa(previous)) {
+            host.queries.line.boundsForRange(NSRange(location: 5, length: 0))
+        }
+    }
+
     private func cocoa(_ box: CGRect) -> CGRect {
         AXHelper.validatedCocoaTextRect(fromAccessibilityRect: box, anchorFrame: nil)
     }
@@ -77,7 +84,7 @@ final class ChromiumCaretReaderTests: XCTestCase {
     func test_typingAsksOnlyForTheEdgeThatIsMissing() {
         let field = ScriptedCaretHost()
         field.bounds = [NSRange(location: 5, length: 0): caret]
-        XCTAssertEqual(reader(field)?.correctedCaret(previousCharacterBox: cocoa(previous), caretLocation: 5)?.minX, 100.25)
+        XCTAssertEqual(fieldCaret(field, reader(field))?.minX, 100.25)
         XCTAssertEqual(field.calls, ["bounds 5+0"])
 
         let editable = ScriptedCaretHost()
@@ -98,11 +105,13 @@ final class ChromiumCaretReaderTests: XCTestCase {
         host.bounds = [NSRange(location: 5, length: 0): caret]
         host.displayScale = 1
         let single = reader(host, isSingleLineField: true)
-        XCTAssertNil(single?.correctedCaret(previousCharacterBox: cocoa(previous), caretLocation: 5))
+        XCTAssertNil(fieldCaret(host, single))
+        // An input whose index queries fail on one poll is read through its marker on that poll.
+        XCTAssertNil(single?.correctedCaret(markerRange: marker, caretBox: cocoa(caret)))
         XCTAssertEqual(host.calls, [])
 
         host.displayScale = 2
-        XCTAssertEqual(single?.correctedCaret(previousCharacterBox: cocoa(previous), caretLocation: 5)?.minX, 100.25)
+        XCTAssertEqual(fieldCaret(host, single)?.minX, 100.25)
     }
 
     // MARK: - Wraps and wide boxes
@@ -111,7 +120,7 @@ final class ChromiumCaretReaderTests: XCTestCase {
         let field = ScriptedCaretHost()
         field.bounds = [NSRange(location: 5, length: 0): caretOnNextLine]
         field.lineTextBeforeMarker = "the end of a line"
-        let end = reader(field)?.correctedCaret(previousCharacterBox: cocoa(previous), caretLocation: 5)
+        let end = fieldCaret(field, reader(field))
         XCTAssertEqual(end?.minX, 100.5)
         XCTAssertEqual(end?.minY, cocoa(previous).minY)
         XCTAssertEqual(field.calls, ["bounds 5+0", "marker", "line text"])
@@ -136,7 +145,7 @@ final class ChromiumCaretReaderTests: XCTestCase {
 
     func test_aMissingAnswerCorrectsNothingAndIsNotAskedAgain() {
         let noCaret = ScriptedCaretHost()
-        XCTAssertNil(reader(noCaret)?.correctedCaret(previousCharacterBox: cocoa(previous), caretLocation: 5))
+        XCTAssertNil(fieldCaret(noCaret, reader(noCaret)))
         XCTAssertEqual(noCaret.calls, ["bounds 5+0"])
 
         let noCharacter = ScriptedCaretHost()
