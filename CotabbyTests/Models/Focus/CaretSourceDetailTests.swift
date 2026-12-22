@@ -10,6 +10,7 @@ final class CaretSourceDetailTests: XCTestCase {
             .textMarker: "text-marker",
             .zeroLength: "zero-length",
             .zeroLengthWithLine: "zero-length+line",
+            .zeroLengthShifted: "zero-length+shift",
             .zeroLengthAfterBreak: "zero-length-after-break",
             .wrappedRun: "wrapped-run",
             .wrappedRunCharacterBounds: "wrapped-run-character-bounds",

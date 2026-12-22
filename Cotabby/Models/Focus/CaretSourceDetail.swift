@@ -18,6 +18,9 @@ nonisolated enum CaretSourceDetail: String, Equatable, Sendable, CaseIterable {
     case zeroLength = "zero-length"
     /// A zero-length answer moved onto the line box the host's line queries report.
     case zeroLengthWithLine = "zero-length+line"
+    /// A zero-length answer that is a line off, moved back onto the caret's line because characters
+    /// next to it showed by how much (see `ZeroLengthCaretClassifier`).
+    case zeroLengthShifted = "zero-length+shift"
     /// A zero-length answer after a trailing line break, where the host reports the previous line.
     case zeroLengthAfterBreak = "zero-length-after-break"
     /// A whole-field fallback for a wrapped static-text run whose frame spans several lines.
@@ -38,8 +41,8 @@ nonisolated enum CaretSourceDetail: String, Equatable, Sendable, CaseIterable {
         switch self {
         case .runsAligned, .runsPartiallyAligned, .runsLegacyCumulative:
             return true
-        case .previousCharacter, .textMarker, .zeroLength, .zeroLengthWithLine, .zeroLengthAfterBreak,
-             .wrappedRun, .wrappedRunCharacterBounds:
+        case .previousCharacter, .textMarker, .zeroLength, .zeroLengthWithLine, .zeroLengthShifted,
+             .zeroLengthAfterBreak, .wrappedRun, .wrappedRunCharacterBounds:
             return false
         }
     }

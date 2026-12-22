@@ -143,4 +143,35 @@ final class WebContentFieldDetectorTests: XCTestCase {
         XCTAssertFalse(WebContentFieldDetector.isEditableWebArea(role: "AXWebArea", isFocusedElement: true, bundleIdentifier: "com.apple.Safari", supportedAttributes: mailBody))
         XCTAssertFalse(WebContentFieldDetector.isEditableWebArea(role: "AXWebArea", isFocusedElement: true, bundleIdentifier: "com.apple.mail", supportedAttributes: ["AXSelectedTextMarkerRange"]))
     }
+
+    // MARK: - Any sign of a web engine
+
+    /// The parameterized queries an AppKit text view advertises (read from one on macOS 26).
+    private let appKitQueries: Set<String> = [
+        "AXBoundsForRange", "AXStringForRange", "AXLineForIndex", "AXRangeForLine", "AXStyleRangeForIndex"
+    ]
+
+    func test_showsWebEngine_isFalseForAppKitTextViews() {
+        XCTAssertFalse(
+            WebContentFieldDetector.showsWebEngine(
+                bundleIdentifier: "com.apple.TextEdit",
+                attributes: ["AXValue", "AXSelectedTextRange", "AXSharedTextUIElements"],
+                parameterizedAttributes: appKitQueries
+            )
+        )
+    }
+
+    /// Each signal is enough by itself: the app, the DOM attributes, or the text-marker queries.
+    func test_showsWebEngine_isTrueForAnySignal() {
+        func shows(_ bundle: String?, _ attributes: Set<String>, _ queries: Set<String>) -> Bool {
+            WebContentFieldDetector.showsWebEngine(
+                bundleIdentifier: bundle, attributes: attributes, parameterizedAttributes: appKitQueries.union(queries)
+            )
+        }
+
+        XCTAssertTrue(shows("com.apple.Safari", ["AXValue"], []))
+        XCTAssertTrue(shows("com.example.notes", ["AXValue", "AXDOMIdentifier"], []))
+        XCTAssertTrue(shows("com.example.notes", ["AXValue"], ["AXStringForTextMarkerRange"]))
+        XCTAssertFalse(shows(nil, ["AXValue"], []))
+    }
 }
