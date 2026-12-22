@@ -1,0 +1,37 @@
+Cotabby/Models/Focus/CaretSourceDetail.swift
+  s_9bbf21dad8fd6f::t_17d080d2f42ea3 21-23,44-45
+Cotabby/Services/Focus/Caching/ZeroLengthCaretVerdictStore.swift
+  s_9bbf21dad8fd6f::t_9ea52aad852bff 1-90
+Cotabby/Support/Accessibility/WebContentFieldDetector.swift
+  s_9bbf21dad8fd6f::t_273d35ad7d8001 96-112
+Cotabby/Support/Focus/ZeroLengthCaretClassifier.swift
+  s_9bbf21dad8fd6f::t_b5496b1d7d578f 1-125
+Cotabby/Support/Focus/ZeroLengthCaretProbe.swift
+  s_9bbf21dad8fd6f::t_e6313436f6d6fb 1-126
+CotabbyTests/Models/Focus/CaretSourceDetailTests.swift
+  s_9bbf21dad8fd6f::t_eb398920e81c4a 13
+CotabbyTests/Services/Focus/Caching/ZeroLengthCaretVerdictStoreTests.swift
+  s_9bbf21dad8fd6f::t_18e2cb77019869 1-139
+CotabbyTests/Services/Focus/Resolution/ZeroLengthCaretTextViewTests.swift
+  s_9bbf21dad8fd6f::t_03099f77cf5f00 1-427
+CotabbyTests/Support/Focus/ZeroLengthCaretClassifierTests.swift
+  s_9bbf21dad8fd6f::t_fc8825f074d22c 1-112
+CotabbyTests/Support/Focus/ZeroLengthCaretProbeTests.swift
+  s_9bbf21dad8fd6f::t_7e726b8140df82 1-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1b2ce42cee24b99463a3394759f2c6ec395f445b",
+  "prompts": {},
+  "sessions": {
+    "s_9bbf21dad8fd6f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6159127d-822e-4333-8bda-beca3aaafc3d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
