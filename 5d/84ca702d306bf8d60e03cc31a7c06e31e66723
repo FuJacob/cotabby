@@ -1,0 +1,73 @@
+ARCHITECTURE.md
+  s_9bbf21dad8fd6f::t_6f0986997719ab 276-282
+Cotabby.xcodeproj/project.pbxproj
+  s_9bbf21dad8fd6f::t_502488efb21897 85,242,464,783,991,1126,1280,1327,1425,1574,2233,2857,3184,3252,4567-4568,4973-4974,5368-5369
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Acceptance.swift
+  s_9bbf21dad8fd6f::t_7846f3e60e79db 832-833
+Cotabby/Models/Focus/FocusModels.swift
+  s_9bbf21dad8fd6f::t_5c3080b10698a2 430-433,512,541
+Cotabby/Models/Suggestion/Request/FocusedInputContext.swift
+  s_9bbf21dad8fd6f::t_a5895ff7ab34c4 19-20,73
+Cotabby/Models/Suggestion/Session/SuggestionPresentationModels.swift
+  s_9bbf21dad8fd6f::t_1095cd2fc723bf 91-94,119-120,145,172-173
+Cotabby/Services/Focus/Resolution/AXTextGeometryResolver.swift
+  s_9bbf21dad8fd6f::t_7152749e4664d0 35-37,45-46,54,86-87,98-99,102-111,139-142,184-185,187,191-192,243-256
+Cotabby/Services/Focus/Resolution/ChromiumCaretReader.swift
+  s_9bbf21dad8fd6f::t_acf4eea5854f50 1-154
+Cotabby/Services/Focus/Resolution/FocusSnapshotResolver.swift
+  s_9bbf21dad8fd6f::t_e6cb8821e92811 237,330,580-581,1108-1112,1190,1715-1716
+Cotabby/Services/Presentation/OverlayController.swift
+  s_9bbf21dad8fd6f::t_2d41e3d88a57ed 351-356,551-552
+Cotabby/Support/Accessibility/AXHelper.swift
+  s_9bbf21dad8fd6f::t_de18a6756ffd25 432-470,473-487,688,1335-1339
+Cotabby/Support/Accessibility/WebContentFieldDetector.swift
+  s_9bbf21dad8fd6f::t_9aed9ca7412ac2 46-56
+Cotabby/Support/Focus/CaretAdvanceSampler.swift
+  s_9bbf21dad8fd6f::t_3ad88abb3e3684 26-29,72-73,145,147
+Cotabby/Support/Presentation/Geometry/CaretGeometrySelector.swift
+  s_9bbf21dad8fd6f::t_84871e3607ad1a 26-27,70,80-81
+Cotabby/Support/Presentation/Geometry/ChromiumCaretRounding.swift
+  s_9bbf21dad8fd6f::t_79d2578b12f2cd 1-144
+Cotabby/Support/Presentation/Geometry/DisplayCoordinateConverter.swift
+  s_9bbf21dad8fd6f::t_eaef69983f3779 76-81
+Cotabby/Support/Suggestion/Session/SpeculativeAcceptanceContext.swift
+  s_9bbf21dad8fd6f::t_356dc94c5293cb 75
+CotabbyTests/Models/Suggestion/Request/FocusedInputContextTests.swift
+  s_9bbf21dad8fd6f::t_93c0b8af543fa6 150-166
+CotabbyTests/Services/Focus/Resolution/ChromiumCaretReaderTests.swift
+  s_9bbf21dad8fd6f::t_99391fd20ce98a 1-162
+CotabbyTests/Services/Focus/Resolution/FocusSnapshotResolverLiveTests.swift
+  s_9bbf21dad8fd6f::t_18c5ec67e6ff7c 111
+CotabbyTests/Services/Presentation/OverlayControllerLifecycleTests.swift
+  s_9bbf21dad8fd6f::t_66ada162c2af08 193-228
+CotabbyTests/Support/Accessibility/WebContentFieldDetectorTests.swift
+  s_9bbf21dad8fd6f::t_a60fb30e0cdd6e 146-152
+CotabbyTests/Support/Focus/CaretAdvanceSamplerTests.swift
+  s_9bbf21dad8fd6f::t_22826f51aad5d1 231-269
+CotabbyTests/Support/Presentation/Geometry/CaretGeometrySelectorTests.swift
+  s_9bbf21dad8fd6f::t_ea3079047cb649 124-143
+CotabbyTests/Support/Presentation/Geometry/ChromiumCaretRoundingTests.swift
+  s_9bbf21dad8fd6f::t_9f74fff238e119 1-159
+CotabbyTests/Support/Presentation/Geometry/DisplayCoordinateConverterTests.swift
+  s_9bbf21dad8fd6f::t_068b3460cd22aa 185-201
+CotabbyTests/Support/Suggestion/Session/SpeculativeAcceptanceContextTests.swift
+  s_9bbf21dad8fd6f::t_f69440cbc23b73 95-99
+CotabbyTests/TestSupport/CotabbyTestFixtures.swift
+  s_9bbf21dad8fd6f::t_76ee11561a97d6 23,53,93,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5d84ca702d306bf8d60e03cc31a7c06e31e66723",
+  "prompts": {},
+  "sessions": {
+    "s_9bbf21dad8fd6f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6159127d-822e-4333-8bda-beca3aaafc3d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
