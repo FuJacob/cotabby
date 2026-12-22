@@ -16,6 +16,8 @@ struct FocusedInputContext: Equatable, Sendable {
     let caretRect: CGRect
     let inputFrameRect: CGRect?
     let caretQuality: CaretGeometryQuality
+    /// See `FocusedInputSnapshot.isCaretRoundingCorrected`; carried through for the overlay.
+    let isCaretRoundingCorrected: Bool
     /// Human-readable label of the geometry source that produced `caretRect` (e.g. "derived
     /// primary"), carried through so presentation-time repair logs can attribute a misplaced
     /// overlay to the exact resolver branch.
@@ -68,6 +70,7 @@ struct FocusedInputContext: Equatable, Sendable {
         caretRect = snapshot.caretRect
         inputFrameRect = snapshot.inputFrameRect
         caretQuality = snapshot.caretQuality
+        isCaretRoundingCorrected = snapshot.isCaretRoundingCorrected
         caretSource = snapshot.caretSource
         observedCharWidth = snapshot.observedCharWidth
         observedContentEdges = snapshot.observedContentEdges
@@ -108,6 +111,11 @@ struct FocusedInputContext: Equatable, Sendable {
     /// to go to: measured 2026-09-11 in a Chrome text input and a search input, a long ghost's
     /// second row was drawn under the input, over the page.
     var isSingleLineField: Bool {
+        Self.isSingleLineRole(role)
+    }
+
+    /// The role half of `isSingleLineField`, for callers that hold an element but no context yet.
+    static func isSingleLineRole(_ role: String) -> Bool {
         role == "AXTextField" || role == "AXComboBox"
     }
 

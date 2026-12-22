@@ -23,6 +23,15 @@ import Foundation
 ///     by its share of the run's characters spreads the run frame evenly over them, so both are
 ///     simply skipped, never reset on: CodeMirror's polls alternate between the two (Obsidian,
 ///     2026-09-10), and resetting on every such poll left the field without a sample for good;
+///   - a caret with Chromium's rounding undone and one without it are never subtracted from each
+///     other: up to a point of the difference would be the correction, not text. When one query of
+///     a corrected field fails, that poll's caret comes uncorrected, and it is skipped in the same
+///     way; more than `maximumMissedCorrections` of them in a row are no miss but the field's new
+///     state (its window moved to a 1x display, where one-line fields are not corrected), and the
+///     sample starts over from them. A field whose carets are never corrected samples as it always did;
+///   - a corrected caret also tells the two sides of a soft wrap apart, which share one text offset:
+///     a click from a row's start to the end of the row above moves it far right with no text
+///     changed. That is no caret ahead of its keystroke, so it starts over;
 ///   - an observation extends the running sample only when it is on the same line (a wrap or a new
 ///     paragraph moves the caret to another y), the caret did not move backward, the document
 ///     caret grew by a keystroke's worth (`maximumStep`) and the text before the new characters
@@ -65,6 +74,8 @@ nonisolated struct CaretAdvanceSampler: Equatable, Sendable {
         /// True when the caret is a measured glyph position (see
         /// `FocusSnapshotResolver.caretMeasuresGlyphs`); other polls are skipped.
         let isPositioned: Bool
+        /// True when Chromium's box rounding was undone in `caretX` (see `ChromiumCaretRounding`).
+        var isRoundingCorrected = false
     }
 
     struct Sample: Equatable, Sendable {
@@ -81,6 +92,9 @@ nonisolated struct CaretAdvanceSampler: Equatable, Sendable {
     static let maximumLength = 32
     /// Most characters one poll may add before the change is not typing (a paste, an autocorrect).
     static let maximumStep = 8
+    /// Uncorrected polls in a row that are skipped as failed queries once a field's caret came
+    /// corrected; focus polls run about every 80ms, so this waits out a quarter of a second.
+    static let maximumMissedCorrections = 3
     /// Vertical slack between two carets on one line (web engines round line tops to pixels).
     static let lineTolerance: CGFloat = 1.5
     /// Characters of the previous text that must still precede the new ones.
@@ -116,6 +130,8 @@ nonisolated struct CaretAdvanceSampler: Equatable, Sendable {
     private var last: Observation?
     private var chunks: [Sample] = []
     private var lag = Lag.inStep
+    /// Uncorrected polls skipped since the last corrected one.
+    private var missedCorrections = 0
 
     /// The current sample, or nil until enough same-line typing has been seen. Chunks that end in
     /// whitespace are left off its end (their advance may still be pending), never off its front.
@@ -136,8 +152,14 @@ nonisolated struct CaretAdvanceSampler: Equatable, Sendable {
     @discardableResult
     mutating func observe(_ observation: Observation) -> Sample? {
         guard observation.isPositioned else { return sample }
+        if let last, last.isRoundingCorrected, !observation.isRoundingCorrected,
+           missedCorrections < Self.maximumMissedCorrections {
+            missedCorrections += 1
+            return sample
+        }
+        missedCorrections = 0
         defer { last = observation }
-        guard let previous = last else {
+        guard let previous = last, previous.isRoundingCorrected == observation.isRoundingCorrected else {
             startOver()
             return nil
         }
@@ -145,8 +167,12 @@ nonisolated struct CaretAdvanceSampler: Equatable, Sendable {
         let advance = observation.caretX - previous.caretX
         if step == 0 {
             // Nothing typed since the last poll: the field is unchanged and so is the sample. Any
-            // other zero-step change (a character replaced in place) is not typing.
-            guard Self.spaceNormalized(observation.precedingText) == Self.spaceNormalized(previous.precedingText)
+            // other zero-step change (a character replaced in place, a corrected caret that stepped
+            // to the row above at a wrap) is not typing. A page that scrolled moves no x.
+            let steppedToAnotherRow = observation.isRoundingCorrected && advance > 0
+                && abs(observation.lineY - previous.lineY) > Self.lineTolerance
+            guard !steppedToAnotherRow,
+                  Self.spaceNormalized(observation.precedingText) == Self.spaceNormalized(previous.precedingText)
             else {
                 startOver()
                 return nil

@@ -143,4 +143,11 @@ final class WebContentFieldDetectorTests: XCTestCase {
         XCTAssertFalse(WebContentFieldDetector.isEditableWebArea(role: "AXWebArea", isFocusedElement: true, bundleIdentifier: "com.apple.Safari", supportedAttributes: mailBody))
         XCTAssertFalse(WebContentFieldDetector.isEditableWebArea(role: "AXWebArea", isFocusedElement: true, bundleIdentifier: "com.apple.mail", supportedAttributes: ["AXSelectedTextMarkerRange"]))
     }
+
+    func test_onlyChromiumsNodeIdentifierMarksAChromiumElement() {
+        XCTAssertTrue(WebContentFieldDetector.isChromiumElement(["AXValue", "AXDOMIdentifier", "ChromeAXNodeId"]))
+        // WebKit reflects the DOM as well and vends the same text markers.
+        XCTAssertFalse(WebContentFieldDetector.isChromiumElement(["AXValue", "AXDOMIdentifier", "AXSelectedTextMarkerRange"]))
+        XCTAssertFalse(WebContentFieldDetector.isChromiumElement(["AXValue", "AXSelectedTextRange"]))
+    }
 }

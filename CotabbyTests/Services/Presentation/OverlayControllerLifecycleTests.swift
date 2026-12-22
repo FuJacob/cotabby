@@ -190,4 +190,40 @@ final class OverlayControllerLifecycleTests: XCTestCase {
         XCTAssertNil(overlay.heldPresentationText)
         assertInline("hello world")
     }
+
+    // MARK: - Typographic caret refinement
+
+    /// A web caret a point right of where its line's text ends in the host's own face: the shape
+    /// `GhostCaretRefinement` repairs.
+    private func roundedWebGeometry(isCaretRoundingCorrected: Bool, font: NSFont) -> SuggestionOverlayGeometry {
+        let text = "Keep on very"
+        let textEnd = 200 + GhostFontResolver.width(of: text, font: font)
+        return SuggestionOverlayGeometry(
+            caretRect: CGRect(x: textEnd + 1, y: 300, width: 2, height: 18),
+            inputFrameRect: CGRect(x: 100, y: 290, width: 600, height: 40),
+            caretQuality: .exact,
+            observedCharWidth: nil,
+            isRightToLeft: false,
+            hostTextMetrics: HostTextMetrics(lineRect: CGRect(x: 200, y: 300, width: 400, height: 18)),
+            isWebContentField: true,
+            lineTextBeforeCaret: text,
+            isCaretRoundingCorrected: isCaretRoundingCorrected
+        )
+    }
+
+    func test_refinementIsSkippedOnlyForACaretWhoseRoundingIsAlreadyUndone() throws {
+        let font = try XCTUnwrap(NSFont(name: "Helvetica", size: 16))
+        let resolution = GhostFontResolver.Resolution(font: font, provenance: .hostFace, widthAgreement: 1)
+
+        let uncorrected = roundedWebGeometry(isCaretRoundingCorrected: false, font: font)
+        XCTAssertEqual(
+            OverlayController.refinedCaretRect(for: uncorrected, font: resolution).minX, uncorrected.caretRect.minX - 1, accuracy: 0.01
+        )
+
+        let corrected = roundedWebGeometry(isCaretRoundingCorrected: true, font: font)
+        XCTAssertEqual(OverlayController.refinedCaretRect(for: corrected, font: resolution), corrected.caretRect)
+        // The caret advanced past an accepted word is still that corrected caret, moved.
+        let advanced = corrected.withCaretRect(corrected.caretRect.offsetBy(dx: 40, dy: 0))
+        XCTAssertEqual(OverlayController.refinedCaretRect(for: advanced, font: resolution), advanced.caretRect)
+    }
 }

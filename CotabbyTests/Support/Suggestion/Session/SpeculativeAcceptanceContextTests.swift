@@ -92,4 +92,9 @@ final class SpeculativeAcceptanceContextTests: XCTestCase {
         let optimistic = SpeculativeAcceptanceContext.optimisticSnapshot(after: published, precedingText: "The budget is $100,")
         XCTAssertEqual(optimistic.selection.location, published.selection.location + "s $100,".utf16.count)
     }
+
+    func testTheCaretsRoundingFactTravelsWithItsRect() {
+        let base = CotabbyTestFixtures.focusedInputSnapshot(isCaretRoundingCorrected: true)
+        XCTAssertTrue(SpeculativeAcceptanceContext.optimisticSnapshot(after: base, inserting: " world").isCaretRoundingCorrected)
+    }
 }

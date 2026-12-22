@@ -234,6 +234,7 @@ struct FocusSnapshotResolver {
             primaryObservedCharWidth: resolvedCandidate.observedCharWidth,
             primaryObservedContentEdges: resolvedCandidate.observedContentEdges,
             primarySourceDetail: resolvedCandidate.caretSourceDetail,
+            primaryIsRoundingCorrected: resolvedCandidate.caretIsRoundingCorrected,
             deepResult: deepResult
         ) else {
             return FocusSnapshot(
@@ -326,6 +327,7 @@ struct FocusSnapshotResolver {
             inputFrameRect: resolvedCandidate.inputFrameRect,
             caretSource: caretSource,
             caretQuality: caretQuality,
+            isCaretRoundingCorrected: caret.isRoundingCorrected,
             observedCharWidth: observedCharWidth,
             observedContentEdges: observedContentEdges,
             precedingText: nsValue.substring(to: safeSelectionLocation),
@@ -575,7 +577,8 @@ struct FocusSnapshotResolver {
                 lineY: caret.rect.maxY,
                 documentCaret: candidate.documentCaretLocation ?? offset,
                 precedingText: nsText.substring(to: offset),
-                isPositioned: Self.caretMeasuresGlyphs(quality: caret.quality, sourceDetail: caret.sourceDetail)
+                isPositioned: Self.caretMeasuresGlyphs(quality: caret.quality, sourceDetail: caret.sourceDetail),
+                isRoundingCorrected: caret.isRoundingCorrected
             )
         )
     }
@@ -1102,7 +1105,11 @@ struct FocusSnapshotResolver {
                 focusChangeSequence: focusChangeSequence,
                 supportsLineQueries: markerSelection == nil
                     && supportedParameterizedAttributes.contains(kAXLineForIndexParameterizedAttribute as String)
-                    && supportedParameterizedAttributes.contains(kAXRangeForLineParameterizedAttribute as String)
+                    && supportedParameterizedAttributes.contains(kAXRangeForLineParameterizedAttribute as String),
+                // Judged from the attribute lists already read for this element: no extra round trip.
+                chromiumSupport: ChromiumCaretReader.support(
+                    role: role, attributes: supportedAttributes, parameterizedAttributes: supportedParameterizedAttributes
+                )
             )
         }
         let caretRect = caretResult?.rect
@@ -1180,6 +1187,7 @@ struct FocusSnapshotResolver {
             observedContentEdges: observedContentEdges,
             caretSourceDetail: caretResult?.sourceDetail,
             caretAllowsDeepSearch: caretResult?.allowsDeepSearch ?? true,
+            caretIsRoundingCorrected: caretResult?.isRoundingCorrected ?? false,
             inputFrameRect: inputFrameRect,
             elementFrameRect: elementFrameRect,
             markedTextRange: markedTextRange,
@@ -1704,6 +1712,8 @@ private struct AXFocusCandidate {
     let observedContentEdges: ObservedContentEdges?
     let caretSourceDetail: CaretSourceDetail?
     let caretAllowsDeepSearch: Bool
+    /// See `FocusedInputSnapshot.isCaretRoundingCorrected`.
+    let caretIsRoundingCorrected: Bool
     let inputFrameRect: CGRect?
     /// The element's own `AXFrame` before any widening (see `FocusedInputSnapshot.elementFrameRect`).
     let elementFrameRect: CGRect?

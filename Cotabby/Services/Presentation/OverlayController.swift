@@ -348,9 +348,12 @@ final class OverlayController: SuggestionOverlayControlling {
     /// text's own advance (see `GhostCaretRefinement`). Native hosts report exact carets already,
     /// and so does a caret read from the host's pixels: measured in Obsidian (2026-09-10), the
     /// typographic advance ran 1.5% longer than the host's own rendering of the same face and the
-    /// refinement moved an exact pixel caret a point to the right.
-    private static func refinedCaretRect(for geometry: SuggestionOverlayGeometry, font: GhostFontResolver.Resolution) -> CGRect {
-        guard geometry.isWebContentField, !font.provenance.isFallbackFace, geometry.pixelBaselineOffset == nil,
+    /// refinement moved an exact pixel caret a point to the right. A Chromium caret whose rounding was
+    /// undone at the source is left alone for the same reason (see `ChromiumCaretRounding`): over the
+    /// recorded carets, refining it afterwards took the share over half a point off from 0.3% to 2.3%.
+    static func refinedCaretRect(for geometry: SuggestionOverlayGeometry, font: GhostFontResolver.Resolution) -> CGRect {
+        guard geometry.isWebContentField, !geometry.isCaretRoundingCorrected,
+              !font.provenance.isFallbackFace, geometry.pixelBaselineOffset == nil,
               // A line box read through text markers (Chromium) places wrapped rows; this
               // refinement was measured against index-based line boxes (WebKit) only.
               geometry.hostTextMetrics?.lineRectIsFromTextMarkers != true,

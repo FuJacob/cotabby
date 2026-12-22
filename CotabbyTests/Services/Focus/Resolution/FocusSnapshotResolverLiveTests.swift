@@ -108,6 +108,7 @@ final class FocusSnapshotResolverLiveTests: XCTestCase {
         XCTAssertFalse(context.isSecure)
         XCTAssertFalse(context.caretRect.isEmpty, "A real caret rect must resolve from live AX")
         XCTAssertNotEqual(context.caretQuality, .estimated, "AppKit serves real text geometry")
+        XCTAssertFalse(context.isCaretRoundingCorrected, "the Chromium correction never runs on an AppKit field")
         XCTAssertEqual(context.inputFrameRect?.isEmpty, false)
         XCTAssertEqual(context.processIdentifier, ProcessInfo.processInfo.processIdentifier)
         XCTAssertEqual(context.resolvedFieldStyle?.fontPointSize, 13)

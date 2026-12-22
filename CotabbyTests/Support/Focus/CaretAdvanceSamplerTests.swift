@@ -228,4 +228,108 @@ final class CaretAdvanceSamplerTests: XCTestCase {
         XCTAssertEqual(sample?.text, String(long.suffix(CaretAdvanceSampler.maximumLength)))
         XCTAssertEqual(sample?.width ?? 0, 7.5 * CGFloat(CaretAdvanceSampler.maximumLength), accuracy: 0.001)
     }
+
+    // MARK: - Chromium's rounding undone in some polls
+
+    private func corrected(_ text: String, x: CGFloat, y: CGFloat = 100) -> CaretAdvanceSampler.Observation {
+        var observation = observation(text, x: x, y: y)
+        observation.isRoundingCorrected = true
+        return observation
+    }
+
+    /// One query of a corrected field failed, so that poll's caret still carries Chromium's rounding.
+    /// Its half point must not be read as text, and the run must not start over because of it.
+    func testAPollThatMissedTheCorrectionIsSkipped() {
+        var sampler = CaretAdvanceSampler()
+        var text = "as"
+        var x: CGFloat = 500
+        sampler.observe(corrected(text, x: x))
+        for (index, character) in "the user writes".enumerated() {
+            text.append(character)
+            x += 7.5
+            sampler.observe(index == 6 ? observation(text, x: x + 0.5) : corrected(text, x: x))
+        }
+        XCTAssertEqual(sampler.sample?.text, "the user writes")
+        XCTAssertEqual(sampler.sample?.width ?? 0, 7.5 * 15, accuracy: 0.001)
+    }
+
+    func testTheFirstCorrectedCaretStartsANewRun() {
+        var sampler = CaretAdvanceSampler()
+        let x = typed("the user", after: "as", from: 500, advance: 7.5, into: &sampler)
+        var text = "asthe user"
+        var caretX = x - 0.25
+        sampler.observe(corrected(text, x: caretX))
+        for character in " writes again" {
+            text.append(character)
+            caretX += 7.5
+            sampler.observe(corrected(text, x: caretX))
+        }
+        XCTAssertEqual(sampler.sample?.text, " writes again", "nothing from before the correction is counted")
+        XCTAssertEqual(sampler.sample?.width ?? 0, 7.5 * 13, accuracy: 0.001)
+    }
+
+    /// A few failed polls in a row are still failures: the run goes on once a corrected caret returns.
+    func testSeveralMissedCorrectionsInARowAreStillSkipped() {
+        var sampler = CaretAdvanceSampler()
+        var text = "as"
+        var x: CGFloat = 500
+        sampler.observe(corrected(text, x: x))
+        for (index, character) in "the user writes".enumerated() {
+            text.append(character)
+            x += 7.5
+            let isMissed = (6..<6 + CaretAdvanceSampler.maximumMissedCorrections).contains(index)
+            sampler.observe(isMissed ? observation(text, x: x + 0.5) : corrected(text, x: x))
+        }
+        XCTAssertEqual(sampler.sample?.text, "the user writes")
+        XCTAssertEqual(sampler.sample?.width ?? 0, 7.5 * 15, accuracy: 0.001)
+    }
+
+    /// A one-line field whose window moves from a 2x to a 1x display is not corrected any more. Its
+    /// old sample must not stay for good, and the new carets are measured on their own.
+    func testAFieldThatStopsBeingCorrectedStartsOver() {
+        var sampler = CaretAdvanceSampler()
+        var text = "as"
+        var x: CGFloat = 500
+        sampler.observe(corrected(text, x: x))
+        for character in "the user writes" {
+            text.append(character)
+            x += 7.5
+            sampler.observe(corrected(text, x: x))
+        }
+        XCTAssertNotNil(sampler.sample)
+        for _ in 0...CaretAdvanceSampler.maximumMissedCorrections {
+            sampler.observe(observation(text, x: x + 0.5))
+        }
+        XCTAssertNil(sampler.sample)
+        _ = typed(" and more text", after: text, from: x + 0.5, advance: 8, into: &sampler)
+        XCTAssertEqual(sampler.sample?.text, " and more text")
+        XCTAssertEqual(sampler.sample?.width ?? 0, 8 * 14, accuracy: 0.001)
+    }
+
+    /// The start of a wrapped row and the end of the row above are one text offset. A click from the
+    /// first to the second is no caret ahead of its keystroke, whose advance the next text would claim.
+    func testAClickToTheRowAboveAtAWrapLendsNoAdvance() {
+        var sampler = CaretAdvanceSampler()
+        var text = "a full row of text "
+        sampler.observe(corrected(text, x: 100, y: 80))
+        sampler.observe(corrected(text, x: 300, y: 100))
+        for (index, character) in "the user writes".enumerated() {
+            text.append(character)
+            sampler.observe(corrected(text, x: 300 + 7.5 * CGFloat(index + 1), y: 100))
+        }
+        XCTAssertEqual(sampler.sample?.text, "the user writes")
+        XCTAssertEqual(sampler.sample?.width ?? 0, 7.5 * 15, accuracy: 0.001)
+    }
+
+    func testAScrolledPageKeepsACorrectedSample() {
+        var sampler = CaretAdvanceSampler()
+        var text = "as"
+        sampler.observe(corrected(text, x: 500))
+        for (index, character) in "the user writes".enumerated() {
+            text.append(character)
+            sampler.observe(corrected(text, x: 500 + 7.5 * CGFloat(index + 1)))
+        }
+        sampler.observe(corrected(text, x: 500 + 7.5 * 15, y: 340))
+        XCTAssertEqual(sampler.sample?.text, "the user writes")
+    }
 }
