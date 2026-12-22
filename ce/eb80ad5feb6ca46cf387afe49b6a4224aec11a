@@ -1,0 +1,33 @@
+Cotabby/Services/Focus/Resolution/AXTextGeometryResolver.swift
+  s_9bbf21dad8fd6f::t_f41ff1a733a39d 110-112,135-136,147,239-240,243
+Cotabby/Services/Focus/Resolution/ChromiumCaretReader.swift
+  s_9bbf21dad8fd6f::t_eacd767ad6b07f 64-69,79-80,83,93-99
+Cotabby/Support/Focus/CaretAdvanceSampler.swift
+  s_9bbf21dad8fd6f::t_8035ef934ce63a 29-34,95-97,133-134,155-160,170-175
+Cotabby/Support/Presentation/Geometry/ChromiumCaretRounding.swift
+  s_9bbf21dad8fd6f::t_a83fc15e3947c0 93-99,101-103
+CotabbyTests/Services/Focus/Resolution/AXTextGeometryResolverTests.swift
+  s_9bbf21dad8fd6f::t_1220d5d50cdc2d 452-460
+CotabbyTests/Services/Focus/Resolution/ChromiumCaretReaderTests.swift
+  s_9bbf21dad8fd6f::t_bd20dcf02c44c0 27-33,87,108-110,114,123,148
+CotabbyTests/Support/Focus/CaretAdvanceSamplerTests.swift
+  s_9bbf21dad8fd6f::t_724ee3967c14bb 234-235,270-334
+CotabbyTests/Support/Presentation/Geometry/ChromiumCaretRoundingTests.swift
+  s_9bbf21dad8fd6f::t_d9ba0cb1c5ecd7 77-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ceeb80ad5feb6ca46cf387afe49b6a4224aec11a",
+  "prompts": {},
+  "sessions": {
+    "s_9bbf21dad8fd6f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6159127d-822e-4333-8bda-beca3aaafc3d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
