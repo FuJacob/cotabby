@@ -83,7 +83,7 @@ final class FocusTracker {
     // Wakes Chromium/Electron web-accessibility trees so their web text becomes readable. Priming
     // is what turns a Chrome renderer from "AX-unaware" (omnibox-only) into a tree the focus
     // queries and hit-test fallback can actually resolve.
-    private let chromiumAccessibilityEnabler = ChromiumAccessibilityEnabler()
+    private let chromiumAccessibilityEnabler: ChromiumAccessibilityEnabler
 
     init(
         permissionProvider: @escaping @MainActor () -> Bool,
@@ -95,6 +95,7 @@ final class FocusTracker {
         self.ignoredBundleIdentifier = ignoredBundleIdentifier
         self.selfCaptureAllowedElementIdentifier = selfCaptureAllowedElementIdentifier
         self.isCaptureSuppressedForBundle = isCaptureSuppressedForBundle
+        chromiumAccessibilityEnabler = ChromiumAccessibilityEnabler(isCotabbyOff: isCaptureSuppressedForBundle)
     }
 
     /// Starts periodic AX polling and immediately captures an initial snapshot.
@@ -281,7 +282,8 @@ final class FocusTracker {
         }
 
         // Prime the frontmost app's web-AX tree before reading focus, so a Chromium/Electron
-        // renderer is awake by the next tick. No-op for non-Chromium apps and after first success.
+        // renderer is awake within a few seconds. No-op for any other app; the enabler bounds how
+        // often a Chromium or Electron one is written to.
         if let frontmost = NSWorkspace.shared.frontmostApplication {
             chromiumAccessibilityEnabler.primeIfNeeded(application: frontmost)
         }
