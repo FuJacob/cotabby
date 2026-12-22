@@ -114,11 +114,14 @@ final class ChromiumAccessibilityEnabler {
         // Spent only now that the write goes out, so a pause or the kill switch cannot use it up.
         isFirstWriteOwed = false
         firstWriteAt = nil
+        // Read again here: the check above may have waited for the disk, and the follow-up has to be
+        // three seconds from the write, not from the start of this poll.
+        let writtenAt = uptime()
 
         switch writeManualAccessibility(pid) {
         case .success:
             processStates[process] = .primed
-            if isReasserted, !isFollowUp { firstWriteAt = now }
+            if isReasserted, !isFollowUp { firstWriteAt = writtenAt }
             CotabbyLogger.focus.debug(
                 "CHROME-PRIME enabled web accessibility for \(application.localizedName ?? "?")",
                 metadata: ["listed": .stringConvertible(isListed), "follow_up": .stringConvertible(isFollowUp)])
@@ -137,7 +140,7 @@ final class ChromiumAccessibilityEnabler {
             // retries. An unlisted app gets this activation's second write instead of one per tick.
             guard !isListed else { break }
             processStates[process] = .primed
-            if !isFollowUp { firstWriteAt = now }
+            if !isFollowUp { firstWriteAt = writtenAt }
         }
     }
 

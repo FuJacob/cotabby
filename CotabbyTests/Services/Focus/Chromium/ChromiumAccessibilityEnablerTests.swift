@@ -18,6 +18,8 @@ final class ChromiumAccessibilityEnablerTests: XCTestCase {
     private var writes: [(pid: pid_t, at: TimeInterval)] = []
     private var answer: AXError = .success
     private var isCotabbyOff = false
+    /// How long reading an app's bundle holds the poll up.
+    private var bundleReadDuration: TimeInterval = 0
     private var defaults: UserDefaults!
     private var suiteName = ""
 
@@ -38,6 +40,16 @@ final class ChromiumAccessibilityEnablerTests: XCTestCase {
 
         XCTAssertEqual(writes.map(\.pid), [chat.processIdentifier, chat.processIdentifier])
         XCTAssertGreaterThanOrEqual(writes[1].at - writes[0].at, 3, "Electron restarts its 2s wait on an earlier write")
+    }
+
+    /// Electron waits two seconds after a write, so the time a slow disk takes must not count.
+    func test_theFollowUpWaitsFromTheWriteAndNotFromTheBundleRead() {
+        bundleReadDuration = 5
+        let enabler = makeEnabler()
+        poll(enabler, chat, seconds: 60)
+
+        XCTAssertEqual(writes.count, 2)
+        XCTAssertGreaterThanOrEqual(writes[1].at - writes[0].at, 3)
     }
 
     func test_eachActivationStartsAgain() {
@@ -190,7 +202,8 @@ final class ChromiumAccessibilityEnablerTests: XCTestCase {
         ChromiumAccessibilityEnabler(
             isCotabbyOff: { _ in self.isCotabbyOff },
             bundleInspector: ElectronBundleInspector { url in
-                ElectronBundleFacts(
+                self.now += self.bundleReadDuration
+                return ElectronBundleFacts(
                     principalClass: url == Self.electronURL ? "AtomApplication" : "NSApplication",
                     hasAsarIntegrity: false,
                     frameworkNames: []
