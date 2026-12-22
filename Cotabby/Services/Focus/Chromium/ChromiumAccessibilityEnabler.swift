@@ -43,6 +43,10 @@ final class ChromiumAccessibilityEnabler {
     /// every call (including for apps we never prime) so a switch away and back is always an edge.
     private var lastFrontmostPID: pid_t?
 
+    /// Whether this activation's first write has yet to go out. An app that may not be woken right now
+    /// (Cotabby is paused, the kill switch is on) keeps it owed.
+    private var isFirstWriteOwed = false
+
     /// Uptime of this activation's first write while its second is still owed, otherwise nil. Belongs
     /// to the frontmost app, so every activation edge drops it: Chromium pauses a covered window,
     /// and writing to an app in the background would be wasted.
@@ -82,9 +86,11 @@ final class ChromiumAccessibilityEnabler {
     /// when a process is primed again and which fallbacks follow a rejected write.
     func primeIfNeeded(application: NSRunningApplication) {
         let pid = application.processIdentifier
-        let isActivationEdge = pid != lastFrontmostPID
+        if pid != lastFrontmostPID {
+            isFirstWriteOwed = true
+            firstWriteAt = nil
+        }
         lastFrontmostPID = pid
-        if isActivationEdge { firstWriteAt = nil }
 
         let bundleIdentifier = application.bundleIdentifier
         let process = ProcessKey(pid: pid, bundleIdentifier: bundleIdentifier)
@@ -98,7 +104,7 @@ final class ChromiumAccessibilityEnabler {
         guard pid > 0,
               isFollowUp || ChromiumPrimingPolicy.shouldPrime(
                   state: processStates[process],
-                  isActivationEdge: isActivationEdge,
+                  isFirstWriteOwed: isFirstWriteOwed,
                   isElectronEditor: isReasserted
               ),
               isListed || mayWakeUnlisted(application, at: now)
@@ -106,6 +112,7 @@ final class ChromiumAccessibilityEnabler {
             return
         }
         // Spent only now that the write goes out, so a pause or the kill switch cannot use it up.
+        isFirstWriteOwed = false
         firstWriteAt = nil
 
         switch writeManualAccessibility(pid) {

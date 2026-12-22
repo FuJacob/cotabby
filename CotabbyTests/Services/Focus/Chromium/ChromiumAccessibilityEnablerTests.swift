@@ -127,6 +127,20 @@ final class ChromiumAccessibilityEnablerTests: XCTestCase {
         XCTAssertEqual(writes.count, 1, "Turning Cotabby on must not wait for an app switch")
     }
 
+    /// Coming back to an app that was woken before is an activation like any other, paused or not.
+    func test_anAppReturnedToDuringAPauseIsWokenWhenThePauseEnds() {
+        let enabler = makeEnabler()
+        poll(enabler, chat, seconds: 60)
+        poll(enabler, native, seconds: 1)
+        isCotabbyOff = true
+        poll(enabler, chat, seconds: 60)
+        XCTAssertEqual(writes.count, 2, "Nothing is sent during the pause")
+
+        isCotabbyOff = false
+        poll(enabler, chat, seconds: 600)
+        XCTAssertEqual(writes.count, 4, "Both writes of the activation go out, and no more")
+    }
+
     func test_theKillSwitchLeavesOnlyTheNamedList() {
         defaults.set(true, forKey: ChromiumAccessibilityEnabler.electronDetectionDisabledDefaultsKey)
         let enabler = makeEnabler()

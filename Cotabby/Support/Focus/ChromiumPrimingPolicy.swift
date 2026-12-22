@@ -25,15 +25,23 @@ nonisolated enum ChromiumPrimingPolicy {
         case enhancedUserInterfaceConfirmedByReadBack
     }
 
-    /// Electron apps that keep secrets and are not in `TypingHistoryDefaultExclusions`. Exact
-    /// identifiers, as in that list: a guessed one would only look like protection.
+    /// Password managers and wallets that are not in `TypingHistoryDefaultExclusions`. Exact
+    /// identifiers, as in that list: a guessed one would only look like protection. It is a list of
+    /// known apps and not a way to recognise one, so a wallet missing from it is woken like any other
+    /// Electron app until it is added or the user turns Cotabby off for it.
     private static let secretKeepingBundleIdentifiers: Set<String> = [
         "com.keepersecurity.passwordmanager", // Keeper
         "net.antelle.keeweb",                 // KeeWeb
         "app.padloc",                         // Padloc
         "pw.buttercup.desktop",               // Buttercup
+        "app.bramble.desktop",                // Bramble
+        "com.jumpcloud.pwm.desktop.live",     // JumpCloud Password Manager
         "com.ledger.live",                    // Ledger Wallet
         "io.atomicwallet",                    // Atomic Wallet
+        "com.electron.exodus",                // Exodus
+        "so.onekey.wallet.desktop",           // OneKey
+        "com.electron.daedalus-mainnet",      // Daedalus
+        "com.mymonero.mymonero-desktop",      // MyMonero
         "io.trezor.TrezorSuite"               // Trezor Suite
     ]
 
@@ -43,7 +51,7 @@ nonisolated enum ChromiumPrimingPolicy {
     /// Waking a tree is not private to Cotabby: once it is up, every assistive client on the Mac can
     /// read the app's windows. That is the user's gain in a chat app and nobody's in the rest, so
     /// these stay asleep:
-    /// - password managers and wallets, whose windows are the vault;
+    /// - the password managers and wallets listed above, whose windows are the vault;
     /// - terminals, where Cotabby never completes, so waking one would only cost it work;
     /// - apps where Cotabby is off, paused or disabled, for the same reason (a listed app is still
     ///   woken there, as before).
@@ -74,12 +82,16 @@ nonisolated enum ChromiumPrimingPolicy {
     /// re-assert wakes it promptly. One extra AX write per app switch is negligible, and Chromium
     /// browsers keep the once-per-process behavior that already works for them. An app woken by
     /// detection is treated as an Electron editor here; `shouldFollowUp` adds the write after this one.
-    static func shouldPrime(state: ProcessState?, isActivationEdge: Bool, isElectronEditor: Bool) -> Bool {
+    ///
+    /// `isFirstWriteOwed` holds from the activation edge until a write goes out, not for the edge's own
+    /// poll alone: an app reached while Cotabby is paused is woken when the pause ends, without waiting
+    /// for the next app switch.
+    static func shouldPrime(state: ProcessState?, isFirstWriteOwed: Bool, isElectronEditor: Bool) -> Bool {
         switch state {
         case .unsupported:
             return false
         case .primed:
-            return isActivationEdge && isElectronEditor
+            return isFirstWriteOwed && isElectronEditor
         case nil:
             return true
         }
