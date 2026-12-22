@@ -88,7 +88,8 @@ struct AXTextGeometryResolver {
         textSelection: NSRange? = nil,
         staticRunThrottle: FocusSessionWalkThrottle<[StaticTextRun]>? = nil,
         focusChangeSequence: UInt64 = 0,
-        supportsLineQueries: Bool = false
+        supportsLineQueries: Bool = false,
+        zeroLengthVerdicts: ZeroLengthCaretVerdictStore? = nil
     ) -> CaretGeometryResult? {
         let selectionInTextValue = textSelection ?? selection
 
@@ -150,7 +151,16 @@ struct AXTextGeometryResolver {
                         supportsLineQueries: supportsLineQueries,
                         anchorFrame: cocoaAnchorFrame,
                         isAtTextEndAfterNewline: previousCharacter?.isNewline == true
-                            && selectionInTextValue.location >= ((textValue ?? "") as NSString).length
+                            && selectionInTextValue.location >= ((textValue ?? "") as NSString).length,
+                        hostAnswer: rect,
+                        probe: ZeroLengthCaretProbe(
+                            text: (textValue ?? "") as NSString,
+                            caret: selectionInTextValue.location,
+                            documentOffset: selection.location - selectionInTextValue.location,
+                            boundsForRange: LineGeometryQueries.accessibility(element).boundsForRange
+                        ),
+                        verdicts: zeroLengthVerdicts,
+                        focusChangeSequence: focusChangeSequence
                     )
                 )
             }
@@ -731,6 +741,13 @@ struct AXTextGeometryResolver {
         let supportsLineQueries: Bool
         let anchorFrame: CGRect?
         let isAtTextEndAfterNewline: Bool
+        /// The host's box as answered, in Accessibility coordinates.
+        let hostAnswer: CGRect
+        /// Asks characters near the caret how far off that box is.
+        let probe: ZeroLengthCaretProbe
+        /// Nil for web fields and for geometry-only descendants, which keep the line-query path.
+        let verdicts: ZeroLengthCaretVerdictStore?
+        let focusChangeSequence: UInt64
     }
 
     /// Finishes a zero-length caret answer. Its x is trustworthy in every measured host, but its
@@ -738,12 +755,19 @@ struct AXTextGeometryResolver {
     /// TextEdit at line starts, mid-line, and at the end of the document), while Chromium reports a
     /// caret that follows a trailing line break at the end of the previous line.
     ///
-    /// TextKit hosts expose `AXLineForIndex`/`AXRangeForLine`, so the caret's real line box is read
-    /// from them: the line containing the caret, or the (still empty) line below it when the caret
+    /// A native field whose own characters prove that shift (`shiftedCaretResult`) is settled by
+    /// undoing it. That takes the place of the line queries below; applied on top of them it would
+    /// put the caret one line low.
+    ///
+    /// Otherwise, TextKit hosts expose `AXLineForIndex`/`AXRangeForLine`, so the caret's real line box
+    /// is read from them: the line containing the caret, or the (still empty) line below it when the caret
     /// sits past that line's trailing break. Hosts without line queries keep the rect as answered,
     /// except the trailing-break-at-end case, which is demoted to `.estimated` so the card shows
     /// rather than an inline ghost on the wrong line.
     private func zeroLengthCaretResult(_ rect: CGRect, context: ZeroLengthCaretContext) -> CaretGeometryResult {
+        if let shifted = shiftedCaretResult(context) {
+            return shifted
+        }
         if context.supportsLineQueries,
            let lineBox = lineBoxForCaret(
                element: context.element,
@@ -760,6 +784,30 @@ struct AXTextGeometryResolver {
             return CaretGeometryResult(rect: rect, quality: .estimated, sourceDetail: .zeroLengthAfterBreak)
         }
         return CaretGeometryResult(rect: rect, quality: .exact, sourceDetail: .zeroLength)
+    }
+
+    /// The caret from a zero-length answer that characters near it prove to be a line too high, or nil
+    /// when they do not (an honest field, an empty one, tight TextKit 1 lines).
+    ///
+    /// Always `.exact`: the position is the host's own measurement and its line is proven. That
+    /// includes the caret after a trailing line break, which the line queries leave `.estimated` (so
+    /// a card) when the host names no line for it, as TextKit 1 does.
+    private func shiftedCaretResult(_ context: ZeroLengthCaretContext) -> CaretGeometryResult? {
+        guard let corrected = context.verdicts?.correctedCaretBox(
+            context.hostAnswer,
+            probe: context.probe,
+            elementKey: AXHelper.elementIdentity(for: context.element),
+            focusChangeSequence: context.focusChangeSequence
+        ) else {
+            return nil
+        }
+        let cocoaRect = AXHelper.validatedCocoaTextRect(fromAccessibilityRect: corrected, anchorFrame: context.anchorFrame)
+        guard AXHelper.isRect(cocoaRect, nearAnchor: context.anchorFrame) else { return nil }
+        return CaretGeometryResult(
+            rect: normalizedCaretRect(fromZeroLengthRangeRect: cocoaRect),
+            quality: .exact,
+            sourceDetail: .zeroLengthShifted
+        )
     }
 
     /// The Cocoa box of the visual line the caret is on, from the host's own line queries. When the

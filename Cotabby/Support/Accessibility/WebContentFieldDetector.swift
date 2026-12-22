@@ -82,4 +82,21 @@ enum WebContentFieldDetector {
         return BrowserAppDetector.isBrowser(bundleIdentifier: bundleIdentifier)
             || BrowserAppDetector.isElectronEditor(bundleIdentifier: bundleIdentifier)
     }
+
+    /// Whether anything known about a field points to a web engine: its app, its DOM attributes, or
+    /// the text-marker queries WebKit and Chromium offer and AppKit's text views do not.
+    ///
+    /// Wider than `isWebContentField` on purpose. That one decides whose geometry to trust; this one
+    /// keeps a repair made for AppKit's fault (`ZeroLengthCaretVerdictStore`) and its extra queries
+    /// away from every field a web engine may answer for. All three signals are already in hand when
+    /// a candidate is resolved, so asking costs no round trip.
+    static func showsWebEngine(
+        bundleIdentifier: String?,
+        attributes: Set<String>,
+        parameterizedAttributes: Set<String>
+    ) -> Bool {
+        isWebContentField(
+            bundleIdentifier: bundleIdentifier, vendsDOMAttributes: vendsDOMAttributes(attributes)
+        ) || AXHelper.readsTextMarkers(parameterizedAttributes: parameterizedAttributes)
+    }
 }
