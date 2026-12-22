@@ -1,0 +1,21 @@
+Cotabby/Services/Focus/Chromium/ChromiumAccessibilityEnabler.swift
+  s_9bbf21dad8fd6f::t_a28f813ad2dbca 117-119,124,143
+CotabbyTests/Services/Focus/Chromium/ChromiumAccessibilityEnablerTests.swift
+  s_9bbf21dad8fd6f::t_10c00c5e10ee0d 21-22,45-54,205-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "32281fae113dee1da98daeb901cb85d26bd9c7ab",
+  "prompts": {},
+  "sessions": {
+    "s_9bbf21dad8fd6f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6159127d-822e-4333-8bda-beca3aaafc3d",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
