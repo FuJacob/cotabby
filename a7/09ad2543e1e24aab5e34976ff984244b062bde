@@ -1,0 +1,84 @@
+CotabbyTests/Services/Focus/Resolution/FocusSnapshotResolverLiveTests.swift
+  s_9bbf21dad8fd6f::t_18c5ec67e6ff7c 111
+Cotabby/Support/Accessibility/WebContentFieldDetector.swift
+  s_9bbf21dad8fd6f::t_9aed9ca7412ac2 46-56
+Cotabby/Models/Suggestion/Session/SuggestionPresentationModels.swift
+  s_9bbf21dad8fd6f::t_1095cd2fc723bf 91-94,119-120,145,172-173
+CotabbyTests/TestSupport/CotabbyTestFixtures.swift
+  s_9bbf21dad8fd6f::t_76ee11561a97d6 23,53,93,117
+CotabbyTests/Support/Presentation/Geometry/CaretGeometrySelectorTests.swift
+  s_9bbf21dad8fd6f::t_ea3079047cb649 124-143
+Cotabby/Support/Focus/CaretAdvanceSampler.swift
+  s_9bbf21dad8fd6f::t_3ad88abb3e3684 26-29,72-73,145,147
+CotabbyTests/Services/Presentation/OverlayControllerLifecycleTests.swift
+  s_9bbf21dad8fd6f::t_66ada162c2af08 193-228
+Cotabby/Support/Suggestion/Session/SpeculativeAcceptanceContext.swift
+  s_9bbf21dad8fd6f::t_356dc94c5293cb 75
+Cotabby/Support/Presentation/Geometry/DisplayCoordinateConverter.swift
+  s_9bbf21dad8fd6f::t_eaef69983f3779 76-81
+Cotabby/Services/Presentation/OverlayController.swift
+  s_9bbf21dad8fd6f::t_2d41e3d88a57ed 351-356
+CotabbyTests/Support/Accessibility/WebContentFieldDetectorTests.swift
+  s_9bbf21dad8fd6f::t_a60fb30e0cdd6e 146-152
+Cotabby/Support/Accessibility/AXHelper.swift
+  s_9bbf21dad8fd6f::t_de18a6756ffd25 432-484,487,835-847,1350-1354
+Cotabby/Services/Focus/Resolution/FocusSnapshotResolver.swift
+  s_9bbf21dad8fd6f::t_e6cb8821e92811 237,330,580-581,1108-1112,1190,1715-1716
+CotabbyTests/Models/Suggestion/Request/FocusedInputContextTests.swift
+  s_9bbf21dad8fd6f::t_93c0b8af543fa6 150-166
+CotabbyTests/Support/Presentation/Geometry/ChromiumCaretRoundingTests.swift
+  s_9bbf21dad8fd6f::t_9f74fff238e119 1-165
+CotabbyTests/Support/Focus/CaretAdvanceSamplerTests.swift
+  s_9bbf21dad8fd6f::t_22826f51aad5d1 231-269
+CotabbyTests/Support/Suggestion/Session/SpeculativeAcceptanceContextTests.swift
+  s_9bbf21dad8fd6f::t_f69440cbc23b73 95-99
+Cotabby/Services/Focus/Resolution/ChromiumCaretReader.swift
+  s_9bbf21dad8fd6f::t_acf4eea5854f50 1-117
+Cotabby/Models/Focus/FocusModels.swift
+  s_9bbf21dad8fd6f::t_5c3080b10698a2 430-433,512,541
+CotabbyTests/Support/Presentation/Geometry/DisplayCoordinateConverterTests.swift
+  s_9bbf21dad8fd6f::t_068b3460cd22aa 185-201
+CotabbyTests/Services/Focus/Resolution/ChromiumCaretReaderTests.swift
+  s_9bbf21dad8fd6f::t_99391fd20ce98a 1-151
+Cotabby/Support/Presentation/Geometry/CaretGeometrySelector.swift
+  s_9bbf21dad8fd6f::t_84871e3607ad1a 26-27,70,80-81
+Cotabby/Support/Presentation/Geometry/ChromiumCaretRounding.swift
+  s_9bbf21dad8fd6f::t_79d2578b12f2cd 1-130
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Acceptance.swift
+  s_9bbf21dad8fd6f::t_7846f3e60e79db 832-833
+Cotabby.xcodeproj/project.pbxproj
+  s_9bbf21dad8fd6f::t_502488efb21897 85,242,428,465,784,931,949,994,1129,1283,1330,1428,1471,1578,1782,2238,2862,3189-3190,3258,3680,4570,4575-4576,4977,4982-4983,5377-5378
+  s_9bbf21dad8fd6f::t_59ca2520d42201 5575
+ARCHITECTURE.md
+  s_9bbf21dad8fd6f::t_6f0986997719ab 276-282
+Cotabby/Models/Suggestion/Request/FocusedInputContext.swift
+  s_9bbf21dad8fd6f::t_a5895ff7ab34c4 19-20,73
+  s_9bbf21dad8fd6f::t_d6fb41f0a72c86 114-118
+Cotabby/Services/Focus/Resolution/AXTextGeometryResolver.swift
+  s_9bbf21dad8fd6f::t_7152749e4664d0 35-37,45-46,54,86-87,98-100,102,104-109,114-118,125-126,131-135,144-145,155,157-160,173-174,176,180-181,232-264
+  s_9bbf21dad8fd6f::t_eeb0467695c8e3 773,782-785,789-791,795,815-817,824
+Cotabby/Services/Focus/Resolution/CaretQueries.swift
+  s_9bbf21dad8fd6f::t_35466169802cd5 1-47
+CotabbyTests/Services/Focus/Resolution/AXTextGeometryResolverTests.swift
+  s_9bbf21dad8fd6f::t_7475b735fb281b 377-498
+CotabbyTests/Support/Accessibility/AXHelperTests.swift
+  s_9bbf21dad8fd6f::t_a59c555a11d49c 555-572
+CotabbyTests/TestSupport/ScriptedCaretHost.swift
+  s_9bbf21dad8fd6f::t_8bad5cc32a77a4 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a709ad2543e1e24aab5e34976ff984244b062bde",
+  "prompts": {},
+  "sessions": {
+    "s_9bbf21dad8fd6f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6159127d-822e-4333-8bda-beca3aaafc3d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
