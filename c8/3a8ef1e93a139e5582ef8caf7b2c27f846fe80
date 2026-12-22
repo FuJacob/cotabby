@@ -1,0 +1,45 @@
+Cotabby/Services/Focus/Resolution/FocusSnapshotResolver.swift
+  s_9bbf21dad8fd6f::t_73b833712c66ee 76-77,83,1108-1113
+Cotabby/Support/Focus/ZeroLengthCaretClassifier.swift
+  s_9bbf21dad8fd6f::t_7c9be1396b1cc5 1-125
+CotabbyTests/Models/Focus/CaretSourceDetailTests.swift
+  s_9bbf21dad8fd6f::t_73139065814604 13
+CotabbyTests/Services/Focus/Caching/ZeroLengthCaretVerdictStoreTests.swift
+  s_9bbf21dad8fd6f::t_cae2e72b93c367 1-139
+Cotabby/Support/Accessibility/WebContentFieldDetector.swift
+  s_9bbf21dad8fd6f::t_d04ff2cb30a767 85-101
+Cotabby/Models/Focus/CaretSourceDetail.swift
+  s_9bbf21dad8fd6f::t_a9e3e8d963d3b9 21-23,44-45
+CotabbyTests/Support/Focus/ZeroLengthCaretProbeTests.swift
+  s_9bbf21dad8fd6f::t_5bdfca17a21a0b 1-177
+Cotabby/Support/Focus/ZeroLengthCaretProbe.swift
+  s_9bbf21dad8fd6f::t_a455ddd2f870d6 1-126
+CotabbyTests/Support/Focus/ZeroLengthCaretClassifierTests.swift
+  s_9bbf21dad8fd6f::t_cb8d669c8adcf3 1-112
+Cotabby.xcodeproj/project.pbxproj
+  s_9bbf21dad8fd6f::t_a7f3362a778c64 259,391,453,722,731,963,1038,1068,1084,1202,1429,1453,1507,1873,1906,2018,2031,2869,3352,3692,3912-3913,3952-3953,4932-4934,5339-5341,5692-5695
+Cotabby/Services/Focus/Caching/ZeroLengthCaretVerdictStore.swift
+  s_9bbf21dad8fd6f::t_cfd1b999d661b7 1-90
+CotabbyTests/Support/Accessibility/WebContentFieldDetectorTests.swift
+  s_9bbf21dad8fd6f::t_ff07273b0e0a8c 146-176
+Cotabby/Services/Focus/Resolution/AXTextGeometryResolver.swift
+  s_9bbf21dad8fd6f::t_9789660c49296f 91-92,154-163,744-750,758-763,768-770,789-812
+CotabbyTests/Services/Focus/Resolution/ZeroLengthCaretTextViewTests.swift
+  s_9bbf21dad8fd6f::t_a797edea361d4f 1-427
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c83a8ef1e93a139e5582ef8caf7b2c27f846fe80",
+  "prompts": {},
+  "sessions": {
+    "s_9bbf21dad8fd6f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6159127d-822e-4333-8bda-beca3aaafc3d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
