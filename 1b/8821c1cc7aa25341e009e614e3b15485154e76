@@ -1,0 +1,79 @@
+Cotabby/Services/Permission/Guidance/PermissionOverlayWindowController.swift
+  s_69c38ceee2b477::t_7c90f2de39afae 311
+  s_69c38ceee2b477::t_0e297ea425f994 6-8,17-18,26,29,40,118-122,156-169,183,189,197,235-249,252,257,263,298-301,305-310,312-316,318
+README.md
+  s_69c38ceee2b477::t_1161a3bb038fb5 158
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorAcceptanceTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 61
+Cotabby/Models/Permissions/AccessibilitySettingsPane.swift
+  s_69c38ceee2b477::t_a47cb8efca5f79 1-21,23-50
+  s_69c38ceee2b477::t_7c90f2de39afae 22
+CotabbyTests/Services/Permission/PermissionManagerTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 1-60
+Cotabby/Support/Accessibility/PermissionGuidanceInstructions.swift
+  s_69c38ceee2b477::t_9f0e04cbea9000 1-47
+CONTRIBUTING.md
+  s_69c38ceee2b477::t_1161a3bb038fb5 153-154
+Cotabby/Services/Permission/AccessibilityTrustReader.swift
+  s_69c38ceee2b477::t_552b4cffc4ee5c 1-47
+Cotabby/Support/Accessibility/PermissionOverlayPlacement.swift
+  s_69c38ceee2b477::t_47b2f72d879c84 1-55
+Cotabby.xcodeproj/project.pbxproj
+  s_69c38ceee2b477::t_b58adb957ad746 17,94,114,188,284,330,382,391-392,394,579,814,817,907,1127,1363,1423,1475,1603,1664,1720,1761,1765,1779,1844,2315,2560,2940,2942,3164-3165,3180,3182,4198-4199,4554-4556,4791,4796,4963-4965,5200,5205,5369-5370,5568,5570,5573
+CotabbyTests/Models/Focus/FocusTrackingModelTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 48
+CotabbyTests/Models/Permissions/AccessibilitySettingsPaneTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 1-44
+CotabbyTests/Models/Permissions/AccessibilityGrantTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 1-35
+Cotabby/Models/Permissions/AccessibilityGrant.swift
+  s_69c38ceee2b477::t_fb8fbdd8d4d291 1-44
+CotabbyTests/Support/Suggestion/Request/SuggestionAvailabilityEvaluatorTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 17
+CotabbyTests/Support/Accessibility/PermissionGuidanceInstructionsTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 1-66
+CotabbyTests/Support/Accessibility/PermissionOverlayPlacementTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 1-60
+ARCHITECTURE.md
+  s_69c38ceee2b477::t_1161a3bb038fb5 421-426
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorInputTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 441
+CotabbyTests/Models/Permissions/PermissionModelsTests.swift
+  s_69c38ceee2b477::t_b58adb957ad746 29-30
+Cotabby/Models/Permissions/PermissionModels.swift
+  s_69c38ceee2b477::t_e0a9f37857af64 12-15,21,23-26,29,98-100
+Cotabby/Services/Focus/FocusTracker.swift
+  s_69c38ceee2b477::t_a3a9f2bba9823e 277,279
+Cotabby/Services/Permission/Guidance/PermissionGuidanceController.swift
+  s_69c38ceee2b477::t_79efa00904d81c 49,91-96
+Cotabby/Services/Permission/PermissionManager.swift
+  s_69c38ceee2b477::t_26555e263fc464 18-20,24-25,28-34,47-53,82,87-89,141-149,176-181,216-219
+Cotabby/Support/Suggestion/Request/SuggestionAvailabilityEvaluator.swift
+  s_69c38ceee2b477::t_185d31bca938a6 44
+Cotabby/UI/MenuBar/MenuBarSections.swift
+  s_69c38ceee2b477::t_80dec0178baec9 40-41,52-62
+Cotabby/UI/MenuBar/MenuBarView.swift
+  s_69c38ceee2b477::t_c059823d4b93ae 311
+Cotabby/UI/Onboarding/OnboardingPermissionCard.swift
+  s_69c38ceee2b477::t_539b0ebf369c99 79,95-96,130,132-133
+Cotabby/UI/Settings/Panes/PermissionsPaneView.swift
+  s_69c38ceee2b477::t_7236147e9f2458 15,25,35,73-74,79-85,92,104
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_69c38ceee2b477::t_576359ae61c72a 189,650-651
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1b8821c1cc7aa25341e009e614e3b15485154e76",
+  "prompts": {},
+  "sessions": {
+    "s_69c38ceee2b477": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5055a31d-d1e0-45a7-92d9-db4d47849e26",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
