@@ -1,3 +1,72 @@
+# Cotabby · macOS 输入补全 / Text autocomplete
+
+[中文](#chinese) · [English](#english)
+
+<a name="chinese"></a>
+## 中文
+
+Cotabby 是 macOS 菜单栏里的文字补全工具。它在当前输入位置显示建议，也支持表情补全、拼写纠正和以 `/` 调用的计算、日期及单位换算。
+
+### 这个分支改了什么
+
+全局输入法候选框避让功能位于 [`fix/ime-candidate-window-overlap`](https://github.com/HUANGWennan/cotabby/tree/fix/ime-candidate-window-overlap)。预测浮窗出现后每隔 120 毫秒检查一次位置，尽量避开光标和候选框。浮窗隐藏后停止检查。该逻辑适用于所有应用，行内提示保持原样。窗口信息不完整或屏幕空间不足时，仍可能发生遮挡。
+
+### 获取和构建
+
+要使用上述改动，请安装 Xcode 及命令行工具，运行以下命令，然后在 Xcode 中选择 **Cotabby Dev** 方案。上游官网、Homebrew 和英文说明中的上游下载按钮提供原项目版本。
+
+```sh
+git clone --branch fix/ime-candidate-window-overlap https://github.com/HUANGWennan/cotabby.git Cotabby
+cd Cotabby
+scripts/prepare_cotabby_workspace.sh
+open build/cotabby-dependencies/Cotabby.xcworkspace
+```
+
+如需单独检查浮窗定位，在功能分支根目录运行以下命令。
+
+```sh
+swiftc Cotabby/Support/Presentation/Geometry/PredictionCardPlacement.swift Checks/GlobalCheck.swift -o "$TMPDIR/cotabby-check"
+"$TMPDIR/cotabby-check"
+```
+
+### 使用和权限
+
+- macOS 14 及以上可使用开源模型。在菜单栏下载模型，或将兼容的 GGUF 文件加入模型目录后刷新。nano、mini、base、pro 的大小分别约为 0.8、1.4、4.5 和 5.0 GB。支持 Apple Intelligence 的 Mac 可在 macOS 26 及以上选用系统模型。
+- 默认用 Tab 接受下一个词，用反引号接受整条建议，用 Esc 取消。可在设置中更改快捷键和接受方式。输入 `:rocket:` 可尝试表情补全。
+- 辅助功能权限用于读取文本与光标位置、识别按键和插入已接受的建议。屏幕录制权限可选，用于视觉上下文和显示位置校准。密码等安全输入框中禁用补全。
+- 系统模型和本地开源模型在本机生成建议。选择 OpenAI 兼容接口后，请求会发往你指定的地址，可能是本机、局域网或公网服务。接口凭据保存在钥匙串。下载模型和检查更新也会联网。
+
+### 项目来源
+
+原作者为 [FuJacob](https://github.com/FuJacob)。参阅[架构](ARCHITECTURE.md)、[贡献指南](CONTRIBUTING.md)、[行为准则](CODE_OF_CONDUCT.md)、[AGPL-3.0 许可证](LICENSE)和[第三方声明](THIRD_PARTY_LICENSES.md)。英文原文保留了演示、模型来源、维护者和致谢名单。
+
+---
+
+<a name="english"></a>
+## English
+
+### Global IME candidate avoidance
+
+Build [`fix/ime-candidate-window-overlap`](https://github.com/HUANGWennan/cotabby/tree/fix/ime-candidate-window-overlap) to get the fork's placement changes. While a floating prediction is visible, Cotabby checks its position every 120 ms across apps and tries to keep it clear of the caret and IME candidate windows. Checks stop when the card hides. Inline suggestions are unchanged. Limited space or missing window metadata can still cause overlap.
+
+Install Xcode and Command Line Tools, run the following commands and choose **Cotabby Dev** in Xcode. The upstream downloads, Homebrew instructions and development clone further down refer to the original project.
+
+```sh
+git clone --branch fix/ime-candidate-window-overlap https://github.com/HUANGWennan/cotabby.git Cotabby
+cd Cotabby
+scripts/prepare_cotabby_workspace.sh
+open build/cotabby-dependencies/Cotabby.xcworkspace
+```
+
+Run the geometry checks from the feature branch root.
+
+```sh
+swiftc Cotabby/Support/Presentation/Geometry/PredictionCardPlacement.swift Checks/GlobalCheck.swift -o "$TMPDIR/cotabby-check"
+"$TMPDIR/cotabby-check"
+```
+
+### Upstream documentation
+
 
 <p align="center">
   <a href="https://cotabby.app" target="_blank">
