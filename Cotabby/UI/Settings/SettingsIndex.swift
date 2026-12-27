@@ -186,7 +186,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "Toggle Cotabby"
         case .disabledApps: return "Disabled Apps"
         case .suggestInIntegratedTerminals: return "Suggest in Integrated Terminals"
-        case .accessibility: return "Accessibility"
+        case .accessibility: return CotabbyPermissionKind.accessibility.title
         case .screenRecording: return "Screen Recording"
         case .performanceTracking: return "Enable Performance Tracking"
         case .suggestionQualityStats: return "Suggestion Quality"
@@ -647,7 +647,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "cursor", "shell", "xterm", "command line", "cli", "console",
                     "ghost text in terminal"]
         case .accessibility:
-            return ["accessibility", "ax", "permission", "access", "system settings",
+            return ["accessibility", "system & app protection override",
+                    "device control and data access", "ax", "permission", "access", "system settings",
                     "privacy", "grant", "allow", "input", "monitoring", "keystrokes", "keyboard"]
         case .screenRecording:
             return ["screen", "recording", "screenshot", "permission", "ocr", "vision",

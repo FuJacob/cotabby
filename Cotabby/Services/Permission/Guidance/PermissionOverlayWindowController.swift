@@ -3,8 +3,9 @@ import Foundation
 import QuartzCore
 
 /// File overview:
-/// Owns the non-activating overlay that visually anchors Cotabby's drag helper inside System
-/// Settings.
+/// Owns the non-activating overlay that visually anchors Cotabby's permission helper to System
+/// Settings: over the list when the app is dragged into it, beside the window when macOS wants the
+/// user to click controls the helper would otherwise cover.
 ///
 /// Keeping this as a dedicated window controller follows the same pattern Cotabby already uses for
 /// floating AppKit UI in `Services/Presentation`. The rest of the app can ask for "present / update / hide"
@@ -13,6 +14,8 @@ final class PermissionOverlayWindowController: NSWindowController {
     /// Shared with the content view so the panel and its content cannot disagree on size.
     fileprivate static let windowSize = NSSize(width: 540, height: 112)
 
+    private let instructions: PermissionGuidanceInstructions
+
     /// The fly-in in progress and the display link driving it, or `nil` when the overlay is at
     /// rest. One optional for both, so a running link always has an animation to step and a
     /// finished animation never leaves a link behind.
@@ -20,9 +23,10 @@ final class PermissionOverlayWindowController: NSWindowController {
 
     init(
         hostApp: PermissionHostApp,
-        permission: CotabbyPermissionKind,
+        instructions: PermissionGuidanceInstructions,
         onDismiss: @escaping () -> Void
     ) {
+        self.instructions = instructions
         let window = PermissionOverlayPanel(
             contentRect: NSRect(origin: .zero, size: PermissionOverlayWindowController.windowSize),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -33,7 +37,7 @@ final class PermissionOverlayWindowController: NSWindowController {
         configureWindow(window)
         window.contentView = PermissionOverlayContentView(
             hostApp: hostApp,
-            permission: permission,
+            instructions: instructions,
             onDismiss: onDismiss
         )
     }
@@ -111,6 +115,11 @@ final class PermissionOverlayWindowController: NSWindowController {
         window.hidesOnDeactivate = false
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         window.animationBehavior = .none
+        // The drag helper must stay under the list it points at. The step-by-step one can end up over
+        // System Settings on a small screen, so let the user move it out of the way.
+        if case .addWithButton = instructions {
+            window.isMovableByWindowBackground = true
+        }
     }
 
     private func stepLaunchAnimation() {
@@ -143,23 +152,21 @@ final class PermissionOverlayWindowController: NSWindowController {
         launch = nil
     }
 
-    /// Anchors the helper over the content area of the Privacy pane rather than the sidebar.
     private func anchoredOrigin(for settingsFrame: CGRect, visibleFrame: CGRect) -> NSPoint {
-        let sidebarWidth: CGFloat = 170
-        let contentMinX = settingsFrame.minX + sidebarWidth
-        let windowSize = Self.windowSize
-        let contentWidth = max(settingsFrame.width - sidebarWidth, windowSize.width)
-        let preferredX = contentMinX + ((contentWidth - windowSize.width) / 2) - 8
-        let preferredY = settingsFrame.minY + 14
-        let minX = visibleFrame.minX + 8
-        let maxX = visibleFrame.maxX - windowSize.width - 8
-        let minY = visibleFrame.minY + 8
-        let maxY = visibleFrame.maxY - windowSize.height - 8
-
-        return NSPoint(
-            x: min(max(preferredX, minX), maxX),
-            y: min(max(preferredY, minY), maxY)
-        )
+        switch instructions {
+        case .dragIntoList:
+            PermissionOverlayPlacement.insideWindow(
+                settingsFrame: settingsFrame,
+                visibleFrame: visibleFrame,
+                overlaySize: Self.windowSize
+            )
+        case .addWithButton:
+            PermissionOverlayPlacement.outsideWindow(
+                settingsFrame: settingsFrame,
+                visibleFrame: visibleFrame,
+                overlaySize: Self.windowSize
+            )
+        }
     }
 }
 
@@ -173,13 +180,13 @@ private final class PermissionOverlayContentView: NSView {
 
     init(
         hostApp: PermissionHostApp,
-        permission: CotabbyPermissionKind,
+        instructions: PermissionGuidanceInstructions,
         onDismiss: @escaping () -> Void
     ) {
         self.onDismiss = onDismiss
         super.init(frame: NSRect(origin: .zero, size: PermissionOverlayWindowController.windowSize))
         translatesAutoresizingMaskIntoConstraints = false
-        setup(hostApp: hostApp, permission: permission)
+        setup(hostApp: hostApp, instructions: instructions)
     }
 
     @available(*, unavailable)
@@ -187,7 +194,7 @@ private final class PermissionOverlayContentView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func setup(hostApp: PermissionHostApp, permission: CotabbyPermissionKind) {
+    private func setup(hostApp: PermissionHostApp, instructions: PermissionGuidanceInstructions) {
         let materialView = NSVisualEffectView()
         materialView.translatesAutoresizingMaskIntoConstraints = false
         materialView.material = .popover
@@ -225,21 +232,35 @@ private final class PermissionOverlayContentView: NSView {
         }
         dismissChrome.addSubview(dismissButton)
 
+        let title: String
+        let symbolName: String
+        let body: NSView
+        switch instructions {
+        case .dragIntoList(let text):
+            title = text
+            symbolName = "arrow.up"
+            body = PermissionDragSourceView(hostApp: hostApp)
+        case .addWithButton(let text, let detail):
+            title = text
+            // Not an arrow: this helper can sit above or below the window, so it has no direction.
+            symbolName = "plus.app"
+            body = detailLabel(detail)
+        }
+
         let arrowView = NSImageView()
         arrowView.translatesAutoresizingMaskIntoConstraints = false
-        arrowView.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: nil)
+        arrowView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
         arrowView.symbolConfiguration = .init(pointSize: 28, weight: .bold)
         arrowView.contentTintColor = NSColor(calibratedRed: 0.15, green: 0.54, blue: 0.98, alpha: 1)
         materialView.addSubview(arrowView)
 
-        let titleLabel = NSTextField(labelWithAttributedString: title(hostApp: hostApp, permission: permission))
+        let titleLabel = NSTextField(labelWithAttributedString: attributedTitle(title))
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.maximumNumberOfLines = 1
         titleLabel.lineBreakMode = .byTruncatingTail
         materialView.addSubview(titleLabel)
 
-        let dragSource = PermissionDragSourceView(hostApp: hostApp)
-        materialView.addSubview(dragSource)
+        materialView.addSubview(body)
 
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: PermissionOverlayWindowController.windowSize.width),
@@ -274,16 +295,27 @@ private final class PermissionOverlayContentView: NSView {
             titleLabel.centerYAnchor.constraint(equalTo: arrowView.centerYAnchor),
             titleLabel.trailingAnchor.constraint(equalTo: materialView.trailingAnchor, constant: -22),
 
-            dragSource.leadingAnchor.constraint(equalTo: materialView.leadingAnchor, constant: 64),
-            dragSource.trailingAnchor.constraint(equalTo: materialView.trailingAnchor, constant: -21),
-            dragSource.topAnchor.constraint(equalTo: materialView.topAnchor, constant: 47),
-            dragSource.heightAnchor.constraint(equalToConstant: 43)
+            body.leadingAnchor.constraint(equalTo: materialView.leadingAnchor, constant: 64),
+            body.trailingAnchor.constraint(equalTo: materialView.trailingAnchor, constant: -21),
+            body.topAnchor.constraint(equalTo: materialView.topAnchor, constant: 47),
+            body.heightAnchor.constraint(equalToConstant: 43)
         ])
     }
 
-    private func title(hostApp: PermissionHostApp, permission: CotabbyPermissionKind) -> NSAttributedString {
+    private func detailLabel(_ text: String) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        // A wrapping label is selectable by default, which would swallow the drag that moves the panel.
+        label.isSelectable = false
+        label.font = .systemFont(ofSize: 12)
+        label.textColor = NSColor.labelColor.withAlphaComponent(0.7)
+        label.maximumNumberOfLines = 3
+        return label
+    }
+
+    private func attributedTitle(_ title: String) -> NSAttributedString {
         NSAttributedString(
-            string: "Drag \(hostApp.displayName) to the list above to allow \(permission.title)",
+            string: title,
             attributes: [
                 .font: NSFont.systemFont(ofSize: 14, weight: .medium),
                 .foregroundColor: NSColor.labelColor.withAlphaComponent(0.82)

@@ -274,9 +274,9 @@ final class FocusTracker {
     private func captureSnapshot() -> FocusCaptureResult {
         guard permissionProvider() else {
             return inactiveCapture(
-                applicationName: "Accessibility permission missing",
+                applicationName: "\(AccessibilitySettingsPane.current.title) permission missing",
                 bundleIdentifier: nil,
-                capability: .blocked("Accessibility permission is required.")
+                capability: .blocked("\(AccessibilitySettingsPane.current.title) permission is required.")
             )
         }
 

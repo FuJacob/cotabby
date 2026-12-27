@@ -45,7 +45,7 @@ final class FocusTrackingModelTests: XCTestCase {
             model.start()
 
             XCTAssertEqual(model.snapshot.applicationName, Self.blockedApplicationName)
-            XCTAssertEqual(model.snapshot.capability, .blocked("Accessibility permission is required."))
+            XCTAssertEqual(model.snapshot.capability, .blocked("\(AccessibilitySettingsPane.current.title) permission is required."))
             XCTAssertNil(model.snapshot.bundleIdentifier)
         }
     }

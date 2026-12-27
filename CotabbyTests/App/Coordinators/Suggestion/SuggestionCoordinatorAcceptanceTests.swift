@@ -58,7 +58,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.coordinator.state, .idle)
         XCTAssertEqual(
             rig.overlayController.hideReasons.last,
-            "Accessibility permission is required before Cotabby can react to typing."
+            "\(AccessibilitySettingsPane.current.title) permission is required before Cotabby can react to typing."
         )
     }
 

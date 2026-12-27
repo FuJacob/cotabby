@@ -46,6 +46,7 @@ final class PermissionGuidanceController {
     ///
     /// Callers only ask for help with a permission. The system prompt is tried first, and the
     /// guided System Settings overlay is the fallback when macOS will not grant from the prompt.
+    /// From macOS 27.3 there is no Accessibility prompt, so the overlay is the whole flow.
     func requestAccess(for permission: CotabbyPermissionKind, sourceFrameInScreen: CGRect? = nil) {
         permissionManager.refresh()
         guard !permissionManager.isGranted(permission) else {
@@ -87,7 +88,12 @@ final class PermissionGuidanceController {
             sourceFrameInScreen: sourceFrameInScreen,
             overlay: PermissionOverlayWindowController(
                 hostApp: hostApp,
-                permission: permission,
+                instructions: .make(
+                    for: permission,
+                    grant: permissionManager.accessibilityGrant,
+                    pane: .current,
+                    appName: hostApp.displayName
+                ),
                 onDismiss: { [weak self] in
                     self?.dismiss()
                 }

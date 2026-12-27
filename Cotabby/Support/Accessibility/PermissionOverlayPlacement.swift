@@ -1,0 +1,55 @@
+import CoreGraphics
+
+/// File overview:
+/// Pure geometry for the guided-permission helper. All rects are in AppKit screen coordinates, where
+/// y grows upward.
+///
+/// Dragging needs the helper *over* the System Settings window, just under the list the icon is
+/// dropped on. Adding with the + button needs the opposite: the button, the sheet it opens, and the
+/// "Override System Protections" choice all sit inside that window, so a helper on top of it would
+/// cover the very control it is pointing at.
+nonisolated enum PermissionOverlayPlacement {
+    private static let screenMargin: CGFloat = 8
+    private static let windowGap: CGFloat = 10
+
+    /// Over the content area of the Privacy pane rather than the sidebar.
+    static func insideWindow(settingsFrame: CGRect, visibleFrame: CGRect, overlaySize: CGSize) -> CGPoint {
+        let sidebarWidth: CGFloat = 170
+        let contentMinX = settingsFrame.minX + sidebarWidth
+        let contentWidth = max(settingsFrame.width - sidebarWidth, overlaySize.width)
+        return clamped(
+            CGPoint(
+                x: contentMinX + ((contentWidth - overlaySize.width) / 2) - 8,
+                y: settingsFrame.minY + 14
+            ),
+            visibleFrame: visibleFrame,
+            overlaySize: overlaySize
+        )
+    }
+
+    /// Clear of the window: below it when there is room, otherwise above it.
+    ///
+    /// When neither side has room the helper goes to the top of the screen. Some overlap is then
+    /// unavoidable, and the title bar is the part of the window the steps never use.
+    static func outsideWindow(settingsFrame: CGRect, visibleFrame: CGRect, overlaySize: CGSize) -> CGPoint {
+        let below = settingsFrame.minY - windowGap - overlaySize.height
+        let above = settingsFrame.maxY + windowGap
+        let fitsBelow = below >= visibleFrame.minY + screenMargin
+        return clamped(
+            CGPoint(x: settingsFrame.midX - overlaySize.width / 2, y: fitsBelow ? below : above),
+            visibleFrame: visibleFrame,
+            overlaySize: overlaySize
+        )
+    }
+
+    private static func clamped(_ origin: CGPoint, visibleFrame: CGRect, overlaySize: CGSize) -> CGPoint {
+        let minX = visibleFrame.minX + screenMargin
+        let maxX = visibleFrame.maxX - overlaySize.width - screenMargin
+        let minY = visibleFrame.minY + screenMargin
+        let maxY = visibleFrame.maxY - overlaySize.height - screenMargin
+        return CGPoint(
+            x: min(max(origin.x, minX), maxX),
+            y: min(max(origin.y, minY), maxY)
+        )
+    }
+}

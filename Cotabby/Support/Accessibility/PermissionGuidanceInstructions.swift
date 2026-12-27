@@ -1,0 +1,47 @@
+import Foundation
+
+/// File overview:
+/// Pure rule for what the helper beside System Settings tells the user to do.
+///
+/// The steps depend on the macOS release, the permission, and whether a partial grant has to be
+/// undone first. Deciding that here keeps `PermissionOverlayWindowController` to layout, and lets the
+/// wording for a macOS release be tested on a Mac that does not run it.
+nonisolated enum PermissionGuidanceInstructions: Equatable, Sendable {
+    /// Before macOS 27.3: drop Cotabby's icon onto the list.
+    case dragIntoList(title: String)
+    /// macOS 27.3 and later: the list only takes apps through its + button.
+    case addWithButton(title: String, detail: String)
+
+    static func make(
+        for permission: CotabbyPermissionKind,
+        grant: AccessibilityGrant,
+        pane: AccessibilitySettingsPane,
+        appName: String
+    ) -> PermissionGuidanceInstructions {
+        guard pane.addsAppsWithButtonOnly else {
+            return .dragIntoList(title: "Drag \(appName) to the list above to allow \(permission.title(in: pane))")
+        }
+
+        switch permission {
+        case .accessibility where grant == .chosenAppsOnly:
+            // macOS only offers the two choices while an app is being added, so a partial grant is
+            // widened by removing the app and adding it again.
+            return .addWithButton(
+                title: "Remove \(appName) with −, then add it again with +",
+                detail: "This time choose Override System Protections. With Choose Apps, macOS hides your typing " +
+                    "from \(appName), so no suggestions appear."
+            )
+        case .accessibility:
+            return .addWithButton(
+                title: "Click + and choose \(appName)",
+                detail: "Then choose Override System Protections, not Choose Apps. macOS lists everything this " +
+                    "permission could allow: click OK on each item, then Allow."
+            )
+        case .screenRecording:
+            return .addWithButton(
+                title: "Click + and choose \(appName)",
+                detail: "If \(appName) is already in the list, turn it on there."
+            )
+        }
+    }
+}
