@@ -229,6 +229,7 @@ final class OverlayController: SuggestionOverlayControlling {
         }
         if case .failed = status { return requestedGeometry }
         if covered {
+            stopCandidatePlacement()
             panel.orderOut(nil)
             CotabbyLogger.suggestion.debug(
                 "Ghost taken down for a pixel caret read",
@@ -909,28 +910,21 @@ final class OverlayController: SuggestionOverlayControlling {
         }
 
         let placement = (frame: layout.panelFrame, caret: geometry.caretRect, screen: visibleFrame)
-        let panelFrame: CGRect
-        if PredictionCardPlacement.usesCandidateAvoidance(
-            bundleIdentifier: geometry.bundleIdentifier, urlString: geometry.focusedURLString
-        ) {
-            candidateAvoidanceCard = placement
-            panelFrame = positionedCandidateAvoidanceCard(placement)
-            if candidatePlacementTimer == nil {
-                // A candidate window can appear while the same prediction is on screen.
-                candidatePlacementTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
-                    Task { @MainActor [weak self] in self?.refreshCandidateAvoidancePlacement() }
-                }
-            }
-        } else {
-            stopCandidatePlacement()
-            panelFrame = placement.frame
-        }
+        let panelFrame = positionedCandidateAvoidanceCard(placement)
         guard AXHelper.rectHasFiniteComponents(panelFrame) else {
             CotabbyLogger.suggestion.warning("Skipped mirror overlay: computed a non-finite frame")
             return
         }
         panel.setFrame(panelFrame, display: true)
         panel.orderFrontRegardless()
+        candidateAvoidanceCard = placement
+        if candidatePlacementTimer == nil {
+            // The IME may open after a floating prediction in any app.
+            candidatePlacementTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] timer in
+                guard let self else { timer.invalidate(); return }
+                Task { @MainActor [weak self] in self?.refreshCandidateAvoidancePlacement() }
+            }
+        }
         logMirrorPresentation(geometry: geometry, reason: reason, panelFrame: panelFrame)
     }
 

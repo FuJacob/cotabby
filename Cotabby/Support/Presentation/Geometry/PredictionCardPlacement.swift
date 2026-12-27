@@ -2,21 +2,6 @@ import CoreGraphics
 import Foundation
 
 enum PredictionCardPlacement {
-    static func usesCandidateAvoidance(bundleIdentifier: String?, urlString: String?) -> Bool {
-        switch bundleIdentifier?.lowercased() {
-        case "com.microsoft.word", "com.bytedance.macos.feishu", "com.bytedance.macos.lark", "com.electron.lark":
-            return true
-        default:
-            break
-        }
-        guard let urlString, let host = URL(string: urlString)?.host?.lowercased() else {
-            return false
-        }
-        return ["feishu.cn", "larksuite.com", "larkoffice.com"].contains {
-            host == $0 || host.hasSuffix("." + $0)
-        }
-    }
-
     static func avoidCandidates(
         card: CGRect, caret: CGRect, screen: CGRect, candidates: [CGRect]
     ) -> CGRect {
