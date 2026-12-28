@@ -651,6 +651,7 @@ struct FocusSnapshotResolver {
                     }
                     descendants.append(element)
                 }
+                var inspected: [(candidate: AXFocusCandidate, focus: FocusDescendantEditorSelection.Candidate)] = []
                 for element in descendants {
                     let descendant = candidateSnapshot(
                         for: element,
@@ -658,9 +659,20 @@ struct FocusSnapshotResolver {
                         focusChangeSequence: focusChangeSequence,
                         focusedReading: focusedReading
                     )
-                    if FocusCapabilityResolver.evaluate(descendant.resolverCandidate).hasFullCapabilities {
-                        return .resolved(descendant)
-                    }
+                    inspected.append(
+                        (
+                            descendant,
+                            FocusDescendantEditorSelection.Candidate(
+                                isFocused: AXHelper.isFocused(element),
+                                hasFullCapabilities: FocusCapabilityResolver.evaluate(
+                                    descendant.resolverCandidate
+                                ).hasFullCapabilities
+                            )
+                        )
+                    )
+                }
+                if let index = FocusDescendantEditorSelection.selectedIndex(inspected.map { $0.focus }) {
+                    return .resolved(inspected[index].candidate)
                 }
             }
             logFocusedElementLacksCapabilitiesIfNeeded(

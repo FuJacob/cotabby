@@ -254,8 +254,20 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     }
 
     /// macOS posts the screensaver notifications in lowercase, and distributed notification
-    /// names are case-sensitive. Drive the real observers rather than `handle`.
-    func test_lowercaseScreensaverNotificationsPauseAndResume() {
+    /// names are case-sensitive. Assert the names the monitor registers, without broadcasting
+    /// them: a real post is delivered to every Cotabby instance in the login session.
+    func test_screensaverNotificationNamesAreTheLowercaseOnesMacOSPosts() {
+        XCTAssertEqual(
+            FocusSessionPauseMonitor.screensaverDidStartNotification.rawValue,
+            "com.apple.screensaver.didstart"
+        )
+        XCTAssertEqual(
+            FocusSessionPauseMonitor.screensaverDidStopNotification.rawValue,
+            "com.apple.screensaver.didstop"
+        )
+    }
+
+    func test_screensaverStartAndStopEventsPauseAndResume() {
         var engineRunning: Bool? = false
         let monitor = FocusSessionPauseMonitor(
             sessionInfo: { self.unlockedSession },
@@ -266,29 +278,51 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
         monitor.start()
         XCTAssertFalse(monitor.policy.isPaused)
 
-        let center = DistributedNotificationCenter.default()
         engineRunning = true
-        center.postNotificationName(
-            Notification.Name("com.apple.screensaver.didstart"),
-            object: nil,
-            userInfo: nil,
-            deliverImmediately: true
-        )
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        monitor.handle(.screensaverStarted)
         XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
 
         engineRunning = false
-        center.postNotificationName(
-            Notification.Name("com.apple.screensaver.didstop"),
-            object: nil,
-            userInfo: nil,
-            deliverImmediately: true
-        )
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        monitor.handle(.screensaverStopped)
         XCTAssertFalse(monitor.policy.isScreensaverActive)
         XCTAssertFalse(monitor.policy.isPaused)
         monitor.stop()
     }
+
+    /// A refresh must not treat "classic engine is not running" as "screensaver stopped"
+    /// when the probe cannot tell. On macOS 14+ the engine is short-lived, and a false
+    /// reading would clear the flag set by didstart.
+    func test_refreshKeepsScreensaverPauseWhenProbeCannotTell() {
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { false },
+            screensaverEngineRunning: { nil }
+        )
+        monitor.start()
+        monitor.handle(.screensaverStarted)
+        monitor.refreshObservedState()
+        XCTAssertTrue(monitor.policy.isScreensaverActive)
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+        monitor.stop()
+    }
+
+    func test_legacyScreenSaverCaptureNotesScreensaverNotLoginWindow() {
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            screensaverEngineRunning: { true }
+        )
+        monitor.start()
+        monitor.noteSkippedFocusSurface(
+            bundleIdentifier: "com.apple.ScreenSaver.Engine.legacyScreenSaver",
+            applicationName: "legacyScreenSaver"
+        )
+        XCTAssertFalse(monitor.policy.isLoginSurfaceFrontmost)
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+        monitor.stop()
+    }
+
 
     func test_frontmostScreensaverReportsScreensaverNotLoginWindow() {
         let monitor = FocusSessionPauseMonitor(

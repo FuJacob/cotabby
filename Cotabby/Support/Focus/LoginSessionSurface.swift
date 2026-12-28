@@ -1,23 +1,47 @@
 import AppKit
+import CoreGraphics
 import Foundation
 
-/// Identifies the macOS login window and screensaver engine, whose focused element is never a
+/// Identifies the macOS login window and screensaver, whose focused element is never a
 /// field Cotabby should complete into (and the login window hosts the password field).
 enum LoginSessionSurface {
     static let loginWindowBundleIdentifier = "com.apple.loginwindow"
 
+    /// The classic engine. On macOS 14 and later it is only a short-lived trigger, so its
+    /// absence does not mean the screensaver has stopped.
     private static let screenSaverBundleIdentifiers: Set<String> = [
         "com.apple.screensaver.engine",
         "com.apple.screensaver.engine-x86_64",
         "com.apple.screensaverengine"
     ]
 
+    /// Sonoma and later host legacy saver bundles in this extension. The process can stay
+    /// alive after the screensaver stops, so seeing it is not evidence that the saver is up.
+    private static let legacyScreenSaverBundleIdentifiers: Set<String> = [
+        "com.apple.screensaver.engine.legacyscreensaver",
+        "com.apple.screensaver.engine.legacyscreensaver.x86-64"
+    ]
+
+    private static let wallpaperBundleIdentifier = "com.apple.wallpaper.agent"
+
+    /// One on-screen window, reduced to the fields that say whether a screensaver is showing.
+    struct ScreensaverWindowSample: Equatable {
+        var ownerName: String?
+        var bundleIdentifier: String?
+        var layer: Int?
+    }
+
     /// True when the frontmost (or focused) app is the login window or screensaver.
     /// Bundle identifiers are compared case-insensitively; the localized name is a fallback
-    /// for the lock screen, whose logs report the process as `loginwindow`.
+    /// for the lock screen, whose logs report the process as loginwindow.
     static func shouldSkipFocusCapture(bundleIdentifier: String?, applicationName: String?) -> Bool {
         isLoginWindow(bundleIdentifier: bundleIdentifier, applicationName: applicationName)
             || isScreensaverEngine(bundleIdentifier: bundleIdentifier, applicationName: applicationName)
+            || isLegacyScreenSaver(bundleIdentifier: bundleIdentifier, applicationName: applicationName)
+            || (
+                isWallpaperAgent(bundleIdentifier: bundleIdentifier, applicationName: applicationName)
+                    && isScreensaverEngineRunning() == true
+            )
     }
 
     /// True only for the login window, so the pause reason can tell it apart from the screensaver.
@@ -26,8 +50,8 @@ enum LoginSessionSurface {
             || applicationName?.lowercased() == "loginwindow"
     }
 
-    /// True when the process is the screensaver engine. Used to recover a missed
-    /// `screensaver.didStop` without treating loginwindow as the screensaver itself.
+    /// True when the process is the classic screensaver engine. Used to recover a missed
+    /// screensaver stop without treating loginwindow as the screensaver itself.
     static func isScreensaverEngine(bundleIdentifier: String?, applicationName: String?) -> Bool {
         if let bundle = bundleIdentifier?.lowercased(), screenSaverBundleIdentifiers.contains(bundle) {
             return true
@@ -35,15 +59,87 @@ enum LoginSessionSurface {
         return applicationName?.lowercased() == "screensaverengine"
     }
 
-    /// Whether the screensaver engine process is running.
+    /// True for the Sonoma+ legacy screensaver extension, which can own the focused element
+    /// while a saver is showing.
+    static func isLegacyScreenSaver(bundleIdentifier: String?, applicationName: String?) -> Bool {
+        if let bundle = bundleIdentifier?.lowercased(), legacyScreenSaverBundleIdentifiers.contains(bundle) {
+            return true
+        }
+        let name = applicationName?.lowercased() ?? ""
+        return name == "legacyscreensaver" || name == "legacyscreensaver-x86_64"
+    }
+
+    /// WallpaperAgent hosts some screensavers, but it also runs for the desktop wallpaper.
+    /// Callers must not treat its identity alone as an active screensaver.
+    static func isWallpaperAgent(bundleIdentifier: String?, applicationName: String?) -> Bool {
+        if bundleIdentifier?.lowercased() == wallpaperBundleIdentifier {
+            return true
+        }
+        let name = applicationName?.lowercased() ?? ""
+        return name == "wallpaperagent" || name == "wallpaper"
+    }
+
+    /// Whether a live probe says the screensaver is showing.
     ///
-    /// The engine is launched when the screensaver starts and exits when it stops, and it can
-    /// run without becoming `NSWorkspace.frontmostApplication`. Its presence is therefore a
-    /// better live reading than the frontmost app. `nil` is reserved for a probe that cannot
-    /// tell; this one always can.
+    /// True when the classic engine is running, or when an on-screen window owned by a
+    /// screensaver host sits at the screensaver window level. That level drops when the saver
+    /// stops, including when legacyScreenSaver keeps running afterwards.
+    ///
+    /// False only when the window list was read and no such window is showing, and the
+    /// classic engine is not running. Nil when the window list cannot be read, so a
+    /// notification-driven pause is left alone.
     static func isScreensaverEngineRunning() -> Bool? {
-        NSWorkspace.shared.runningApplications.contains { app in
+        let engineRunning = NSWorkspace.shared.runningApplications.contains { app in
             isScreensaverEngine(bundleIdentifier: app.bundleIdentifier, applicationName: app.localizedName)
+        }
+        return screensaverActivity(
+            classicEngineRunning: engineRunning,
+            windows: onScreenWindows()
+        )
+    }
+
+    /// Pure combination of the process check and the window check, so tests can cover the
+    /// macOS 14+ case where the classic engine is absent while the screensaver is showing.
+    static func screensaverActivity(
+        classicEngineRunning: Bool,
+        windows: [ScreensaverWindowSample]?
+    ) -> Bool? {
+        if classicEngineRunning {
+            return true
+        }
+        guard let windows else {
+            return nil
+        }
+        if windows.contains(where: windowIndicatesActiveScreensaver) {
+            return true
+        }
+        return false
+    }
+
+    /// A screensaver host window at the screensaver level. Wallpaper windows sit far below
+    /// that level, and a leftover legacyScreenSaver window drops off it after the saver stops.
+    static func windowIndicatesActiveScreensaver(_ window: ScreensaverWindowSample) -> Bool {
+        guard window.layer == Int(CGWindowLevelForKey(.screenSaverWindow)) else {
+            return false
+        }
+        return isScreensaverEngine(bundleIdentifier: window.bundleIdentifier, applicationName: window.ownerName)
+            || isLegacyScreenSaver(bundleIdentifier: window.bundleIdentifier, applicationName: window.ownerName)
+            || isWallpaperAgent(bundleIdentifier: window.bundleIdentifier, applicationName: window.ownerName)
+    }
+
+    private static func onScreenWindows() -> [ScreensaverWindowSample]? {
+        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        return info.map { window in
+            let pid = (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
+            let bundle = pid.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+            let layer = (window[kCGWindowLayer as String] as? NSNumber)?.intValue
+            return ScreensaverWindowSample(
+                ownerName: window[kCGWindowOwnerName as String] as? String,
+                bundleIdentifier: bundle,
+                layer: layer
+            )
         }
     }
 }

@@ -83,4 +83,87 @@ final class LoginSessionSurfaceTests: XCTestCase {
             LoginSessionSurface.shouldSkipFocusCapture(bundleIdentifier: nil, applicationName: nil)
         )
     }
+
+    func test_legacyScreenSaverIsSkipped() {
+        XCTAssertTrue(
+            LoginSessionSurface.shouldSkipFocusCapture(
+                bundleIdentifier: "com.apple.ScreenSaver.Engine.legacyScreenSaver",
+                applicationName: nil
+            )
+        )
+        XCTAssertTrue(
+            LoginSessionSurface.isLegacyScreenSaver(
+                bundleIdentifier: nil,
+                applicationName: "legacyScreenSaver"
+            )
+        )
+        XCTAssertFalse(
+            LoginSessionSurface.isScreensaverEngine(
+                bundleIdentifier: "com.apple.ScreenSaver.Engine.legacyScreenSaver",
+                applicationName: "legacyScreenSaver"
+            )
+        )
+    }
+
+    func test_wallpaperAgentAloneIsNotAScreensaver() {
+        XCTAssertFalse(
+            LoginSessionSurface.shouldSkipFocusCapture(
+                bundleIdentifier: "com.apple.wallpaper.agent",
+                applicationName: "Wallpaper"
+            )
+        )
+    }
+
+    func test_modernScreensaverWindowCountsEvenWhenClassicEngineIsGone() {
+        let level = 1000
+        let showing = LoginSessionSurface.ScreensaverWindowSample(
+            ownerName: "legacyScreenSaver",
+            bundleIdentifier: "com.apple.ScreenSaver.Engine.legacyScreenSaver",
+            layer: level
+        )
+        XCTAssertEqual(
+            LoginSessionSurface.screensaverActivity(classicEngineRunning: false, windows: [showing]),
+            true
+        )
+
+        let wallpaperHost = LoginSessionSurface.ScreensaverWindowSample(
+            ownerName: "Wallpaper",
+            bundleIdentifier: "com.apple.wallpaper.agent",
+            layer: level
+        )
+        XCTAssertEqual(
+            LoginSessionSurface.screensaverActivity(classicEngineRunning: false, windows: [wallpaperHost]),
+            true
+        )
+    }
+
+    func test_leftoverLegacyWindowBelowScreensaverLevelIsNotActive() {
+        let leftover = LoginSessionSurface.ScreensaverWindowSample(
+            ownerName: "legacyScreenSaver",
+            bundleIdentifier: "com.apple.ScreenSaver.Engine.legacyScreenSaver",
+            layer: 0
+        )
+        let desktopWallpaper = LoginSessionSurface.ScreensaverWindowSample(
+            ownerName: "Wallpaper",
+            bundleIdentifier: "com.apple.wallpaper.agent",
+            layer: -2147483625
+        )
+        XCTAssertEqual(
+            LoginSessionSurface.screensaverActivity(
+                classicEngineRunning: false,
+                windows: [leftover, desktopWallpaper]
+            ),
+            false
+        )
+    }
+
+    func test_unreadableWindowListDoesNotReportScreensaverStopped() {
+        XCTAssertNil(
+            LoginSessionSurface.screensaverActivity(classicEngineRunning: false, windows: nil)
+        )
+        XCTAssertEqual(
+            LoginSessionSurface.screensaverActivity(classicEngineRunning: true, windows: nil),
+            true
+        )
+    }
 }

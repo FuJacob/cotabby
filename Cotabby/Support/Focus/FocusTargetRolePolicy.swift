@@ -63,3 +63,30 @@ enum FocusTargetRolePolicy {
         "Focused \(role) is not a text input."
     }
 }
+
+/// Chooses which descendant of a focused row or cell is the editor.
+///
+/// A selected row can expose several editable controls. The first fully capable descendant
+/// is not necessarily the one with keyboard focus, so a focused descendant wins. When no
+/// descendant reports focus, a single capable editor is still accepted: some hosts leave
+/// AXFocused unset on the field inside the row. Several capable descendants and no focused
+/// one is ambiguous, and guessing would suggest into the wrong field.
+enum FocusDescendantEditorSelection {
+    struct Candidate: Equatable {
+        var isFocused: Bool
+        var hasFullCapabilities: Bool
+    }
+
+    static func selectedIndex(_ candidates: [Candidate]) -> Int? {
+        let focused = candidates.indices.filter { candidates[$0].isFocused }
+        if focused.count == 1 {
+            return candidates[focused[0]].hasFullCapabilities ? focused[0] : nil
+        }
+        if focused.count > 1 {
+            let focusedCapable = focused.filter { candidates[$0].hasFullCapabilities }
+            return focusedCapable.count == 1 ? focusedCapable[0] : nil
+        }
+        let capable = candidates.indices.filter { candidates[$0].hasFullCapabilities }
+        return capable.count == 1 ? capable[0] : nil
+    }
+}

@@ -16,6 +16,10 @@ final class FocusSessionPauseMonitor {
     /// stopped indefinitely.
     static let recheckInterval: TimeInterval = 5
 
+    /// macOS posts these distributed notifications in lowercase, and the names are case-sensitive.
+    static let screensaverDidStartNotification = Notification.Name("com.apple.screensaver.didstart")
+    static let screensaverDidStopNotification = Notification.Name("com.apple.screensaver.didstop")
+
     /// Deadlines in seconds, measured from an unlock-like notification, for the quick re-reads
     /// that cover a lagging session dictionary. The 5s watchdog remains the backstop.
     static let settleRecheckDelays: [TimeInterval] = [0.3, 1, 2]
@@ -128,14 +132,17 @@ final class FocusSessionPauseMonitor {
     /// The screensaver flag is set directly: the engine often is not
     /// `NSWorkspace.frontmostApplication`, so a frontmost-app read cannot confirm it.
     func noteSkippedFocusSurface(bundleIdentifier: String?, applicationName: String?) {
-        if LoginSessionSurface.isScreensaverEngine(
+        // This is only called for a surface shouldSkipFocusCapture already rejected.
+        // Anything other than the login window is a screensaver host, including
+        // legacyScreenSaver and WallpaperAgent on macOS 14+.
+        if LoginSessionSurface.isLoginWindow(
             bundleIdentifier: bundleIdentifier,
             applicationName: applicationName
         ) {
-            apply(.observed(screenLocked: nil, loginSurfaceFrontmost: false, screensaverActive: true))
+            noteLoginSurfaceFrontmost(true)
             return
         }
-        noteLoginSurfaceFrontmost(true)
+        apply(.observed(screenLocked: nil, loginSurfaceFrontmost: false, screensaverActive: true))
     }
 
     /// Re-reads the current lock flag, frontmost app, and screensaver engine, then publishes
@@ -292,8 +299,8 @@ final class FocusSessionPauseMonitor {
         observe(distributed, name: Notification.Name("com.apple.screenIsLocked"), event: .screenLocked)
         observe(distributed, name: Notification.Name("com.apple.screenIsUnlocked"), event: .screenUnlocked)
         // Distributed notification names are case-sensitive, and macOS posts these in lowercase.
-        observe(distributed, name: Notification.Name("com.apple.screensaver.didstart"), event: .screensaverStarted)
-        observe(distributed, name: Notification.Name("com.apple.screensaver.didstop"), event: .screensaverStopped)
+        observe(distributed, name: Self.screensaverDidStartNotification, event: .screensaverStarted)
+        observe(distributed, name: Self.screensaverDidStopNotification, event: .screensaverStopped)
         observe(workspace, name: NSWorkspace.sessionDidResignActiveNotification, event: .sessionResigned)
         observe(workspace, name: NSWorkspace.sessionDidBecomeActiveNotification, event: .sessionBecameActive)
         observe(workspace, name: NSWorkspace.screensDidSleepNotification, event: .screensSlept)

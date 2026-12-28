@@ -467,10 +467,29 @@ final class FocusSnapshotResolverCellLiveTests: XCTestCase {
         }
 
         let field = descendants(of: wrapper.0).first { $0.1 == (kAXTextFieldRole as String) }!.0
-        // Give the field a selection so it can satisfy the capability check if it is editable.
+        // An editable NSTextField that is not first responder has no selection or caret, and
+        // the table was first responder above. Begin editing so the field can satisfy the
+        // capability check, and do not treat a rejected selection write as a resolver failure.
+        guard let fieldView = textFields(in: table).first else {
+            throw XCTSkip("Table did not vend an NSTextField")
+        }
+        window?.makeFirstResponder(fieldView)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+
         var range = CFRange(location: 0, length: 0)
         if let axRange = AXValueCreate(.cfRange, &range) {
-            AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, axRange)
+            let writeStatus = AXUIElementSetAttributeValue(
+                field,
+                kAXSelectedTextRangeAttribute as CFString,
+                axRange
+            )
+            if writeStatus != .success,
+               AXHelper.rangeValue(for: kAXSelectedTextRangeAttribute as CFString, on: field) == nil {
+                throw XCTSkip("Host did not expose a selection on the cell editor (write status \(writeStatus.rawValue))")
+            }
+        }
+        if AXHelper.rangeValue(for: kAXSelectedTextRangeAttribute as CFString, on: field) == nil {
+            throw XCTSkip("Cell editor has no selection, so descendant resolution cannot be judged")
         }
 
         let snapshot = FocusSnapshotResolver().resolveSnapshot(
@@ -481,6 +500,22 @@ final class FocusSnapshotResolverCellLiveTests: XCTestCase {
             XCTFail("Expected the editor inside \(wrapper.1) to resolve, got unsupported: \(reason)")
         }
         XCTAssertNotNil(snapshot.context)
+        let resolvedText = (snapshot.context?.precedingText ?? "") + (snapshot.context?.trailingText ?? "")
+        XCTAssertTrue(
+            resolvedText.contains("Quarterly plan") || resolvedText.contains("Meeting notes"),
+            "Resolved text should come from the cell editor, got \(resolvedText)"
+        )
+    }
+
+    private func textFields(in view: NSView) -> [NSTextField] {
+        var result: [NSTextField] = []
+        if let field = view as? NSTextField {
+            result.append(field)
+        }
+        for subview in view.subviews {
+            result.append(contentsOf: textFields(in: subview))
+        }
+        return result
     }
 }
 

@@ -39,4 +39,36 @@ final class FocusTargetRolePolicyTests: XCTestCase {
             "Focused AXButton is not a text input."
         )
     }
+
+    func test_focusedDescendantWinsOverAnEarlierEditableSibling() {
+        let candidates = [
+            FocusDescendantEditorSelection.Candidate(isFocused: false, hasFullCapabilities: true),
+            FocusDescendantEditorSelection.Candidate(isFocused: true, hasFullCapabilities: true)
+        ]
+        XCTAssertEqual(FocusDescendantEditorSelection.selectedIndex(candidates), 1)
+    }
+
+    func test_singleCapableDescendantIsUsedWhenNoneReportsFocus() {
+        let candidates = [
+            FocusDescendantEditorSelection.Candidate(isFocused: false, hasFullCapabilities: false),
+            FocusDescendantEditorSelection.Candidate(isFocused: false, hasFullCapabilities: true)
+        ]
+        XCTAssertEqual(FocusDescendantEditorSelection.selectedIndex(candidates), 1)
+    }
+
+    func test_severalCapableDescendantsWithoutFocusAreNotGuessed() {
+        let candidates = [
+            FocusDescendantEditorSelection.Candidate(isFocused: false, hasFullCapabilities: true),
+            FocusDescendantEditorSelection.Candidate(isFocused: false, hasFullCapabilities: true)
+        ]
+        XCTAssertNil(FocusDescendantEditorSelection.selectedIndex(candidates))
+    }
+
+    func test_focusedDescendantThatIsNotEditableDoesNotFallBackToASibling() {
+        let candidates = [
+            FocusDescendantEditorSelection.Candidate(isFocused: true, hasFullCapabilities: false),
+            FocusDescendantEditorSelection.Candidate(isFocused: false, hasFullCapabilities: true)
+        ]
+        XCTAssertNil(FocusDescendantEditorSelection.selectedIndex(candidates))
+    }
 }
