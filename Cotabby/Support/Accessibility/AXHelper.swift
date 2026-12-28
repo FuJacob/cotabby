@@ -1145,7 +1145,7 @@ enum AXHelper {
 
     // MARK: - Editability Heuristics
 
-    private static let editableAttribute = "AXEditable"
+    static let editableAttribute = "AXEditable"
 
     /// The element's explicit `AXEditable` flag, or nil when it does not vend one. `attributes` is
     /// the attribute list the caller already fetched: asking a host for an attribute it does not

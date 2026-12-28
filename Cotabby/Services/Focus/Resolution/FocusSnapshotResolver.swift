@@ -21,6 +21,17 @@ struct FocusSnapshotResolver {
     /// reused across polls of one field instead of re-walking up to ~300 nodes per tick.
     private let staticRunWalkThrottle = FocusSessionWalkThrottle<[StaticTextRun]>()
 
+    /// The search for a field near the focused element. It remembers, while focus stays put, which
+    /// neighbors cannot be fields.
+    private let nearbyFieldSearch = NearbyFieldSearch<AXUIElement>()
+    private static let nearbyFieldHost = NearbyFieldSearch<AXUIElement>.Host(
+        role: { AXHelper.stringValue(for: kAXRoleAttribute as CFString, on: $0) },
+        attributeNames: { Set(AXHelper.attributeNames(on: $0)) },
+        editableFlag: { AXHelper.boolValue(for: AXHelper.editableAttribute as CFString, on: $0) },
+        parent: { AXHelper.parentElement(of: $0) },
+        children: { AXHelper.childElements(of: $0) }
+    )
+
     /// Session-scoped caches for AX reads that are invariant while focus stays in one field.
     /// Secure-field verdicts gate whether Cotabby operates at all, so they are scoped to the
     /// focus-change sequence rather than raw element identity, which CFHash can recycle across
@@ -606,16 +617,15 @@ struct FocusSnapshotResolver {
     /// Resolves candidate elements lazily and stops as soon as the first fully capable editable
     /// target is found ("first full capability wins").
     ///
-    /// Snapshotting a candidate reads its text, selection and caret over synchronous AX IPC, and in
-    /// large web editors most nearby nodes are wrappers and static text, so no candidate is
-    /// snapshotted after the real input target has been found.
+    /// Snapshotting a candidate reads its text, selection and caret over synchronous AX IPC, and most
+    /// nearby nodes are wrappers, rows and static text. `NearbyFieldSearch` rules those out with a
+    /// question or two and hands over only the elements that may be fields.
     ///
     /// Candidate enumeration is staged the same way: the bounded descendant BFS used for Chromium
-    /// wrappers costs hundreds of additional AX round trips per pass, and a shallow candidate
-    /// (focused node, ancestors, their children) wins in the common case — including Chromium
-    /// hosts that focus the editable directly — so the BFS runs only when no shallow candidate
-    /// resolves with full capabilities. Staging cannot change the winner: every shallow candidate
-    /// is evaluated before any descendant one.
+    /// wrappers costs hundreds of additional AX round trips per pass, and a nearby candidate
+    /// (focused node, ancestors, their children) wins in the common case, including Chromium
+    /// hosts that focus the editable directly, so the BFS runs only when the nearby search has no
+    /// field with full capabilities.
     private func resolveCandidate(
         around focusedReading: FocusedElementReading,
         applicationName: String,
@@ -624,55 +634,78 @@ struct FocusSnapshotResolver {
         focusChangeSequence: UInt64
     ) -> FocusCandidateResolution {
         var bestPartial: FocusCapabilityCandidateEvaluation?
+        var snapshotted = Set<String>()
 
-        func winner(in elements: [AXUIElement]) -> FocusCandidateResolution? {
-            for element in elements {
-                let candidate = candidateSnapshot(
-                    for: element,
-                    bundleIdentifier: bundleIdentifier,
-                    focusChangeSequence: focusChangeSequence,
-                    focusedReading: focusedReading
+        func recordShortfall(
+            of element: AXUIElement,
+            capabilities: FocusCapabilityCandidate,
+            evaluation: FocusCapabilityCandidateEvaluation
+        ) {
+            // The focused element itself falling short is the one verdict worth a line: it is
+            // why a neighbour (an ancestor's child, Mail's header row) ends up the target.
+            if CFEqual(element, focusedReading.element) {
+                logFocusedElementLacksCapabilitiesIfNeeded(
+                    applicationName: applicationName,
+                    role: focusedReading.role,
+                    capabilities: capabilities,
+                    evaluation: evaluation
                 )
-                let evaluation = FocusCapabilityResolver.evaluate(candidate.resolverCandidate)
-
-                if evaluation.hasFullCapabilities {
-                    return .resolved(candidate)
-                }
-
-                // The focused element itself falling short is the one verdict worth a line: it is
-                // why a neighbour (an ancestor's child, Mail's header row) ends up the target.
-                if CFEqual(element, focusedReading.element) {
-                    logFocusedElementLacksCapabilitiesIfNeeded(
-                        applicationName: applicationName,
-                        candidate: candidate,
-                        evaluation: evaluation
-                    )
-                }
-
-                if bestPartial == nil || evaluation.score > bestPartial!.score {
-                    bestPartial = evaluation
-                }
             }
 
+            if bestPartial == nil || evaluation.score > bestPartial!.score {
+                bestPartial = evaluation
+            }
+        }
+
+        func capableCandidate(_ element: AXUIElement) -> AXFocusCandidate? {
+            snapshotted.insert(AXHelper.elementIdentity(for: element))
+            let candidate = candidateSnapshot(
+                for: element,
+                bundleIdentifier: bundleIdentifier,
+                focusChangeSequence: focusChangeSequence,
+                focusedReading: focusedReading
+            )
+            let evaluation = FocusCapabilityResolver.evaluate(candidate.resolverCandidate)
+            if evaluation.hasFullCapabilities {
+                return candidate
+            }
+            recordShortfall(of: element, capabilities: candidate.resolverCandidate, evaluation: evaluation)
             return nil
         }
 
-        var seen = Set<String>()
-        let shallow = shallowCandidateElements(around: focusedReading.element, seen: &seen)
-        if let resolved = winner(in: shallow.ordered) {
-            return resolved
+        let nearby = nearbyFieldSearch.firstField(
+            around: focusedReading.element,
+            focusedRole: focusedReading.role,
+            host: Self.nearbyFieldHost,
+            snapshot: { capableCandidate($0) }
+        )
+        // Every element ruled out unsnapshotted scores the same lowest evaluation, so recording the
+        // focused one stands for them all: the reason shown is the one full snapshots would give.
+        if nearby.isFocusedElementRuledOut {
+            recordShortfall(
+                of: focusedReading.element,
+                capabilities: .notAField,
+                evaluation: FocusCapabilityResolver.evaluate(.notAField)
+            )
+        }
+        if let field = nearby.field {
+            return .resolved(field)
         }
 
         if deepDescendants {
+            // Skips only what was snapshotted, not what was ruled out: a remembered answer can be out
+            // of date in a web page, whose nodes turn editable in place, and this walk asks afresh.
             var deepCandidates: [AXUIElement] = []
-            appendEditableDescendants(of: [focusedReading.element] + shallow.ancestors) { element in
-                guard seen.insert(AXHelper.elementIdentity(for: element)).inserted else {
+            appendEditableDescendants(of: [focusedReading.element] + nearby.ancestors) { element in
+                guard snapshotted.insert(AXHelper.elementIdentity(for: element)).inserted else {
                     return
                 }
                 deepCandidates.append(element)
             }
-            if let resolved = winner(in: deepCandidates) {
-                return resolved
+            for element in deepCandidates {
+                if let field = capableCandidate(element) {
+                    return .resolved(field)
+                }
             }
         }
 
@@ -714,11 +747,12 @@ struct FocusSnapshotResolver {
 
     private func logFocusedElementLacksCapabilitiesIfNeeded(
         applicationName: String,
-        candidate: AXFocusCandidate,
+        role: String,
+        capabilities: FocusCapabilityCandidate,
         evaluation: FocusCapabilityCandidateEvaluation
     ) {
         let missing = evaluation.missingCapabilities.map { "\($0)" }.joined(separator: ",")
-        let key = "partial:\(applicationName):\(candidate.role):\(missing)"
+        let key = "partial:\(applicationName):\(role):\(missing)"
         let decision = partialCapabilityLogGate.allow(key)
         guard decision.shouldLog else {
             return
@@ -727,11 +761,11 @@ struct FocusSnapshotResolver {
             "Focused element lacks capabilities",
             metadata: [
                 "stage": .string("focused-element-partial"),
-                "role": .string(candidate.role),
+                "role": .string(role),
                 "missing": .string(missing),
-                "has_text": .stringConvertible(candidate.textValue != nil),
-                "has_selection": .stringConvertible(candidate.selection != nil),
-                "has_caret": .stringConvertible(candidate.caretRect != nil)
+                "has_text": .stringConvertible(capabilities.hasTextValue),
+                "has_selection": .stringConvertible(capabilities.hasSelectionRange),
+                "has_caret": .stringConvertible(capabilities.hasCaretBounds)
             ]
         )
     }
@@ -773,59 +807,6 @@ struct FocusSnapshotResolver {
             ? Int.max
             : selection.location + selection.length
         return (location, min(max(requestedEnd, location), length))
-    }
-
-    /// Enumerates the cheap nearby candidates: the focused node, up to two ancestors, and their
-    /// children. The Chromium descendant BFS is intentionally not part of this list — see
-    /// `resolveCandidate` for the staging rationale (Chromium reports focus on a wrapper above the
-    /// editable, AXWebArea → AXGroup → … → AXTextField, so the BFS exists as the fallback for the
-    /// cases where this shallow neighborhood misses the real target).
-    private func shallowCandidateElements(
-        around focusedElement: AXUIElement, seen: inout Set<String>
-    ) -> (ordered: [AXUIElement], ancestors: [AXUIElement]) {
-        var ordered: [AXUIElement] = []
-
-        func append(_ element: AXUIElement?) {
-            guard let element else {
-                return
-            }
-
-            let identity = AXHelper.elementIdentity(for: element)
-            guard seen.insert(identity).inserted else {
-                return
-            }
-
-            ordered.append(element)
-        }
-
-        append(focusedElement)
-
-        var ancestors: [AXUIElement] = []
-        var currentElement = focusedElement
-        for _ in 0..<2 {
-            guard let parent = AXHelper.parentElement(of: currentElement) else {
-                break
-            }
-
-            ancestors.append(parent)
-            append(parent)
-            currentElement = parent
-        }
-
-        // The heuristic search order is:
-        // 1. focused node
-        // 2. a couple of ancestors
-        // 3. children of those nodes
-        //
-        // This is a pragmatic compromise for apps that focus a wrapper element instead of the real
-        // editable text node. We do not try to walk the entire AX tree.
-        for node in [focusedElement] + ancestors {
-            for child in AXHelper.childElements(of: node) {
-                append(child)
-            }
-        }
-
-        return (ordered, ancestors)
     }
 
     /// Bounded BFS for editable-looking descendants, used only for Chromium/Electron. Traverses up
