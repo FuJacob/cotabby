@@ -19,7 +19,8 @@ import Foundation
 ///   moves the cursor without changing text).
 /// - A measurement that finds no cursor (blinked off, hidden by a running program) backs off,
 ///   doubling from `firstFailureBackoff` up to `maximumFailureBackoff`, instead of retrying on the
-///   next poll. One success resets it.
+///   next poll. One success resets it. A key pressed during that wait is still owed a measurement
+///   when the wait ends, however long ago it was by then.
 ///
 /// The tracker owns one value per text area (reset when focus moves to another one) and feeds it the
 /// clock, the text length and the time since the last key press. A pure value so these rules are
@@ -44,7 +45,12 @@ nonisolated struct TerminalCursorCapturePacing: Equatable {
     func shouldCapture(at now: TimeInterval, textLength: Int, secondsSinceKeyDown: TimeInterval) -> Bool {
         guard let lastCaptureStart else { return true }
         guard now - lastCaptureStart >= restInterval else { return false }
-        guard secondsSinceKeyDown < Self.typingWindow else { return false }
+        // The failure wait can outlast the typing window: without the second clause the last key of a
+        // burst would be refused first for being too early and then for being too old.
+        let lastKeyDown = now - secondsSinceKeyDown
+        let pressedDuringBackoff = consecutiveFailures > 0
+            && lastKeyDown > lastCaptureStart && lastKeyDown < lastCaptureStart + restInterval
+        guard secondsSinceKeyDown < Self.typingWindow || pressedDuringBackoff else { return false }
         let changed = textLength != capturedTextLength
         let stale = lastFixAt.map { now - $0 > Self.refreshAge } ?? true
         return changed || stale

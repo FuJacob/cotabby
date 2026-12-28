@@ -61,6 +61,23 @@ final class TerminalCursorCapturePacingTests: XCTestCase {
         XCTAssertEqual(pacing.restInterval, TerminalCursorCapturePacing.minimumInterval)
     }
 
+    func test_aKeyPressedDuringTheFailureWaitIsStillMeasuredWhenItEnds() {
+        var pacing = TerminalCursorCapturePacing()
+        for _ in 0..<4 {
+            pacing.noteCaptureStarted(at: 100, textLength: 10)
+            pacing.noteCaptureFailed()
+        }
+        XCTAssertEqual(pacing.restInterval, 4)
+        // The last key lands at 100.7, inside the wait; at 104 it is already older than the typing window.
+        XCTAssertFalse(pacing.shouldCapture(at: 103.9, textLength: 11, secondsSinceKeyDown: 3.2))
+        XCTAssertTrue(pacing.shouldCapture(at: 104, textLength: 11, secondsSinceKeyDown: 3.3))
+
+        // That one attempt settles it: a further miss with no new key is not retried.
+        pacing.noteCaptureStarted(at: 104, textLength: 11)
+        pacing.noteCaptureFailed()
+        XCTAssertFalse(pacing.shouldCapture(at: 120, textLength: 12, secondsSinceKeyDown: 19.3))
+    }
+
     private func measured(at time: TimeInterval, textLength: Int) -> TerminalCursorCapturePacing {
         var pacing = TerminalCursorCapturePacing()
         pacing.noteCaptureStarted(at: time, textLength: textLength)
