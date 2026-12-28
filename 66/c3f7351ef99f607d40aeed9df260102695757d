@@ -1,0 +1,27 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_d4dfd99da8b512 1012,2022,3029,5963
+Cotabby/Models/Focus/TerminalCursorModels.swift
+  s_7e9c23c5ca70ec::t_6a889fefff1688 4-15,32,40
+Cotabby/Services/Focus/Resolution/FocusSnapshotResolver.swift
+  s_7e9c23c5ca70ec::t_1053670c6af34f 1461-1468
+Cotabby/Services/Focus/Resolution/TerminalCursorTracker.swift
+  s_7e9c23c5ca70ec::t_975378c0f5cb83 45-46,49-50,52-53,61-62,67,70-71,73,80,85,90-91,114,128,135,144,146,151,161,165-168,172-173,198,203,205-206
+CotabbyTests/Services/Focus/Resolution/TerminalCursorTrackerTests.swift
+  s_7e9c23c5ca70ec::t_30f546be6c4df9 1-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "66c3f7351ef99f607d40aeed9df260102695757d",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
