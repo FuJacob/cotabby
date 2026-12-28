@@ -68,6 +68,14 @@ nonisolated enum PermissionOverlayPlacement {
         }
     }
 
+    /// Whether System Settings was moved or resized under a helper that was clear of it.
+    ///
+    /// A helper that already overlapped the old frame was put there by the user, who may have found no
+    /// better place on a small screen, so that is not reported.
+    static func windowMovedUnder(_ overlayFrame: CGRect, from oldFrame: CGRect, to newFrame: CGRect) -> Bool {
+        !overlayFrame.intersects(oldFrame) && overlayFrame.intersects(newFrame)
+    }
+
     private static func clamped(_ origin: CGPoint, visibleFrame: CGRect, overlaySize: CGSize) -> CGPoint {
         let minX = visibleFrame.minX + screenMargin
         let maxX = visibleFrame.maxX - overlaySize.width - screenMargin

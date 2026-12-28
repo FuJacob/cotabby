@@ -373,6 +373,58 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         XCTAssertEqual(window.frame.origin, aboveSettings)
     }
 
+    func test_systemSettingsMovedOrResizedUnderAParkedHelper_sendsItToTheAutomaticSpot() throws {
+        let moved = settingsFrame.offsetBy(dx: 0, dy: 60)
+        let resized = CGRect(x: 40_500, y: 300, width: 720, height: 660)
+        for frame in [moved, resized] {
+            // Both while the helper is showing and while another app is in front.
+            for isHidden in [false, true] {
+                let (overlay, window) = try presentedHelper()
+                window.setFrameOrigin(aboveSettings)
+                if isHidden {
+                    overlay.hide()
+                }
+
+                overlay.updatePosition(with: frame, visibleFrame: screen)
+                XCTAssertEqual(window.frame.origin, automaticOrigin(for: frame))
+                XCTAssertFalse(window.frame.intersects(frame))
+
+                // It counts as automatic again, so it goes along with the next move.
+                let nearTheBottom = CGRect(x: 40_500, y: 40, width: 720, height: 600)
+                overlay.updatePosition(with: nearTheBottom, visibleFrame: screen)
+                XCTAssertEqual(window.frame.origin, automaticOrigin(for: nearTheBottom))
+            }
+        }
+    }
+
+    func test_aHelperTheUserParkedOverSystemSettings_staysWhenItMoves() throws {
+        var displays = [display(screen)]
+        let (overlay, window) = try presentedHelper(displays: { displays })
+
+        // No tick between the drag and the move: the helper was over the window before it moved.
+        let overTheTop = CGPoint(x: 40_590, y: 850)
+        window.setFrameOrigin(overTheTop)
+        let lower = settingsFrame.offsetBy(dx: 0, dy: -20)
+        overlay.updatePosition(with: lower, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, overTheTop)
+
+        // Only the displays change.
+        displays.append(display(otherScreen))
+        overlay.updatePositionIfDisplaysChanged(with: lower, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, overTheTop)
+
+        // The window moves clear of the helper, and the user drags the helper over it there. That spot is
+        // clear of every earlier frame, so only the latest one shows that the user chose it.
+        let farAway = CGRect(x: 40_000, y: 20, width: 720, height: 250)
+        overlay.updatePosition(with: farAway, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, overTheTop)
+        let overTheBottom = CGPoint(x: 40_100, y: 30)
+        window.setFrameOrigin(overTheBottom)
+        overlay.hide()
+        overlay.updatePosition(with: farAway.offsetBy(dx: 40, dy: 0), visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, overTheBottom)
+    }
+
     func test_anUnrelatedDisplayChange_leavesAParkedHelperAlone() throws {
         let aboveTheDock = CGRect(x: 40_000, y: 100, width: 1728, height: 979)
         // Partly past the bottom edge, and the same over a tall Dock.

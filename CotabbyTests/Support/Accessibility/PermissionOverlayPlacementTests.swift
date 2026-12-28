@@ -93,6 +93,21 @@ final class PermissionOverlayPlacementTests: XCTestCase {
         XCTAssertTrue(PermissionOverlayPlacement.isReachable(overTheDock, on: [display]))
     }
 
+    func test_windowMovedUnder_onlyWhenTheHelperWasClearOfItBefore() {
+        let settings = CGRect(x: 500, y: 300, width: 720, height: 600)
+        let justAbove = CGRect(origin: CGPoint(x: 590, y: 900), size: overlaySize)
+        let onTop = CGRect(origin: CGPoint(x: 590, y: 500), size: overlaySize)
+        let movedUp = settings.offsetBy(dx: 0, dy: 60)
+        let taller = CGRect(x: 500, y: 300, width: 720, height: 660)
+
+        for newFrame in [movedUp, taller] {
+            XCTAssertTrue(PermissionOverlayPlacement.windowMovedUnder(justAbove, from: settings, to: newFrame))
+            XCTAssertFalse(PermissionOverlayPlacement.windowMovedUnder(onTop, from: settings, to: newFrame))
+        }
+        XCTAssertFalse(PermissionOverlayPlacement.windowMovedUnder(justAbove, from: settings, to: settings))
+        XCTAssertFalse(PermissionOverlayPlacement.windowMovedUnder(justAbove, from: movedUp, to: settings))
+    }
+
     func test_inside_keepsTheDragHelperOverTheListPastTheSidebar() {
         let settings = CGRect(x: 500, y: 300, width: 720, height: 600)
         let origin = PermissionOverlayPlacement.insideWindow(

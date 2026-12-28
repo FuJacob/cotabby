@@ -20,7 +20,9 @@ final class PermissionOverlayWindowController: NSWindowController {
     /// Who decided where the + button helper is.
     ///
     /// The user can drag that helper off something it covers, and its spot is then theirs: it no longer
-    /// follows System Settings. The drag helper cannot be moved, so it always stays at `unsettled`.
+    /// follows System Settings. It only becomes automatic again when it is out of reach, or when System
+    /// Settings moves under it and it would cover controls the user never put it over. The drag helper
+    /// cannot be moved, so it always stays at `unsettled`.
     private enum Spot: Equatable {
         /// Not at rest: before it is first shown, during the fly-in, and after one was cut short.
         case unsettled
@@ -33,6 +35,8 @@ final class PermissionOverlayWindowController: NSWindowController {
     private let displays: () -> [PermissionOverlayPlacement.Display]
     /// The displays the current spot was decided for.
     private var knownDisplays: [PermissionOverlayPlacement.Display] = []
+    /// The System Settings frame the current spot was decided for.
+    private var knownSettingsFrame = CGRect.null
 
     /// The fly-in in progress and the display link driving it, or `nil` when the overlay is at
     /// rest. One optional for both, so a running link always has an animation to step and a
@@ -85,6 +89,7 @@ final class PermissionOverlayWindowController: NSWindowController {
 
         spot = .unsettled
         knownDisplays = displays()
+        knownSettingsFrame = settingsFrame
         let targetOrigin = automaticOrigin(for: settingsFrame, visibleFrame: visibleFrame)
         let targetFrame = NSRect(origin: targetOrigin, size: Self.windowSize)
 
@@ -119,8 +124,12 @@ final class PermissionOverlayWindowController: NSWindowController {
         }
 
         noticeDrag()
+        let oldSettingsFrame = knownSettingsFrame
+        knownSettingsFrame = settingsFrame
         knownDisplays = displays()
-        if spot == .chosenByUser, PermissionOverlayPlacement.isReachable(window.frame, on: knownDisplays) {
+        if spot == .chosenByUser,
+           PermissionOverlayPlacement.isReachable(window.frame, on: knownDisplays),
+           !PermissionOverlayPlacement.windowMovedUnder(window.frame, from: oldSettingsFrame, to: settingsFrame) {
             window.orderFrontRegardless()
             return
         }
