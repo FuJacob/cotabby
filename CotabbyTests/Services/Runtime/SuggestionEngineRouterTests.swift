@@ -297,7 +297,7 @@ final class SuggestionEngineRouterRoutingTests: XCTestCase {
         )
         TestLifetime.retain(labelRouter)
         _ = try await labelRouter.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
-        XCTAssertEqual(metrics.entries.first?.modelName, "Local Endpoint")
+        XCTAssertEqual(metrics.entries.first?.modelName, "Server or API")
     }
 
     func test_unsupportedLocale_fallbackCancellationStaysCancellation() async {
