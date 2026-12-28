@@ -68,6 +68,23 @@ final class InputMonitorTests: XCTestCase {
         }
     }
 
+    func test_screenshotShortcutsLeaveTheSuggestionAlone() {
+        let monitor = makeMonitor()
+        func kind(_ keyCode: CGKeyCode, _ flags: CGEventFlags) -> CapturedInputEvent.Kind? {
+            monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: keyCode, characters: "4", flags: flags))?.kind
+        }
+
+        for (digit, keyCode) in [("3", CGKeyCode(20)), ("4", 21), ("5", 23), ("6", 22)] {
+            XCTAssertEqual(kind(keyCode, [.maskCommand, .maskShift]), .other, "cmd-shift-\(digit)")
+            XCTAssertEqual(kind(keyCode, [.maskCommand, .maskShift, .maskControl]), .other, "ctrl-cmd-shift-\(digit)")
+            // Without exactly those modifiers the chord belongs to the app (Command-4 switches tabs).
+            XCTAssertEqual(kind(keyCode, .maskCommand), .dismissal, "cmd-\(digit)")
+            XCTAssertEqual(kind(keyCode, [.maskCommand, .maskShift, .maskAlternate]), .dismissal, "opt-cmd-shift-\(digit)")
+            XCTAssertEqual(kind(keyCode, .maskShift), .textMutation, "shift-\(digit) types a symbol")
+        }
+        XCTAssertEqual(kind(26, [.maskCommand, .maskShift]), .dismissal, "cmd-shift-7")
+    }
+
     func test_observerPreservesTypedCharactersOnlyForTextMutations() {
         let monitor = makeMonitor()
         _ = recordKinds(on: monitor, accepts: false)
