@@ -1,0 +1,19 @@
+CONTRIBUTING.md
+  s_7e9c23c5ca70ec::t_5ba3aaa2157a27 152-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d3a0efff176bfd26563d3a88a9bb39f838ad5c15",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
