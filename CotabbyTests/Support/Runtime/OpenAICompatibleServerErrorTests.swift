@@ -48,6 +48,16 @@ final class OpenAICompatibleServerErrorTests: XCTestCase {
         XCTAssertEqual(empty.userFacingDescription, "The server returned HTTP 500.")
     }
 
+    func test_longPlainBodyCutInsideACharacterKeepsItsMessage() {
+        // 错 is three bytes, so the 4,096-byte excerpt ends one byte into a character.
+        let body = Data(String(repeating: "错", count: 1_500).utf8)
+        let error = OpenAICompatibleServerError(statusCode: 500, body: body)
+        XCTAssertTrue(error.message.hasPrefix("错错错"))
+
+        let binary = OpenAICompatibleServerError(statusCode: 500, body: Data(repeating: 0xFF, count: 5_000))
+        XCTAssertEqual(binary.message, "", "A body that is not text still leaves only the status")
+    }
+
     func test_boundsLongBodies() {
         let page = String(repeating: "<div>error</div>", count: 200)
         let error = OpenAICompatibleServerError(statusCode: 500, body: Data(page.utf8))

@@ -50,17 +50,18 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
         )
     }
 
-    func test_transportAndStreamErrors_surfaceAsGenerationFailed() async {
+    /// The coordinator logs this message, so it must never carry what the server wrote.
+    func test_transportAndStreamErrors_surfaceAsGenerationFailedWithoutServerText() async {
         EngineStubURLProtocol.handler = { request in
             let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
-            return (response, Data())
+            return (response, Data(#"{"error":"typed text"}"#.utf8))
         }
-        await assertThrows(makeEngine(), .generationFailed("The server returned HTTP 500."))
+        await assertThrows(makeEngine(), .generationFailed("The server rejected the request (HTTP 500)."))
 
         EngineStubURLProtocol.handler = { request in
             Self.sse(request, "data: {\"error\":{\"message\":\"model missing\"}}\n\n")
         }
-        await assertThrows(makeEngine(), .generationFailed("The endpoint reported an error: model missing"))
+        await assertThrows(makeEngine(), .generationFailed("The endpoint reported an error in its stream."))
     }
 
     func test_prewarm_preloadsOnlyTheDefaultOllamaEndpoint() async {
@@ -94,10 +95,41 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
         _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
         XCTAssertEqual(reporter.failures, 1)
 
-        reporter.pausedReason = "Paused after the same error 3 times."
+        reporter.pausedReason = "Paused after the same error 3 times: typed text"
         EngineStubURLProtocol.requestedURLs = []
-        await assertThrows(engine, .unavailable("Paused after the same error 3 times."))
+        // The reason can quote the server, so it stays out of the error the coordinator logs.
+        await assertThrows(engine, .unavailable("Endpoint requests are paused after repeated errors."))
         XCTAssertTrue(EngineStubURLProtocol.requestedURLs.isEmpty, "A paused endpoint receives nothing")
+    }
+
+    func test_generation_reportsAnAnswerWithoutVisibleTextAsEmpty() async {
+        let reporter = RecordingHealthReporter()
+        let engine = makeEngine(reporter: reporter)
+        // The last reason is not a string: ignored rather than refused as a malformed answer.
+        for choice in ["", "{\"text\":\" \\n\"}", "{\"text\":\"\",\"finish_reason\":\"length\"}",
+                       "{\"text\":\" \",\"finish_reason\":\"length\"}", "{\"text\":\"\",\"finish_reason\":\"stop\"}",
+                       "{\"text\":\"\",\"finish_reason\":2}"] {
+            EngineStubURLProtocol.handler = { request in
+                Self.sse(request, "data: {\"choices\":[\(choice)]}\n\ndata: [DONE]\n\n")
+            }
+            _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
+        }
+        XCTAssertEqual(reporter.empties, [nil, nil, true, true, false, nil])
+        XCTAssertTrue(reporter.successes.isEmpty)
+        XCTAssertEqual(reporter.failures, 0)
+    }
+
+    func test_generation_reportsTheHealthGenerationItStartedWith() async {
+        let reporter = RecordingHealthReporter()
+        reporter.healthGeneration = 7
+        // The user picks another model while the request is in flight.
+        EngineStubURLProtocol.handler = { request in
+            DispatchQueue.main.sync { MainActor.assumeIsolated { reporter.healthGeneration = 8 } }
+            return Self.sse(request, "data: {\"choices\":[{\"text\":\" world\"}]}\n\ndata: [DONE]\n\n")
+        }
+        let engine = makeEngine(reporter: reporter)
+        _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
+        XCTAssertEqual(reporter.generations, [7])
     }
 
     // MARK: - Helpers
@@ -233,11 +265,24 @@ private final class EngineStubURLProtocol: URLProtocol {
 @MainActor
 private final class RecordingHealthReporter: OpenAICompatibleHealthReporting {
     var pausedReason: String?
+    var healthGeneration: UInt64 = 0
     private(set) var successes: [String] = []
+    private(set) var empties: [Bool?] = []
     private(set) var failures = 0
+    private(set) var generations: [UInt64] = []
 
     deinit {}
 
-    func recordGenerationSuccess(model: String, latency: TimeInterval) { successes.append(model) }
-    func recordGenerationFailure(_ error: Error) { failures += 1 }
+    func recordGenerationSuccess(model: String, latency: TimeInterval, generation: UInt64) {
+        successes.append(model)
+        generations.append(generation)
+    }
+    func recordEmptyGeneration(model: String, reachedTokenLimit: Bool?, generation: UInt64) {
+        empties.append(reachedTokenLimit)
+        generations.append(generation)
+    }
+    func recordGenerationFailure(_ error: Error, generation: UInt64) {
+        failures += 1
+        generations.append(generation)
+    }
 }

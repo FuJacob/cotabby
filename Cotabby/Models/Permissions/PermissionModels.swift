@@ -9,16 +9,24 @@ import Foundation
 ///
 /// This type deliberately owns metadata only. It does not know whether a permission is granted;
 /// that runtime state belongs to `PermissionManager`.
-enum CotabbyPermissionKind: String, CaseIterable, Identifiable, Sendable {
+///
+/// `nonisolated` because the target isolates types to the main actor by default, and the pure
+/// guidance rules in `Support/` read this metadata without needing an actor.
+nonisolated enum CotabbyPermissionKind: String, CaseIterable, Identifiable, Sendable {
     case accessibility = "Privacy_Accessibility"
     case screenRecording = "Privacy_ScreenCapture"
 
     var id: Self { self }
 
+    /// The name System Settings shows for this permission on the Mac Cotabby is running on.
     var title: String {
+        title(in: .current)
+    }
+
+    func title(in pane: AccessibilitySettingsPane) -> String {
         switch self {
         case .accessibility:
-            "Accessibility"
+            pane.title
         case .screenRecording:
             "Screen Recording"
         }
@@ -87,6 +95,11 @@ enum CotabbyPermissionKind: String, CaseIterable, Identifiable, Sendable {
     /// Keeping the existing URL shape is a pragmatic compatibility choice: these links are already
     /// known to work in this app, so the refactor can focus on the new guided experience rather
     /// than changing URL behavior at the same time.
+    ///
+    /// `Privacy_Accessibility` also stays correct where the pane was renamed: several other projects
+    /// checked on macOS 27.3 (26C62) that it opens System & App Protection Override. Apple does not
+    /// document these links, and one project reported that a 27.3 beta stopped at Privacy & Security, so
+    /// the helper's steps name the list instead of assuming it is open.
     var settingsURL: URL {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(rawValue)") else {
             preconditionFailure("Invalid System Settings URL for permission \(rawValue)")

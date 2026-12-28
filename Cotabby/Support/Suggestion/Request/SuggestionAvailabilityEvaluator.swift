@@ -41,7 +41,7 @@ enum SuggestionAvailabilityEvaluator {
         }
 
         guard accessibilityGranted else {
-            return "Accessibility permission is required before Cotabby can react to typing."
+            return "\(AccessibilitySettingsPane.current.title) permission is required before Cotabby can react to typing."
         }
 
         guard checkCapability else {
