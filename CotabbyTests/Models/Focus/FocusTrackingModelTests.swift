@@ -12,7 +12,7 @@ import XCTest
 final class FocusTrackingModelTests: XCTestCase {
     /// The exact snapshot the tracker publishes when Accessibility permission is missing.
     /// Asserted verbatim because the menu bar UI renders these strings.
-    private static let blockedApplicationName = "Accessibility permission missing"
+    private static let blockedApplicationName = "\(AccessibilitySettingsPane.current.title) permission missing"
 
     @MainActor
     private func makeModel(publishesPollingEvents: Bool = false) -> FocusTrackingModel {
