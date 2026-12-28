@@ -782,6 +782,23 @@ final class SuggestionSettingsModelTests: XCTestCase {
         )
     }
 
+    /// The path a per-app switch takes: off, then on, with each state read back from storage the way
+    /// Settings > Apps would show it after a relaunch.
+    func test_disablingThenEnablingAnApp_roundTripsThroughStoredRules() {
+        let slack = ExternalApplicationIdentity(bundleIdentifier: "com.tinyspeck.slackmacgap", displayName: "Slack")
+        let model = makeModel()
+
+        model.disableApplication(bundleIdentifier: slack.bundleIdentifier, displayName: slack.displayName)
+        let afterDisabling = makeModel()
+        XCTAssertTrue(afterDisabling.isApplicationDisabled(bundleIdentifier: slack.bundleIdentifier))
+        XCTAssertEqual(afterDisabling.disabledAppRules.map(\.displayName), ["Slack"])
+
+        model.removeDisabledApplication(bundleIdentifier: slack.bundleIdentifier)
+        let afterEnabling = makeModel()
+        XCTAssertFalse(afterEnabling.isApplicationDisabled(bundleIdentifier: slack.bundleIdentifier))
+        XCTAssertTrue(afterEnabling.disabledAppRules.isEmpty)
+    }
+
     func test_removeDisabledApplication_deletesOnlyMatchingBundleIdentifier() {
         let model = makeModel()
         model.disableApplication(bundleIdentifier: "com.apple.Safari", displayName: "Safari")
