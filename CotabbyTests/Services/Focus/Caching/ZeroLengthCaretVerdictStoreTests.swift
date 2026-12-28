@@ -10,6 +10,8 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
     private var lineOffset: CGFloat = -1
     private var scale: CGFloat = 1
     private var answers = true
+    /// Whether characters answer with their ink, which starts beside their caret and proves nothing.
+    private var inkBoxes = false
     /// An offset the host does not answer for while it answers for the others.
     private var unanswered: Int?
 
@@ -23,7 +25,7 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
             let left = CGFloat(range.location) * 10 * self.scale
             return range.length == 0
                 ? CGRect(x: left, y: 200 + self.lineOffset * 20, width: 0, height: 20)
-                : CGRect(x: left, y: 200, width: 10 * self.scale, height: 20 * self.scale)
+                : CGRect(x: left + (self.inkBoxes ? 3 : 0), y: 200, width: 10 * self.scale, height: 20 * self.scale)
         }
     }
 
@@ -70,13 +72,29 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
         XCTAssertEqual(calls, 4)
     }
 
-    /// A field the user has just emptied has nothing left to ask, but is still the same text view.
-    func test_verdictSurvivesTheTextThatProvedIt() {
+    /// Zoomed, emptied and zoomed back without leaving the field: nothing is left that could correct the
+    /// remembered height, so it may not outlive the look that measured it.
+    func test_verdictDoesNotOutliveTheTextThatProvedIt() {
+        scale = 1.5
         XCTAssertEqual(correctedTop("ab"), 320)
+        scale = 1
         now += ZeroLengthCaretVerdictStore.refreshInterval
 
-        XCTAssertEqual(correctedTop(""), 320)
-        XCTAssertEqual(correctedTop("  "), 320)
+        XCTAssertNil(correctedTop(""))
+        XCTAssertNil(correctedTop("  "))
+        XCTAssertEqual(calls, 4, "and there is nothing to ask about")
+    }
+
+    /// A refresh that finds only unusable characters (a paragraph set tighter than its font in TextKit
+    /// 1) is not covered by what other characters said a second earlier.
+    func test_charactersThatCannotTestifyDropTheVerdict() {
+        XCTAssertEqual(correctedTop("ab"), 320)
+        now += ZeroLengthCaretVerdictStore.refreshInterval
+        inkBoxes = true
+
+        XCTAssertNil(correctedTop("ab"))
+        XCTAssertNil(correctedTop("ab"))
+        XCTAssertEqual(calls, 8, "still one look per second")
     }
 
     /// The one thing never done is guessing: a wrong shift is as visible as the fault.
@@ -120,14 +138,18 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
         XCTAssertEqual(calls, 8)
     }
 
-    func test_aBusyHostKeepsItsVerdictAndIsNotAskedAgainAtOnce() {
+    func test_aBusyHostIsNotAskedAgainAtOnce() {
         XCTAssertEqual(correctedTop("ab"), 320)
         now += ZeroLengthCaretVerdictStore.refreshInterval
         answers = false
 
-        XCTAssertEqual(correctedTop("ab"), 320)
-        XCTAssertEqual(correctedTop("ab"), 320)
+        XCTAssertNil(correctedTop("ab"))
+        XCTAssertNil(correctedTop("ab"))
         XCTAssertEqual(calls, 5)
+
+        now += ZeroLengthCaretVerdictStore.refreshInterval
+        answers = true
+        XCTAssertEqual(correctedTop("ab"), 320)
     }
 
     /// Every unanswered call can hold the main thread for the whole messaging timeout, so a line break
