@@ -496,12 +496,25 @@ Endpoint credentials are stored in Keychain. A remote endpoint receives its boun
 request; its privacy scope must remain visible in settings and documentation.
 
 The server URL and engine choice are UserDefaults keys, which any same-user process can rewrite, so
-they do not decide on their own where text goes. Pressing Connect records the server's origin
-(scheme, host, port) in the same Keychain service as the API key. Generation, Ollama warmup, and
-model discovery read `SuggestionSettingsModel.openAICompatibleApprovedConfiguration`, which refuses
-any other origin before the API key is even read; Settings then asks the user to confirm the server.
-Typing in the Server URL field only edits a draft. On the first launch with this rule, an existing
-endpoint user adopts the origin already configured, once (`OpenAICompatibleOriginApprovalPolicy`).
+they do not decide on their own where text goes. Neither does the provider, which picks the API key.
+Pressing Connect records the server's origin (scheme, host, port) and its provider in the same
+Keychain service as the API keys. Generation, Ollama warmup, and model discovery read
+`SuggestionSettingsModel.openAICompatibleApprovedConfiguration`, which refuses any other origin or
+provider before an API key is even read; Settings then asks the user to confirm the server.
+Typing in the Server URL field only edits a draft, and the key field follows it: it shows and sends
+only the key of the provider that address belongs to (`OpenAICompatibleAPIKeyDrafts`).
+
+Upgrades (`OpenAICompatibleOriginApprovalPolicy`):
+
+- No approval record: an existing endpoint user adopts the server already configured, once, with the
+  provider its address belongs to.
+- A record holding only an origin (written before providers existed): the provider is derived from
+  that recorded origin, never from UserDefaults, and the record is rewritten. If the provider in the
+  defaults disagrees, nothing is sent until the user presses Connect.
+- The single API key saved before keys were per provider moves to the provider of the server it was
+  saved for. That owner is recorded in the Keychain first and kept until the old item is gone, so a
+  retry after a failure cannot file the key under a provider connected to in between. If the owner's
+  provider is by then approved for a different server, the old key stays where it is, unsent.
 
 Typing history (Settings → Context → Typing History) is the one store of the user's writing that
 outlives its field. Both of its switches are off by default. When recording is on,

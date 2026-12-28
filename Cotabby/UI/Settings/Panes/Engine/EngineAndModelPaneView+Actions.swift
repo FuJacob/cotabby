@@ -81,7 +81,24 @@ extension EngineAndModelPaneView {
             get: { endpointBaseURLText },
             set: { value in
                 endpointBaseURLDraft = value == suggestionSettings.openAICompatibleBaseURL ? nil : value
+                loadEndpointAPIKey()
             }
+        )
+    }
+
+    /// The provider of the address in the field, which is the one whose key the key field shows and
+    /// Connect saves and sends. The saved address keeps the provider it was connected with.
+    var endpointFieldProvider: OpenAICompatibleProvider {
+        if !endpointHasUncommittedBaseURL, !suggestionSettings.openAICompatibleServerNeedsApproval {
+            return suggestionSettings.openAICompatibleProvider
+        }
+        return OpenAICompatibleProvider.detect(baseURLString: endpointBaseURLText)
+    }
+
+    var endpointAPIKeyBinding: Binding<String> {
+        Binding(
+            get: { endpointAPIKeyDrafts.text(for: endpointFieldProvider) },
+            set: { endpointAPIKeyDrafts.type($0, for: endpointFieldProvider) }
         )
     }
 
@@ -189,11 +206,27 @@ extension EngineAndModelPaneView {
     func resetEndpointBaseURL() {
         let defaultURL = OpenAICompatibleEndpointConfiguration.defaultBaseURLString
         endpointBaseURLDraft = suggestionSettings.openAICompatibleBaseURL == defaultURL ? nil : defaultURL
+        loadEndpointAPIKey()
     }
 
+    /// Shows the saved key of the provider the address belongs to. Runs on every address edit, so it
+    /// reads the Keychain only the first time each provider comes up.
     func loadEndpointAPIKey() {
+        let provider = endpointFieldProvider
+        guard endpointAPIKeyDrafts.needsSavedKey(for: provider) else { return }
         do {
-            endpointAPIKeyDraft = try suggestionSettings.openAICompatibleAPIKey() ?? ""
+            endpointAPIKeyDrafts.setSavedKey(try suggestionSettings.openAICompatibleAPIKey(for: provider), for: provider)
+            endpointCredentialError = nil
+        } catch {
+            endpointCredentialError = error.localizedDescription
+        }
+    }
+
+    func clearEndpointAPIKey() {
+        let provider = endpointFieldProvider
+        do {
+            try suggestionSettings.saveOpenAICompatibleAPIKey(nil, for: provider)
+            endpointAPIKeyDrafts.commit(nil, for: provider)
             endpointCredentialError = nil
         } catch {
             endpointCredentialError = error.localizedDescription
@@ -202,19 +235,26 @@ extension EngineAndModelPaneView {
 
     /// Connect (button or Return) is the only action that changes which server receives text and
     /// the API key. It approves the typed address's server in the Keychain, commits the address,
-    /// saves the key draft, and only then sends the first request. Pressing it is the user's
+    /// saves the key typed for that address's provider, and only then sends the first request, with
+    /// that provider's key and never the one shown for another provider. Pressing it is the user's
     /// confirmation, including for a plain-HTTP LAN server whose warning says the key is unencrypted.
     func connectEndpoint() {
         let baseURL = endpointBaseURLText
+        let provider = endpointFieldProvider
+        let typedAPIKey = endpointAPIKeyDrafts.typedKey(for: provider)
         Task {
             do {
-                let configuration = try suggestionSettings.approveOpenAICompatibleEndpoint(baseURLString: baseURL)
+                let connection = try suggestionSettings.connectOpenAICompatibleEndpoint(
+                    baseURLString: baseURL,
+                    provider: provider,
+                    typedAPIKey: typedAPIKey
+                )
                 endpointBaseURLDraft = nil
-                try suggestionSettings.saveOpenAICompatibleAPIKey(endpointAPIKeyDraft)
+                endpointAPIKeyDrafts.commit(connection.apiKey, for: provider)
                 endpointCredentialError = nil
                 await openAICompatibleConnectionModel.refresh(
-                    configuration: configuration,
-                    apiKey: endpointAPIKeyDraft
+                    configuration: connection.configuration,
+                    apiKey: connection.apiKey
                 )
                 adoptPreferredEndpointModel()
             } catch {

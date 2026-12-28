@@ -270,7 +270,12 @@ protocol OpenAICompatibleCredentialStoring: AnyObject {
     func deleteAPIKey(for provider: OpenAICompatibleProvider) throws
     /// The one key saved before keys were per provider, or nil once migrated (or never saved).
     func readLegacyAPIKey() throws -> String?
+    /// Also forgets the legacy key's owner record, which means nothing without the key.
     func deleteLegacyAPIKey() throws
+    /// Which server the legacy key was saved for, in `OpenAICompatibleOriginApproval.record` form, or
+    /// nil when not recorded. Kept until the legacy key is gone so a retried migration still knows.
+    func readLegacyAPIKeyOwnerRecord() throws -> String?
+    func saveLegacyAPIKeyOwnerRecord(_ record: String) throws
     /// The `OpenAICompatibleOriginApproval.record` last saved, or nil when no record exists yet.
     func readApprovedOriginRecord() throws -> String?
     func saveApprovedOriginRecord(_ record: String) throws
@@ -282,6 +287,7 @@ protocol OpenAICompatibleCredentialStoring: AnyObject {
 final class InMemoryOpenAICompatibleCredentialStore: OpenAICompatibleCredentialStoring {
     private var apiKeys: [OpenAICompatibleProvider: String] = [:]
     private var legacyAPIKey: String?
+    private var legacyAPIKeyOwnerRecord: String?
     private var approvedOriginRecord: String?
 
     /// `legacyAPIKey` stands for a key saved by a build that predates per-provider keys.
@@ -310,6 +316,13 @@ final class InMemoryOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
 
     func deleteLegacyAPIKey() throws {
         legacyAPIKey = nil
+        legacyAPIKeyOwnerRecord = nil
+    }
+
+    func readLegacyAPIKeyOwnerRecord() throws -> String? { legacyAPIKeyOwnerRecord }
+
+    func saveLegacyAPIKeyOwnerRecord(_ record: String) throws {
+        legacyAPIKeyOwnerRecord = record
     }
 
     func readApprovedOriginRecord() throws -> String? { approvedOriginRecord }

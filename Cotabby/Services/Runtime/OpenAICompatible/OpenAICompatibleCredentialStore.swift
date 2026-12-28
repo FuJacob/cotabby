@@ -14,6 +14,7 @@ final class KeychainOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
     private let service: String
     /// The account every key used before keys were per provider; read only to migrate it.
     private let legacyAPIKeyAccount = "api-key"
+    private let legacyAPIKeyOwnerAccount = "api-key-owner"
     private let approvedOriginAccount = "approved-origin"
 
     init(bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "com.jacobfu.tabby") {
@@ -46,7 +47,18 @@ final class KeychainOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
     }
 
     func deleteLegacyAPIKey() throws {
+        // The key goes first: if the second delete fails, a leftover owner record is harmless, while
+        // a key without its owner could be filed under the wrong provider.
         try deleteItem(account: legacyAPIKeyAccount, subject: .apiKey)
+        try deleteItem(account: legacyAPIKeyOwnerAccount, subject: .apiKey)
+    }
+
+    func readLegacyAPIKeyOwnerRecord() throws -> String? {
+        try readString(account: legacyAPIKeyOwnerAccount, subject: .apiKey)
+    }
+
+    func saveLegacyAPIKeyOwnerRecord(_ record: String) throws {
+        try saveString(record, account: legacyAPIKeyOwnerAccount, subject: .apiKey)
     }
 
     /// One Keychain item per provider, named by the provider's persisted raw value.
