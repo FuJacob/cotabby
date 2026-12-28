@@ -109,6 +109,34 @@ final class TerminalCursorDetectorTests: XCTestCase {
         XCTAssertEqual(measurement.rowsFromCursorToLastInk, 1)
     }
 
+    func testACursorOnABlankRowBelowTheTextIsNoAnswer() {
+        // Text ends on row 8. The cursor's own pixels must not make row 11 the last text row, which
+        // would map it onto row 8's text.
+        XCTAssertNil(TerminalCursorDetector.measure(screen(cursors: [(11, 3)]), cursorColor: cursorColor))
+        XCTAssertNil(TerminalCursorDetector.measure(screen(cursors: [(9, 0)], hollow: false), cursorColor: cursorColor))
+    }
+
+    /// A cursor colour that differs from the background in red alone: green and blue then say nothing
+    /// about coverage, yet still tell another colour from a blend.
+    func testAStrokeInAnotherColourIsNotABlendOfTheCursor() throws {
+        let redCursor = TerminalRGBColor(red: 230, green: background.green, blue: background.blue)
+        let base = screen(cursors: [])
+        func stroke(_ color: TerminalRGBColor) -> TerminalPixelBuffer {
+            var rgba = base.rgba
+            let left = padding + 5 * columnPitch, top = padding + 7 * rowPitch
+            for pixelY in top..<(top + 18) {
+                let offset = (pixelY * base.width + left) * 4
+                rgba[offset] = color.red; rgba[offset + 1] = color.green; rgba[offset + 2] = color.blue
+            }
+            return TerminalPixelBuffer(width: base.width, height: base.height, rgba: rgba)!
+        }
+        XCTAssertNil(TerminalCursorDetector.measure(
+            stroke(TerminalRGBColor(red: 188, green: 255, blue: 255)), cursorColor: redCursor
+        ))
+        let blend = stroke(TerminalRGBColor(red: 188, green: background.green, blue: background.blue))
+        XCTAssertNotNil(TerminalCursorDetector.measure(blend, cursorColor: redCursor))
+    }
+
     /// Paints one pixel in the cursor colour, for strokes the screen builder does not draw.
     private func paintCursorColor(_ rgba: inout [UInt8], at pixel: Int) {
         rgba[pixel * 4] = cursorColor.red

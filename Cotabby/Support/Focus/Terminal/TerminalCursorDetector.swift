@@ -81,7 +81,7 @@ nonisolated enum TerminalCursorDetector {
         let cursorHeight: Int
         let rowPitch: Double
         let columnPitch: Double
-        /// Lowest pixel row with any ink, which lies in the last inked text row.
+        /// Lowest pixel row with any ink but the cursor's own, which lies in the last inked text row.
         let lastInkY: Int
 
         /// Text rows from the cursor's row down to the last inked row (0 when the cursor is on it).
@@ -111,7 +111,10 @@ nonisolated enum TerminalCursorDetector {
               // A cursor fills most of its cell. With the cursor blinked off, the tallest
               // cursor-coloured strokes are glyphs (measured 29 px in a 39 px row): not a cursor.
               height >= rowPitch * 0.85,
-              let lastInkY = rows.lastIndex(where: { $0 > 0 })
+              let lastInkY = lastInkRow(buffer, rows: rows, background: background, besides: cursor),
+              // A cursor below all text is on a blank row, and the text does not say how many blank
+              // rows follow its last line: which line this is cannot be told.
+              lastInkY >= cursor.top
         else { return nil }
         // A hollow box or block spans the cell's width; a bar does not, so its cell width is searched
         // over terminal cell proportions (0.35-0.75 of the height; 8.5 x 19.5 pt measured).
@@ -165,6 +168,26 @@ nonisolated enum TerminalCursorDetector {
                 pixelX += 2
             }
             return Double(count)
+        }
+    }
+
+    /// The lowest row with ink that is not the cursor's. The cursor is painted too: counted as text,
+    /// it would make the blank row it stands on the last line of the text, and the caret would land
+    /// in the line above. Only rows crossing the cursor need more than the profile.
+    static func lastInkRow(
+        _ buffer: TerminalPixelBuffer, rows: [Double], background: Int, besides cursor: CursorBox
+    ) -> Int? {
+        // One pixel wider than the strokes on each side, for the blended edge of a cursor that falls
+        // between pixels.
+        let cursorColumns = (cursor.left - 1)...(cursor.left + cursor.width)
+        let cursorRows = (cursor.top - 1)...(cursor.top + cursor.height)
+        return rows.indices.last { pixelY in
+            guard rows[pixelY] > 0 else { return false }
+            guard cursorRows.contains(pixelY) else { return true }
+            return (0..<buffer.width).contains { pixelX in
+                !cursorColumns.contains(pixelX)
+                    && abs(luminance(buffer, pixel: pixelY * buffer.width + pixelX) - background) > inkThreshold
+            }
         }
     }
 
@@ -296,10 +319,17 @@ nonisolated enum TerminalCursorDetector {
             return true
         }
         var lowest = Double.infinity, highest = -Double.infinity
+        var isBlend = true
         func include(_ value: Int, _ cursor: Int, _ ground: Int) {
             let span = cursor - ground
-            // A channel where the cursor and background agree says nothing about coverage.
-            guard abs(span) >= 40 else { return }
+            // A channel where the cursor and background agree says nothing about coverage, but any
+            // blend of the two still stays near both of them there.
+            guard abs(span) >= 40 else {
+                if value < min(cursor, ground) - colorTolerance || value > max(cursor, ground) + colorTolerance {
+                    isBlend = false
+                }
+                return
+            }
             let coverage = Double(value - ground) / Double(span)
             lowest = min(lowest, coverage)
             highest = max(highest, coverage)
@@ -307,7 +337,7 @@ nonisolated enum TerminalCursorDetector {
         include(red, cursorRed, Int(background.red))
         include(green, cursorGreen, Int(background.green))
         include(blue, cursorBlue, Int(background.blue))
-        return lowest.isFinite && lowest >= minimumCoverage && highest <= 1.1 && highest - lowest <= 0.12
+        return isBlend && lowest.isFinite && lowest >= minimumCoverage && highest <= 1.1 && highest - lowest <= 0.12
     }
 
     /// Least share of the cursor colour a blended pixel must carry to count as cursor.
