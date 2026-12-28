@@ -62,6 +62,8 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
     override func tearDown() {
         EndpointStubURLProtocol.handler = nil
         EndpointStubURLProtocol.holdRequests = false
+        EndpointStubURLProtocol.holdAfterResponse = false
+        EndpointStubURLProtocol.onResponseDelivered = nil
         EndpointStubURLProtocol.onStart = nil
         EndpointStubURLProtocol.onStop = nil
         super.tearDown()
@@ -451,6 +453,147 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertEqual(bodies.last?["max_completion_tokens"] as? Int, 8)
     }
 
+    func test_generation_correctsEveryFieldAServerRefusesOneAtATime() async throws {
+        let client = makeClient()
+        var requestCount = 0
+        EndpointStubURLProtocol.handler = { request in
+            requestCount += 1
+            let json = try Self.jsonBody(request)
+            for field in ["max_tokens", "temperature", "reasoning_effort"] where json[field] != nil {
+                return Self.unsupportedField(field, request: request)
+            }
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" fixed\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        let endpoint = try configuration(baseURL: "https://proxy.example.com/v1")
+
+        for expectedCount in [4, 5] {
+            let output = try await client.generate(
+                configuration: endpoint, apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+            XCTAssertEqual(output, " fixed")
+            XCTAssertEqual(requestCount, expectedCount, "Three corrections once, then none")
+        }
+    }
+
+    func test_generation_neverRepeatsAFormatWhenBothCapNamesAreRefused() async throws {
+        let client = makeClient()
+        var requestCount = 0
+        EndpointStubURLProtocol.handler = { request in
+            requestCount += 1
+            let json = try Self.jsonBody(request)
+            let field = json["max_tokens"] != nil ? "max_tokens" : "max_completion_tokens"
+            return Self.unsupportedField(field, request: request)
+        }
+
+        do {
+            _ = try await client.generate(
+                configuration: configuration(), apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+            XCTFail("Expected the rejection")
+        } catch is OpenAICompatibleClientError {
+            XCTAssertEqual(requestCount, 2)
+        }
+    }
+
+    func test_generation_returnsToTheInitialFormatWhenTheRememberedOneStopsWorking() async throws {
+        let client = makeClient()
+        var refusedField = "max_tokens"
+        var fields: [String] = []
+        EndpointStubURLProtocol.handler = { request in
+            let json = try Self.jsonBody(request)
+            let field = json["max_tokens"] != nil ? "max_tokens" : "max_completion_tokens"
+            fields.append(field)
+            guard field != refusedField else {
+                // The replacement backend refuses the learned format without naming the field.
+                return refusedField == "max_tokens"
+                    ? Self.unsupportedField(field, request: request)
+                    : Self.response(request: request, statusCode: 400, body: #"{"error":"bad request"}"#)
+            }
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" ok\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        let endpoint = try configuration(baseURL: "https://proxy.example.com/v1")
+        func generate() async throws -> String {
+            try await client.generate(
+                configuration: endpoint, apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+        }
+
+        _ = try await generate()
+        refusedField = "max_completion_tokens"
+        do {
+            _ = try await generate()
+            XCTFail("Expected the unrecognized rejection")
+        } catch is OpenAICompatibleClientError {}
+        let recovered = try await generate()
+
+        XCTAssertEqual(recovered, " ok")
+        XCTAssertEqual(fields, ["max_tokens", "max_completion_tokens", "max_completion_tokens", "max_tokens"])
+    }
+
+    func test_dialectMemory_keepsBackendsBehindOneHostApart() throws {
+        let memory = TestLifetime.retain(OpenAICompatibleDialectMemory())
+        let openAI = try configuration(baseURL: "https://gateway.example.com/openai/v1")
+        memory.remember(.openAIChat, for: openAI)
+
+        XCTAssertEqual(memory.dialect(for: openAI), .openAIChat)
+        XCTAssertEqual(
+            memory.dialect(for: try configuration(baseURL: "https://gateway.example.com/openai/v1/")),
+            .openAIChat,
+            "A trailing slash is the same backend"
+        )
+        XCTAssertNil(memory.dialect(for: try configuration(baseURL: "https://gateway.example.com/ollama/v1")))
+    }
+
+    func test_logDescription_neverRepeatsWhatTheServerWrote() {
+        let echoed = "my private sentence"
+        let errors: [OpenAICompatibleClientError] = [
+            .server(OpenAICompatibleServerError(statusCode: 400, message: echoed, code: echoed, param: echoed)),
+            .streamError(echoed)
+        ]
+        for error in errors {
+            XCTAssertTrue(error.localizedDescription.contains(echoed), "The UI keeps the server's words")
+            XCTAssertFalse(OpenAICompatibleClientError.logDescription(for: error).contains(echoed))
+        }
+        XCTAssertTrue(OpenAICompatibleClientError.logDescription(for: errors[0]).contains("400"))
+    }
+
+    func test_generation_cancelledWhileReadingAnErrorBodyIsACancellation() async {
+        let client = makeClient()
+        let started = expectation(description: "error headers delivered")
+        // Headers and part of a body arrive, then the server stalls until the task is cancelled.
+        EndpointStubURLProtocol.holdAfterResponse = true
+        EndpointStubURLProtocol.handler = { request in
+            Self.response(request: request, statusCode: 500, body: "partial")
+        }
+        EndpointStubURLProtocol.onResponseDelivered = { started.fulfill() }
+
+        let generation = Task { @MainActor in
+            try await client.generate(
+                configuration: configuration(), apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+        }
+        await fulfillment(of: [started], timeout: 1)
+        // Let the client get past the headers and into the body read before cancelling.
+        try? await Task.sleep(for: .milliseconds(200))
+        generation.cancel()
+        do {
+            _ = try await generation.value
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {
+            // Expected.
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
     func test_generation_doesNotRetryAnUnrelatedRejection() async throws {
         let client = makeClient()
         var requestCount = 0
@@ -813,8 +956,6 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertEqual(connection.state.failureDetail, "Keychain unavailable")
     }
 
-    /// A re-query keeps listing the last catalog until it answers, and a refresh superseded by
-    /// `invalidate` can no longer change what is published.
     func test_connectionTest_reportsWorkingEmptyAndRefusedRequests() async throws {
         let client = makeClient()
         let connection = OpenAICompatibleConnectionModel(client: client)
@@ -862,10 +1003,10 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         TestLifetime.retain(connection)
         let refusal = OpenAICompatibleClientError.server(.init(statusCode: 404, message: "No such model"))
 
-        connection.recordGenerationFailure(refusal)
-        connection.recordGenerationFailure(refusal)
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
         XCTAssertNil(connection.pausedReason)
-        connection.recordGenerationFailure(refusal)
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
         XCTAssertEqual(connection.health.failure?.kind, .paused)
         XCTAssertNotNil(connection.pausedReason)
 
@@ -873,17 +1014,206 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertNil(connection.pausedReason)
         XCTAssertEqual(connection.health, .unknown)
 
-        connection.recordGenerationFailure(refusal)
-        connection.recordGenerationSuccess(model: "m", latency: 0.2)
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
+        connection.recordGenerationSuccess(model: "m", latency: 0.2, generation: connection.healthGeneration)
         XCTAssertEqual(connection.health, .working(model: "m", latencyMilliseconds: 200))
-        connection.recordGenerationFailure(refusal)
-        connection.recordGenerationFailure(refusal)
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
         XCTAssertNil(connection.pausedReason, "A success in between restarts the count")
 
         connection.invalidate()
         XCTAssertEqual(connection.health, .unknown, "A new server or key forgets health too")
     }
 
+    func test_connectionHealth_ignoresRequestsSentBeforeAReset() {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        let refusal = OpenAICompatibleClientError.server(.init(statusCode: 404, message: "No such model"))
+
+        let beforeModelChange = connection.healthGeneration
+        connection.resetHealth()
+        connection.recordGenerationSuccess(model: "old", latency: 0.2, generation: beforeModelChange)
+        XCTAssertEqual(connection.health, .unknown, "The old model working says nothing about the new one")
+        for _ in 0..<OpenAICompatibleFailureStreak.pauseThreshold {
+            connection.recordGenerationFailure(refusal, generation: beforeModelChange)
+        }
+        XCTAssertEqual(connection.health, .unknown)
+        XCTAssertNil(connection.pausedReason)
+
+        // Stale refusals must not shorten the new configuration's own count either.
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
+        XCTAssertNil(connection.pausedReason)
+
+        let beforeServerChange = connection.healthGeneration
+        connection.invalidate()
+        connection.recordGenerationFailure(refusal, generation: beforeServerChange)
+        XCTAssertEqual(connection.health, .unknown)
+    }
+
+    func test_connectionHealth_emptyAnswersNeverReadAsWorkingAndOnlyARunOfThemFails() async throws {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        func recordEmpty(times: Int = 1, reachedTokenLimit: Bool? = true) {
+            for _ in 0..<times {
+                connection.recordEmptyGeneration(
+                    model: "m", reachedTokenLimit: reachedTokenLimit, generation: connection.healthGeneration
+                )
+            }
+        }
+
+        EndpointStubURLProtocol.handler = { request in
+            Self.response(request: request, contentType: "text/event-stream", body: "data: [DONE]\n\n")
+        }
+        await connection.runTest(configuration: try configuration(), apiKey: nil)
+        recordEmpty()
+        XCTAssertEqual(connection.health.failure?.kind, .noVisibleText, "The test's warning survives")
+
+        connection.recordGenerationSuccess(model: "m", latency: 0.2, generation: connection.healthGeneration)
+        let working = connection.health
+        recordEmpty(times: OpenAICompatibleConnectionModel.emptyAnswerThreshold - 1)
+        XCTAssertEqual(connection.health, working, "A finished sentence now and then does not flicker")
+        connection.recordGenerationSuccess(model: "m", latency: 0.2, generation: connection.healthGeneration)
+        recordEmpty(times: OpenAICompatibleConnectionModel.emptyAnswerThreshold - 1)
+        XCTAssertEqual(connection.health, working, "Text in between restarts the count")
+        recordEmpty()
+        XCTAssertEqual(connection.health.failure?.kind, .noVisibleText)
+
+        connection.recordGenerationFailure(URLError(.timedOut), generation: connection.healthGeneration)
+        recordEmpty()
+        XCTAssertEqual(connection.health, .unknown, "The server answers again, but no text has been seen")
+    }
+
+    func test_connectionHealth_modelsThatEndOnTheirOwnAreNotAccused() {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        func recordEmpties(reachedTokenLimit: Bool?) {
+            for _ in 0..<OpenAICompatibleConnectionModel.emptyAnswerThreshold {
+                connection.recordEmptyGeneration(
+                    model: "m", reachedTokenLimit: reachedTokenLimit, generation: connection.healthGeneration
+                )
+            }
+        }
+
+        recordEmpties(reachedTokenLimit: false)
+        XCTAssertEqual(connection.health, .unknown, "The model chose to write nothing")
+
+        connection.recordGenerationSuccess(model: "m", latency: 0.2, generation: connection.healthGeneration)
+        let working = connection.health
+        recordEmpties(reachedTokenLimit: nil)
+        XCTAssertEqual(connection.health, working, "No reason given, but it has written text before")
+
+        connection.resetHealth()
+        recordEmpties(reachedTokenLimit: nil)
+        XCTAssertEqual(connection.health.failure?.kind, .noVisibleText, "Text from before a reset does not vouch")
+    }
+
+    func test_connectionTest_passingVouchesForLaterEmptyAnswers() async throws {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        EndpointStubURLProtocol.handler = { request in
+            Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" lazy dog\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        await connection.runTest(configuration: try configuration(), apiKey: nil)
+        for _ in 0..<OpenAICompatibleConnectionModel.emptyAnswerThreshold {
+            connection.recordEmptyGeneration(
+                model: "m", reachedTokenLimit: nil, generation: connection.healthGeneration
+            )
+        }
+        XCTAssertNil(connection.health.failure)
+    }
+
+    func test_connectionModel_refreshSaysWhetherItsCatalogIsTheOneShown() async throws {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        let endpoint = try configuration()
+        let listed = { (request: URLRequest) in
+            Self.response(request: request, contentType: "application/json", body: "{\"data\":[{\"id\":\"m\"}]}")
+        }
+        EndpointStubURLProtocol.handler = listed
+        let current = await connection.refresh(configuration: endpoint, apiKey: nil)
+        XCTAssertTrue(current)
+
+        // The server or key changes while the list is on its way.
+        EndpointStubURLProtocol.handler = { request in
+            DispatchQueue.main.sync { MainActor.assumeIsolated { connection.invalidate() } }
+            return listed(request)
+        }
+        let superseded = await connection.refresh(configuration: endpoint, apiKey: nil)
+        XCTAssertFalse(superseded)
+        XCTAssertEqual(connection.state, .idle)
+    }
+
+    func test_connectionTest_successRestartsBothCounts() async throws {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        let refusal = OpenAICompatibleClientError.server(.init(statusCode: 404, message: "No such model"))
+        let endpoint = try configuration()
+        // Suggestions finish while the test is still waiting for its own answer.
+        func runTest(meanwhile: @escaping @MainActor () -> Void) async {
+            EndpointStubURLProtocol.handler = { request in
+                DispatchQueue.main.sync { MainActor.assumeIsolated { meanwhile() } }
+                return Self.response(
+                    request: request,
+                    contentType: "text/event-stream",
+                    body: "data: {\"choices\":[{\"delta\":{\"content\":\" lazy dog\"}}]}\n\ndata: [DONE]\n\n"
+                )
+            }
+            await connection.runTest(configuration: endpoint, apiKey: nil)
+        }
+
+        await runTest {
+            for _ in 1..<OpenAICompatibleFailureStreak.pauseThreshold {
+                connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
+            }
+        }
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
+        XCTAssertNil(connection.pausedReason)
+
+        await runTest {
+            for _ in 1..<OpenAICompatibleConnectionModel.emptyAnswerThreshold {
+                connection.recordEmptyGeneration(model: "m", reachedTokenLimit: true, generation: connection.healthGeneration)
+            }
+        }
+        connection.recordEmptyGeneration(model: "m", reachedTokenLimit: true, generation: connection.healthGeneration)
+        XCTAssertNil(connection.health.failure)
+    }
+
+    func test_connectionTest_unreadableKeyIsReportedAndNothingIsSent() async throws {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        var requestCount = 0
+        EndpointStubURLProtocol.handler = { request in
+            requestCount += 1
+            return Self.response(request: request, contentType: "text/event-stream", body: "data: [DONE]\n\n")
+        }
+        struct Locked: LocalizedError { var errorDescription: String? { "Keychain locked" } }
+        func readKey() throws -> String? { throw Locked() }
+
+        await connection.runTest(configuration: try configuration(), apiKey: try readKey())
+
+        XCTAssertEqual(connection.attentionDetail, "Keychain locked")
+        XCTAssertEqual(requestCount, 0)
+    }
+
+    func test_connectionTest_cancelledDoesNotStayTesting() async throws {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        EndpointStubURLProtocol.holdRequests = true
+        let endpoint = try configuration()
+        let test = Task { @MainActor in await connection.runTest(configuration: endpoint, apiKey: nil) }
+        while connection.health != .testing { await Task.yield() }
+        test.cancel()
+        await test.value
+        XCTAssertEqual(connection.health, .unknown)
+    }
+
+    /// A re-query keeps listing the last catalog until it answers, and a refresh superseded by
+    /// `invalidate` can no longer change what is published.
     func test_connectionModel_keepsThePreviousCatalogWhileRefreshing() async throws {
         let client = makeClient()
         let connection = OpenAICompatibleConnectionModel(client: client)
@@ -954,6 +1284,15 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         return (response, Data(body.utf8))
     }
 
+    private static func unsupportedField(_ field: String, request: URLRequest) -> (HTTPURLResponse, Data) {
+        response(
+            request: request,
+            statusCode: 400,
+            body: #"{"error":{"message":"Unsupported parameter: '\#(field)'","param":"\#(field)","# +
+                #""code":"unsupported_parameter"}}"#
+        )
+    }
+
     private static func jsonBody(_ request: URLRequest) throws -> [String: Any] {
         let data = try XCTUnwrap(request.httpBody ?? Self.readBodyStream(request.httpBodyStream))
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -978,6 +1317,9 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
 private final class EndpointStubURLProtocol: URLProtocol {
     nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
     nonisolated(unsafe) static var holdRequests = false
+    /// Delivers the handler's response and data but never finishes the load.
+    nonisolated(unsafe) static var holdAfterResponse = false
+    nonisolated(unsafe) static var onResponseDelivered: (() -> Void)?
     nonisolated(unsafe) static var onStart: (() -> Void)?
     nonisolated(unsafe) static var onStop: (() -> Void)?
 
@@ -995,6 +1337,10 @@ private final class EndpointStubURLProtocol: URLProtocol {
             let (response, data) = try handler(request)
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
+            if Self.holdAfterResponse {
+                Self.onResponseDelivered?()
+                return
+            }
             client?.urlProtocolDidFinishLoading(self)
         } catch {
             client?.urlProtocol(self, didFailWithError: error)

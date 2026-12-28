@@ -16,15 +16,15 @@ struct EngineAndModelPaneView: View {
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var huggingFaceSearchService: HuggingFaceSearchService
 
+    @Environment(\.settingsHighlightedItem) private var highlightedItem
     @State var pendingDeletionModel: RuntimeModelOption?
     /// The Server URL as typed, nil while it matches the saved address. Typing never changes where
     /// Cotabby sends text; only Connect commits this draft (see `connectEndpoint()`).
     @State var endpointBaseURLDraft: String?
+    @State var endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
     /// The provider being looked at, nil while it is the saved one. Like the address and key drafts,
     /// it changes nothing until Connect commits all three together.
     @State var endpointProviderDraft: OpenAICompatibleProvider?
-    @State var endpointAPIKeyDraft = ""
-    @State var endpointCredentialError: String?
     @State var endpointShowsAdvanced = false
     /// Shows the free-text model field after "Enter a Model ID…", for servers that cannot list models.
     @State var endpointEntersModelManually = false
@@ -95,11 +95,15 @@ struct EngineAndModelPaneView: View {
                 lmStudioSourceEnabled = false
             }
 
+            endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
             loadEndpointAPIKey()
             if suggestionSettings.selectedEngine == .openAICompatible,
                openAICompatibleConnectionModel.state == .idle {
                 refreshApprovedEndpointModels()
             }
+        }
+        .onChange(of: highlightedItem, initial: true) { _, item in
+            openAdvancedIfNeeded(for: item)
         }
         .onChange(of: suggestionSettings.selectedEngine) { _, engine in
             if engine == .openAICompatible, openAICompatibleConnectionModel.state == .idle {

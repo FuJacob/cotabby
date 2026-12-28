@@ -12,7 +12,7 @@ import Foundation
 ///   models, DeepSeek and others, but Together, several Groq, xAI and Cerebras models, and OpenAI's
 ///   larger reasoning models refuse it.
 /// No single request works everywhere, so the client starts from the request a server is known to
-/// accept (`initial(for:)`) and, when a server refuses one of these fields by name, retries once
+/// accept (`initial(for:)`) and, when a server refuses one of these fields by name, retries
 /// with the field renamed or dropped (`adjusted(after:)`). The rules are pure and deterministic so
 /// every provider's behavior is pinned by a unit test rather than discovered by users.
 ///
@@ -70,7 +70,8 @@ nonisolated struct OpenAICompatibleRequestDialect: Hashable, Sendable {
     func adjusted(after rejection: OpenAICompatibleServerError) -> Self? {
         guard Self.rejectionStatusCodes.contains(rejection.statusCode),
               Self.looksLikeFieldRejection(rejection),
-              let field = Self.rejectedField(in: rejection, sentBy: self) else {
+              let field = Self.rejectedField(in: rejection, sentBy: self),
+              !(field == tokenLimitField.rawValue && Self.blamesValue(rejection)) else {
             return nil
         }
 
@@ -122,6 +123,23 @@ nonisolated struct OpenAICompatibleRequestDialect: Hashable, Sendable {
             "unsupported", "not supported", "does not support", "unrecognized", "unknown",
             "not permitted", "extra inputs", "not allowed", "invalid parameter", "unexpected"
         ].contains { message.contains($0) }
+    }
+
+    /// Whether the server takes the field but not the number in it, as in "Invalid parameter: max_tokens
+    /// must be less than or equal to 64". Asked only about the token cap: the same number under the
+    /// other name is refused again, whereas dropping a sampling field does fix a bad value.
+    private static func blamesValue(_ rejection: OpenAICompatibleServerError) -> Bool {
+        switch rejection.code?.lowercased() {
+        case "unsupported_parameter", "unknown_parameter", "extra_forbidden": return false
+        case "invalid_value": return true
+        default: break
+        }
+        let message = rejection.message.lowercased()
+        let boundPhrases = [
+            "less than", "greater than", "at most", "at least", "no more than", "between", "out of range",
+            "exceed", "minimum", "too large", "too small"
+        ]
+        return boundPhrases.contains { message.contains($0) }
     }
 
     /// The field the server blamed: its `param` when it names one of ours, otherwise the earliest of

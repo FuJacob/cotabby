@@ -149,9 +149,10 @@ From Xcode:
 2. Choose your Mac as the run destination.
 3. Build and run. The dev build is named "Cotabby Dev" and has its own menu bar icon.
 4. Complete onboarding.
-5. Grant **Accessibility** to "Cotabby Dev" when prompted, and optionally
-   **Screen Recording** for visual context. These map to the features in
-   [README.md](README.md#permissions).
+5. Grant **Accessibility** to "Cotabby Dev" when prompted. macOS 27.3 and later does not prompt for
+   it: add the app with **+** under System & App Protection Override and choose **Override System
+   Protections**. Optionally, also allow **Screen Recording** in its own list for visual context.
+   These map to the features in [README.md](README.md#permissions).
 6. Pick Apple Intelligence if available, or use the Open Source engine with a downloaded GGUF
    model.
 
@@ -184,8 +185,9 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-CI retains upstream’s macOS 15 test runner and latest-stable Xcode selection. Real Apple
-Intelligence drift evaluation remains opt-in and excluded from CI. Run Python tooling tests with
+CI runs tests on macOS 15 with Xcode 26.3, and builds and releases on macOS 26 with Xcode 26.6;
+both versions are pinned in the workflows and bumped on purpose. Real Apple Intelligence drift
+evaluation remains opt-in and excluded from CI. Run Python tooling tests with
 `python3 -m unittest discover -s scripts/tests` and lint with `swiftlint --strict`. Clean
 `build/DerivedData` after validation; do not run concurrent builds in the same checkout.
 
@@ -360,3 +362,15 @@ builds the production `Cotabby` scheme, signs, notarizes and staples the DMG, th
 signed Sparkle appcast, GitHub release, Pages site, and Homebrew cask. The version comes from the
 tag and the build number from the workflow run. `Cotabby Dev` has its own identity and never
 ships Sparkle.
+
+A release must come from a commit already on `main`: the workflow fails first if the tag points
+anywhere else, and manual runs must be dispatched from `main`. The signing secrets live in the
+`release` environment (required reviewers, deployment refs limited to `main` and `v*` tags), so
+the build and notarize jobs each wait for approval. Notarize also Sparkle-signs the appcast, so
+publish, which must run in `github-pages`, holds no signing secret.
+
+There is one update feed, and every install polls it with automatic updates on. Only `vX.Y.Z` and
+`vX.Y.Z-beta` (the suffix every release so far has used) update the appcast, Pages, and the Homebrew
+cask; any other pre-release suffix, such as `-rc.1`, `-beta.2` or `-alpha`, publishes a GitHub
+prerelease only, for manual testing. The appcast also carries a Sparkle signature over the whole
+feed; installs do not require it until `SURequireSignedFeed` is set in `CotabbyInfo.plist`.
