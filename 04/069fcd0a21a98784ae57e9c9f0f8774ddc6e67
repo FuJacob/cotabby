@@ -1,0 +1,19 @@
+Cotabby/Services/Permission/PermissionManager.swift
+  s_9049870e24541f::t_2e7c17b9a45132 35,49-53,55-56,59,148-150,152,168-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "04069fcd0a21a98784ae57e9c9f0f8774ddc6e67",
+  "prompts": {},
+  "sessions": {
+    "s_9049870e24541f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88a46bf8-caed-429a-aed8-e405c7edf84e",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
