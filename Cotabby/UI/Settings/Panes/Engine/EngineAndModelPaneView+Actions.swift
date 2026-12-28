@@ -26,7 +26,7 @@ extension EngineAndModelPaneView {
             if let configurationError = suggestionSettings.openAICompatibleConfigurationError {
                 return SettingsPaneCallout(tone: .warning, message: configurationError)
             }
-            guard let detail = openAICompatibleConnectionModel.state.failureDetail else { return nil }
+            guard let detail = openAICompatibleConnectionModel.attentionDetail else { return nil }
             return SettingsPaneCallout(tone: .warning, message: detail)
         }
     }
@@ -81,6 +81,7 @@ extension EngineAndModelPaneView {
             get: { endpointBaseURLText },
             set: { value in
                 endpointBaseURLDraft = value == suggestionSettings.openAICompatibleBaseURL ? nil : value
+                endpointAPIKeyDrafts.discardUnaddressedEdits()
                 loadEndpointAPIKey()
             }
         )
@@ -123,7 +124,8 @@ extension EngineAndModelPaneView {
     var endpointConnectionStatus: some View {
         HStack(spacing: 6) {
             Group {
-                if openAICompatibleConnectionModel.state == .connecting {
+                if openAICompatibleConnectionModel.state == .connecting
+                    || openAICompatibleConnectionModel.health == .testing {
                     ProgressView()
                         .controlSize(.small)
                 } else {
@@ -133,15 +135,24 @@ extension EngineAndModelPaneView {
             }
             .frame(width: 14)
 
-            Text(openAICompatibleConnectionModel.state.summary)
+            Text(endpointStatusSummary)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(endpointConnectionColor)
                 .lineLimit(2)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Server status")
-        .accessibilityValue("\(openAICompatibleConnectionModel.state.summary), \(endpointDisplayURL)")
+        .accessibilityValue("\(endpointStatusSummary), \(endpointDisplayURL)")
         .settingsItem(.endpointStatus)
+    }
+
+    /// Whether suggestions work wins over whether models listed, once anything is known about it.
+    var endpointStatusSummary: String {
+        if case .ready = openAICompatibleConnectionModel.state,
+           let health = openAICompatibleConnectionModel.health.summary {
+            return health
+        }
+        return openAICompatibleConnectionModel.state.summary
     }
 
     var endpointConnectButtonTitle: String {
@@ -152,6 +163,13 @@ extension EngineAndModelPaneView {
     }
 
     var endpointConnectionSymbol: String {
+        if case .ready = openAICompatibleConnectionModel.state {
+            switch openAICompatibleConnectionModel.health {
+            case .failing: return "exclamationmark.triangle.fill"
+            case .working: return "checkmark.circle.fill"
+            case .unknown, .testing: break
+            }
+        }
         switch openAICompatibleConnectionModel.state {
         case .idle: return "circle.dashed"
         case .connecting: return "circle.dashed"
@@ -161,6 +179,10 @@ extension EngineAndModelPaneView {
     }
 
     var endpointConnectionColor: Color {
+        if case .ready = openAICompatibleConnectionModel.state,
+           openAICompatibleConnectionModel.health.failure != nil {
+            return .orange
+        }
         switch openAICompatibleConnectionModel.state {
         case .idle, .connecting: return .secondary
         case .ready: return .green
@@ -236,6 +258,12 @@ extension EngineAndModelPaneView {
             try suggestionSettings.saveOpenAICompatibleAPIKey(nil, for: owner)
             endpointAPIKeyDrafts.finishEdit(for: owner)
             loadEndpointAPIKey()
+            // Removing the connected server's key drops its catalog and health. The server is still
+            // the approved one and may need no key, so ask it again instead of reading "Not connected".
+            if openAICompatibleConnectionModel.state == .idle,
+               (try? suggestionSettings.openAICompatibleApprovedConfiguration) != nil {
+                refreshApprovedEndpointModels()
+            }
         } catch {
             endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
         }
@@ -260,14 +288,20 @@ extension EngineAndModelPaneView {
                 endpointBaseURLDraft = nil
                 endpointAPIKeyDrafts.finishEdit(for: owner)
                 loadEndpointAPIKey()
-                await openAICompatibleConnectionModel.refresh(
+                // Connecting again to the same server and key changes no setting, yet must still lift a
+                // pause, even when listing models fails and the test below is skipped.
+                openAICompatibleConnectionModel.resetHealth()
+                guard await openAICompatibleConnectionModel.refresh(
                     configuration: connection.configuration,
                     apiKey: connection.apiKey
-                )
+                ) else { return }
                 adoptPreferredEndpointModel()
+                await testEndpoint()
             } catch {
+                // Only the steps before the switch throw, so the endpoint in use is still the previous
+                // one and its status stands. The callout under the key field shows what went wrong,
+                // including an address that is not valid.
                 endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
-                openAICompatibleConnectionModel.setFailure(error.localizedDescription)
             }
         }
     }
@@ -280,12 +314,27 @@ extension EngineAndModelPaneView {
             do {
                 let configuration = try suggestionSettings.openAICompatibleApprovedConfiguration
                 let apiKey = try suggestionSettings.openAICompatibleAPIKey()
-                await openAICompatibleConnectionModel.refresh(configuration: configuration, apiKey: apiKey)
-                adoptPreferredEndpointModel()
+                if await openAICompatibleConnectionModel.refresh(configuration: configuration, apiKey: apiKey) {
+                    adoptPreferredEndpointModel()
+                }
             } catch {
                 openAICompatibleConnectionModel.setFailure(error.localizedDescription)
             }
         }
+    }
+
+    /// Connect ends with one tiny generation, so the status says whether suggestions work rather
+    /// than only whether the server listed models. Skipped when listing failed: that error is the
+    /// one to read first.
+    func testEndpoint() async {
+        guard case .ready = openAICompatibleConnectionModel.state,
+              let configuration = try? suggestionSettings.openAICompatibleApprovedConfiguration else {
+            return
+        }
+        await openAICompatibleConnectionModel.runTest(
+            configuration: configuration,
+            apiKey: try suggestionSettings.openAICompatibleAPIKey()
+        )
     }
 
     func adoptPreferredEndpointModel() {

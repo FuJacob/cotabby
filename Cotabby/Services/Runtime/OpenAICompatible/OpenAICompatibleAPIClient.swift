@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import Logging
 
@@ -7,6 +6,14 @@ nonisolated struct OpenAICompatibleGenerationOptions: Equatable, Sendable {
     let maxPredictionTokens: Int
     let temperature: Double
     let topP: Double
+}
+
+/// One finished answer: its raw text, and why the server says it ended.
+nonisolated struct OpenAICompatibleCompletion: Equatable, Sendable {
+    let text: String
+    /// Whether the model was cut off by the token budget (`finish_reason` "length") rather than ending
+    /// on its own. Nil when the server gave no reason.
+    let reachedTokenLimit: Bool?
 }
 
 enum OpenAICompatibleClientError: LocalizedError, Equatable {
@@ -130,10 +137,7 @@ final class OpenAICompatibleAPIClient {
         return true
     }
 
-    /// Streams one completion. The request starts in the format this server and model are known to
-    /// accept; when the server refuses one of the optional fields by name (a 400 or 422 before any
-    /// text), the request is sent again with that field renamed or dropped, never twice in the
-    /// same format. The format that worked is remembered so later requests go right the first time.
+    /// `complete` for callers that only need the text.
     func generate(
         configuration: OpenAICompatibleEndpointConfiguration,
         apiKey: String?,
@@ -141,6 +145,26 @@ final class OpenAICompatibleAPIClient {
         options: OpenAICompatibleGenerationOptions,
         onPartialRawText: (@MainActor (String) -> Void)?
     ) async throws -> String {
+        try await complete(
+            configuration: configuration,
+            apiKey: apiKey,
+            prompt: prompt,
+            options: options,
+            onPartialRawText: onPartialRawText
+        ).text
+    }
+
+    /// Streams one completion. The request starts in the format this server and model are known to
+    /// accept; when the server refuses one of the optional fields by name (a 400 or 422 before any
+    /// text), the request is sent again with that field renamed or dropped, never twice in the
+    /// same format. The format that worked is remembered so later requests go right the first time.
+    func complete(
+        configuration: OpenAICompatibleEndpointConfiguration,
+        apiKey: String?,
+        prompt: String,
+        options: OpenAICompatibleGenerationOptions,
+        onPartialRawText: (@MainActor (String) -> Void)?
+    ) async throws -> OpenAICompatibleCompletion {
         guard !configuration.modelName.isEmpty else {
             throw OpenAICompatibleEndpointError.emptyModelName
         }
@@ -228,7 +252,7 @@ final class OpenAICompatibleAPIClient {
         mode: OpenAICompatibleAPIMode,
         maxPredictionTokens: Int,
         onPartialRawText: (@MainActor (String) -> Void)?
-    ) async throws -> String {
+    ) async throws -> OpenAICompatibleCompletion {
         let limits = OpenAICompatibleStreamLimits.forRequest(maxPredictionTokens: maxPredictionTokens)
         let startedAt = ProcessInfo.processInfo.systemUptime
         let (bytes, response) = try await session.bytes(for: request, delegate: redirectGuard)
@@ -244,6 +268,10 @@ final class OpenAICompatibleAPIClient {
         var budget = OpenAICompatibleStreamBudget(limits: limits)
         var throttle = OpenAICompatiblePartialThrottle(minimumInterval: partialUpdateInterval)
         var accumulated = ""
+        var finishReason: String?
+        var completion: OpenAICompatibleCompletion {
+            OpenAICompatibleCompletion(text: accumulated, reachedTokenLimit: finishReason.map { $0 == "length" })
+        }
         var sawEvent = false
         for try await line in Self.lines(of: bytes, limits: limits) {
             try Task.checkCancellation()
@@ -253,9 +281,12 @@ final class OpenAICompatibleAPIClient {
                 continue
             case .done:
                 sawEvent = true
-                return accumulated
-            case .text(let text):
+                return completion
+            case .finished(let reason):
+                finishReason = reason
+            case .text(let text, let reason):
                 sawEvent = true
+                finishReason = reason ?? finishReason
                 try budget.spend(text)
                 accumulated += text
                 // Every callback makes the engine normalize the whole answer on the main actor, so
@@ -271,7 +302,7 @@ final class OpenAICompatibleAPIClient {
         // The line stream finishes quietly, not with an error, when this task is cancelled.
         try Task.checkCancellation()
         guard sawEvent else { throw OpenAICompatibleClientError.malformedResponse }
-        return accumulated
+        return completion
     }
 
     /// Reads at most `maximumErrorBodyBytes` of a failed streaming response, so the server's
@@ -393,86 +424,12 @@ nonisolated final class OpenAICompatibleRedirectGuard: NSObject, URLSessionTaskD
     }
 }
 
-/// Observable model catalog shared by Settings and the Home status card.
-/// A refresh generation prevents a slow response for an old URL from replacing a newer catalog.
-@MainActor
-final class OpenAICompatibleConnectionModel: ObservableObject {
-    /// The catalog lives inside the phase that produced it, so a published model list can never
-    /// disagree with the connection state's model count or outlive a failure.
-    private enum Phase {
-        case idle
-        /// A refresh keeps listing the previous catalog until its answer arrives, so the model
-        /// picker does not empty out while the endpoint is re-queried.
-        case connecting(retained: [OpenAICompatibleModelOption])
-        case ready([OpenAICompatibleModelOption])
-        case failed(String)
-    }
-
-    @Published private var phase: Phase = .idle
-
-    var models: [OpenAICompatibleModelOption] {
-        switch phase {
-        case .connecting(let models), .ready(let models):
-            return models
-        case .idle, .failed:
-            return []
-        }
-    }
-
-    var state: OpenAICompatibleConnectionState {
-        switch phase {
-        case .idle:
-            return .idle
-        case .connecting:
-            return .connecting
-        case .ready(let models):
-            return .ready(modelCount: models.count)
-        case .failed(let message):
-            return .failed(message)
-        }
-    }
-
-    private let client: OpenAICompatibleAPIClient
-    private var refreshGeneration: UInt64 = 0
-
-    init(client: OpenAICompatibleAPIClient) {
-        self.client = client
-    }
-
-    func invalidate() {
-        refreshGeneration &+= 1
-        phase = .idle
-    }
-
-    func setFailure(_ message: String) {
-        refreshGeneration &+= 1
-        phase = .failed(message)
-    }
-
-    func refresh(
-        configuration: OpenAICompatibleEndpointConfiguration,
-        apiKey: String?
-    ) async {
-        refreshGeneration &+= 1
-        let generation = refreshGeneration
-        phase = .connecting(retained: models)
-        do {
-            let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
-            guard refreshGeneration == generation else { return }
-            phase = .ready(fetched)
-        } catch is CancellationError {
-            return
-        } catch {
-            guard refreshGeneration == generation else { return }
-            phase = .failed(error.localizedDescription)
-        }
-    }
-}
-
 nonisolated enum OpenAICompatibleSSEEvent: Equatable {
     case ignore
     case done
-    case text(String)
+    /// Servers usually send the reason in a chunk of its own, but may attach it to the last text.
+    case text(String, finishReason: String? = nil)
+    case finished(reason: String)
     case error(String)
 }
 
@@ -517,8 +474,11 @@ nonisolated enum OpenAICompatibleSSEDecoder {
         case .completions: choice.text
         case .chatCompletions: choice.delta?.content ?? choice.message?.content
         }
-        guard let text, !text.isEmpty else { return .ignore }
-        return .text(text)
+        let finishReason = choice.finishReason?.value
+        guard let text, !text.isEmpty else {
+            return finishReason.map { .finished(reason: $0) } ?? .ignore
+        }
+        return .text(text, finishReason: finishReason)
     }
 
     private static func isMetadataLine(_ payload: String) -> Bool {
@@ -677,17 +637,35 @@ final class OpenAICompatibleDialectMemory {
 }
 
 private nonisolated struct StreamChunk: Decodable {
-    struct Choice: Decodable {
-        let text: String?
-        let delta: StreamContent?
-        let message: StreamContent?
-    }
     struct ErrorPayload: Decodable { let message: String }
 
-    let choices: [Choice]?
+    let choices: [StreamChoice]?
     let error: ErrorPayload?
+}
+
+private nonisolated struct StreamChoice: Decodable {
+    let text: String?
+    let delta: StreamContent?
+    let message: StreamContent?
+    let finishReason: StreamFinishReason?
+
+    private enum CodingKeys: String, CodingKey {
+        case text, delta, message
+        case finishReason = "finish_reason"
+    }
 }
 
 private nonisolated struct StreamContent: Decodable {
     let content: String?
+}
+
+/// Only informative, so a server that sends something other than a string there must not have its
+/// whole answer refused as malformed. An empty string is no reason either.
+private nonisolated struct StreamFinishReason: Decodable {
+    let value: String?
+
+    init(from decoder: Decoder) throws {
+        let reason = try? decoder.singleValueContainer().decode(String.self)
+        value = reason?.isEmpty == false ? reason : nil
+    }
 }

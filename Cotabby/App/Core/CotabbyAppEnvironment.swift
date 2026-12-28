@@ -233,7 +233,8 @@ final class CotabbyAppEnvironment {
                 },
                 apiKeyProvider: { [weak suggestionSettings] in
                     try suggestionSettings?.openAICompatibleAPIKey()
-                }
+                },
+                healthReporter: openAICompatibleConnectionModel
             ),
             endpointModelNameProvider: { [weak suggestionSettings] in
                 suggestionSettings?.openAICompatibleModelName.nonEmpty
@@ -576,10 +577,22 @@ final class CotabbyAppEnvironment {
 
         Publishers.MergeMany(configurationChanges)
             .sink { [weak self] _ in
-                guard let self, self.suggestionSettings.selectedEngine == .openAICompatible else { return }
-                self.openAICompatibleConnectionModel.invalidate()
+                // Also while another engine is selected (Reset to Defaults switches it first):
+                // otherwise the old server's status would come back with the endpoint.
+                self?.openAICompatibleConnectionModel.invalidate()
             }
             .store(in: &cancellables)
+
+        // A different model or route is a different request: what health said about the old one no
+        // longer holds, and a pause after repeated refusals must lift so the new choice gets a try.
+        Publishers.Merge(
+            suggestionSettings.$openAICompatibleModelName.dropFirst().removeDuplicates().map { _ in () },
+            suggestionSettings.$openAICompatibleAPIMode.dropFirst().removeDuplicates().map { _ in () }
+        )
+        .sink { [weak self] _ in
+            self?.openAICompatibleConnectionModel.resetHealth()
+        }
+        .store(in: &cancellables)
     }
 }
 
