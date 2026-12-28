@@ -29,6 +29,17 @@ enum OpenAICompatibleClientError: LocalizedError, Equatable {
                 "redirects to other servers; enter the final address as the Server URL."
         }
     }
+
+    /// What an always-on log may say about `error`. Console entries are public, and a server can echo
+    /// the request (the user's text, or a key) in its message, so only the kind and status are kept.
+    /// `errorDescription` still carries the server's words for the UI.
+    static func logDescription(for error: Error) -> String {
+        switch error as? OpenAICompatibleClientError {
+        case .server(let error): return "The server rejected the request (HTTP \(error.statusCode))."
+        case .streamError: return "The endpoint reported an error in its stream."
+        case .invalidResponse, .malformedResponse, .redirectRefused, nil: return error.localizedDescription
+        }
+    }
 }
 
 /// Stateless HTTP boundary for OpenAI-compatible local servers.
@@ -121,8 +132,8 @@ final class OpenAICompatibleAPIClient {
 
     /// Streams one completion. The request starts in the format this server and model are known to
     /// accept; when the server refuses one of the optional fields by name (a 400 or 422 before any
-    /// text), the request is sent again with that field renamed or dropped, at most twice. The
-    /// format that worked is remembered so later requests go right the first time.
+    /// text), the request is sent again with that field renamed or dropped, never twice in the
+    /// same format. The format that worked is remembered so later requests go right the first time.
     func generate(
         configuration: OpenAICompatibleEndpointConfiguration,
         apiKey: String?,
@@ -135,6 +146,9 @@ final class OpenAICompatibleAPIClient {
         }
 
         var dialect = dialectMemory.dialect(for: configuration) ?? .initial(for: configuration)
+        // Guards against a server that refuses both names of the cap, which would otherwise swap
+        // them back and forth until the attempts run out.
+        var triedDialects: Set<OpenAICompatibleRequestDialect> = [dialect]
         var attempt = 0
         while true {
             attempt += 1
@@ -156,16 +170,16 @@ final class OpenAICompatibleAPIClient {
                 return output
             } catch OpenAICompatibleClientError.server(let rejection)
                 where attempt < Self.maximumAttempts {
-                guard let adjusted = dialect.adjusted(after: rejection) else {
+                guard let adjusted = dialect.adjusted(after: rejection),
+                      triedDialects.insert(adjusted).inserted else {
                     throw OpenAICompatibleClientError.server(rejection)
                 }
-                // Only field names and the status reach the log: the server's message can echo
-                // request content, and the prompt is the user's text.
+                // Only the status and Cotabby's own field names reach the log: anything the server
+                // wrote, `param` included, can echo request content.
                 CotabbyLogger.runtime.info(
                     "Endpoint refused a request field; retrying with an adjusted request",
                     metadata: [
                         "status": .stringConvertible(rejection.statusCode),
-                        "param": .string(rejection.param ?? "unspecified"),
                         "token_field": .string(adjusted.tokenLimitField.rawValue),
                         "sends_sampling": .stringConvertible(adjusted.sendsSampling),
                         "sends_reasoning_effort": .stringConvertible(adjusted.sendsReasoningEffort)
@@ -176,9 +190,9 @@ final class OpenAICompatibleAPIClient {
         }
     }
 
-    /// One request plus its corrections: the first attempt and up to two adjusted retries, one per
-    /// field a server can refuse in turn (the cap's name, then sampling or reasoning).
-    private static let maximumAttempts = 3
+    /// One request plus its corrections: the first attempt and one retry for each thing a server can
+    /// refuse in turn (the cap's name, sampling, and reasoning).
+    private static let maximumAttempts = 4
 
     private func makeGenerationRequest(
         configuration: OpenAICompatibleEndpointConfiguration,
@@ -215,7 +229,11 @@ final class OpenAICompatibleAPIClient {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let (bytes, response) = try await session.bytes(for: request, delegate: redirectGuard)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            try Self.validate(response, body: await Self.errorBody(of: bytes))
+            let body = await Self.errorBody(of: bytes)
+            // `errorBody` keeps a partial body whatever ended the read. If that was this task being
+            // cancelled, report the cancellation rather than a server failure.
+            try Task.checkCancellation()
+            try Self.validate(response, body: body)
         }
         try Self.validate(response, body: Data())
 
@@ -608,7 +626,8 @@ private nonisolated struct ChatCompletionRequest: Encodable {
 }
 
 /// Remembers the request format a server and model accepted after correcting Cotabby, keyed by
-/// server origin, model, and route so a different provider or model starts fresh.
+/// server origin, base path, model, and route so a different provider or model starts fresh. The path
+/// counts because one gateway host can put different backends behind `/openai/v1` and `/ollama/v1`.
 ///
 /// Owned by `OpenAICompatibleAPIClient` for the app's lifetime and only touched on the main actor.
 /// It is deliberately in memory: a server upgrade can change what it accepts, and relearning costs
@@ -617,6 +636,7 @@ private nonisolated struct ChatCompletionRequest: Encodable {
 final class OpenAICompatibleDialectMemory {
     private struct Key: Hashable {
         let origin: String
+        let basePath: String
         let model: String
         let mode: OpenAICompatibleAPIMode
     }
@@ -637,7 +657,13 @@ final class OpenAICompatibleDialectMemory {
 
     private func key(for configuration: OpenAICompatibleEndpointConfiguration) -> Key? {
         guard let origin = OpenAICompatibleEndpointOrigin(url: configuration.baseURL) else { return nil }
-        return Key(origin: origin.serialized, model: configuration.modelName, mode: configuration.apiMode)
+        // The configuration already strips trailing slashes, so one address has one path.
+        return Key(
+            origin: origin.serialized,
+            basePath: configuration.baseURL.path,
+            model: configuration.modelName,
+            mode: configuration.apiMode
+        )
     }
 }
 

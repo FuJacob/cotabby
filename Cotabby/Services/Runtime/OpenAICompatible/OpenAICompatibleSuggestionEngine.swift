@@ -122,7 +122,7 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
             throw SuggestionClientError.unavailable(error.localizedDescription)
         } catch {
             CotabbyLogger.suggestion.error(
-                "OpenAI-compatible endpoint failed: \(error.localizedDescription)",
+                "OpenAI-compatible endpoint failed: \(OpenAICompatibleClientError.logDescription(for: error))",
                 metadata: metadata
             )
             throw SuggestionClientError.generationFailed(error.localizedDescription)
@@ -153,7 +153,7 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
                     // App shutdown may cancel opportunistic work; warmup never becomes user-facing.
                 } catch {
                     CotabbyLogger.runtime.warning(
-                        "Default Ollama model preload failed: \(error.localizedDescription)"
+                        "Default Ollama model preload failed: \(OpenAICompatibleClientError.logDescription(for: error))"
                     )
                 }
             }
