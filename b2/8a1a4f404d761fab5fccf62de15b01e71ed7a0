@@ -1,0 +1,39 @@
+Cotabby/UI/Components/OpenAICompatibleProviderPicker.swift
+  s_609bdeb1fce314::t_54089987058f78 107-108,128-130,133-138
+CotabbyTests/Support/Settings/OpenAICompatibleAPIKeyDraftsTests.swift
+  s_609bdeb1fce314::t_df1adc86330494 26-43
+Cotabby/UI/Onboarding/Welcome/WelcomeEndpointSetupView.swift
+  s_609bdeb1fce314::t_e8d3d777f45606 26-27,58,81-86,101-117,122-125,135,137-138,153-156,184-197,213,217-221,223-236,246,282-283,286,288,290,324-327,331-333
+CotabbyTests/Support/Onboarding/OnboardingEndpointSetupRulesTests.swift
+  s_609bdeb1fce314::t_687bcfb9e8e86d 62-90,93,95-149,152-161
+Cotabby/Support/Settings/OpenAICompatibleAPIKeyDrafts.swift
+  s_609bdeb1fce314::t_349b09116d5f0c 59-66
+Cotabby/UI/Onboarding/Welcome/WelcomeTemplateStepView.swift
+  s_609bdeb1fce314::t_54089987058f78 131-133
+Cotabby/UI/Onboarding/Welcome/WelcomeView.swift
+  s_609bdeb1fce314::t_54089987058f78 542-544
+Cotabby/Support/Onboarding/OnboardingEndpointSetupRules.swift
+  s_609bdeb1fce314::t_6a7ed4c28f1743 29-51,92-99,102,108,111-139,143-151,153-168
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_609bdeb1fce314::t_0f9cdbe85ad024 111-117
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_609bdeb1fce314::t_54089987058f78 221,295-297,300-302
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_609bdeb1fce314::t_33f7f75aca227d 554-558
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b28a1a4f404d761fab5fccf62de15b01e71ed7a0",
+  "prompts": {},
+  "sessions": {
+    "s_609bdeb1fce314": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ad92625-7add-474c-b137-f4cfbbbd2d27",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
