@@ -268,7 +268,8 @@ enum OpenAICompatibleConnectionState: Equatable {
     }
 }
 
-/// The server an API key belongs to: a provider and the origin of an address.
+/// The server an API key, or the user's extra request fields, belongs to: a provider and the origin of
+/// an address.
 ///
 /// The provider alone is not enough. Every server without a profile is Custom, so two unrelated
 /// servers would share a key. Built on demand from an address and compared; owned by nothing.
@@ -392,7 +393,7 @@ nonisolated struct OpenAICompatibleEndpointFailure: Equatable, Sendable {
         /// The server could not be reached, timed out, rate-limited, or failed on its side.
         case unavailable
         /// The test request, or several real ones in a row, succeeded but the model wrote nothing
-        /// visible, which almost always means it spent the whole token budget reasoning.
+        /// visible: it spent the whole token budget reasoning, or the provider's filter withheld the text.
         case noVisibleText
         /// Cotabby stopped sending after the same refusal repeated (`OpenAICompatibleFailureStreak`).
         case paused

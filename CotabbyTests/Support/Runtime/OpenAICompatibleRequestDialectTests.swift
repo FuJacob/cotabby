@@ -135,6 +135,22 @@ final class OpenAICompatibleRequestDialectTests: XCTestCase {
         XCTAssertEqual(OpenAICompatibleRequestDialect.standard.adjusted(after: temperature)?.sendsSampling, false)
     }
 
+    func test_adjusted_doesNotBlameItsOwnFieldWhenTheServerNamesTheUsers() {
+        let message = "Unsupported parameter: use reasoning_effort instead."
+        for param in ["thinking", "thinking.type"] {
+            let rejection = OpenAICompatibleServerError(statusCode: 400, message: message, param: param)
+            XCTAssertNil(OpenAICompatibleRequestDialect.standard.adjusted(after: rejection, userFields: ["thinking"]), param)
+        }
+        // A param that names nothing in the request still leaves the message to decide.
+        let vague = OpenAICompatibleServerError(
+            statusCode: 400, message: "Unsupported parameter: reasoning_effort", param: "body"
+        )
+        XCTAssertEqual(
+            OpenAICompatibleRequestDialect.standard.adjusted(after: vague, userFields: ["thinking"])?.sendsReasoningEffort,
+            false
+        )
+    }
+
     func test_adjusted_returnsNilOnceTheFieldIsAlreadyAdjusted() {
         let noReasoning = OpenAICompatibleRequestDialect(
             tokenLimitField: .maxTokens,

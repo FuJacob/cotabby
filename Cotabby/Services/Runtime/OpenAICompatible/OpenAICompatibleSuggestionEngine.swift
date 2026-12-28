@@ -101,7 +101,7 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
             if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 healthReporter?.recordEmptyGeneration(
                     model: configuration.modelName,
-                    reachedTokenLimit: completion.reachedTokenLimit,
+                    stopReason: completion.stopReason,
                     generation: healthGeneration
                 )
             } else {

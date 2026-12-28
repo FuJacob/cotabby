@@ -541,7 +541,8 @@ extension WelcomeView {
                 state: openAICompatibleConnectionModel.state,
                 catalog: openAICompatibleConnectionModel.models.map(\.id),
                 modelName: suggestionSettings.openAICompatibleModelName,
-                profile: suggestionSettings.openAICompatibleProvider.profile
+                profile: suggestionSettings.openAICompatibleProvider.profile,
+                health: openAICompatibleConnectionModel.health
             )
         )
     }

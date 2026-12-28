@@ -11,9 +11,27 @@ nonisolated struct OpenAICompatibleGenerationOptions: Equatable, Sendable {
 /// One finished answer: its raw text, and why the server says it ended.
 nonisolated struct OpenAICompatibleCompletion: Equatable, Sendable {
     let text: String
-    /// Whether the model was cut off by the token budget (`finish_reason` "length") rather than ending
-    /// on its own. Nil when the server gave no reason.
-    let reachedTokenLimit: Bool?
+    /// Nil when the server gave no reason.
+    let stopReason: OpenAICompatibleStopReason?
+}
+
+/// Why an answer ended, reduced from `finish_reason` to what connection health needs to judge an empty
+/// one. The server's own string goes no further than this.
+nonisolated enum OpenAICompatibleStopReason: Equatable, Sendable {
+    /// "length": the token budget cut the model off.
+    case tokenLimit
+    /// "content_filter": the provider withheld the text, so the model did not choose to write nothing.
+    case contentFilter
+    /// "stop" or anything else: the model ended on its own.
+    case finished
+
+    init(finishReason: String) {
+        switch finishReason {
+        case "length": self = .tokenLimit
+        case "content_filter": self = .contentFilter
+        default: self = .finished
+        }
+    }
 }
 
 enum OpenAICompatibleClientError: LocalizedError, Equatable {
@@ -274,7 +292,7 @@ final class OpenAICompatibleAPIClient {
         var accumulated = ""
         var finishReason: String?
         var completion: OpenAICompatibleCompletion {
-            OpenAICompatibleCompletion(text: accumulated, reachedTokenLimit: finishReason.map { $0 == "length" })
+            OpenAICompatibleCompletion(text: accumulated, stopReason: finishReason.map(OpenAICompatibleStopReason.init))
         }
         var sawEvent = false
         for try await line in Self.lines(of: bytes, limits: limits) {
@@ -287,6 +305,8 @@ final class OpenAICompatibleAPIClient {
                 sawEvent = true
                 return completion
             case .finished(let reason):
+                // A blocked answer can be this one event and then the end, without "[DONE]".
+                sawEvent = true
                 finishReason = reason
             case .text(let text, let reason):
                 sawEvent = true
@@ -594,8 +614,10 @@ private nonisolated struct ChatCompletionRequest: Encodable {
 }
 
 /// Remembers the request format a server and model accepted after correcting Cotabby, keyed by
-/// server origin, base path, model, and route so a different provider or model starts fresh. The path
-/// counts because one gateway host can put different backends behind `/openai/v1` and `/ollama/v1`.
+/// server origin, base path, model, route, and the user's extra fields, so any different request starts
+/// fresh. The path counts because one gateway host can put different backends behind `/openai/v1` and
+/// `/ollama/v1`. The extra fields count because they change what a model accepts: one may refuse
+/// `temperature` only while the user's `reasoning_effort` is on.
 ///
 /// Owned by `OpenAICompatibleAPIClient` for the app's lifetime and only touched on the main actor.
 /// It is deliberately in memory: a server upgrade can change what it accepts, and relearning costs
@@ -607,6 +629,7 @@ final class OpenAICompatibleDialectMemory {
         let basePath: String
         let model: String
         let mode: OpenAICompatibleAPIMode
+        let extraParameters: OpenAICompatibleExtraParameters
     }
 
     private var dialects: [Key: OpenAICompatibleRequestDialect] = [:]
@@ -635,7 +658,8 @@ final class OpenAICompatibleDialectMemory {
             origin: origin.serialized,
             basePath: configuration.baseURL.path,
             model: configuration.modelName,
-            mode: configuration.apiMode
+            mode: configuration.apiMode,
+            extraParameters: configuration.extraParameters
         )
     }
 }

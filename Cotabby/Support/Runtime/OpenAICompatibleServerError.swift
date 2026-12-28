@@ -80,7 +80,11 @@ nonisolated struct OpenAICompatibleServerError: Equatable, Sendable {
         }
         // FastAPI validation errors (Mistral, many self-hosted servers): {"detail": [{"loc", "msg"}]}.
         if let details = dictionary["detail"] as? [[String: Any]], let first = details.first {
-            let field = (first["loc"] as? [Any])?.last as? String
+            // The whole path without the leading "body", because in `generation_config.temperature` the
+            // refused field is the user's `generation_config`, not Cotabby's own `temperature`.
+            var path = (first["loc"] as? [Any] ?? []).map { "\($0)" }
+            if path.count > 1, path.first == "body" { path.removeFirst() }
+            let field = path.isEmpty ? nil : path.joined(separator: ".")
             let message = (first["msg"] as? String) ?? ""
             return Parsed(
                 message: field.map { "\($0): \(message)" } ?? message,
