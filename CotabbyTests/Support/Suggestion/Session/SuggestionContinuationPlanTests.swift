@@ -98,6 +98,36 @@ final class SuggestionContinuationPlanTests: XCTestCase {
             selection: NSRange(location: 5_000, length: 0))))
     }
 
+    /// The captured window's front moves a whole step at once, so an edit of one character can put
+    /// the source and the live window a step apart. Both directions must still match the target.
+    func testLongFieldWindowThatStepsAcrossTheEditStillMatchesItsTarget() throws {
+        func window(_ document: String) -> FocusedInputSnapshot {
+            let text = document as NSString
+            let start = FocusedInputSnapshot.capturedTextStart(caretOffset: text.length)
+            return CotabbyTestFixtures.focusedInputSnapshot(precedingText: text.substring(from: start), trailingText: "Best,")
+        }
+        func document(length: Int, endingWith ending: String) -> String {
+            String(String(repeating: "lorem ipsum ", count: 600).suffix(length - ending.utf16.count)) + ending
+        }
+        // A caret here is the first one whose window starts a step later than the caret before it.
+        let boundary = FocusedInputSnapshot.textWindowUTF16 + 2 * FocusedInputSnapshot.textWindowStepUTF16
+
+        // One more character takes the caret onto the boundary and pushes a step out of the window.
+        let short = document(length: boundary - 1, endingWith: "One more wrd ")
+        let long = String(short.dropLast(4)) + "word "
+        XCTAssertLessThan(window(long).precedingText.utf16.count, window(short).precedingText.utf16.count)
+        let lengthening = try XCTUnwrap(correctionPlan(in: window(short), typo: "wrd", fix: "word"))
+        XCTAssertTrue(lengthening.matchesTarget(window(long)))
+        XCTAssertFalse(lengthening.matchesTarget(window(String(short.dropLast(4)) + "ward ")))
+
+        // One character fewer takes it back over the boundary and pulls the step in again.
+        let wrong = document(length: boundary, endingWith: "Wait untill ")
+        let right = String(wrong.dropLast(2)) + " "
+        XCTAssertGreaterThan(window(right).precedingText.utf16.count, window(wrong).precedingText.utf16.count)
+        let shortening = try XCTUnwrap(correctionPlan(in: window(wrong), typo: "untill", fix: "until"))
+        XCTAssertTrue(shortening.matchesTarget(window(right)))
+    }
+
     func testEarlierEditsInAFieldThatFitsTheWindowInvalidateThePlan() throws {
         // The whole field is visible here, so text the host adds or removes before the edit is a
         // real change to what the prepared request was conditioned on.

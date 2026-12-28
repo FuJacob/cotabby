@@ -1415,9 +1415,9 @@ struct FocusSnapshotResolver {
     /// Reads the smallest native text window the host can provide around the current selection.
     ///
     /// `AXStringForRange` is the important fast path for large Chrome and WebKit fields: instead of
-    /// pulling the whole `AXValue`, we ask for at most `FocusedInputSnapshot.textWindowUTF16` units before
-    /// and after the caret. Apps that do not expose the parameterized string API still fall back to
-    /// `AXValue`, preserving compatibility.
+    /// pulling the whole `AXValue`, we ask for the text from `FocusedInputSnapshot.capturedTextStart`
+    /// to the caret and at most `FocusedInputSnapshot.textWindowUTF16` units after it. Apps that do not
+    /// expose the parameterized string API still fall back to `AXValue`, preserving compatibility.
     private func nativeTextWindow(
         on element: AXUIElement,
         selection: NSRange,
