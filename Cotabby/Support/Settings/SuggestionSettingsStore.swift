@@ -393,8 +393,9 @@ struct SuggestionSettingsStore {
         // Defaults to false so the metrics ring buffer stays empty until the user explicitly opts
         // in from the Performance pane.
         let resolvedPerformanceTrackingEnabled = bool(forKey: Self.performanceTrackingEnabledDefaultsKey, default: false)
-        // Existing installs lack this key; defaulting to true keeps the feature opt-out.
-        let resolvedLowPowerModeAutoDisableEnabled = bool(forKey: Self.lowPowerModeAutoDisableDefaultsKey, default: true)
+        // Opt-in: Low Power Mode is routine on laptops, and silently withholding suggestions there
+        // reads as Cotabby being broken. Users who want the battery saving turn it on in Settings.
+        let resolvedLowPowerModeAutoDisableEnabled = bool(forKey: Self.lowPowerModeAutoDisableDefaultsKey, default: false)
         // Existing installs keep the status item unless the user explicitly hides it. Hiding the
         // item must never terminate the accessory app because autocomplete continues in the background.
         let resolvedMenuBarIconVisible = bool(forKey: Self.menuBarIconVisibleDefaultsKey, default: true)

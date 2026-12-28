@@ -2,13 +2,25 @@
 #
 # Discrete jobs so a failure at one stage doesn't force a full re-run:
 #
+# 0. guard:    refuse refs that are not on main, before any secret is in scope
 # 1. build:    validate metadata, archive + Developer ID sign, package DMG
-# 2. notarize: submit DMG to Apple notarization, poll, staple
-# 3. publish:  Sparkle-sign appcast, create GitHub Release, deploy Pages
+# 2. notarize: submit DMG to Apple notarization, poll, staple, Sparkle-sign appcast
+# 3. publish:  create GitHub Release, deploy Pages
 # 4. update-homebrew-cask: dispatch version bump to the tap (publish only)
 #
-# The DMG flows between jobs as a GitHub Actions artifact. Sparkle tools are
-# re-downloaded in publish (fast curl) rather than carried as an artifact.
+# Only production-channel versions (X.Y.Z and plain X.Y.Z-beta) touch the
+# appcast, Pages, and the Homebrew cask; any other suffix publishes a GitHub
+# prerelease only. See production_channel in build.
+#
+# Every signing secret (Developer ID, notarization, Sparkle) is read only by
+# build and notarize, which run in the `release` environment. That environment
+# is the security boundary: required reviewers, and deployment refs limited to
+# main and v* tags. publish has to run in `github-pages` for deploy-pages, and a
+# job has exactly one environment, so the appcast is signed in notarize, the job
+# that already holds the final stapled DMG, and publish holds no signing secret.
+#
+# The DMG and appcast flow between jobs as GitHub Actions artifacts. Sparkle
+# tools are re-downloaded where needed (fast curl) rather than carried along.
 
 name: Release
 
@@ -50,6 +62,49 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # 0. GUARD
+  # Fail before a reviewer is asked to approve the `release` environment, and
+  # before any job holds a secret, when the run would sign something that is
+  # not on main. This catches mistakes (a tag on an unmerged branch, a dry run
+  # dispatched from a feature branch). It is not the security boundary: a tag
+  # pushed at an unreviewed commit runs that commit's copy of this file, guard
+  # included. The `release` environment and the v* tag ruleset stop that case.
+  # ---------------------------------------------------------------------------
+  guard:
+    name: Verify the release commit is on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - name: Require main for manual runs
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          # A dry run (publish=false) still signs and notarizes, and its DMG is a
+          # downloadable run artifact, so manual runs are limited to main too.
+          if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
+            echo "::error::Dispatch the Release workflow from main, not ${GITHUB_REF}." >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history of every branch, so origin/main exists for the ancestry check.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require the release commit to be on main
+        run: |
+          set -euo pipefail
+
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::${GITHUB_SHA} is not on main. Merge it to main before tagging a release." >&2
+            exit 1
+          fi
+          echo "${GITHUB_SHA} is on main."
+
+  # ---------------------------------------------------------------------------
   # 1. BUILD
   # Validate metadata, import certificates, xcodebuild archive, re-sign nested
   # code, package the DMG. Uploads the unsigned-but-signed DMG as an artifact
@@ -57,8 +112,12 @@ jobs:
   # ---------------------------------------------------------------------------
   build:
     name: Build, sign, and package DMG
+    needs: guard
     runs-on: macos-26
     timeout-minutes: 120
+    # Reads signing secrets, which live in the protected `release`
+    # environment, so this job waits for a reviewer's approval.
+    environment: release
     permissions:
       contents: read
     outputs:
@@ -67,16 +126,19 @@ jobs:
       build_number: ${{ steps.metadata.outputs.build_number }}
       publish: ${{ steps.metadata.outputs.publish }}
       is_prerelease: ${{ steps.metadata.outputs.is_prerelease }}
+      production_channel: ${{ steps.metadata.outputs.production_channel }}
       sparkle_version: ${{ steps.sparkle-version.outputs.sparkle_version }}
-      has_sparkle_key: ${{ steps.sparkle-key.outputs.has_key }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Pinned to the newest Xcode on the macos-26 image (also what latest-stable
+      # resolved to), so a runner image update can't silently change the
+      # toolchain that builds what users install. '26.6' matches any 26.6.x.
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.6'
 
       - name: Select Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -91,22 +153,32 @@ jobs:
           xcodebuild -version
           swift --version
 
-      # Package.resolved is gitignored, so SwiftPM must materialize it before
-      # the next step can read the Sparkle pin out of it (mirrors build.yml).
+      # prepare_cotabby_workspace.sh copies Config/Package.resolved into the
+      # workspace. -onlyUsePackageVersionsFromResolvedFile makes SwiftPM fail
+      # instead of quietly re-resolving if that file no longer satisfies the
+      # project, so a release can never pick up a package version nobody pinned
+      # (mirrors build.yml and scripts/build_and_run.sh).
       - name: Resolve Swift package dependencies
         run: |
           xcodebuild \
             -workspace "${WORKSPACE_PATH}" \
             -scheme "${SCHEME}" \
             -derivedDataPath build/DerivedData \
+            -onlyUsePackageVersionsFromResolvedFile \
             -resolvePackageDependencies
 
+      # This job holds the Developer ID key, so nothing it installs from PyPI may
+      # float: every package, transitive ones included, is pinned by hash, and
+      # --only-binary keeps pip from building an sdist whose build dependencies
+      # would not be hash-checked. The bundled pip is used as is for the same reason.
       - name: Install DMG packaging dependencies
         run: |
           set -euo pipefail
 
-          python3 -m pip install --upgrade pip
-          python3 -m pip install "dmgbuild[badge_icons]==1.6.7"
+          python3 -m pip install \
+            --require-hashes \
+            --only-binary :all: \
+            -r scripts/dmgbuild-requirements.txt
 
       - name: Resolve Sparkle version
         id: sparkle-version
@@ -131,6 +203,9 @@ jobs:
           echo "sparkle_version=${sparkle_version}" >> "$GITHUB_OUTPUT"
           echo "Resolved Sparkle version: ${sparkle_version}"
 
+      # Nothing in this job signs with Sparkle. The tarball is still fetched and
+      # hash-checked here so a Sparkle bump without a matching SPARKLE_SHA256
+      # fails before ~30 minutes of signing and notarization, not in notarize.
       - name: Download Sparkle tools
         id: sparkle-tools
         env:
@@ -163,45 +238,6 @@ jobs:
 
           echo "sign_update=${sign_update}" >> "$GITHUB_OUTPUT"
           echo "generate_keys=${generate_keys}" >> "$GITHUB_OUTPUT"
-
-      - name: Write Sparkle private key
-        id: sparkle-key
-        env:
-          SPARKLE_ED25519_PRIVATE_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-
-          if [[ -z "${SPARKLE_ED25519_PRIVATE_KEY}" ]]; then
-            echo "SPARKLE_ED25519_PRIVATE_KEY is not configured — skipping." >&2
-            echo "has_key=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          sparkle_key_file="${RUNNER_TEMP}/sparkle-ed25519-private-key.txt"
-          printf '%s' "${SPARKLE_ED25519_PRIVATE_KEY}" > "${sparkle_key_file}"
-          chmod 600 "${sparkle_key_file}"
-
-          echo "SPARKLE_KEY_FILE=${sparkle_key_file}" >> "$GITHUB_ENV"
-          echo "has_key=true" >> "$GITHUB_OUTPUT"
-
-      - name: Verify Sparkle key matches Info.plist
-        if: steps.sparkle-key.outputs.has_key == 'true'
-        env:
-          GENERATE_KEYS_TOOL: ${{ steps.sparkle-tools.outputs.generate_keys }}
-        run: |
-          set -euo pipefail
-
-          "${GENERATE_KEYS_TOOL}" -f "${SPARKLE_KEY_FILE}"
-
-          expected_public_key="$(/usr/libexec/PlistBuddy \
-            -c 'Print :SUPublicEDKey' \
-            CotabbyInfo.plist)"
-          actual_public_key="$("${GENERATE_KEYS_TOOL}" -p)"
-
-          if [[ "${actual_public_key}" != "${expected_public_key}" ]]; then
-            echo "Sparkle private key does not match SUPublicEDKey in CotabbyInfo.plist." >&2
-            exit 1
-          fi
 
       - name: Resolve release metadata
         id: metadata
@@ -240,23 +276,33 @@ jobs:
             is_prerelease="false"
           fi
 
+          # There is one appcast (SUFeedURL), every install polls it, and
+          # automatic updates are on. Every release so far has shipped as
+          # vX.Y.Z-beta, and that is what the feed serves, so plain -beta stays
+          # the production line until a separate beta feed exists. Any other
+          # suffix (-rc.1, -beta.2, -alpha, ...) is a test build: it still gets a
+          # GitHub prerelease, but never reaches the appcast or the Homebrew cask.
+          production_re='^[0-9]+\.[0-9]+\.[0-9]+(-beta)?(\+[0-9A-Za-z.-]+)?$'
+          if [[ "${release_version}" =~ ${production_re} ]]; then
+            production_channel="true"
+          else
+            production_channel="false"
+          fi
+
           # Use the workflow run number as the build number. It auto-increments
           # per workflow run, is always positive, and requires no formulas or
           # edge-case handling. Sparkle only needs build numbers to increase
           # monotonically — it doesn't care about gaps or specific values.
           build_number="${{ github.run_number }}"
 
-          echo "release_tag=${release_tag}" >> "$GITHUB_OUTPUT"
-          echo "release_version=${release_version}" >> "$GITHUB_OUTPUT"
-          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
-          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
-          echo "is_prerelease=${is_prerelease}" >> "$GITHUB_OUTPUT"
-
-      - name: Require Sparkle key for publishing
-        if: steps.metadata.outputs.publish == 'true' && steps.sparkle-key.outputs.has_key != 'true'
-        run: |
-          echo "Cannot publish a release without SPARKLE_ED25519_PRIVATE_KEY." >&2
-          exit 1
+          {
+            echo "release_tag=${release_tag}"
+            echo "release_version=${release_version}"
+            echo "build_number=${build_number}"
+            echo "publish=${publish}"
+            echo "is_prerelease=${is_prerelease}"
+            echo "production_channel=${production_channel}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Ensure release does not already exist
         if: steps.metadata.outputs.publish == 'true'
@@ -278,24 +324,34 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Fixed paths: the "Remove signing material" step deletes both.
           keychain_path="${RUNNER_TEMP}/cotabby-release.keychain-db"
           keychain_password="$(uuidgen)"
           certificate_path="${RUNNER_TEMP}/developer-id-application.p12"
 
+          umask 077
           printf '%s' "${DEVELOPER_ID_APPLICATION_CERT}" | base64 --decode > "${certificate_path}"
 
           security create-keychain -p "${keychain_password}" "${keychain_path}"
           security set-keychain-settings -lut 21600 "${keychain_path}"
           security unlock-keychain -p "${keychain_password}" "${keychain_path}"
+          # -T lists codesign as the only app trusted with the private key. -A
+          # trusted every process on the runner, so any of them could use or
+          # export the key without a prompt.
           security import "${certificate_path}" \
             -P "${DEVELOPER_ID_CERT_PASSWORD}" \
-            -A \
+            -T /usr/bin/codesign \
             -t cert \
             -f pkcs12 \
             -k "${keychain_path}"
+          rm -f "${certificate_path}"
           security list-keychains -d user -s "${keychain_path}" $(security list-keychains -d user | tr -d '"')
+          # Without a partition list, macOS asks before codesign may use an
+          # imported key, and that dialog would hang a headless runner. Every
+          # signer in this job (xcodebuild archive and the explicit codesign
+          # calls) runs /usr/bin/codesign, an Apple-signed tool.
           security set-key-partition-list \
-            -S apple-tool:,apple:,codesign: \
+            -S apple-tool:,apple: \
             -s \
             -k "${keychain_password}" \
             "${keychain_path}"
@@ -314,6 +370,7 @@ jobs:
           # string including the channel tag.
           xcodebuild archive \
             -workspace "${WORKSPACE_PATH}" \
+            -onlyUsePackageVersionsFromResolvedFile \
             -scheme "${SCHEME}" \
             -configuration "${CONFIGURATION}" \
             -archivePath "build/${APP_NAME}.xcarchive" \
@@ -419,6 +476,18 @@ jobs:
 
           codesign --verify --strict --verbose=2 "${dmg_path}"
 
+      # Nothing after this signs. Runs even when signing failed, so the
+      # certificate file and the keychain holding the identity never outlive
+      # the signing steps, including on a reused or self-hosted runner.
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/developer-id-application.p12"
+          keychain_path="${RUNNER_TEMP}/cotabby-release.keychain-db"
+          if [[ -f "${keychain_path}" ]]; then
+            security delete-keychain "${keychain_path}"
+          fi
+
       - name: Upload DMG for notarization
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -445,17 +514,30 @@ jobs:
   # Accepted (or times out / is rejected), staples the ticket, then uploads
   # the stapled DMG for the publish job. Separated so a notarization rejection
   # or Apple-server timeout can be retried without rebuilding.
+  #
+  # When publishing a production-channel release, it also Sparkle-signs the
+  # appcast (each enclosure and the feed itself). The EdDSA signature
+  # covers the stapled bytes, which only exist from this job on, and signing
+  # here keeps the Sparkle key in the reviewed `release` environment instead of
+  # in `github-pages`, the environment publish must use.
   # ---------------------------------------------------------------------------
   notarize:
-    name: Notarize and staple DMG
+    name: Notarize, staple, and sign the update
     needs: build
     runs-on: macos-26
     timeout-minutes: 90
-    permissions: {}
+    environment: release
+    permissions:
+      contents: read
     outputs:
       dmg_sha256: ${{ steps.dmg-sha.outputs.dmg_sha256 }}
 
     steps:
+      # generate_appcast.py and its template come from the checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Download DMG artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -643,51 +725,19 @@ jobs:
           path: build/${{ env.DMG_NAME }}
           retention-days: 1
 
-      - name: Upload notarization diagnostics
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: notarization-diagnostics
-          path: build/notarization/**
-          if-no-files-found: ignore
-
-  # ---------------------------------------------------------------------------
-  # 3. PUBLISH
-  # Downloads the stapled DMG, Sparkle-signs the appcast, creates the GitHub
-  # Release, and deploys the appcast to Pages. Only runs when publish=true.
-  # Separated so a Pages deploy failure or appcast signing hiccup doesn't
-  # require a full rebuild + re-notarization.
-  # ---------------------------------------------------------------------------
-  publish:
-    name: Sign appcast, create release, and deploy Pages
-    needs: [build, notarize]
-    if: needs.build.outputs.publish == 'true'
-    runs-on: macos-26
-    timeout-minutes: 30
-    permissions:
-      contents: write
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy-pages.outputs.page_url }}
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
+      # Dry runs stop at the notarized DMG: nothing reads an appcast unless the
+      # run publishes, so the Sparkle key is only used when it does. Test
+      # prereleases (see production_channel in build) publish a GitHub
+      # prerelease but never reach the feed, so they skip this too.
       - name: Select Python
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
-      - name: Download notarized DMG
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cotabby-dmg-notarized
-          path: build
-
       - name: Download Sparkle tools
         id: sparkle-tools
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         env:
           SPARKLE_VERSION: ${{ needs.build.outputs.sparkle_version }}
         run: |
@@ -705,15 +755,18 @@ jobs:
           tar -xf "${sparkle_dir}/Sparkle.tar.xz" -C "${sparkle_dir}"
 
           sign_update="${sparkle_dir}/bin/sign_update"
-          if [[ ! -x "${sign_update}" ]]; then
-            echo "sign_update tool not found in Sparkle ${SPARKLE_VERSION} archive." >&2
+          generate_keys="${sparkle_dir}/bin/generate_keys"
+          if [[ ! -x "${sign_update}" || ! -x "${generate_keys}" ]]; then
+            echo "Sparkle ${SPARKLE_VERSION} archive did not contain sign_update and generate_keys." >&2
             ls -la "${sparkle_dir}/bin/" >&2 || true
             exit 1
           fi
 
           echo "sign_update=${sign_update}" >> "$GITHUB_OUTPUT"
+          echo "generate_keys=${generate_keys}" >> "$GITHUB_OUTPUT"
 
       - name: Write Sparkle private key
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         env:
           SPARKLE_ED25519_PRIVATE_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
         run: |
@@ -729,7 +782,32 @@ jobs:
           chmod 600 "${sparkle_key_file}"
           echo "SPARKLE_KEY_FILE=${sparkle_key_file}" >> "$GITHUB_ENV"
 
+      # Checked here, not in build, so the only job that sees the Sparkle key is
+      # the one that signs with it. A key that doesn't match SUPublicEDKey would
+      # produce updates every install rejects.
+      - name: Verify Sparkle key matches Info.plist
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
+        env:
+          GENERATE_KEYS_TOOL: ${{ steps.sparkle-tools.outputs.generate_keys }}
+        run: |
+          set -euo pipefail
+
+          # generate_keys only prints a public key for a key in the keychain, so
+          # this imports it into the login keychain; the cleanup step removes it.
+          "${GENERATE_KEYS_TOOL}" -f "${SPARKLE_KEY_FILE}"
+
+          expected_public_key="$(/usr/libexec/PlistBuddy \
+            -c 'Print :SUPublicEDKey' \
+            CotabbyInfo.plist)"
+          actual_public_key="$("${GENERATE_KEYS_TOOL}" -p)"
+
+          if [[ "${actual_public_key}" != "${expected_public_key}" ]]; then
+            echo "Sparkle private key does not match SUPublicEDKey in CotabbyInfo.plist." >&2
+            exit 1
+          fi
+
       - name: Generate signed appcast
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         env:
           SIGN_UPDATE_TOOL: ${{ steps.sparkle-tools.outputs.sign_update }}
           RELEASE_VERSION: ${{ needs.build.outputs.release_version }}
@@ -753,6 +831,7 @@ jobs:
           grep -q 'length="' build/appcast.xml
 
       - name: Verify Sparkle signature against final DMG
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
         env:
           SIGN_UPDATE_TOOL: ${{ steps.sparkle-tools.outputs.sign_update }}
         run: |
@@ -769,6 +848,101 @@ jobs:
             --ed-key-file "${SPARKLE_KEY_FILE}" \
             "build/${DMG_NAME}" \
             "${signature}"
+
+      # Sparkle 2.9.1's sign_update signs a feed when given an .xml file: it
+      # appends an EdDSA signature over the file's bytes as a trailing XML
+      # comment. --disable-signing-warning skips the extra leading comment,
+      # which would mean re-serializing the XML, so the generated bytes are
+      # signed as they are. Installs check the signature only once
+      # CotabbyInfo.plist sets SURequireSignedFeed (Sparkle also requires
+      # SUVerifyUpdateBeforeExtraction then). Turning that on is a separate,
+      # later change, once signed feeds have been served without trouble;
+      # until then the signature changes nothing for any install. This runs
+      # after the enclosure check above, which reads the unsigned item.
+      - name: Sign the update feed
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
+        env:
+          SIGN_UPDATE_TOOL: ${{ steps.sparkle-tools.outputs.sign_update }}
+        run: |
+          set -euo pipefail
+
+          "${SIGN_UPDATE_TOOL}" \
+            --ed-key-file "${SPARKLE_KEY_FILE}" \
+            --disable-signing-warning \
+            build/appcast.xml
+
+          # Nothing may touch the file after this: it travels to publish as an
+          # artifact and Pages serves those bytes as they are.
+          "${SIGN_UPDATE_TOOL}" --verify --ed-key-file "${SPARKLE_KEY_FILE}" build/appcast.xml
+          grep -q '<!-- sparkle-signatures:' build/appcast.xml
+
+      # Last use of the Sparkle key. Runs even when an earlier step failed, and
+      # removes both the key file and the keychain copy generate_keys -f made
+      # (its fixed service and default account).
+      - name: Remove Sparkle key
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/sparkle-ed25519-private-key.txt"
+          security delete-generic-password \
+            -s "https://sparkle-project.org" \
+            -a ed25519 >/dev/null 2>&1 || true
+
+      - name: Upload signed appcast
+        if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cotabby-appcast
+          path: build/appcast.xml
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload notarization diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notarization-diagnostics
+          path: build/notarization/**
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # 3. PUBLISH
+  # Downloads the stapled DMG and the appcast signed in notarize, creates the
+  # GitHub Release, and deploys the appcast to Pages. Only runs when
+  # publish=true. Test prereleases (see production_channel) get the GitHub
+  # Release only. Separated so a Pages deploy failure doesn't require a full
+  # rebuild + re-notarization. It runs in `github-pages` (required by
+  # deploy-pages) and reads no signing secret.
+  # ---------------------------------------------------------------------------
+  publish:
+    name: Create release and deploy Pages
+    needs: [build, notarize]
+    if: needs.build.outputs.publish == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy-pages.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download notarized DMG
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cotabby-dmg-notarized
+          path: build
+
+      # Test prereleases have no appcast: notarize skipped it.
+      - name: Download signed appcast
+        if: needs.build.outputs.production_channel == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cotabby-appcast
+          path: build
 
       - name: Create GitHub Release
         env:
@@ -788,8 +962,12 @@ jobs:
             release_flags=(--latest)
           fi
 
+          # --target pins a tag created here (dispatch runs) to the commit this
+          # run built. Without it GitHub tags the default branch head, which can
+          # move while the release is being built and notarized.
           gh release create "${RELEASE_TAG}" "build/${DMG_NAME}" \
             --title "Cotabby ${RELEASE_VERSION}" \
+            --target "${GITHUB_SHA}" \
             --generate-notes \
             "${release_flags[@]}"
 
@@ -801,7 +979,13 @@ jobs:
           BUILD_NUMBER: ${{ needs.build.outputs.build_number }}
           IS_PRERELEASE: ${{ needs.build.outputs.is_prerelease }}
           PUBLISH: ${{ needs.build.outputs.publish }}
+          PRODUCTION_CHANNEL: ${{ needs.build.outputs.production_channel }}
         run: |
+          if [[ "${PRODUCTION_CHANNEL}" == "true" ]]; then
+            feed="updated (https://${PAGES_CUSTOM_DOMAIN}/appcast.xml)"
+          else
+            feed="not updated: test prerelease"
+          fi
           {
             echo "### Release"
             echo "| Field | Value |"
@@ -811,10 +995,11 @@ jobs:
             echo "| Build number | ${BUILD_NUMBER} |"
             echo "| Prerelease | ${IS_PRERELEASE} |"
             echo "| Published | ${PUBLISH} |"
-            echo "| Appcast URL | https://${PAGES_CUSTOM_DOMAIN}/appcast.xml |"
+            echo "| Update feed | ${feed} |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Prepare Pages artifact
+        if: needs.build.outputs.production_channel == 'true'
         run: |
           set -euo pipefail
 
@@ -824,15 +1009,18 @@ jobs:
           printf '%s\n' "${PAGES_CUSTOM_DOMAIN}" > build/pages/CNAME
 
       - name: Configure GitHub Pages
+        if: needs.build.outputs.production_channel == 'true'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Upload GitHub Pages artifact
+        if: needs.build.outputs.production_channel == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: build/pages
 
       - name: Deploy GitHub Pages
         id: deploy-pages
+        if: needs.build.outputs.production_channel == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
       - name: Upload release artifacts
@@ -856,7 +1044,8 @@ jobs:
   update-homebrew-cask:
     name: Update Homebrew cask
     needs: [build, notarize, publish]
-    if: needs.build.outputs.publish == 'true'
+    # The cask is a production channel too: test prereleases never reach it.
+    if: needs.build.outputs.publish == 'true' && needs.build.outputs.production_channel == 'true'
     runs-on: ubuntu-latest
     permissions: {}
     steps:

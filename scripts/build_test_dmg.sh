@@ -11,7 +11,9 @@ APP_PATH="$DERIVED_DATA/Build/Products/Debug/Cotabby.app"
 OUTPUT_PATH="/tmp/Cotabby-test.dmg"
 BACKGROUND="$REPO_ROOT/assets/release/dmg_background.png"
 BACKGROUND_2X="$REPO_ROOT/assets/release/dmg_background@2x.png"
-VENV_DIR="/tmp/Cotabby-dmg-venv"
+# Same reason as kickstart.sh: a checkout-scoped venv, never a fixed /tmp path another account
+# could pre-create.
+VENV_DIR="$REPO_ROOT/build/dmg-venv"
 VENV_PY="$VENV_DIR/bin/python3"
 
 # Ensure dmgbuild is available in an isolated venv.
@@ -21,11 +23,11 @@ if [ ! -x "$VENV_PY" ]; then
     echo "Creating dmgbuild venv at $VENV_DIR..."
     python3 -m venv "$VENV_DIR"
 fi
-if ! "$VENV_PY" -c "import dmgbuild" 2>/dev/null; then
-    echo "Installing dmgbuild into venv..."
-    "$VENV_PY" -m pip install --quiet --upgrade pip
-    "$VENV_PY" -m pip install --quiet "dmgbuild[badge_icons]>=1.6.0"
-fi
+# Same hash-pinned packages as the release workflow and kickstart.sh, installed every run so a
+# venv holding other versions is brought back to the pins (needs Python 3.11 or later).
+echo "Installing pinned dmgbuild into venv..."
+"$VENV_PY" -m pip install --quiet --require-hashes --only-binary :all: \
+    -r "$REPO_ROOT/scripts/dmgbuild-requirements.txt"
 
 # Build the app if the bundle is missing.
 if [ ! -d "$APP_PATH" ]; then
