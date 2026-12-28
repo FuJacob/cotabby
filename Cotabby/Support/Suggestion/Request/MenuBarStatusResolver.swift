@@ -150,7 +150,7 @@ nonisolated enum MenuBarStatusResolver {
     }
 
     /// Reasons Cotabby is quiet right here or right now while nothing is broken, in the evaluator's
-    /// own order.
+    /// order except where noted.
     private static func localStatus(_ input: MenuBarStatusInput) -> MenuBarStatus? {
         if input.isPausedForLowPowerMode {
             return MenuBarStatus(
@@ -160,14 +160,16 @@ nonisolated enum MenuBarStatusResolver {
                 primaryAction: .openBatterySettings
             )
         }
+        // Before the per-app rule, unlike the evaluator: offering to turn Cotabby on in a terminal it
+        // can never work in would be a button that leads nowhere.
+        if input.isTerminalApp {
+            return MenuBarStatus(tone: .resting, lead: "Doesn't work in terminals")
+        }
         if let app = input.disabledAppName {
             return MenuBarStatus(tone: .resting, lead: "Off", completion: "in \(app)", primaryAction: .turnOnInApp)
         }
         if let host = input.disabledSiteHost {
             return MenuBarStatus(tone: .resting, lead: "Off", completion: "on \(host)", primaryAction: .turnOnOnSite)
-        }
-        if input.isTerminalApp {
-            return MenuBarStatus(tone: .resting, lead: "Doesn't work in terminals")
         }
         if input.isDisabledIntegratedTerminal {
             return MenuBarStatus(
