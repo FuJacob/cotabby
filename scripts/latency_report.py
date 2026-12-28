@@ -61,7 +61,8 @@ def summarize(records):
     generations = 0
     full_prompts = []
     cancelled = 0
-    # Prompt tokens of the generate whose prompt decode has not been attributed yet.
+    # Prompt tokens of the generate whose prompt decode has not been attributed yet. The app logs
+    # them after token healing and context-window truncation, so this is what a cold decode processes.
     pending_generate = None
 
     for record in records:

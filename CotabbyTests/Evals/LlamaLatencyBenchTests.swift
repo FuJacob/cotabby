@@ -141,7 +141,7 @@ final class LlamaLatencyBenchTests: XCTestCase {
                 let start = ContinuousClock.now
                 _ = try core.generate(prompt: prompt, options: options(temperature: temperature))
                 let elapsed = Self.milliseconds(start.duration(to: .now))
-                let tokens = core.lastGeneratedTokenCount
+                let tokens = core.lastSampledTokenCount
                 if tokens > 0 { perToken.append(elapsed / Double(tokens)) }
             }
             lines.append("\(label): \(String(format: "%.2f", LatencyBenchReport.percentile(perToken, 0.5) ?? 0)) ms/token (p50 of \(perToken.count) warm runs)")
