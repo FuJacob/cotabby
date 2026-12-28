@@ -1,0 +1,25 @@
+Cotabby/Services/Visual/VisualContextCoordinator.swift
+  s_7e9c23c5ca70ec::t_732671e81022d8 23-24,132-136,139,172
+Cotabby/Support/Context/VisualContextRefreshPacing.swift
+  s_7e9c23c5ca70ec::t_557c612f3999e9 12,30,35,38,40,43-46,48-54,59-82,100
+CotabbyTests/Services/Visual/VisualContextCoordinatorTests.swift
+  s_7e9c23c5ca70ec::t_23d2f1aa2a432f 438,458-462,465,467
+CotabbyTests/Support/Context/VisualContextRefreshPacingTests.swift
+  s_7e9c23c5ca70ec::t_89632996308bb2 4-5,9-29,31,37-39,42,47-64,66-67,70-75,77-102,106,120,128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "45b84b29a41eadbce503c83d29471fc48fba30f0",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
