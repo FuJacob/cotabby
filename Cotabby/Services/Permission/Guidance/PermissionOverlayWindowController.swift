@@ -20,22 +20,24 @@ final class PermissionOverlayWindowController: NSWindowController {
     /// Who decided where the + button helper is.
     ///
     /// The user can drag that helper off something it covers, and its spot is then theirs: it no longer
-    /// follows System Settings. It only becomes automatic again when it is out of reach, or when System
-    /// Settings moves under it and it would cover controls the user never put it over. The drag helper
-    /// cannot be moved, so it always stays at `unsettled`.
-    private enum Spot: Equatable {
+    /// follows System Settings. It only becomes automatic again when it is out of reach, or when it
+    /// ends up over System Settings although the user did not put it there. The drag helper cannot be
+    /// moved, so it always stays at `unsettled`.
+    ///
+    /// Both spots hold the window's origin. Finding the window anywhere else means the user dragged it.
+    private enum Spot {
         /// Not at rest: before it is first shown, during the fly-in, and after one was cut short.
         case unsettled
-        /// This class put the window at this origin. Finding it anywhere else means the user dragged it.
         case automatic(CGPoint)
-        case chosenByUser
+        case chosenByUser(CGPoint, overSettings: Bool)
     }
 
     private var spot = Spot.unsettled
     private let displays: () -> [PermissionOverlayPlacement.Display]
-    /// The displays the current spot was decided for.
+    /// The displays at the last look, which tell a drag from macOS moving the window with them.
     private var knownDisplays: [PermissionOverlayPlacement.Display] = []
-    /// The System Settings frame the current spot was decided for.
+    /// The System Settings frame at the last look. A drag is judged by this one, because the user aimed
+    /// at it, even if the window has moved since.
     private var knownSettingsFrame = CGRect.null
     private let isMouseButtonDown: () -> Bool
 
@@ -129,12 +131,11 @@ final class PermissionOverlayWindowController: NSWindowController {
         }
 
         noticeDrag()
-        if mustLeaveChosenSpot(for: settingsFrame) {
-            spot = .unsettled
-        }
         knownSettingsFrame = settingsFrame
         knownDisplays = displays()
-        if spot == .chosenByUser {
+        if case .chosenByUser(_, let overSettings) = spot, !mustLeaveChosenSpot() {
+            // The origin is new when macOS moved the window along with the displays.
+            spot = .chosenByUser(window.frame.origin, overSettings: overSettings)
             window.orderFrontRegardless()
             return
         }
@@ -159,11 +160,7 @@ final class PermissionOverlayWindowController: NSWindowController {
             return
         }
         noticeDrag()
-        // A tick can come in the middle of a drag, and must not pull the helper out of the user's hand.
-        guard !isMouseButtonDown() else {
-            return
-        }
-        if displays() != knownDisplays || mustLeaveChosenSpot(for: settingsFrame) {
+        if displays() != knownDisplays || mustLeaveChosenSpot() {
             updatePosition(with: settingsFrame, visibleFrame: visibleFrame)
         }
     }
@@ -260,21 +257,31 @@ final class PermissionOverlayWindowController: NSWindowController {
     }
 
     /// The one rule for when a spot the user chose becomes automatic again (see `Spot`).
-    private func mustLeaveChosenSpot(for settingsFrame: CGRect) -> Bool {
-        guard spot == .chosenByUser, let window else {
+    ///
+    /// It waits for the mouse button: until then the user may still be dragging the helper, or dragging
+    /// System Settings across it, and only where things end up counts.
+    private func mustLeaveChosenSpot() -> Bool {
+        guard case .chosenByUser(_, let overSettings) = spot, let window, !isMouseButtonDown() else {
             return false
         }
-        return !PermissionOverlayPlacement.isReachable(window.frame, on: displays())
-            || PermissionOverlayPlacement.windowMovedUnder(window.frame, from: knownSettingsFrame, to: settingsFrame)
+        return !PermissionOverlayPlacement.isReachable(window.frame, on: knownDisplays)
+            || (!overSettings && window.frame.intersects(knownSettingsFrame))
     }
 
-    /// Hands the spot over to the user once the window is somewhere this class did not put it.
+    /// Hands the spot over to the user once the window is not where it was left, on every new drag.
     ///
     /// After a display change that proves nothing, because macOS moves windows itself then.
     private func noticeDrag() {
-        if case .automatic(let origin) = spot, let window, window.frame.origin != origin,
-           displays() == knownDisplays {
-            spot = .chosenByUser
+        switch spot {
+        case .automatic(let origin), .chosenByUser(let origin, _):
+            if let window, window.frame.origin != origin, displays() == knownDisplays {
+                spot = .chosenByUser(
+                    window.frame.origin,
+                    overSettings: window.frame.intersects(knownSettingsFrame)
+                )
+            }
+        case .unsettled:
+            break
         }
     }
 }

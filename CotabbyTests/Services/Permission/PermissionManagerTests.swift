@@ -462,6 +462,87 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         XCTAssertEqual(window.frame.origin, overTheBottom)
     }
 
+    func test_systemSettingsDraggedAcrossAParkedHelper_leavesItAlone() throws {
+        var isMouseButtonDown = false
+        let (overlay, window) = try presentedHelper(isMouseButtonDown: { isMouseButtonDown })
+        window.setFrameOrigin(aboveSettings)
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
+
+        // Over the helper on the way, clear of it at the end.
+        isMouseButtonDown = true
+        let end = settingsFrame.offsetBy(dx: 0, dy: -40)
+        for frame in [settingsFrame.offsetBy(dx: 0, dy: 60), end] {
+            overlay.updatePosition(with: frame, visibleFrame: screen)
+        }
+        isMouseButtonDown = false
+        overlay.updatePositionIfNeeded(with: end, visibleFrame: screen)
+
+        XCTAssertEqual(window.frame.origin, aboveSettings)
+    }
+
+    func test_systemSettingsDroppedOnAParkedHelper_sendsItToTheAutomaticSpotOnRelease() throws {
+        var isMouseButtonDown = true
+        let (overlay, window) = try presentedHelper(isMouseButtonDown: { isMouseButtonDown })
+        window.setFrameOrigin(aboveSettings)
+        let end = settingsFrame.offsetBy(dx: 0, dy: 60)
+
+        overlay.updatePosition(with: end, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, aboveSettings, "The user has not let go of System Settings yet")
+
+        isMouseButtonDown = false
+        overlay.updatePositionIfNeeded(with: end, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: end))
+
+        // An automatic helper does not wait for the end of a drag.
+        isMouseButtonDown = true
+        overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
+    }
+
+    func test_aHelperParkedOverSystemSettings_staysWhenTheWindowLeavesAndComesBack() throws {
+        for isHidden in [false, true] {
+            let (overlay, window) = try presentedHelper()
+            let overTheTop = CGPoint(x: 40_590, y: 850)
+            window.setFrameOrigin(overTheTop)
+
+            overlay.updatePosition(with: settingsFrame.offsetBy(dx: 0, dy: -260), visibleFrame: screen)
+            if isHidden {
+                overlay.hide()
+            }
+            overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
+
+            XCTAssertEqual(window.frame.origin, overTheTop)
+        }
+    }
+
+    func test_aSecondDragDecidesAgainWhetherTheHelperMayCoverSystemSettings() throws {
+        let overTheTop = CGPoint(x: 40_590, y: 850)
+        let moved = settingsFrame.offsetBy(dx: 0, dy: 60)
+
+        for (first, second, expected) in [
+            (aboveSettings, overTheTop, overTheTop),
+            (overTheTop, aboveSettings, automaticOrigin(for: moved))
+        ] {
+            // With the helper showing throughout, and with it hidden right after the second drag.
+            for isHidden in [false, true] {
+                let (overlay, window) = try presentedHelper()
+                window.setFrameOrigin(first)
+                overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
+
+                window.setFrameOrigin(second)
+                if isHidden {
+                    overlay.hide()
+                } else {
+                    overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
+                    XCTAssertEqual(window.frame.origin, second)
+                }
+
+                overlay.updatePosition(with: moved, visibleFrame: screen)
+                XCTAssertEqual(window.frame.origin, expected)
+            }
+        }
+    }
+
     func test_anUnrelatedDisplayChange_leavesAParkedHelperAlone() throws {
         let aboveTheDock = CGRect(x: 40_000, y: 100, width: 1728, height: 979)
         // Partly past the bottom edge, and the same over a tall Dock.
@@ -518,6 +599,27 @@ final class PermissionGuidanceControllerTests: XCTestCase {
 
         displays = [display(screen)]
         window.setFrameOrigin(CGPoint(x: 40_700, y: 400))
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
+
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
+    }
+
+    func test_macOSMovingAParkedHelperOverSystemSettingsDoesNotCountAsAMoveByTheUser() throws {
+        var displays = [display(screen), display(otherScreen)]
+        var isMouseButtonDown = false
+        let (overlay, window) = try presentedHelper(
+            displays: { displays },
+            isMouseButtonDown: { isMouseButtonDown }
+        )
+        window.setFrameOrigin(aboveSettings)
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
+
+        // The button is down, so the display change alone does not send the helper back yet.
+        isMouseButtonDown = true
+        displays = [display(screen)]
+        window.setFrameOrigin(CGPoint(x: 40_700, y: 400))
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
+        isMouseButtonDown = false
         overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
 
         XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
