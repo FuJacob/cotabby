@@ -129,6 +129,7 @@ struct SuggestionSettingsStore {
     private static let ghostFontSizeFloorDefaultsKey = "cotabbyGhostFontSizeFloor"
     private static let ghostFontSizeCeilingDefaultsKey = "cotabbyGhostFontSizeCeiling"
     private static let selectedEngineDefaultsKey = "cotabbySelectedEngine"
+    private static let openAICompatibleProviderDefaultsKey = "cotabbyOpenAICompatibleProvider"
     private static let openAICompatibleBaseURLDefaultsKey = "cotabbyOpenAICompatibleBaseURL"
     private static let openAICompatibleModelNameDefaultsKey = "cotabbyOpenAICompatibleModelName"
     private static let openAICompatibleAPIModeDefaultsKey = "cotabbyOpenAICompatibleAPIMode"
@@ -231,6 +232,7 @@ struct SuggestionSettingsStore {
         ghostFontSizeFloorDefaultsKey,
         ghostFontSizeCeilingDefaultsKey,
         selectedEngineDefaultsKey,
+        openAICompatibleProviderDefaultsKey,
         openAICompatibleBaseURLDefaultsKey,
         openAICompatibleModelNameDefaultsKey,
         openAICompatibleAPIModeDefaultsKey,
@@ -345,6 +347,12 @@ struct SuggestionSettingsStore {
         let resolvedOpenAICompatibleBaseURL = userDefaults
             .string(forKey: Self.openAICompatibleBaseURLDefaultsKey)
             ?? OpenAICompatibleEndpointConfiguration.defaultBaseURLString
+        // Setups saved before providers existed have no provider key: derive it from the saved
+        // address (the default Ollama URL when none was saved) instead of writing anything here.
+        let resolvedOpenAICompatibleProvider = userDefaults
+            .string(forKey: Self.openAICompatibleProviderDefaultsKey)
+            .flatMap(OpenAICompatibleProvider.init(rawValue:))
+            ?? OpenAICompatibleProvider.detect(baseURLString: resolvedOpenAICompatibleBaseURL)
         let resolvedOpenAICompatibleModelName = userDefaults
             .string(forKey: Self.openAICompatibleModelNameDefaultsKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -550,6 +558,7 @@ struct SuggestionSettingsStore {
             ),
             engine: SuggestionEngineSettings(
                 selectedEngine: resolvedEngine,
+                openAICompatibleProvider: resolvedOpenAICompatibleProvider,
                 openAICompatibleBaseURL: resolvedOpenAICompatibleBaseURL,
                 openAICompatibleModelName: resolvedOpenAICompatibleModelName,
                 openAICompatibleAPIMode: resolvedOpenAICompatibleAPIMode,
@@ -658,6 +667,7 @@ struct SuggestionSettingsStore {
         saveGhostFontSizeFloor(data.ghostFontSizeFloor)
         saveGhostFontSizeCeiling(data.ghostFontSizeCeiling)
         saveSelectedEngine(data.selectedEngine)
+        saveOpenAICompatibleProvider(data.openAICompatibleProvider)
         saveOpenAICompatibleBaseURL(data.openAICompatibleBaseURL)
         saveOpenAICompatibleModelName(data.openAICompatibleModelName)
         saveOpenAICompatibleAPIMode(data.openAICompatibleAPIMode)
@@ -864,6 +874,10 @@ struct SuggestionSettingsStore {
 
     func saveSelectedEngine(_ engine: SuggestionEngineKind) {
         userDefaults.set(engine.rawValue, forKey: Self.selectedEngineDefaultsKey)
+    }
+
+    func saveOpenAICompatibleProvider(_ provider: OpenAICompatibleProvider) {
+        userDefaults.set(provider.rawValue, forKey: Self.openAICompatibleProviderDefaultsKey)
     }
 
     func saveOpenAICompatibleBaseURL(_ baseURL: String) {

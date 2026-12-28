@@ -104,6 +104,9 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     private var changeCount = 0
     private var savedChangeCount = 0
     private let userDefaults: UserDefaults
+    /// Removes the debug artifacts that can hold typed text (`CotabbyDebugArtifacts`) as part of
+    /// Delete All. Injected so tests never touch the developer's real logs; the default does nothing.
+    private let deletesDebugArtifacts: () -> Void
     /// How long typing must pause before a background save; injectable so tests need not wait.
     private let saveDelayNanoseconds: UInt64
     private var records: [TypingHistoryRecord] = []
@@ -157,11 +160,13 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         vault: TypingHistoryVault = .standard(),
         userDefaults: UserDefaults = .standard,
         loadsArchive: Bool = true,
-        saveDelayNanoseconds: UInt64 = 5_000_000_000
+        saveDelayNanoseconds: UInt64 = 5_000_000_000,
+        deletesDebugArtifacts: @escaping () -> Void = {}
     ) {
         self.vault = vault
         self.writer = TypingHistoryWriter(vault: vault)
         self.userDefaults = userDefaults
+        self.deletesDebugArtifacts = deletesDebugArtifacts
         self.saveDelayNanoseconds = saveDelayNanoseconds
         preferences = TypingHistoryPreferences(
             isUsingHistory: userDefaults.object(forKey: DefaultsKey.isUsingHistory) as? Bool
@@ -317,12 +322,14 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// disabled; see `CotabbyAppEnvironment`), so history is only ever recorded where Cotabby itself
     /// is active. It is a closure because it builds a settings snapshot, and this runs on every
     /// focus change: it is only evaluated once recording is on and the field's text changed. Secure
-    /// fields never reach here as supported, and are checked again below.
+    /// fields never reach here as supported, and are checked again below. Password managers are
+    /// never recorded either (`TypingHistoryDefaultExclusions`), on top of the user's own list.
     func observe(_ snapshot: FocusSnapshot, isAllowed: () -> Bool) {
         guard status == .ready, preferences.isRecording,
               case .supported = snapshot.capability,
               let input = snapshot.context, !input.isSecure,
               !Self.isTerminal(input),
+              !TypingHistoryDefaultExclusions.isExcluded(bundleIdentifier: input.bundleIdentifier),
               !preferences.excludedBundleIdentifiers.contains(input.bundleIdentifier)
         else {
             finishActiveRecording()
@@ -527,14 +534,15 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     // MARK: - Import and deletion
 
     /// Imports a Cotypist `user_inputs.json` export. Entries whose text is already in history are
-    /// skipped, so importing the same file twice adds nothing.
+    /// skipped, so importing the same file twice adds nothing. An oversized file or export is
+    /// refused before it is read or processed (`CotypistExportImporter.readExport`).
     func importCotypistExport(from url: URL) async {
         guard canImport else { return }
         importState = .importing
         let generation = persistenceGeneration
         do {
             let imported = try await Task.detached(priority: .userInitiated) {
-                try CotypistExportImporter.records(fromExport: Data(contentsOf: url))
+                try CotypistExportImporter.records(fromExport: CotypistExportImporter.readExport(at: url))
             }.value
             // Delete All ran while the file was being read; adding the import now would partly undo it.
             guard generation == persistenceGeneration else {
@@ -563,7 +571,11 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
 
     /// Removes every record, the encrypted file, and its Keychain key. Also the way out of an
     /// archive that can no longer be opened: deleting it lets recording start over.
+    ///
+    /// The debug logs and captures go first and regardless of how the archive deletion ends: they
+    /// are copies of the same typing, and a Keychain failure is no reason to keep them.
     func deleteAll() {
+        deletesDebugArtifacts()
         saveTask?.cancel()
         persistenceGeneration += 1
         do {

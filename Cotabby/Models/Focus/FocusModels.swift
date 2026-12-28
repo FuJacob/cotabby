@@ -657,3 +657,12 @@ struct FocusPollingEvent: Equatable {
         didChangeFocusedInput ? "changed" : "unchanged"
     }
 }
+
+/// Names the app a per-app control acts on, published by `ExternalApplicationMonitor`.
+///
+/// The two fields are what `SuggestionSettingsModel.disableApplication` stores in a rule. This is a
+/// value rather than an `NSRunningApplication` so it stays valid after the app quits.
+struct ExternalApplicationIdentity: Equatable {
+    let bundleIdentifier: String
+    let displayName: String
+}
