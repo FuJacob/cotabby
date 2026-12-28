@@ -404,10 +404,10 @@ final class SuggestionSettingsModelTests: XCTestCase {
         )
         try model.approveOpenAICompatibleEndpoint(baseURLString: "https://api.deepseek.com/v1", provider: .deepSeek)
 
-        try model.setOpenAICompatibleExtraParameters(#"{"thinking": {"type": "disabled"}}"#, for: .deepSeek)
+        try model.setOpenAICompatibleExtraParameters(#"{"thinking": {"type": "disabled"}}"#, for: owner(.deepSeek))
         XCTAssertEqual(try model.openAICompatibleConfiguration.extraParameters.fieldNames, ["thinking"])
 
-        XCTAssertThrowsError(try model.setOpenAICompatibleExtraParameters(#"{"stream": false}"#, for: .deepSeek))
+        XCTAssertThrowsError(try model.setOpenAICompatibleExtraParameters(#"{"stream": false}"#, for: owner(.deepSeek)))
         XCTAssertEqual(
             try model.openAICompatibleConfiguration.extraParameters.fieldNames,
             ["thinking"],
@@ -422,10 +422,10 @@ final class SuggestionSettingsModelTests: XCTestCase {
             userDefaults: defaults,
             endpointCredentialStore: InMemoryOpenAICompatibleCredentialStore()
         )
-        XCTAssertEqual(reloaded.openAICompatibleExtraParameters(for: .deepSeek), #"{"thinking": {"type": "disabled"}}"#)
+        XCTAssertEqual(reloaded.openAICompatibleExtraParameters(for: owner(.deepSeek)), #"{"thinking": {"type": "disabled"}}"#)
 
-        try model.setOpenAICompatibleExtraParameters("  ", for: .deepSeek)
-        XCTAssertEqual(model.openAICompatibleExtraParameters(for: .deepSeek), "")
+        try model.setOpenAICompatibleExtraParameters("  ", for: owner(.deepSeek))
+        XCTAssertEqual(model.openAICompatibleExtraParameters(for: owner(.deepSeek)), "")
     }
 
     func test_extraParameters_signalOnlyChangesToTheConnectedProvider() throws {
@@ -439,23 +439,109 @@ final class SuggestionSettingsModelTests: XCTestCase {
         let subscription = model.connectedExtraParametersChanges.sink { changes += 1 }
         defer { subscription.cancel() }
 
-        try model.setOpenAICompatibleExtraParameters(#"{"top_k": 1}"#, for: .openAI)
+        try model.setOpenAICompatibleExtraParameters(#"{"top_k": 1}"#, for: owner(.openAI))
         XCTAssertEqual(changes, 0, "Another provider's fields are not part of the connected server's requests")
 
-        try model.setOpenAICompatibleExtraParameters(#"{"top_k": 1}"#, for: .deepSeek)
+        try model.setOpenAICompatibleExtraParameters(#"{"top_k": 1}"#, for: owner(.deepSeek))
         XCTAssertEqual(changes, 1)
     }
 
+    func test_extraParameters_reformattingIsNotAChangeButADifferentValueIs() throws {
+        let model = SuggestionSettingsModel(
+            configuration: .standard,
+            userDefaults: defaults,
+            endpointCredentialStore: InMemoryOpenAICompatibleCredentialStore()
+        )
+        try model.approveOpenAICompatibleEndpoint(baseURLString: "https://api.deepseek.com/v1", provider: .deepSeek)
+        try model.setOpenAICompatibleExtraParameters(#"{"a": 1, "b": {"c": 2, "d": 3}}"#, for: owner(.deepSeek))
+        var changes = 0
+        let subscription = model.connectedExtraParametersChanges.sink { changes += 1 }
+        defer { subscription.cancel() }
+
+        let reformatted = "{\n  \"b\": {\"d\":3, \"c\":2},\n  \"a\": 1\n}"
+        try model.setOpenAICompatibleExtraParameters(reformatted, for: owner(.deepSeek))
+        XCTAssertEqual(changes, 0, "The same request is sent, so health still describes it")
+        XCTAssertEqual(model.openAICompatibleExtraParameters(for: owner(.deepSeek)), reformatted, "The user's layout is kept")
+
+        try model.setOpenAICompatibleExtraParameters(#"{"a": true, "b": {"c": 2, "d": 3}}"#, for: owner(.deepSeek))
+        XCTAssertEqual(changes, 1, "true is not 1")
+    }
+
+    func test_extraParameters_neverFollowTheProviderToAnotherServer() throws {
+        let model = SuggestionSettingsModel(
+            configuration: .standard,
+            userDefaults: defaults,
+            endpointCredentialStore: InMemoryOpenAICompatibleCredentialStore()
+        )
+        let secret = #"{"token": "secret"}"#
+        // DeepSeek stands for any known provider whose address the user overrode.
+        for provider in [OpenAICompatibleProvider.custom, .deepSeek] {
+            let first = "https://first.example.com/v1"
+            try model.approveOpenAICompatibleEndpoint(baseURLString: first, provider: provider)
+            try model.setOpenAICompatibleExtraParameters(secret, for: owner(provider, first))
+            XCTAssertEqual(try model.openAICompatibleConfiguration.extraParameters.fieldNames, ["token"])
+
+            let second = "https://second.example.com/v1"
+            try model.approveOpenAICompatibleEndpoint(baseURLString: second, provider: provider)
+            XCTAssertTrue(try model.openAICompatibleConfiguration.extraParameters.isEmpty, provider.rawValue)
+            XCTAssertEqual(model.openAICompatibleExtraParameters(for: owner(provider, second)), "")
+
+            try model.approveOpenAICompatibleEndpoint(baseURLString: "https://first.example.com/other", provider: provider)
+            XCTAssertEqual(
+                try model.openAICompatibleConfiguration.extraParameters.fieldNames, ["token"], "The first server keeps its own"
+            )
+        }
+
+        XCTAssertThrowsError(try model.setOpenAICompatibleExtraParameters(secret, for: owner(.custom, "not a server"))) {
+            XCTAssertEqual($0 as? OpenAICompatibleEndpointError, .invalidBaseURL)
+        }
+    }
+
+    func test_extraParameters_savedPerProviderAreBoundToTheConnectedServer() throws {
+        defaults.set("custom", forKey: "cotabbyOpenAICompatibleProvider")
+        defaults.set("https://first.example.com/v1", forKey: "cotabbyOpenAICompatibleBaseURL")
+        defaults.set(["custom": #"{"token": "secret"}"#, "deepSeek": #"{"top_k": 1}"#],
+                     forKey: "cotabbyOpenAICompatibleExtraParameters")
+        let credentials = InMemoryOpenAICompatibleCredentialStore()
+        func load() -> SuggestionSettingsModel {
+            SuggestionSettingsModel(configuration: .standard, userDefaults: defaults, endpointCredentialStore: credentials)
+        }
+
+        let upgraded = load()
+        XCTAssertEqual(try upgraded.openAICompatibleConfiguration.extraParameters.fieldNames, ["token"])
+        XCTAssertEqual(
+            upgraded.openAICompatibleExtraParameters(for: owner(.deepSeek)), "", "Nothing says which address it was for"
+        )
+        try upgraded.approveOpenAICompatibleEndpoint(baseURLString: "https://second.example.com/v1", provider: .custom)
+
+        // A relaunch must not bind the old entry again, to the new server.
+        let relaunched = load()
+        XCTAssertTrue(try relaunched.openAICompatibleConfiguration.extraParameters.isEmpty)
+        XCTAssertEqual(
+            relaunched.openAICompatibleExtraParameters(for: owner(.custom, "https://first.example.com/v1")),
+            #"{"token": "secret"}"#
+        )
+    }
+
+    /// A server for extra parameters: `baseURL`, or the provider's own address.
+    private func owner(_ provider: OpenAICompatibleProvider, _ baseURL: String? = nil) -> OpenAICompatibleAPIKeyOwner {
+        SuggestionSettingsModel.apiKeyOwner(
+            provider: provider,
+            baseURLString: baseURL ?? provider.profile.defaultBaseURL ?? ""
+        )
+    }
+
     func test_extraParameters_editedOutsideSettingsAreDroppedWhenInvalid() {
-        defaults.set(["deepSeek": #"{"model": "other"}"#, "ollama": #"{"keep_alive": -1}"#],
+        let deepSeek = OpenAICompatibleExtraParameters.storageKey(for: owner(.deepSeek)) ?? ""
+        defaults.set([deepSeek: #"{"model": "other"}"#, "ollama": #"{"keep_alive": -1}"#],
                      forKey: "cotabbyOpenAICompatibleExtraParameters")
         let model = SuggestionSettingsModel(
             configuration: .standard,
             userDefaults: defaults,
             endpointCredentialStore: InMemoryOpenAICompatibleCredentialStore()
         )
-        XCTAssertEqual(model.openAICompatibleExtraParameters(for: .deepSeek), "", "A reserved field is never loaded")
-        XCTAssertEqual(model.openAICompatibleExtraParameters(for: .ollama), #"{"keep_alive": -1}"#)
+        XCTAssertEqual(model.openAICompatibleExtraParameters(for: owner(.deepSeek)), "", "A reserved field is never loaded")
+        XCTAssertEqual(model.openAICompatibleExtraParameters(for: owner(.ollama)), #"{"keep_alive": -1}"#)
     }
 
     func test_connect_switchesProviderWithTheAddressAndKeepsKeysApart() throws {
