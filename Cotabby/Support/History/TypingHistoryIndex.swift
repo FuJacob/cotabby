@@ -99,22 +99,29 @@ nonisolated struct TypingHistoryIndex: Sendable {
     private let base: Corpus
     /// Versions of records that changed after `base` was built.
     private let overlay: Corpus
-    /// Base documents whose record changed or went away since; never scored.
-    private let masked: Set<Int32>
+    /// Which base documents had their record change or go away since; those are never scored. One
+    /// flag per base document rather than a set, because a lookup checks it for every match on the
+    /// main actor. Empty when nothing is masked.
+    private let isMasked: [Bool]
+    private let maskedCount: Int
     /// For each word, how many masked base documents contain it, taken off its document frequency.
     private let maskedFrequency: [String: Int]
 
     init(records: [TypingHistoryRecord]) {
         base = Corpus(records: records)
         overlay = Corpus()
-        masked = []
+        isMasked = []
+        maskedCount = 0
         maskedFrequency = [:]
     }
 
     private init(base: Corpus, overlay: Corpus, masked: Set<Int32>, maskedFrequency: [String: Int]) {
         self.base = base
         self.overlay = overlay
-        self.masked = masked
+        var isMasked = masked.isEmpty ? [] : [Bool](repeating: false, count: base.documents.count)
+        for documentID in masked { isMasked[Int(documentID)] = true }
+        self.isMasked = isMasked
+        maskedCount = masked.count
         self.maskedFrequency = maskedFrequency
     }
 
@@ -141,7 +148,7 @@ nonisolated struct TypingHistoryIndex: Sendable {
 
     /// Documents that can match, across both layers.
     var documentCount: Int {
-        base.documents.count - masked.count + overlay.documents.count
+        base.documents.count - maskedCount + overlay.documents.count
     }
 
     /// Scored document IDs: base documents keep their own IDs, overlay documents follow them.
@@ -185,7 +192,8 @@ nonisolated struct TypingHistoryIndex: Sendable {
         guard !queryTerms.isEmpty, maxCandidates > 0 else { return [] }
 
         var candidates: [Candidate] = []
-        for (text, _) in rankedMatches(terms: queryTerms, query: query) {
+        for (documentID, _) in rankedDocuments(terms: queryTerms, query: query) {
+            let text = document(documentID).text
             if Self.isEarlierVersion(text, of: query.currentFieldText) { continue }
             let passage = Self.bestPassage(in: text, terms: queryTerms, maxCharacters: maxCharacters)
             guard !passage.isEmpty else { continue }
@@ -198,10 +206,12 @@ nonisolated struct TypingHistoryIndex: Sendable {
     /// Every document scoring at least `minimumScore` against the query, best first, with its
     /// score. Internal so tests can check that a patched index scores exactly as a full rebuild.
     func rankedMatches(for query: TypingHistoryQuery) -> [(text: String, score: Double)] {
-        rankedMatches(terms: Set(Self.terms(in: query.text)), query: query)
+        rankedDocuments(terms: Set(Self.terms(in: query.text)), query: query).map { (document($0.id).text, $0.score) }
     }
 
-    private func rankedMatches(terms queryTerms: Set<String>, query: TypingHistoryQuery) -> [(text: String, score: Double)] {
+    /// The ranking behind both, by document ID. It runs on the main actor and a common word matches
+    /// thousands of documents, so texts are only looked up for the few matches a caller reads.
+    private func rankedDocuments(terms queryTerms: Set<String>, query: TypingHistoryQuery) -> [(id: Int32, score: Double)] {
         let count = Double(documentCount)
         let overlayOffset = Int32(base.documents.count)
         var scores: [Int32: Double] = [:]
@@ -215,7 +225,7 @@ nonisolated struct TypingHistoryIndex: Sendable {
             // even a close match score nothing. Computed here rather than stored per word, because
             // a patch changes both N and the frequencies.
             let weight = log((count + 1) / Double(frequency)) + 1
-            for documentID in basePostings where masked.isEmpty || !masked.contains(documentID) {
+            for documentID in basePostings where isMasked.isEmpty || !isMasked[Int(documentID)] {
                 scores[documentID, default: 0] += weight
             }
             for documentID in overlayPostings {
@@ -224,12 +234,12 @@ nonisolated struct TypingHistoryIndex: Sendable {
         }
 
         return scores
-            .map { documentID, score -> (text: String, score: Double) in
+            .map { documentID, score -> (id: Int32, score: Double) in
                 let document = document(documentID)
                 var boosted = score
                 if document.bundleIdentifier == query.bundleIdentifier { boosted *= Self.sameAppBoost }
                 if let domain = query.domain, document.domain == domain { boosted *= Self.sameDomainBoost }
-                return (document.text, boosted)
+                return (documentID, boosted)
             }
             .filter { $0.score >= Self.minimumScore }
             .sorted { $0.score > $1.score }
