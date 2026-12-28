@@ -1,0 +1,31 @@
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_9049870e24541f::t_897f2153829eea 32-42,135-136,149-151,173-174,177-178,193-195,232-236,629-630,639,660-666
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngine.swift
+  s_9049870e24541f::t_c8b56a284a67a4 125,156
+Cotabby/Support/Runtime/OpenAICompatibleRequestDialect.swift
+  s_9049870e24541f::t_f6921703e9f941 15,73-74,126-139
+Cotabby/Support/Runtime/OpenAICompatibleServerError.swift
+  s_9049870e24541f::t_35eb14ac4b9a5e 42,100-110
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_9049870e24541f::t_1a272eee3f9592 37-38,428-529,964-972,997-999,1017-1020
+CotabbyTests/Support/Runtime/OpenAICompatibleRequestDialectTests.swift
+  s_9049870e24541f::t_a17ac446379b85 117-132
+CotabbyTests/Support/Runtime/OpenAICompatibleServerErrorTests.swift
+  s_9049870e24541f::t_9ef5061d7ecdec 51-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "32ad2ef3c4d9ee032bfe974a945777920ec158a4",
+  "prompts": {},
+  "sessions": {
+    "s_9049870e24541f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88a46bf8-caed-429a-aed8-e405c7edf84e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
