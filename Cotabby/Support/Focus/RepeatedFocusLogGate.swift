@@ -25,6 +25,11 @@ final class RepeatedFocusLogGate {
         self.now = now
     }
 
+    // Xcode 26.0-26.3 emits an isolated deinit for a stored-property main-actor class whose
+    // teardown aborts the process ("pointer being freed was not allocated"). Nothing here needs
+    // main-actor cleanup, so a nonisolated deinit is equivalent.
+    nonisolated deinit {}
+
     /// Whether the caller should log `key` now. `suppressedCount` is how many times this same
     /// key was swallowed since the last allowed line. A new key starts at 0 so its first line
     /// does not inherit the previous key's count.
