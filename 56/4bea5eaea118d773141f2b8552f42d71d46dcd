@@ -1,0 +1,21 @@
+Cotabby/Support/Focus/LoginSessionSurface.swift
+  s_7e9c23c5ca70ec::t_a80a2e00e3dd3b 142-157,161
+CotabbyTests/Support/Focus/LoginSessionSurfaceTests.swift
+  s_7e9c23c5ca70ec::t_a99fbc4df5d143 1,184-214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "564bea5eaea118d773141f2b8552f42d71d46dcd",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
