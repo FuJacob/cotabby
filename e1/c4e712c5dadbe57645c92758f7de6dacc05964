@@ -1,0 +1,22 @@
+Cotabby/Models/Permissions/PermissionModels.swift
+  h_016505e5d8597d 99-102
+Cotabby/Services/Permission/Guidance/PermissionOverlayWindowController.swift
+  h_016505e5d8597d 310,315,321-322,376
+Cotabby/Support/Accessibility/PermissionGuidanceInstructions.swift
+  h_016505e5d8597d 31-32,37-38
+CotabbyTests/Services/Permission/PermissionManagerTests.swift
+  h_016505e5d8597d 165-190,279-282
+CotabbyTests/Support/Accessibility/PermissionGuidanceInstructionsTests.swift
+  h_016505e5d8597d 59-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e1c4e712c5dadbe57645c92758f7de6dacc05964",
+  "prompts": {},
+  "humans": {
+    "h_016505e5d8597d": {
+      "author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
