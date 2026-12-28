@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Cotabby
 
@@ -32,6 +33,20 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(searchableCategories.contains(category), "\(category) has no SettingsItem entries")
         }
         XCTAssertFalse(searchableCategories.contains(.home), "Home hosts search and should not index rows")
+    }
+
+    func test_aPermissionNameTooLongForTheSidebarWrapsInsteadOfBeingCutOff() {
+        // "Accessibility" fits everywhere, so the row is squeezed until it does not. That exercises the
+        // same layout as the longer names of macOS 27 on any Mac.
+        runOnMainActor {
+            func height(atWidth width: CGFloat) -> CGFloat {
+                NSHostingView(
+                    rootView: SettingsSearchResultRow(item: .accessibility, style: .compact).frame(width: width)
+                ).fittingSize.height
+            }
+
+            XCTAssertGreaterThan(height(atWidth: 150), height(atWidth: 600))
+        }
     }
 
     func test_typingAnItemsExactTitleRanksThatItemFirst() {

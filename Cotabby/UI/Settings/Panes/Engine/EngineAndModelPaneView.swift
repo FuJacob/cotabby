@@ -20,8 +20,7 @@ struct EngineAndModelPaneView: View {
     /// The Server URL as typed, nil while it matches the saved address. Typing never changes where
     /// Cotabby sends text; only Connect commits this draft (see `connectEndpoint()`).
     @State var endpointBaseURLDraft: String?
-    @State var endpointAPIKeyDraft = ""
-    @State var endpointCredentialError: String?
+    @State var endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
     /// The LM Studio models directory if it exists, probed once in `onAppear` so the filesystem
     /// `fileExists` check never runs on the SwiftUI render path. Nil disables the LM Studio toggle.
     @State var lmStudioModelsURL: URL?
@@ -89,6 +88,7 @@ struct EngineAndModelPaneView: View {
                 lmStudioSourceEnabled = false
             }
 
+            endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
             loadEndpointAPIKey()
             if suggestionSettings.selectedEngine == .openAICompatible,
                openAICompatibleConnectionModel.state == .idle {

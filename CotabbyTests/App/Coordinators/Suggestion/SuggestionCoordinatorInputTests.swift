@@ -438,7 +438,7 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
 
         XCTAssertEqual(
             rig.coordinator.state,
-            .disabled("Accessibility permission is required before Cotabby can react to typing.")
+            .disabled("\(AccessibilitySettingsPane.current.title) permission is required before Cotabby can react to typing.")
         )
         XCTAssertEqual(rig.visualContext.cancelCount, 1)
 

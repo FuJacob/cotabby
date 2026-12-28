@@ -59,21 +59,13 @@ extension EngineAndModelPaneView {
 
             LabeledContent {
                 HStack(spacing: 8) {
-                    SecureField("", text: $endpointAPIKeyDraft, prompt: Text("Paste API key"))
+                    SecureField("", text: endpointAPIKeyBinding, prompt: Text("Paste API key"))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .frame(minWidth: 200, idealWidth: 260, maxWidth: 300)
 
-                    if !endpointAPIKeyDraft.isEmpty {
-                        Button("Clear") {
-                            endpointAPIKeyDraft = ""
-                            do {
-                                try suggestionSettings.saveOpenAICompatibleAPIKey(nil)
-                                endpointCredentialError = nil
-                            } catch {
-                                endpointCredentialError = error.localizedDescription
-                            }
-                        }
+                    if !endpointAPIKeyBinding.wrappedValue.isEmpty {
+                        Button("Clear", action: clearEndpointAPIKey)
                     }
                 }
             } label: {
@@ -88,7 +80,7 @@ extension EngineAndModelPaneView {
             if let warning = endpointPrivacyWarning {
                 SettingsCalloutView(callout: SettingsPaneCallout(tone: .warning, message: warning))
             }
-            if let endpointCredentialError {
+            if let endpointCredentialError = endpointAPIKeyDrafts.error(for: endpointFieldOwner) {
                 SettingsCalloutView(
                     callout: SettingsPaneCallout(tone: .warning, message: endpointCredentialError)
                 )

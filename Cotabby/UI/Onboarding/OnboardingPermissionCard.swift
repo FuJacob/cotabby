@@ -76,6 +76,7 @@ struct OnboardingPermissionList: View {
         OnboardingPermissionCard(
             permission: permission,
             granted: permissionManager.isGranted(permission),
+            limitedAccessNotice: permissionManager.limitedAccessNotice(for: permission),
             isOptional: isOptional,
             emphasis: emphasis,
             permissionGuidanceController: permissionGuidanceController
@@ -91,6 +92,8 @@ struct OnboardingPermissionList: View {
 private struct OnboardingPermissionCard: View {
     let permission: CotabbyPermissionKind
     let granted: Bool
+    /// Replaces the usual subtitle when the user already granted access, but only to some apps.
+    let limitedAccessNotice: String?
     let isOptional: Bool
     let emphasis: OnboardingPermissionEmphasis
     let permissionGuidanceController: PermissionGuidanceController
@@ -124,9 +127,10 @@ private struct OnboardingPermissionCard: View {
                     }
                 }
 
-                Text(permission.onboardingSubtitle)
+                Text(limitedAccessNotice ?? permission.onboardingSubtitle)
                     .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(limitedAccessNotice == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 0)
