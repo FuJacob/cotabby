@@ -1,0 +1,48 @@
+Cotabby/Services/Focus/Chromium/ElectronBundleInspector.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 1-85
+Cotabby/Support/Focus/ChromiumPrimingPolicy.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 4-6,11-13,28-76,83-89,94,100-124
+  s_7e9c23c5ca70ec::t_8a6bf234ffb73c 125
+ARCHITECTURE.md
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 271-286
+Cotabby/Support/Focus/Applications/BrowserAppDetector.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 16-18,42-54
+AGENTS.md
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 125-129
+Cotabby/Support/Focus/Applications/ElectronBundleDetector.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 1-60
+Cotabby/Services/Focus/Chromium/ChromiumAccessibilityEnabler.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 6-13,25-27,31-37,40,46-83,89-91,93,96-103,105-110,114-119,121,123-124,126-127,129-136,139-143,147-202
+  s_7e9c23c5ca70ec::t_9e9f64444c2a5f 203
+Cotabby/Services/Presentation/HostZoomLadderResolver.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 9
+CotabbyTests/Support/Focus/ChromiumPrimingPolicyTests.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 8,11,19-20,25-26,30,33,39-105
+  s_7e9c23c5ca70ec::t_ebdc5220e4a6d6 106
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 223,386,393,460,859,968,1169,1301,1326,1417,1449,2044,3224-3232,3407,3419,3909,4020,4658-4659,5069-5070,5426,5463-5464
+CotabbyTests/Support/Focus/Applications/ElectronBundleDetectorTests.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 1-79
+CotabbyTests/Services/Focus/Chromium/ChromiumAccessibilityEnablerTests.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 1-249
+Cotabby/Services/Focus/FocusTracker.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 86,98,285-286
+CotabbyTests/Services/Focus/Chromium/ElectronBundleInspectorTests.swift
+  s_7e9c23c5ca70ec::t_1dc58d08d63060 1-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f3f2f701274069a06238e636b878b617d34d81e9",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
