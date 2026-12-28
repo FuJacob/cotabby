@@ -121,11 +121,11 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
         } catch let error as OpenAICompatibleEndpointError {
             throw SuggestionClientError.unavailable(error.localizedDescription)
         } catch {
-            CotabbyLogger.suggestion.error(
-                "OpenAI-compatible endpoint failed: \(error.localizedDescription)",
-                metadata: metadata
-            )
-            throw SuggestionClientError.generationFailed(error.localizedDescription)
+            // The coordinator only logs a failed generation, it never shows the message, so the error
+            // thrown on is content-free too. Settings gets the server's words from the client itself.
+            let summary = OpenAICompatibleClientError.logDescription(for: error)
+            CotabbyLogger.suggestion.error("OpenAI-compatible endpoint failed: \(summary)", metadata: metadata)
+            throw SuggestionClientError.generationFailed(summary)
         }
     }
 
@@ -153,7 +153,7 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
                     // App shutdown may cancel opportunistic work; warmup never becomes user-facing.
                 } catch {
                     CotabbyLogger.runtime.warning(
-                        "Default Ollama model preload failed: \(error.localizedDescription)"
+                        "Default Ollama model preload failed: \(OpenAICompatibleClientError.logDescription(for: error))"
                     )
                 }
             }
