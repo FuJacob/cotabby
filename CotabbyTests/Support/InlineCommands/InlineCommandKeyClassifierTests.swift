@@ -13,11 +13,16 @@ final class InlineCommandKeyClassifierTests: XCTestCase {
         keyCode: CGKeyCode,
         characters: String = "",
         flags: CGEventFlags = [],
-        wordAcceptKeyCode: CGKeyCode? = InlineCommandKeyClassifierTests.tab
+        wordAcceptKeyCode: CGKeyCode? = InlineCommandKeyClassifierTests.tab,
+        wordAcceptModifiers: ShortcutModifierMask = []
     ) -> InlineCommandKey {
         InlineCommandKeyClassifier.classify(
             CapturedInputEvent(kind: .textMutation, keyCode: keyCode, characters: characters, flags: flags),
-            isWordAcceptKey: { $0.keyCode == wordAcceptKeyCode }
+            // Matches the way `InputMonitor.isWordAcceptKey` does: key code and exact modifiers.
+            isWordAcceptKey: {
+                $0.keyCode == wordAcceptKeyCode
+                    && ShortcutModifierMask(eventFlags: $0.flags) == wordAcceptModifiers
+            }
         )
     }
 
@@ -34,8 +39,9 @@ final class InlineCommandKeyClassifierTests: XCTestCase {
         XCTAssertEqual(classify(keyCode: 41, characters: "\n"), .dismissExternally)
     }
 
-    func test_commandOrControlChords_dismissBeforeAnythingElse() {
-        // Even the accept key and Escape are shortcuts once Command or Control is held.
+    func test_commandOrControlChords_dismissUnlessTheyAreTheAcceptBinding() {
+        // Even Escape, and an accept key bound without modifiers, are shortcuts once Command or
+        // Control is held.
         for flags in [CGEventFlags.maskCommand, .maskControl] {
             XCTAssertEqual(classify(keyCode: Self.tab, flags: flags), .dismissExternally)
             XCTAssertEqual(classify(keyCode: 53, flags: flags), .dismissExternally)
@@ -48,6 +54,21 @@ final class InlineCommandKeyClassifierTests: XCTestCase {
         // A user who rebinds accept-word to Return or an arrow gets a commit, not the default meaning.
         XCTAssertEqual(classify(keyCode: 36, wordAcceptKeyCode: 36), .commitKey)
         XCTAssertEqual(classify(keyCode: 124, wordAcceptKeyCode: 124), .commitKey)
+    }
+
+    func test_acceptBindingWithCommandOrControl_commitsOnlyOnTheExactChord() {
+        let keyF: CGKeyCode = 3
+        let bindings: [(CGEventFlags, ShortcutModifierMask)] = [
+            (.maskControl, .control), (.maskCommand, .command), ([.maskCommand, .maskShift], [.command, .shift])
+        ]
+        for (flags, modifiers) in bindings {
+            func press(_ keyCode: CGKeyCode, _ flags: CGEventFlags) -> InlineCommandKey {
+                classify(keyCode: keyCode, flags: flags, wordAcceptKeyCode: keyF, wordAcceptModifiers: modifiers)
+            }
+            XCTAssertEqual(press(keyF, flags), .commitKey)
+            XCTAssertEqual(press(keyF, flags.union(.maskAlternate)), .dismissExternally, "an extra modifier")
+            XCTAssertEqual(press(0, flags), .dismissExternally, "another key with the same modifiers")
+        }
     }
 
     func test_wordAcceptCheck_seesTheEventsKeyCodeAndFlags() {

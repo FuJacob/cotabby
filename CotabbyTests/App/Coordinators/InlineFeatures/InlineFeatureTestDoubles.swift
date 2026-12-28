@@ -90,6 +90,7 @@ final class InlineFeatureFocusStub: SuggestionFocusProviding {
 final class InlineFeatureInputMonitorStub: InlineCommandInputIntercepting {
     var inlineCommandKeyDecider: (@MainActor (InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision)?
     var wordAcceptKeyCode: CGKeyCode = 48
+    var wordAcceptModifiers: ShortcutModifierMask = []
     private(set) var captureActiveCalls: [Bool] = []
 
     func setCaptureInterceptionActive(_ active: Bool) {
@@ -98,6 +99,7 @@ final class InlineFeatureInputMonitorStub: InlineCommandInputIntercepting {
 
     func isWordAcceptKey(_ keyEvent: InputMonitorKeyEvent) -> Bool {
         keyEvent.keyCode == wordAcceptKeyCode
+            && ShortcutModifierMask(eventFlags: keyEvent.flags) == wordAcceptModifiers
     }
 }
 

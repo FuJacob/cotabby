@@ -31,20 +31,21 @@ enum InlineCommandKey: Equatable {
 }
 
 enum InlineCommandKeyClassifier {
-    /// `isWordAcceptKey` is consulted before the key-code table so a rebound accept key wins over
-    /// its default meaning. It is never asked about Command/Control chords: those are app
-    /// shortcuts and always end a capture.
+    /// `isWordAcceptKey` is consulted first so a rebound accept key wins over its default meaning,
+    /// and over the Command/Control rule below: a user who accepts words with Control-F expects it to
+    /// commit here too. That is safe only because the caller matches the binding exactly, key code and
+    /// all four modifiers. Every other Command/Control chord is an app shortcut and ends the capture.
     static func classify(
         _ event: CapturedInputEvent,
         isWordAcceptKey: (InputMonitorKeyEvent) -> Bool
     ) -> InlineCommandKey {
+        if isWordAcceptKey(InputMonitorKeyEvent(keyCode: event.keyCode, flags: event.flags)) {
+            return .commitKey
+        }
+
         let modifiers = ShortcutModifierMask(eventFlags: event.flags)
         if modifiers.contains(.command) || modifiers.contains(.control) {
             return .dismissExternally
-        }
-
-        if isWordAcceptKey(InputMonitorKeyEvent(keyCode: event.keyCode, flags: event.flags)) {
-            return .commitKey
         }
 
         if let key = nonCharacterKey(keyCode: event.keyCode, modifiers: modifiers) {
