@@ -201,6 +201,15 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         }
     }
 
+    /// How many lines a search result may use for the title.
+    ///
+    /// The Accessibility row is named after the list macOS keeps the grant in, and the user has to find
+    /// that exact name in System Settings. From macOS 27 it is too long for the narrow sidebar, so it
+    /// wraps instead of being cut off.
+    var titleLineLimit: Int {
+        self == .accessibility ? 2 : 1
+    }
+
     var systemImage: String {
         switch self {
         case .enableGlobally: return "power"
