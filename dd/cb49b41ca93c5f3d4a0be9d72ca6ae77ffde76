@@ -1,0 +1,103 @@
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_9049870e24541f::t_8e451e5c052087 35-38,42-43,51,53-58
+  s_9049870e24541f::t_ada8db2bfec0ad 82-83,88-89,122
+Cotabby/Models/Suggestion/SuggestionEngineModels.swift
+  s_9049870e24541f::t_42c542136e1eb8 24-25
+Cotabby/Services/Runtime/SuggestionEngineRouter.swift
+  s_9049870e24541f::t_b957279fb0f0eb 108
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_9049870e24541f::t_f8ca9c2528e823 26-29,31,76-85,90-91,96-97,103-113,115-134,141-165,167-190,204-205,207,299,302-303,326-340,343-346,371,378
+  s_9049870e24541f::t_4bc29ecf0a25f3 166,341-342,347-371
+  s_9049870e24541f::t_8b697c4bbbd445 86-89,92-95,98-102,114,135-140,220-223,290-294,298,300-301,307,311-316,376
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_9049870e24541f::t_1d3a3c4bbddeb3 3-15,17,21-26,29-30,32-33,35-38,40-43,45-55,57-60,62-73,78,80-81,83-85,88-90,92-102,104-113,115-125,127-128,130,132-135,138-151,154-155,157-160,162-173,175-182,184-192,198-217,220-223,225,258-264,266-274
+  s_9049870e24541f::t_66a72865c4c14e 75-76,227-257
+  s_9049870e24541f::t_894d934f5f1608 27-28,86-87
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+OpenSource.swift
+  s_9049870e24541f::t_a8c2677f6bfdf1 125-155
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_9049870e24541f::t_f34a5d9eaebab1 7-8,19,25-28,32-33,64,108-110
+  s_9049870e24541f::t_3fefdd03e6d511 29-31
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_9049870e24541f::t_3d325d0f6d49c8 82,179-181,183-185,280,402,417,422,633-635,637
+  s_9049870e24541f::t_819332614f002e 85,182,283,333-334,420,638-640
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_9049870e24541f::t_b3ce0dfb343948 34-61
+  s_9049870e24541f::t_be7619a64d99bf 597-645
+CotabbyTests/Services/Runtime/SuggestionEngineRouterTests.swift
+  s_9049870e24541f::t_e3b88c5b23f7fd 300
+Cotabby.xcodeproj/project.pbxproj
+  s_9049870e24541f::t_1a6f65d925c39f 69,569,799,1349,2108,3526,4359,4912,5339,5726
+  s_9049870e24541f::t_7bc80bf0b2fc5f 184,246,297,450,468,572,707,726,977,1037,1077,1087,1161,1330,1603,1787,1838,1845,1897,1955,2022,2679,3208,3524,3848,3967,4021,4159,4357,4895,4907,4909,4916,5077,5322,5334,5336,5343,5504,5713,5722,5724
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_9049870e24541f::t_204c005f91897b 591-594
+  s_9049870e24541f::t_cc9e7a91796171 165-166
+Cotabby/Models/Settings/SuggestionSettingsData.swift
+  s_9049870e24541f::t_8243c0c1039332 27-29,178-180
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_9049870e24541f::t_4d9443b7c95212 69-70,241,327,416,571-575,580-608
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_9049870e24541f::t_acd4fed4438acc 197-200,243,250
+Cotabby/Support/Runtime/OpenAICompatibleExtraParameters.swift
+  s_9049870e24541f::t_a9529bedb66f9f 1-92
+Cotabby/Support/Runtime/OpenAICompatibleRequestDialect.swift
+  s_9049870e24541f::t_8d6015349c2f9c 70-73,77
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_9049870e24541f::t_731387af09b2c4 136,240,363-367,572,682,900-903
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_9049870e24541f::t_91c51ea8bc063c 399-460
+CotabbyTests/Support/Runtime/OpenAICompatibleExtraParametersTests.swift
+  s_9049870e24541f::t_9d18786df66ba1 1-46
+Cotabby/App/Coordinators/WelcomeCoordinator.swift
+  s_9049870e24541f::t_b94a01b2829a3d 25-26,39,48,102
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_9049870e24541f::t_009eb3a5f7d3c6 1-96
+Cotabby/Support/Onboarding/OnboardingEndpointSetupRules.swift
+  s_9049870e24541f::t_e5b27e89a6635a 1-105
+Cotabby/Support/Onboarding/OnboardingTemplateRecommender.swift
+  s_9049870e24541f::t_a6c27422367100 25-28,34-36,84-88,91-92,98,100-101,110-120,123-125,163-166,171
+Cotabby/Support/Runtime/OpenAICompatibleConnectionPresentation.swift
+  s_9049870e24541f::t_d159814f541b19 1-145
+Cotabby/Support/Runtime/OpenAICompatibleProviderProfile.swift
+  s_9049870e24541f::t_52e4ca889dc9f5 67-79
+Cotabby/Support/Settings/OpenAICompatibleAPIKeyDrafts.swift
+  s_9049870e24541f::t_27bd3991dc294e 25-30
+Cotabby/UI/Components/OpenAICompatibleProviderPicker.swift
+  s_9049870e24541f::t_d1c4d20b4579f6 1-155
+Cotabby/UI/Onboarding/Welcome/WelcomeEndpointSetupView.swift
+  s_9049870e24541f::t_ba708d92a04dcf 1-299
+Cotabby/UI/Onboarding/Welcome/WelcomeTemplateStepView.swift
+  s_9049870e24541f::t_faa0b54678e8be 4-8,12-14,18-19,39-46,62,72-74,77-80,103-133,171,425
+Cotabby/UI/Onboarding/Welcome/WelcomeView.swift
+  s_9049870e24541f::t_0e19610b49268c 22-23,30-32,71,85,221-222,254-256,539-543,559-562
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnectorTests.swift
+  s_9049870e24541f::t_02be783b7cc15a 1-191
+CotabbyTests/Support/Onboarding/OnboardingEndpointSetupRulesTests.swift
+  s_9049870e24541f::t_c5c33232e389ae 1-95
+CotabbyTests/Support/Onboarding/OnboardingTemplateRecommenderTests.swift
+  s_9049870e24541f::t_42ac6809d34f36 7-8,61-87
+CotabbyTests/Support/Onboarding/OnboardingTemplateWizardRulesTests.swift
+  s_9049870e24541f::t_3d56ad89247f7a 70-76,83-84,88-89,96,99-121
+CotabbyTests/Support/Runtime/OpenAICompatibleConnectionPresentationTests.swift
+  s_9049870e24541f::t_aef339aa80d0c3 1-103
+CotabbyTests/Support/Runtime/OpenAICompatibleProviderProfileTests.swift
+  s_9049870e24541f::t_39d6348f2a5b42 57-66
+CotabbyTests/Support/Settings/OpenAICompatibleAPIKeyDraftsTests.swift
+  s_9049870e24541f::t_844096925b3e06 83-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ddcb49b41ca93c5f3d4a0be9d72ca6ae77ffde76",
+  "prompts": {},
+  "sessions": {
+    "s_9049870e24541f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88a46bf8-caed-429a-aed8-e405c7edf84e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
