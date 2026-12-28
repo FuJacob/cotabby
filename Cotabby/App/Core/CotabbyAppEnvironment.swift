@@ -574,8 +574,9 @@ final class CotabbyAppEnvironment {
 
         Publishers.MergeMany(configurationChanges)
             .sink { [weak self] _ in
-                guard let self, self.suggestionSettings.selectedEngine == .openAICompatible else { return }
-                self.openAICompatibleConnectionModel.invalidate()
+                // Also while another engine is selected (Reset to Defaults switches it first):
+                // otherwise the old server's status would come back with the endpoint.
+                self?.openAICompatibleConnectionModel.invalidate()
             }
             .store(in: &cancellables)
 

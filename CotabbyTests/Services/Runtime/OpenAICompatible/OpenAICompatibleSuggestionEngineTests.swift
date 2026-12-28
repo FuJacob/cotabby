@@ -95,10 +95,36 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
         _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
         XCTAssertEqual(reporter.failures, 1)
 
-        reporter.pausedReason = "Paused after the same error 3 times."
+        reporter.pausedReason = "Paused after the same error 3 times: typed text"
         EngineStubURLProtocol.requestedURLs = []
-        await assertThrows(engine, .unavailable("Paused after the same error 3 times."))
+        // The reason can quote the server, so it stays out of the error the coordinator logs.
+        await assertThrows(engine, .unavailable("Endpoint requests are paused after repeated errors."))
         XCTAssertTrue(EngineStubURLProtocol.requestedURLs.isEmpty, "A paused endpoint receives nothing")
+    }
+
+    func test_generation_reportsAnAnswerWithoutVisibleTextAsEmpty() async {
+        let reporter = RecordingHealthReporter()
+        let engine = makeEngine(reporter: reporter)
+        for body in ["data: [DONE]\n\n", "data: {\"choices\":[{\"text\":\" \\n\"}]}\n\ndata: [DONE]\n\n"] {
+            EngineStubURLProtocol.handler = { request in Self.sse(request, body) }
+            _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
+        }
+        XCTAssertEqual(reporter.empties, 2)
+        XCTAssertTrue(reporter.successes.isEmpty)
+        XCTAssertEqual(reporter.failures, 0)
+    }
+
+    func test_generation_reportsTheHealthGenerationItStartedWith() async {
+        let reporter = RecordingHealthReporter()
+        reporter.healthGeneration = 7
+        // The user picks another model while the request is in flight.
+        EngineStubURLProtocol.handler = { request in
+            DispatchQueue.main.sync { MainActor.assumeIsolated { reporter.healthGeneration = 8 } }
+            return Self.sse(request, "data: {\"choices\":[{\"text\":\" world\"}]}\n\ndata: [DONE]\n\n")
+        }
+        let engine = makeEngine(reporter: reporter)
+        _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
+        XCTAssertEqual(reporter.generations, [7])
     }
 
     // MARK: - Helpers
@@ -234,11 +260,24 @@ private final class EngineStubURLProtocol: URLProtocol {
 @MainActor
 private final class RecordingHealthReporter: OpenAICompatibleHealthReporting {
     var pausedReason: String?
+    var healthGeneration: UInt64 = 0
     private(set) var successes: [String] = []
+    private(set) var empties = 0
     private(set) var failures = 0
+    private(set) var generations: [UInt64] = []
 
     deinit {}
 
-    func recordGenerationSuccess(model: String, latency: TimeInterval) { successes.append(model) }
-    func recordGenerationFailure(_ error: Error) { failures += 1 }
+    func recordGenerationSuccess(model: String, latency: TimeInterval, generation: UInt64) {
+        successes.append(model)
+        generations.append(generation)
+    }
+    func recordEmptyGeneration(model: String, generation: UInt64) {
+        empties += 1
+        generations.append(generation)
+    }
+    func recordGenerationFailure(_ error: Error, generation: UInt64) {
+        failures += 1
+        generations.append(generation)
+    }
 }

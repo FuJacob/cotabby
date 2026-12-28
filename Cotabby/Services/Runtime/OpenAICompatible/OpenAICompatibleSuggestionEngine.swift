@@ -45,6 +45,9 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
         if healthReporter?.pausedReason != nil {
             throw SuggestionClientError.unavailable("Endpoint requests are paused after repeated errors.")
         }
+        // Read with the configuration, with no suspension between, so the outcome is only credited to
+        // the configuration that produced it.
+        let healthGeneration = healthReporter?.healthGeneration ?? 0
         do {
             let configuration = try configurationProvider()
             let apiKey = try apiKeyProvider()
@@ -92,7 +95,17 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
 
             let normalization = SuggestionTextNormalizer.normalizeDetailed(raw, for: request)
             let latency = Date().timeIntervalSince(startTime)
-            healthReporter?.recordGenerationSuccess(model: configuration.modelName, latency: latency)
+            // The raw text decides, as in the connection test: what normalization drops is Cotabby's
+            // choice and says nothing about the server.
+            if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                healthReporter?.recordEmptyGeneration(model: configuration.modelName, generation: healthGeneration)
+            } else {
+                healthReporter?.recordGenerationSuccess(
+                    model: configuration.modelName,
+                    latency: latency,
+                    generation: healthGeneration
+                )
+            }
             let latencyMs = Int((latency * 1_000).rounded())
             let suppression = normalization.suppression?.rawValue ?? "none"
             CotabbyLogger.suggestion.debug(
@@ -132,7 +145,7 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
         } catch let error as OpenAICompatibleEndpointError {
             throw SuggestionClientError.unavailable(error.localizedDescription)
         } catch {
-            healthReporter?.recordGenerationFailure(error)
+            healthReporter?.recordGenerationFailure(error, generation: healthGeneration)
             // The coordinator only logs a failed generation, it never shows the message, so the error
             // thrown on is content-free too. Settings gets the server's words from the client itself.
             let summary = OpenAICompatibleClientError.logDescription(for: error)

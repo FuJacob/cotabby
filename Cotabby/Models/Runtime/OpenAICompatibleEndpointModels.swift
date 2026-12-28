@@ -339,8 +339,8 @@ nonisolated struct OpenAICompatibleEndpointFailure: Equatable, Sendable {
         case rejected
         /// The server could not be reached, timed out, rate-limited, or failed on its side.
         case unavailable
-        /// The test request succeeded but the model wrote nothing visible, which almost always
-        /// means it spent the whole token budget reasoning.
+        /// The test request, or several real ones in a row, succeeded but the model wrote nothing
+        /// visible, which almost always means it spent the whole token budget reasoning.
         case noVisibleText
         /// Cotabby stopped sending after the same refusal repeated (`OpenAICompatibleFailureStreak`).
         case paused

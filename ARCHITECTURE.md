@@ -343,6 +343,8 @@ text. Posting events is not treated as proof of success; the later AX snapshot i
   `OpenAICompatibleConnectionModel` holds the model catalog and separately the endpoint's health: Connect
   sends a fixed test prompt, every real generation reports its outcome, and after three identical
   refusals (`OpenAICompatibleFailureStreak`) automatic requests pause until the server, key, or model changes.
+  Outcomes carry the health generation they were sent under, so a request from before such a change is
+  ignored. An empty answer never counts as working; five in a row, or an empty test, count as failing.
 
 LlamaRuntimeCore is a nonisolated lock/condition-protected native boundary, not a Swift actor. Its
 autocomplete lock serializes cache/decode state, and its lifecycle condition prevents shutdown from

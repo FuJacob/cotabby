@@ -273,6 +273,9 @@ extension EngineAndModelPaneView {
                 endpointBaseURLDraft = nil
                 endpointAPIKeyDrafts.commit(connection.apiKey, for: provider)
                 endpointCredentialError = nil
+                // Connecting again to the same server and key changes no setting, yet must still lift a
+                // pause, even when listing models fails and the test below is skipped.
+                openAICompatibleConnectionModel.resetHealth()
                 await openAICompatibleConnectionModel.refresh(
                     configuration: connection.configuration,
                     apiKey: connection.apiKey
