@@ -1,42 +1,69 @@
 import XCTest
 @testable import Cotabby
 
-/// Pins that the Settings key field never carries one provider's key over to another provider.
+/// Pins that the Settings key field never carries one server's key, or its error, over to another.
 final class OpenAICompatibleAPIKeyDraftsTests: XCTestCase {
-    func test_aSavedKeyIsShownForItsProviderAndIsNotAnEdit() {
+    private let openAI = OpenAICompatibleAPIKeyOwner(provider: .openAI, origin: "https://api.openai.com:443")
+    private let groq = OpenAICompatibleAPIKeyOwner(provider: .groq, origin: "https://api.groq.com:443")
+    private let first = OpenAICompatibleAPIKeyOwner(provider: .custom, origin: "https://first.example.com:443")
+    private let second = OpenAICompatibleAPIKeyOwner(provider: .custom, origin: "https://second.example.com:443")
+    private let openAIKey = OpenAICompatibleSavedAPIKey(origin: "https://api.openai.com:443", key: "openai-key")
+
+    func test_aSavedKeyIsShownForItsServerAndIsNotAnEdit() {
         var drafts = OpenAICompatibleAPIKeyDrafts()
         XCTAssertTrue(drafts.needsSavedKey(for: .openAI))
-        drafts.setSavedKey("openai-key", for: .openAI)
+        drafts.setSavedKey(openAIKey, for: .openAI)
+        drafts.setSavedKey(nil, for: .groq)
 
-        XCTAssertEqual(drafts.text(for: .openAI), "openai-key")
+        XCTAssertEqual(drafts.text(for: openAI), "openai-key")
         XCTAssertFalse(drafts.needsSavedKey(for: .openAI))
-        XCTAssertEqual(drafts.text(for: .groq), "")
-        drafts.type("openai-key", for: .openAI)
-        XCTAssertNil(drafts.typedKey(for: .openAI), "The field writing its own text back changes nothing")
+        XCTAssertFalse(drafts.needsSavedKey(for: .groq), "Having no key is an answer too")
+        XCTAssertEqual(drafts.text(for: groq), "")
+        drafts.type("openai-key", for: openAI)
+        XCTAssertNil(drafts.typedKey(for: openAI), "The field writing its own text back changes nothing")
     }
 
-    func test_typedKeysStayWithTheProviderTheyWereTypedFor() {
+    func test_customServersDoNotShareSavedOrTypedKeys() {
         var drafts = OpenAICompatibleAPIKeyDrafts()
-        drafts.setSavedKey("openai-key", for: .openAI)
-        drafts.type("new-openai-key", for: .openAI)
-        drafts.type("groq-key", for: .groq)
+        drafts.setSavedKey(OpenAICompatibleSavedAPIKey(origin: "https://first.example.com:443", key: "first-key"), for: .custom)
+        XCTAssertEqual(drafts.text(for: first), "first-key")
+        XCTAssertEqual(drafts.text(for: second), "")
+        XCTAssertEqual(drafts.text(for: .init(provider: .custom, origin: nil)), "", "A half-typed address has no key")
 
-        XCTAssertEqual(drafts.typedKey(for: .groq), "groq-key")
-        XCTAssertNil(drafts.typedKey(for: .custom))
-        XCTAssertEqual(drafts.text(for: .openAI), "new-openai-key", "Comes back with its address")
+        drafts.type("second-key", for: second)
+        XCTAssertEqual(drafts.typedKey(for: second), "second-key")
+        XCTAssertNil(drafts.typedKey(for: first))
+        XCTAssertEqual(drafts.text(for: first), "first-key", "Comes back with its address")
     }
 
     func test_anEmptiedFieldIsAnEditButAnUnreadKeyIsNot() {
         var drafts = OpenAICompatibleAPIKeyDrafts()
-        XCTAssertEqual(drafts.text(for: .openAI), "")
-        XCTAssertNil(drafts.typedKey(for: .openAI), "Connect must not delete a key it could not read")
+        XCTAssertEqual(drafts.text(for: openAI), "")
+        XCTAssertNil(drafts.typedKey(for: openAI), "Connect must not delete a key it could not read")
 
-        drafts.setSavedKey("openai-key", for: .openAI)
-        drafts.type("", for: .openAI)
-        XCTAssertEqual(drafts.typedKey(for: .openAI), "")
+        drafts.setSavedKey(openAIKey, for: .openAI)
+        drafts.type("", for: openAI)
+        XCTAssertEqual(drafts.typedKey(for: openAI), "")
 
-        drafts.commit(nil, for: .openAI)
-        XCTAssertNil(drafts.typedKey(for: .openAI))
-        XCTAssertEqual(drafts.text(for: .openAI), "")
+        drafts.finishEdit(for: openAI)
+        XCTAssertNil(drafts.typedKey(for: openAI))
+        XCTAssertEqual(drafts.text(for: openAI), "")
+        XCTAssertTrue(drafts.needsSavedKey(for: .openAI), "Read again after a change")
+    }
+
+    func test_anErrorStaysBesideItsOwnServer() {
+        var drafts = OpenAICompatibleAPIKeyDrafts()
+        drafts.setSavedKey(openAIKey, for: .openAI)
+        drafts.setError("Keychain locked", for: groq)
+        XCTAssertNil(drafts.error(for: openAI), "A working provider does not show another one's error")
+        XCTAssertEqual(drafts.error(for: groq), "Keychain locked")
+        drafts.setSavedKey(nil, for: .groq)
+        XCTAssertNil(drafts.error(for: groq))
+    }
+
+    func test_savedKeyRecord_roundTripsAndNeedsAServer() {
+        XCTAssertEqual(OpenAICompatibleSavedAPIKey(record: openAIKey.record), openAIKey)
+        XCTAssertNil(OpenAICompatibleSavedAPIKey(record: "openai-key"), "A key without a server belongs to none")
+        XCTAssertNil(openAIKey.key(for: nil))
     }
 }

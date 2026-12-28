@@ -1,49 +1,67 @@
 import Foundation
 
-/// What the Settings API key field holds, kept apart for each provider.
+/// What the Settings API key field holds, and any problem with it, kept apart for each server.
 ///
 /// Why this exists as its own type: the server address and the key are edited side by side, and
 /// Connect sends one to the other. A single text draft would keep showing (and then send, and save)
-/// the previous provider's key after the address moved to a new provider. Here every key belongs to
-/// the provider the field was showing when it was read or typed, so an address change can only ever
-/// bring up the new provider's own key. Text typed for another provider is not lost; it comes back
-/// with that provider's address.
+/// the previous server's key after the address moved on. Here every key belongs to the server the
+/// field was showing when it was read or typed, so an address change can only ever bring up the new
+/// server's own key. Text typed for another server is not lost; it comes back with that address.
 ///
 /// The Engine & Model pane owns one value as view state and discards it with the pane. It never
 /// touches the Keychain: the pane reads and saves through `SuggestionSettingsModel`.
 nonisolated struct OpenAICompatibleAPIKeyDrafts: Equatable {
-    private var typed: [OpenAICompatibleProvider: String] = [:]
-    private var saved: [OpenAICompatibleProvider: String] = [:]
+    private var typed: [OpenAICompatibleAPIKeyOwner: String] = [:]
+    /// Which providers' keys were read, including the ones that turned out to have none.
+    private var readProviders: Set<OpenAICompatibleProvider> = []
+    private var saved: [OpenAICompatibleProvider: OpenAICompatibleSavedAPIKey] = [:]
+    private var errors: [OpenAICompatibleAPIKeyOwner: String] = [:]
 
-    /// What the field shows for `provider`: the user's edit if there is one, else its saved key.
-    func text(for provider: OpenAICompatibleProvider) -> String {
-        typed[provider] ?? saved[provider] ?? ""
+    /// What the field shows for `owner`: the user's edit if there is one, else its saved key.
+    func text(for owner: OpenAICompatibleAPIKeyOwner) -> String {
+        typed[owner] ?? saved[owner.provider]?.key(for: owner.origin) ?? ""
     }
 
-    /// The user's edit for `provider`, or nil when they changed nothing. An emptied field is an edit
+    /// The user's edit for `owner`, or nil when they changed nothing. An emptied field is an edit
     /// ("" removes the key), which is why nil and "" must stay distinct: a saved key that could not
     /// be read also shows as empty, and Connect must not delete that one.
-    func typedKey(for provider: OpenAICompatibleProvider) -> String? {
-        typed[provider]
+    func typedKey(for owner: OpenAICompatibleAPIKeyOwner) -> String? {
+        typed[owner]
     }
 
+    /// The last thing that went wrong with this server's key, shown only beside its own address.
+    func error(for owner: OpenAICompatibleAPIKeyOwner) -> String? {
+        errors[owner]
+    }
+
+    mutating func setError(_ message: String, for owner: OpenAICompatibleAPIKeyOwner) {
+        errors[owner] = message
+    }
+
+    /// A provider has one saved key, so it is read once and then answers for all of its servers.
     func needsSavedKey(for provider: OpenAICompatibleProvider) -> Bool {
-        saved[provider] == nil
+        !readProviders.contains(provider)
     }
 
-    mutating func setSavedKey(_ key: String?, for provider: OpenAICompatibleProvider) {
-        saved[provider] = key ?? ""
+    mutating func setSavedKey(_ key: OpenAICompatibleSavedAPIKey?, for provider: OpenAICompatibleProvider) {
+        readProviders.insert(provider)
+        saved[provider] = key
+        // Whatever failed before, the provider's key is readable now.
+        errors = errors.filter { $0.key.provider != provider }
     }
 
     /// Records an edit. SwiftUI may write a field's unchanged text back on focus; that is not one.
-    mutating func type(_ text: String, for provider: OpenAICompatibleProvider) {
-        guard text != self.text(for: provider) else { return }
-        typed[provider] = text
+    mutating func type(_ text: String, for owner: OpenAICompatibleAPIKeyOwner) {
+        guard text != self.text(for: owner) else { return }
+        typed[owner] = text
     }
 
-    /// `key` is now what the Keychain holds for `provider`, so its edit is finished.
-    mutating func commit(_ key: String?, for provider: OpenAICompatibleProvider) {
-        typed[provider] = nil
-        saved[provider] = key ?? ""
+    /// The edit for `owner` was saved or cleared. What was read before is out of date, so the caller
+    /// reads the provider's key again.
+    mutating func finishEdit(for owner: OpenAICompatibleAPIKeyOwner) {
+        typed[owner] = nil
+        errors[owner] = nil
+        readProviders.remove(owner.provider)
+        saved[owner.provider] = nil
     }
 }

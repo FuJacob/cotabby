@@ -86,8 +86,8 @@ extension EngineAndModelPaneView {
         )
     }
 
-    /// The provider of the address in the field, which is the one whose key the key field shows and
-    /// Connect saves and sends. The saved address keeps the provider it was connected with.
+    /// The provider of the address in the field. The saved address keeps the provider it was
+    /// connected with.
     var endpointFieldProvider: OpenAICompatibleProvider {
         if !endpointHasUncommittedBaseURL, !suggestionSettings.openAICompatibleServerNeedsApproval {
             return suggestionSettings.openAICompatibleProvider
@@ -95,10 +95,16 @@ extension EngineAndModelPaneView {
         return OpenAICompatibleProvider.detect(baseURLString: endpointBaseURLText)
     }
 
+    /// The server in the field, which is the one whose key the key field shows and Connect saves and
+    /// sends.
+    var endpointFieldOwner: OpenAICompatibleAPIKeyOwner {
+        SuggestionSettingsModel.apiKeyOwner(provider: endpointFieldProvider, baseURLString: endpointBaseURLText)
+    }
+
     var endpointAPIKeyBinding: Binding<String> {
         Binding(
-            get: { endpointAPIKeyDrafts.text(for: endpointFieldProvider) },
-            set: { endpointAPIKeyDrafts.type($0, for: endpointFieldProvider) }
+            get: { endpointAPIKeyDrafts.text(for: endpointFieldOwner) },
+            set: { endpointAPIKeyDrafts.type($0, for: endpointFieldOwner) }
         )
     }
 
@@ -209,56 +215,58 @@ extension EngineAndModelPaneView {
         loadEndpointAPIKey()
     }
 
-    /// Shows the saved key of the provider the address belongs to. Runs on every address edit, so it
-    /// reads the Keychain only the first time each provider comes up.
+    /// Shows the key saved for the server in the field. Runs on every address edit, so it reads the
+    /// Keychain only the first time each provider comes up.
     func loadEndpointAPIKey() {
-        let provider = endpointFieldProvider
-        guard endpointAPIKeyDrafts.needsSavedKey(for: provider) else { return }
+        let owner = endpointFieldOwner
+        guard endpointAPIKeyDrafts.needsSavedKey(for: owner.provider) else { return }
         do {
-            endpointAPIKeyDrafts.setSavedKey(try suggestionSettings.openAICompatibleAPIKey(for: provider), for: provider)
-            endpointCredentialError = nil
+            endpointAPIKeyDrafts.setSavedKey(
+                try suggestionSettings.savedOpenAICompatibleAPIKey(for: owner.provider),
+                for: owner.provider
+            )
         } catch {
-            endpointCredentialError = error.localizedDescription
+            endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
         }
     }
 
     func clearEndpointAPIKey() {
-        let provider = endpointFieldProvider
+        let owner = endpointFieldOwner
         do {
-            try suggestionSettings.saveOpenAICompatibleAPIKey(nil, for: provider)
-            endpointAPIKeyDrafts.commit(nil, for: provider)
-            endpointCredentialError = nil
+            try suggestionSettings.saveOpenAICompatibleAPIKey(nil, for: owner)
+            endpointAPIKeyDrafts.finishEdit(for: owner)
+            loadEndpointAPIKey()
         } catch {
-            endpointCredentialError = error.localizedDescription
+            endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
         }
     }
 
     /// Connect (button or Return) is the only action that changes which server receives text and
-    /// the API key. It approves the typed address's server in the Keychain, commits the address,
-    /// saves the key typed for that address's provider, and only then sends the first request, with
-    /// that provider's key and never the one shown for another provider. Pressing it is the user's
+    /// the API key. It saves the key typed for that server, approves the server in the Keychain,
+    /// commits the address, and only then sends the first request, with that server's key and never
+    /// the one shown for another server. Pressing it is the user's
     /// confirmation, including for a plain-HTTP LAN server whose warning says the key is unencrypted.
     func connectEndpoint() {
         let baseURL = endpointBaseURLText
-        let provider = endpointFieldProvider
-        let typedAPIKey = endpointAPIKeyDrafts.typedKey(for: provider)
+        let owner = endpointFieldOwner
+        let typedAPIKey = endpointAPIKeyDrafts.typedKey(for: owner)
         Task {
             do {
                 let connection = try suggestionSettings.connectOpenAICompatibleEndpoint(
                     baseURLString: baseURL,
-                    provider: provider,
+                    provider: owner.provider,
                     typedAPIKey: typedAPIKey
                 )
                 endpointBaseURLDraft = nil
-                endpointAPIKeyDrafts.commit(connection.apiKey, for: provider)
-                endpointCredentialError = nil
+                endpointAPIKeyDrafts.finishEdit(for: owner)
+                loadEndpointAPIKey()
                 await openAICompatibleConnectionModel.refresh(
                     configuration: connection.configuration,
                     apiKey: connection.apiKey
                 )
                 adoptPreferredEndpointModel()
             } catch {
-                endpointCredentialError = error.localizedDescription
+                endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
                 openAICompatibleConnectionModel.setFailure(error.localizedDescription)
             }
         }
