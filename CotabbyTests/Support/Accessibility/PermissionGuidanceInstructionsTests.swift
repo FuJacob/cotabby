@@ -66,12 +66,15 @@ final class PermissionGuidanceInstructionsTests: XCTestCase {
         }
     }
 
-    func test_newGrant_saysWhereToFindCotabbyWhenTheMenuDoesNotOfferIt() {
+    func test_newGrant_worksWhenTheMenuOrTheListIsNotAsExpected() {
         let steps = instructions(.accessibility, pane: .systemAndAppProtectionOverride)
-        guard case .addWithButton(let title, _) = steps else {
+        guard case .addWithButton(let title, let detail) = steps else {
             return XCTFail("Expected + button steps")
         }
+        // macOS may not offer Cotabby in the + menu.
         XCTAssertTrue(title.contains("find it in Applications"), title)
+        // "Not granted" does not prove that Cotabby is off the list.
+        XCTAssertTrue(detail.contains("If Cotabby is already listed there, remove it with − first"), detail)
     }
 
     func test_partialAccessibilityGrant_doesNotChangeScreenRecordingSteps() {

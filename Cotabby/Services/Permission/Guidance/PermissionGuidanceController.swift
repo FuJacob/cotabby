@@ -164,7 +164,9 @@ final class PermissionGuidanceController {
         // The user can change the grant without finishing, and that changes what to do next. Picking
         // "Choose Apps" makes "click +" a dead end, because macOS only offers the full override while
         // an app is being added; removing Cotabby afterwards makes "click +" right again. So the
-        // steps always follow the current grant, and match what a newly opened helper would say.
+        // steps always follow the current grant, and match what a newly opened helper would say. A
+        // partial grant may also stop being reported while Cotabby is still listed, so the "click +"
+        // steps say to remove it first in that case.
         let instructions = currentInstructions(for: session.permission)
         if instructions != session.overlay.instructions {
             session.overlay.updateInstructions(instructions)

@@ -119,7 +119,8 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         showHelper(grant: .chosenAppsOnly)
         XCTAssertEqual(controller.shownInstructions, steps(grant: .chosenAppsOnly))
 
-        // Cotabby is off the list now, so "Remove Cotabby" is done and adding it is what is left.
+        // Most likely Cotabby is off the list now, so adding it is what is left. The steps also cover an
+        // entry that is still there, see `test_newGrant_worksWhenTheMenuOrTheListIsNotAsExpected`.
         changeGrant(to: .notGranted)
 
         XCTAssertEqual(controller.shownInstructions, steps(grant: .notGranted))

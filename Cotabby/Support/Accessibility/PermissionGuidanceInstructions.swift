@@ -32,11 +32,13 @@ nonisolated enum PermissionGuidanceInstructions: Equatable, Sendable {
                     "Apps, macOS hides your typing from \(appName), so no suggestions appear."
             )
         case .accessibility:
-            // The + menu may not offer the app, so the title also says where else it is.
+            // The + menu may not offer the app, and "not granted" does not prove that it is off the
+            // list: reports from macOS 27.3 differ on whether a Choose Apps entry with no apps in it
+            // still reads as a partial grant. The steps cover both cases instead of assuming either.
             return .addWithButton(
                 title: "Click + and choose \(appName), or find it in Applications",
-                detail: "Do this in \(pane.title). Choose Override System Protections, not Choose Apps, then " +
-                    "click OK on each item and Allow."
+                detail: "Do this in \(pane.title). If \(appName) is already listed there, remove it with − first. " +
+                    "Choose Override System Protections, not Choose Apps, then click OK on each item and Allow."
             )
         case .screenRecording:
             return .addWithButton(
