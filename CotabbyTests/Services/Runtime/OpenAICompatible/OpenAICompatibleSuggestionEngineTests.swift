@@ -50,17 +50,18 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
         )
     }
 
-    func test_transportAndStreamErrors_surfaceAsGenerationFailed() async {
+    /// The coordinator logs this message, so it must never carry what the server wrote.
+    func test_transportAndStreamErrors_surfaceAsGenerationFailedWithoutServerText() async {
         EngineStubURLProtocol.handler = { request in
             let response = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
-            return (response, Data())
+            return (response, Data(#"{"error":"typed text"}"#.utf8))
         }
-        await assertThrows(makeEngine(), .generationFailed("The endpoint returned HTTP 500."))
+        await assertThrows(makeEngine(), .generationFailed("The server rejected the request (HTTP 500)."))
 
         EngineStubURLProtocol.handler = { request in
             Self.sse(request, "data: {\"error\":{\"message\":\"model missing\"}}\n\n")
         }
-        await assertThrows(makeEngine(), .generationFailed("The endpoint reported an error: model missing"))
+        await assertThrows(makeEngine(), .generationFailed("The endpoint reported an error in its stream."))
     }
 
     func test_prewarm_preloadsOnlyTheDefaultOllamaEndpoint() async {
