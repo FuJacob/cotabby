@@ -72,7 +72,10 @@ final class ExternalApplicationMonitor: ObservableObject {
         }
     }
 
-    deinit {
+    /// `nonisolated` because a `@MainActor` class otherwise tears down through the back-deployed
+    /// main-actor shim, which over-releases on macOS 15 and aborts the process. Same workaround as
+    /// `SystemInlinePredictionMonitor`; removing an observer is safe from any thread.
+    nonisolated deinit {
         if let activationObserver {
             notificationCenter.removeObserver(activationObserver)
         }
