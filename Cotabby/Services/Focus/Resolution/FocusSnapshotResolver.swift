@@ -73,11 +73,14 @@ struct FocusSnapshotResolver {
     /// answers no width query (Chromium contenteditables, Electron composers); see
     /// `CaretAdvanceSampler`. One sampler follows the focused field; a new field starts a new one.
     private let caretAdvanceSamples = CaretAdvanceSampleStore()
+    /// Whether each native field's zero-length caret box is a line too high, as its characters showed.
+    private let zeroLengthVerdicts: ZeroLengthCaretVerdictStore
     /// Seconds since boot, for the credential label refresh. Injected so tests can step time.
     private let uptime: () -> TimeInterval
 
     init(uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.uptime = uptime
+        zeroLengthVerdicts = ZeroLengthCaretVerdictStore(uptime: uptime)
     }
 
     /// Drops the cached static-text-run walk so the next capture pays a fresh one. Called through
@@ -234,6 +237,7 @@ struct FocusSnapshotResolver {
             primaryObservedCharWidth: resolvedCandidate.observedCharWidth,
             primaryObservedContentEdges: resolvedCandidate.observedContentEdges,
             primarySourceDetail: resolvedCandidate.caretSourceDetail,
+            primaryRoundingCorrection: resolvedCandidate.caretRoundingCorrection,
             deepResult: deepResult
         ) else {
             return FocusSnapshot(
@@ -571,7 +575,7 @@ struct FocusSnapshotResolver {
         return caretAdvanceSamples.sample(
             forKey: "\(processIdentifier):\(candidate.elementIdentifier)",
             observation: CaretAdvanceSampler.Observation(
-                caretX: caret.rect.minX,
+                caretX: caret.hostCaretX,
                 lineY: caret.rect.maxY,
                 documentCaret: candidate.documentCaretLocation ?? offset,
                 precedingText: nsText.substring(to: offset),
@@ -676,7 +680,8 @@ struct FocusSnapshotResolver {
     }
 
     /// Returns a caret-adjacent text window and rewrites `selection` into that window's coordinate
-    /// space. `NSRange` is UTF-16 based, so all slicing goes through `NSString`.
+    /// space. `NSRange` is UTF-16 based, so all slicing goes through `NSString`. The window's front
+    /// moves in steps (`FocusedInputSnapshot.capturedTextStart`) so typing does not change it.
     private func boundedContextWindow(text: String, selection: NSRange) -> (text: String, selection: NSRange) {
         let nsText = text as NSString
         guard nsText.length > 0 else {
@@ -684,7 +689,7 @@ struct FocusSnapshotResolver {
         }
 
         let (safeLocation, safeEnd) = Self.clampedSelectionBounds(selection, length: nsText.length)
-        let beforeStart = max(0, safeLocation - FocusedInputSnapshot.textWindowUTF16)
+        let beforeStart = FocusedInputSnapshot.capturedTextStart(caretOffset: safeLocation)
         let afterEnd = min(nsText.length, safeEnd + FocusedInputSnapshot.textWindowUTF16)
         let rawWindow = NSRange(location: beforeStart, length: afterEnd - beforeStart)
         let composedWindow = nsText.rangeOfComposedCharacterSequences(for: rawWindow)
@@ -1102,7 +1107,20 @@ struct FocusSnapshotResolver {
                 focusChangeSequence: focusChangeSequence,
                 supportsLineQueries: markerSelection == nil
                     && supportedParameterizedAttributes.contains(kAXLineForIndexParameterizedAttribute as String)
-                    && supportedParameterizedAttributes.contains(kAXRangeForLineParameterizedAttribute as String)
+                    && supportedParameterizedAttributes.contains(kAXRangeForLineParameterizedAttribute as String),
+                // Native fields only, and not the first time a focus session meets one: `FocusTracker`
+                // resolves a newly focused field twice in a row (see `hasMet`).
+                zeroLengthVerdicts: !WebContentFieldDetector.showsWebEngine(
+                    bundleIdentifier: bundleIdentifier,
+                    attributes: supportedAttributes,
+                    parameterizedAttributes: supportedParameterizedAttributes
+                ) && zeroLengthVerdicts.hasMet(
+                    elementKey: AXHelper.elementIdentity(for: element), focusChangeSequence: focusChangeSequence
+                ) ? zeroLengthVerdicts : nil,
+                // Judged from the attribute list already read for this element and the display cache:
+                // no extra round trip.
+                undoesChromiumRounding: WebContentFieldDetector.isChromiumElement(supportedAttributes)
+                    && AXHelper.everyDisplay(hasScale: ChromiumCaretRounding.displayScale)
             )
         }
         let caretRect = caretResult?.rect
@@ -1180,6 +1198,7 @@ struct FocusSnapshotResolver {
             observedContentEdges: observedContentEdges,
             caretSourceDetail: caretResult?.sourceDetail,
             caretAllowsDeepSearch: caretResult?.allowsDeepSearch ?? true,
+            caretRoundingCorrection: caretResult?.roundingCorrection ?? 0,
             inputFrameRect: inputFrameRect,
             elementFrameRect: elementFrameRect,
             markedTextRange: markedTextRange,
@@ -1325,15 +1344,15 @@ struct FocusSnapshotResolver {
     /// document coordinates, and their difference is the window's document origin.
     ///
     /// The hard case is a paragraph that starts before the window. Its real start is unknowable here,
-    /// and the window's own origin is not a usable stand-in: `nativeTextWindow` keeps
-    /// `FocusedInputSnapshot.textWindowUTF16` units before the caret, so the origin advances with every
-    /// character typed, and a key built from it would miss the cache on every keystroke — putting
-    /// three blocking AX calls back on the typing path. Instead the origin is bucketed by that same
-    /// window size, so the key changes at most once per window's worth of typing. Buckets cannot merge
-    /// two different such paragraphs: a caret whose paragraph start is out of view sits more than one
-    /// window past that start, which is itself past any earlier paragraph, so two such carets'
-    /// origins always differ by more than a bucket. The `p` and `u` prefixes keep the two key kinds
-    /// from ever colliding.
+    /// and the window's own origin is not a usable stand-in: `nativeTextWindow` keeps about
+    /// `FocusedInputSnapshot.textWindowUTF16` units before the caret, so the origin advances as the
+    /// user types (in steps, see `FocusedInputSnapshot.capturedTextStart`), and a key built from it
+    /// would miss the cache whenever it moved — putting three blocking AX calls back on the typing
+    /// path. Instead the origin is bucketed by the window size, so the key changes at most once per
+    /// window's worth of typing. Buckets cannot merge two different such paragraphs: a caret whose
+    /// paragraph start is out of view sits more than one window past that start, which is itself
+    /// past any earlier paragraph, so two such carets' origins always differ by more than a bucket.
+    /// The `p` and `u` prefixes keep the two key kinds from ever colliding.
     ///
     /// A caret at its paragraph's very start shares the paragraph's key. Right after Return that
     /// caret's line is still empty, so the lookup finds nothing to measure; that outcome is retried
@@ -1414,9 +1433,9 @@ struct FocusSnapshotResolver {
     /// Reads the smallest native text window the host can provide around the current selection.
     ///
     /// `AXStringForRange` is the important fast path for large Chrome and WebKit fields: instead of
-    /// pulling the whole `AXValue`, we ask for at most `FocusedInputSnapshot.textWindowUTF16` units before
-    /// and after the caret. Apps that do not expose the parameterized string API still fall back to
-    /// `AXValue`, preserving compatibility.
+    /// pulling the whole `AXValue`, we ask for the text from `FocusedInputSnapshot.capturedTextStart`
+    /// to the caret and at most `FocusedInputSnapshot.textWindowUTF16` units after it. Apps that do not
+    /// expose the parameterized string API still fall back to `AXValue`, preserving compatibility.
     private func nativeTextWindow(
         on element: AXUIElement,
         selection: NSRange,
@@ -1478,8 +1497,8 @@ struct FocusSnapshotResolver {
 
         let (safeLocation, safeEnd) = clampedSelectionBounds(selection, length: documentLength)
 
-        let beforeLength = min(safeLocation, contextWindow)
-        let beforeStart = safeLocation - beforeLength
+        let beforeStart = FocusedInputSnapshot.capturedTextStart(caretOffset: safeLocation, window: contextWindow)
+        let beforeLength = safeLocation - beforeStart
         let afterStart = safeEnd
         let afterLength = min(max(documentLength - afterStart, 0), contextWindow)
 
@@ -1704,6 +1723,8 @@ private struct AXFocusCandidate {
     let observedContentEdges: ObservedContentEdges?
     let caretSourceDetail: CaretSourceDetail?
     let caretAllowsDeepSearch: Bool
+    /// See `CaretGeometryResult.roundingCorrection`.
+    let caretRoundingCorrection: CGFloat
     let inputFrameRect: CGRect?
     /// The element's own `AXFrame` before any widening (see `FocusedInputSnapshot.elementFrameRect`).
     let elementFrameRect: CGRect?

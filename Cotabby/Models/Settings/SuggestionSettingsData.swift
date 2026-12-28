@@ -18,9 +18,15 @@ struct SuggestionGeneralSettings: Equatable {
 /// Backend selection, endpoint configuration, and power-source routing.
 struct SuggestionEngineSettings: Equatable {
     var selectedEngine: SuggestionEngineKind
+    /// The endpoint's provider. Committed together with the base URL by Connect, because it picks
+    /// which provider's API key is sent to that URL.
+    var openAICompatibleProvider: OpenAICompatibleProvider
     var openAICompatibleBaseURL: String
     var openAICompatibleModelName: String
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode
+    /// Validated extra request JSON per provider raw value (#820). Per provider so a field one
+    /// service needs (DeepSeek's `thinking`) is never sent to another.
+    var endpointExtraParametersByProvider: [String: String]
     var isPowerBasedModelSwitchingEnabled: Bool
     var batteryEngine: SuggestionEngineKind
     var batteryModelFilename: String
@@ -163,11 +169,15 @@ extension SuggestionSettingsData {
 
     var selectedEngine: SuggestionEngineKind { engine.selectedEngine }
 
+    var openAICompatibleProvider: OpenAICompatibleProvider { engine.openAICompatibleProvider }
     var openAICompatibleBaseURL: String { engine.openAICompatibleBaseURL }
 
     var openAICompatibleModelName: String { engine.openAICompatibleModelName }
 
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode { engine.openAICompatibleAPIMode }
+    var endpointExtraParametersByProvider: [String: String] {
+        engine.endpointExtraParametersByProvider
+    }
 
     var isPowerBasedModelSwitchingEnabled: Bool { engine.isPowerBasedModelSwitchingEnabled }
 
