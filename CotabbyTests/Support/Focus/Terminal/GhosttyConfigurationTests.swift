@@ -27,4 +27,22 @@ final class GhosttyConfigurationTests: XCTestCase {
         let config = GhosttyConfiguration.parse("cursor-color = #000000\n# cursor-color = #ff0000\ncursor-color = #010203")
         XCTAssertEqual(config.cursorColor, TerminalRGBColor(red: 1, green: 2, blue: 3))
     }
+
+    func testQuotedValuesAreReadWithoutTheirQuotes() {
+        let config = GhosttyConfiguration.parse("cursor-color = \"#00ff00\"\nwindow-padding-x = \"10\"")
+        XCTAssertEqual(config.cursorColor, TerminalRGBColor(red: 0, green: 255, blue: 0))
+        XCTAssertEqual(config.paddingX, 10)
+        XCTAssertEqual(GhosttyConfiguration.parse("cursor-color = \"").cursorColor, GhosttyConfiguration.defaultCursorColor)
+    }
+
+    /// Ghostty 1.3 renamed the file and loads both names, the new one last, in each folder.
+    func testBothFileNamesAreReadInGhosttysOrder() {
+        let names = GhosttyConfiguration.configFileURLs.map { url in
+            url.pathComponents.suffix(2).joined(separator: "/")
+        }
+        XCTAssertEqual(names, [
+            "ghostty/config", "ghostty/config.ghostty",
+            "com.mitchellh.ghostty/config", "com.mitchellh.ghostty/config.ghostty"
+        ])
+    }
 }

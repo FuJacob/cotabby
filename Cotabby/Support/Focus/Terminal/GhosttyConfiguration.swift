@@ -22,8 +22,7 @@ nonisolated struct GhosttyConfiguration: Equatable, Sendable {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             guard !line.hasPrefix("#"), let equals = line.firstIndex(of: "=") else { continue }
             let key = line[..<equals].trimmingCharacters(in: .whitespaces)
-            let value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
-            values[key] = value
+            values[key] = unquoted(line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces))
         }
         let color = values["cursor-color"].flatMap(TerminalRGBColor.init(hex:))
             ?? values["foreground"].flatMap(TerminalRGBColor.init(hex:))
@@ -35,15 +34,22 @@ nonisolated struct GhosttyConfiguration: Equatable, Sendable {
         return GhosttyConfiguration(cursorColor: color, paddingX: padding)
     }
 
-    /// The user's config files in the order Ghostty loads them; later files win.
+    /// Ghostty accepts a value in double quotes (`cursor-color = "#00ff00"`) and drops them.
+    private static func unquoted(_ value: String) -> String {
+        guard value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") else { return value }
+        return String(value.dropFirst().dropLast())
+    }
+
+    /// The user's config files in the order Ghostty loads them; later files win. Since 1.3 the file
+    /// is called `config.ghostty`; the older `config` is still read, before it, in both places.
     static var configFileURLs: [URL] {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let xdg = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
             ?? home.appendingPathComponent(".config")
-        return [
-            xdg.appendingPathComponent("ghostty/config"),
-            home.appendingPathComponent("Library/Application Support/com.mitchellh.ghostty/config")
-        ]
+        let applicationSupport = home.appendingPathComponent("Library/Application Support/com.mitchellh.ghostty")
+        return [xdg.appendingPathComponent("ghostty"), applicationSupport].flatMap { folder in
+            [folder.appendingPathComponent("config"), folder.appendingPathComponent("config.ghostty")]
+        }
     }
 
     static func load() -> GhosttyConfiguration {
