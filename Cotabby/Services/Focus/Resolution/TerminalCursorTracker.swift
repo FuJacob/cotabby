@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import Logging
@@ -41,6 +42,9 @@ final class TerminalCursorTracker: TerminalCursorProviding {
     /// Seconds since the user last pressed a key anywhere in the session. The tracker is only asked
     /// while a cursorless terminal is focused, so in practice that is a key typed into it.
     private let secondsSinceKeyDown: () -> TimeInterval
+    /// Whether an app holds secure event input. Ghostty turns it on while a local program waits for a
+    /// password (`macos-auto-secure-input`, on by default). A local query, no Accessibility call.
+    private let isSecureInputOn: () -> Bool
     private var fix: TerminalCursorFix?
     /// The text area `fix` and `pacing` belong to.
     private var textArea: TerminalTextArea?
@@ -59,15 +63,22 @@ final class TerminalCursorTracker: TerminalCursorProviding {
         secondsSinceKeyDown: @escaping () -> TimeInterval = {
             CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
         },
+        isSecureInputOn: @escaping () -> Bool = { IsSecureEventInputEnabled() },
         measure: @escaping Measure = { await TerminalCursorTracker.measure($0, configuration: $1) }
     ) {
         self.loadConfiguration = loadConfiguration
         self.now = now
         self.secondsSinceKeyDown = secondsSinceKeyDown
+        self.isSecureInputOn = isSecureInputOn
         self.measure = measure
     }
 
     func cursorFix(for textArea: TerminalTextArea, textLength: Int) -> TerminalCursorFix? {
+        // At a password prompt neither look at the screen nor offer a caret to complete at.
+        guard !isSecureInputOn() else {
+            fix = nil
+            return nil
+        }
         if self.textArea != textArea {
             fix = nil
             self.textArea = textArea

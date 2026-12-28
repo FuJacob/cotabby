@@ -11,6 +11,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
     private final class World {
         var now: TimeInterval = 100
         var secondsSinceKeyDown: TimeInterval = 30
+        var isSecureInputOn = false
         var measuredAreas: [TerminalTextArea] = []
     }
 
@@ -27,6 +28,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
             loadConfiguration: { GhosttyConfiguration.parse("") },
             now: { world.now },
             secondsSinceKeyDown: { world.secondsSinceKeyDown },
+            isSecureInputOn: { world.isSecureInputOn },
             measure: { textArea, _ in
                 world.measuredAreas.append(textArea)
                 return .success(TerminalCursorFix(
@@ -71,5 +73,21 @@ final class TerminalCursorTrackerTests: XCTestCase {
         XCTAssertNotNil(tracker.cursorFix(for: area("tab-1"), textLength: 10), "the same text keeps its cursor")
         XCTAssertNil(tracker.cursorFix(for: area("tab-1"), textLength: 500), "an agent printed output")
         XCTAssertEqual(world.measuredAreas.count, 1, "output alone is no reason to capture")
+    }
+
+    func test_aPasswordPromptIsNeitherCapturedNorGivenACaret() async {
+        let world = World()
+        let tracker = makeTracker(world)
+        _ = await measuredFix(tracker, area("tab-1"), textLength: 10)
+
+        world.now += 60
+        world.secondsSinceKeyDown = 0.1
+        world.isSecureInputOn = true
+        XCTAssertNil(tracker.cursorFix(for: area("tab-1"), textLength: 30))
+        XCTAssertNil(tracker.cursorFix(for: area("tab-2"), textLength: 30))
+        world.isSecureInputOn = false
+        world.secondsSinceKeyDown = 30
+        XCTAssertNil(tracker.cursorFix(for: area("tab-1"), textLength: 30), "the caret from before the prompt is gone")
+        XCTAssertEqual(world.measuredAreas.count, 1)
     }
 }
