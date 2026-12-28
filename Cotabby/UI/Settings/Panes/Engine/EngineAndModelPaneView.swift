@@ -126,12 +126,14 @@ struct EngineAndModelPaneView: View {
             let isHidden = item.hiddenExplanation(selectedEngine: suggestionSettings.selectedEngine) != nil
             hiddenSearchItem = isHidden ? item : nil
         }
-        // Extra parameters belong to the provider the pane shows. That provider can change without a
-        // tile tap here: onboarding's Connect commits another one while this window is open. A draft
-        // typed for the previous provider must not then be saved, and sent, as the new one's.
-        .onChange(of: endpointProvider) {
+        // Extra parameters belong to the server the pane shows, provider and origin. It can change
+        // without a tap here: onboarding's Connect commits another one while this window is open. A
+        // draft typed for the previous server must not then be saved, and sent, as the new one's.
+        .onChange(of: endpointFieldOwner) {
             endpointExtraParametersDraft = nil
             endpointExtraParametersError = nil
+        }
+        .onChange(of: endpointProvider) {
             endpointModelDrafts = OpenAICompatibleModelDrafts()
         }
         .onChange(of: suggestionSettings.selectedEngine) { _, engine in
