@@ -1,0 +1,197 @@
+.github/workflows/release.yml
+  s_7e9c23c5ca70ec::t_d73e8f40383573 1017
+.github/workflows/republish-pages.yml
+  s_7e9c23c5ca70ec::t_dc48d01cf31a57 111
+AGENTS.md
+  s_7e9c23c5ca70ec::t_66e29afa53a6f2 125-129
+ARCHITECTURE.md
+  s_7e9c23c5ca70ec::t_c276c75c8cb254 126-127,258-261,276-291,343-353,452-457,516-538
+CONTRIBUTING.md
+  s_7e9c23c5ca70ec::t_789403e34839f2 152-155
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_4d24ff40d454d5 17,94,114,164,191-192,227,241,290,316,335,337,339,344,392,395,402-404,406,456,462,471,522,580,599,703,768,775,842,845,847,851,885,926,938,941,999,1020,1036-1037,1128,1136,1172,1193,1209,1254,1269,1282,1346,1358,1373,1398,1420,1423,1441,1469,1486,1502,1517,1540,1559,1643,1670,1682,1704,1735,1759,1792,1835,1839,1853,1866,1919,1985,2004,2037,2058,2062,2067,2118,2401,2428,2512,2572,2649,2859,3031,3033,3111,3256-3257,3272,3274,3304-3312,3487,3499,3528-3531,3634,3903,3995,4018,4117,4119,4322-4323,4366-4369,4682-4684,4761-4762,4787,4892,4894,4914-4915,4919,4921-4924,4935,4940,5109-5111,5188-5189,5214,5319,5321,5341-5342,5346,5348-5351,5362,5367,5533-5534,5561,5598-5599,5615,5713,5730,5733,5735-5737,5746,5748,5751
+Cotabby/App/Core/AppDelegate.swift
+  s_7e9c23c5ca70ec::t_9e55a0c35678d6 21,54
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_7e9c23c5ca70ec::t_439442a25ed120 21-22,236-237,371,580-582,585-595
+Cotabby/Models/Focus/FocusModels.swift
+  s_7e9c23c5ca70ec::t_16893c571f19b3 640-648
+Cotabby/Models/Permissions/AccessibilityGrant.swift
+  s_7e9c23c5ca70ec::t_8f2039cb70521d 1-44
+Cotabby/Models/Permissions/AccessibilitySettingsPane.swift
+  s_7e9c23c5ca70ec::t_9e0b373128a469 1-50
+Cotabby/Models/Permissions/PermissionModels.swift
+  s_7e9c23c5ca70ec::t_1ad175f64e404a 12-15,21,23-26,29,98-102
+Cotabby/Models/Runtime/LlamaRuntimeModels.swift
+  s_7e9c23c5ca70ec::t_5a095a2346576e 290-292,300-301
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_7e9c23c5ca70ec::t_98f7076be831d0 257-293,296-300,305-315,325-327,330-332,341-353,355-357,360-363,372-416
+Cotabby/Models/Runtime/OpenAICompatibleProvider.swift
+  s_7e9c23c5ca70ec::t_8329a3dc0e596b 1-61
+Cotabby/Models/Settings/SuggestionSettingsData.swift
+  s_7e9c23c5ca70ec::t_842032244374b4 21-23,169
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_7e9c23c5ca70ec::t_70e7a2b32337cf 63-65,235,320,377,408,586-587,589-590,596,603-604,607,610-614,616-629,633-635,637-638,640-646,651-698,701-702,718-731,734,741-743,745-770,773-835,839-914
+Cotabby/Models/Suggestion/MenuBarStatus.swift
+  s_7e9c23c5ca70ec::t_ad9e20bf3d8c0c 1-139
+Cotabby/Services/Focus/Chromium/ChromiumAccessibilityEnabler.swift
+  s_7e9c23c5ca70ec::t_4174a3944ada0c 6-13,25-27,31-37,40,46-83,89-91,93,96-103,105-110,114-119,121,123-124,126-127,129-136,139-143,147-203
+Cotabby/Services/Focus/Chromium/ElectronBundleInspector.swift
+  s_7e9c23c5ca70ec::t_469d3b4e3ae21e 1-85
+Cotabby/Services/Focus/ExternalApplicationMonitor.swift
+  s_7e9c23c5ca70ec::t_9eecb73fe43b4e 1-102
+Cotabby/Services/Focus/FocusTracker.swift
+  s_7e9c23c5ca70ec::t_3faaf433468430 90,102,306,308,317-318
+Cotabby/Services/Permission/AccessibilityTrustReader.swift
+  s_7e9c23c5ca70ec::t_2edfe6c21b65ab 1-47
+Cotabby/Services/Permission/Guidance/PermissionGuidanceController.swift
+  s_7e9c23c5ca70ec::t_a263321c66ac6f 14,31-37,40-41,45,59,96-103,109,115,117-127,136,149,153,156-157,168-184,214-220
+Cotabby/Services/Permission/Guidance/PermissionOverlayWindowController.swift
+  s_7e9c23c5ca70ec::t_b53612a0fba5a9 6-8,17-43,49-51,54-58,61-68,77,97-100,106,133-143,151,155-180,182-183,196-200,220,234-285,296-298,302,308,316-326,364-381,384,394,429-432,436-445,447
+Cotabby/Services/Permission/PermissionManager.swift
+  s_7e9c23c5ca70ec::t_2cc0cd03df2d27 18-20,24-25,28-35,48-59,88,93-95,147-154,168-177,191-196,231-234
+Cotabby/Services/Presentation/HostZoomLadderResolver.swift
+  s_7e9c23c5ca70ec::t_7000331cb9a239 9
+Cotabby/Services/Runtime/Llama/LlamaRuntimeCore.swift
+  s_7e9c23c5ca70ec::t_e923c09e8f9b4c 264
+Cotabby/Services/Runtime/Llama/LlamaRuntimeManager.swift
+  s_7e9c23c5ca70ec::t_ec69e972cea6e4 21,23-33,39-41,81-82,91-93,148,190-192,211,218-230,235-236,240-246,266-278,284-288,315,317-319,322-324,358
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_7e9c23c5ca70ec::t_b20f46e9fa28ba 2,11-18,21-22,31,39-49,64-66,112,135-136,140,148-167,172-231,244-245,247-248,250-256,259-266,271-274,279,284-287,289,305-320,323-324,369-370,374-376,378-380,384-386,396-398,430-432,477-481,507-515,517-526,528,530-541,553-554,556-561,573-574,577-588,592-613,615-639,642,646-657,661-671
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_7e9c23c5ca70ec::t_fa404775de2c94 1-290
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleCredentialStore.swift
+  s_7e9c23c5ca70ec::t_2f9786d3667ee6 4-6,16-18,29-31,34-63,66-67,69
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngine.swift
+  s_7e9c23c5ca70ec::t_6c00aba4e032f0 12-14,21-22,27,43-50,83,96,99-113,153-158,186
+Cotabby/Support/Accessibility/PermissionGuidanceInstructions.swift
+  s_7e9c23c5ca70ec::t_31e72ce3eab788 1-63
+Cotabby/Support/Accessibility/PermissionOverlayPlacement.swift
+  s_7e9c23c5ca70ec::t_89e514b76fa6e1 1-81
+Cotabby/Support/Focus/Applications/AppSurfaceClassifier.swift
+  s_7e9c23c5ca70ec::t_b6bbf4600bf05d 77-78
+Cotabby/Support/Focus/Applications/BrowserAppDetector.swift
+  s_7e9c23c5ca70ec::t_33df37f7bb294e 16-18,42-54
+Cotabby/Support/Focus/Applications/ElectronBundleDetector.swift
+  s_7e9c23c5ca70ec::t_4ad07763678ece 1-60
+Cotabby/Support/Focus/ChromiumPrimingPolicy.swift
+  s_7e9c23c5ca70ec::t_eac8ff597e23b0 4-6,11-13,28-76,83-89,94,100-125
+Cotabby/Support/Runtime/OpenAICompatibleFailureStreak.swift
+  s_7e9c23c5ca70ec::t_11499c963e4ba0 1-53
+Cotabby/Support/Runtime/OpenAICompatibleProviderProfile.swift
+  s_7e9c23c5ca70ec::t_05833615b20d6f 1-184
+Cotabby/Support/Runtime/OpenAICompatibleRequestDialect.swift
+  s_7e9c23c5ca70ec::t_775a4343fa498d 1-164
+Cotabby/Support/Runtime/OpenAICompatibleServerError.swift
+  s_7e9c23c5ca70ec::t_8b22f337348cdb 1-125
+Cotabby/Support/Settings/OpenAICompatibleAPIKeyDrafts.swift
+  s_7e9c23c5ca70ec::t_07860ec9d1fe49 1-74
+Cotabby/Support/Settings/OpenAICompatibleOriginApprovalPolicy.swift
+  s_7e9c23c5ca70ec::t_b408f9a5bdf352 7-12,16-17,22-24,31-34,36-45,51,57-58,75-78,83,90-91,94,97-98
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_7e9c23c5ca70ec::t_057dcdc166b1d4 132,235,350-355,561,670,879-882
+Cotabby/Support/Suggestion/Request/MenuBarStatusResolver.swift
+  s_7e9c23c5ca70ec::t_b4a17b59259974 1-191
+Cotabby/Support/Suggestion/Request/SuggestionAvailabilityEvaluator.swift
+  s_7e9c23c5ca70ec::t_d590ca3976b937 44
+Cotabby/UI/MenuBar/MenuBarSections.swift
+  s_7e9c23c5ca70ec::t_9658b99e411acf 40-41,52-62
+Cotabby/UI/MenuBar/MenuBarView.swift
+  s_7e9c23c5ca70ec::t_a7d62726e843ed 311
+Cotabby/UI/Onboarding/OnboardingPermissionCard.swift
+  s_7e9c23c5ca70ec::t_74ca24b668cf54 79,95-96,130,132-133
+Cotabby/UI/Settings/Components/Structure/SettingsSearchResultRow.swift
+  s_7e9c23c5ca70ec::t_bb4eecf9ff625a 9,28
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_7e9c23c5ca70ec::t_4aa5d36305b86f 29,84-85,90-111,127-128,138,145,149-157,166-172,182-185,237,240-241,243-244,246-249,251-268,273-275,279-280,283-286,288-297,299,301-304,317-319,326-339
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_7e9c23c5ca70ec::t_8f0121061db51c 62,67-68,83
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_7e9c23c5ca70ec::t_3e046fd7c823b9 23,91
+Cotabby/UI/Settings/Panes/HomePaneView.swift
+  s_7e9c23c5ca70ec::t_4bb2a55dd123de 330-335
+Cotabby/UI/Settings/Panes/PermissionsPaneView.swift
+  s_7e9c23c5ca70ec::t_acc267a4bf946a 15,25,35,73-74,79-85,92,104
+Cotabby/UI/Settings/SettingsContainerView.swift
+  s_7e9c23c5ca70ec::t_53cc05d7a26590 102
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_7e9c23c5ca70ec::t_31dd0272cd959c 189,204-212,659-660
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorAcceptanceTests.swift
+  s_7e9c23c5ca70ec::t_f261302230417f 61
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorInputTests.swift
+  s_7e9c23c5ca70ec::t_c340c1386c6912 441
+CotabbyTests/Models/Focus/FocusTrackingModelTests.swift
+  s_7e9c23c5ca70ec::t_e346775a07458f 15,48
+CotabbyTests/Models/Permissions/AccessibilityGrantTests.swift
+  s_7e9c23c5ca70ec::t_cd41329377994c 1-35
+CotabbyTests/Models/Permissions/AccessibilitySettingsPaneTests.swift
+  s_7e9c23c5ca70ec::t_da3239471079a7 1-44
+CotabbyTests/Models/Permissions/PermissionModelsTests.swift
+  s_7e9c23c5ca70ec::t_9341c4806071bb 29-30
+CotabbyTests/Models/Runtime/RuntimeBootstrapModelActivityTests.swift
+  s_7e9c23c5ca70ec::t_3070ed85535795 74-75,94
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_7e9c23c5ca70ec::t_702f147a887bb8 349-366,373-374,376-378,380-391,393-647,649-750,999,1013-1014,1022,1027,1034-1039,1046-1049,1093,1176-1192,1754-1810,1819-1825
+CotabbyTests/Services/Focus/Chromium/ChromiumAccessibilityEnablerTests.swift
+  s_7e9c23c5ca70ec::t_a4d6b8f73d5fca 1-249
+CotabbyTests/Services/Focus/Chromium/ElectronBundleInspectorTests.swift
+  s_7e9c23c5ca70ec::t_d5d9bb171a255f 1-124
+CotabbyTests/Services/Focus/ExternalApplicationMonitorTests.swift
+  s_7e9c23c5ca70ec::t_270e68d926357a 1-123
+CotabbyTests/Services/Permission/PermissionManagerTests.swift
+  s_7e9c23c5ca70ec::t_9866653a9a90cf 1-681
+CotabbyTests/Services/Runtime/Llama/LlamaRuntimeManagerTests.swift
+  s_7e9c23c5ca70ec::t_12b7e35f7c9008 15-18,129-281
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_7e9c23c5ca70ec::t_c073b2b29b98e2 37-38,355-359,365-594,896-899,922,931-1186,1259-1267,1292-1294,1312-1315
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngineTests.swift
+  s_7e9c23c5ca70ec::t_22f05379e4ea0b 53-54,57,59,64,81-134,155-167,170-171,179-180,182,263-288
+CotabbyTests/Support/Accessibility/PermissionGuidanceInstructionsTests.swift
+  s_7e9c23c5ca70ec::t_c1b590997a9df4 1-134
+CotabbyTests/Support/Accessibility/PermissionOverlayPlacementTests.swift
+  s_7e9c23c5ca70ec::t_1373a016f4cfeb 1-106
+CotabbyTests/Support/Focus/Applications/AppSurfaceClassifierTests.swift
+  s_7e9c23c5ca70ec::t_8cc0f0c7d2f71f 26
+CotabbyTests/Support/Focus/Applications/ElectronBundleDetectorTests.swift
+  s_7e9c23c5ca70ec::t_95f8d4592926bf 1-79
+CotabbyTests/Support/Focus/ChromiumPrimingPolicyTests.swift
+  s_7e9c23c5ca70ec::t_c62e07823e0da9 8,11,19-20,25-26,30,33,39-106
+CotabbyTests/Support/Runtime/OpenAICompatibleFailureStreakTests.swift
+  s_7e9c23c5ca70ec::t_7ea4d84fbd93bf 1-44
+CotabbyTests/Support/Runtime/OpenAICompatibleProviderProfileTests.swift
+  s_7e9c23c5ca70ec::t_8035f337375bde 1-72
+CotabbyTests/Support/Runtime/OpenAICompatibleRequestDialectTests.swift
+  s_7e9c23c5ca70ec::t_5f820eef76006b 1-162
+CotabbyTests/Support/Runtime/OpenAICompatibleServerErrorTests.swift
+  s_7e9c23c5ca70ec::t_5c4d166a61640c 1-67
+CotabbyTests/Support/Settings/OpenAICompatibleAPIKeyDraftsTests.swift
+  s_7e9c23c5ca70ec::t_974418d200e786 1-83
+CotabbyTests/Support/Settings/OpenAICompatibleOriginApprovalPolicyTests.swift
+  s_7e9c23c5ca70ec::t_f781c480cbaaf6 17,21-44,47-58,60,67,78,85-87,93,97,106,110,124-133,140-141
+CotabbyTests/Support/Suggestion/Request/MenuBarStatusResolverTests.swift
+  s_7e9c23c5ca70ec::t_f907635cc502e4 1-368
+CotabbyTests/Support/Suggestion/Request/SuggestionAvailabilityEvaluatorTests.swift
+  s_7e9c23c5ca70ec::t_eb72893e644378 17
+CotabbyTests/TestSupport/GatedModelLoader.swift
+  s_7e9c23c5ca70ec::t_c83c798cbe1ff3 5-7,14-16,23-53,72,114-116,132-142
+CotabbyTests/UI/Settings/SettingsIndexTests.swift
+  s_7e9c23c5ca70ec::t_8d59aff028dc03 1,38-51
+README.md
+  s_7e9c23c5ca70ec::t_6f97e959328541 158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0fc39c30bb15aafb1a21152c935d9c7ce8bcd6fd",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
