@@ -108,13 +108,13 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
         // The last reason is not a string: ignored rather than refused as a malformed answer.
         for choice in ["", "{\"text\":\" \\n\"}", "{\"text\":\"\",\"finish_reason\":\"length\"}",
                        "{\"text\":\" \",\"finish_reason\":\"length\"}", "{\"text\":\"\",\"finish_reason\":\"stop\"}",
-                       "{\"text\":\"\",\"finish_reason\":2}"] {
+                       "{\"text\":\"\",\"finish_reason\":\"content_filter\"}", "{\"text\":\"\",\"finish_reason\":2}"] {
             EngineStubURLProtocol.handler = { request in
                 Self.sse(request, "data: {\"choices\":[\(choice)]}\n\ndata: [DONE]\n\n")
             }
             _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
         }
-        XCTAssertEqual(reporter.empties, [nil, nil, true, true, false, nil])
+        XCTAssertEqual(reporter.empties, [nil, nil, .tokenLimit, .tokenLimit, .finished, .contentFilter, nil])
         XCTAssertTrue(reporter.successes.isEmpty)
         XCTAssertEqual(reporter.failures, 0)
     }
@@ -267,7 +267,7 @@ private final class RecordingHealthReporter: OpenAICompatibleHealthReporting {
     var pausedReason: String?
     var healthGeneration: UInt64 = 0
     private(set) var successes: [String] = []
-    private(set) var empties: [Bool?] = []
+    private(set) var empties: [OpenAICompatibleStopReason?] = []
     private(set) var failures = 0
     private(set) var generations: [UInt64] = []
 
@@ -277,8 +277,8 @@ private final class RecordingHealthReporter: OpenAICompatibleHealthReporting {
         successes.append(model)
         generations.append(generation)
     }
-    func recordEmptyGeneration(model: String, reachedTokenLimit: Bool?, generation: UInt64) {
-        empties.append(reachedTokenLimit)
+    func recordEmptyGeneration(model: String, stopReason: OpenAICompatibleStopReason?, generation: UInt64) {
+        empties.append(stopReason)
         generations.append(generation)
     }
     func recordGenerationFailure(_ error: Error, generation: UInt64) {
