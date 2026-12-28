@@ -162,7 +162,8 @@ final class CotabbyAppEnvironment {
             runtimeModel: runtimeModel,
             modelDownloadManager: modelDownloadManager,
             suggestionSettings: suggestionSettings,
-            foundationModelAvailabilityService: foundationModelAvailabilityService
+            foundationModelAvailabilityService: foundationModelAvailabilityService,
+            openAICompatibleConnectionModel: openAICompatibleConnectionModel
         )
         let huggingFaceSearchService = HuggingFaceSearchService()
         let performanceMetricsStore = PerformanceMetricsStore()
@@ -550,6 +551,11 @@ final class CotabbyAppEnvironment {
                 guard engine == .openAICompatible, let self else { return }
                 Task { [weak self] in
                     guard let self else { return }
+                    // A refresh already running is for the current server (any server change
+                    // invalidates first), usually a Connect from Settings or onboarding. Starting
+                    // another would supersede it, and the Connect would then skip choosing a model
+                    // and the test, leaving "Connected" with nothing to suggest with.
+                    guard self.openAICompatibleConnectionModel.state != .connecting else { return }
                     do {
                         let configuration = try self.suggestionSettings.openAICompatibleApprovedConfiguration
                         let apiKey = try self.suggestionSettings.openAICompatibleAPIKey()
@@ -587,7 +593,10 @@ final class CotabbyAppEnvironment {
         // longer holds, and a pause after repeated refusals must lift so the new choice gets a try.
         Publishers.Merge(
             suggestionSettings.$openAICompatibleModelName.dropFirst().removeDuplicates().map { _ in () },
-            suggestionSettings.$openAICompatibleAPIMode.dropFirst().removeDuplicates().map { _ in () }
+            Publishers.Merge(
+                suggestionSettings.$openAICompatibleAPIMode.dropFirst().removeDuplicates().map { _ in () },
+                suggestionSettings.connectedExtraParametersChanges
+            )
         )
         .sink { [weak self] _ in
             self?.openAICompatibleConnectionModel.resetHealth()

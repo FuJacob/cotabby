@@ -194,7 +194,10 @@ final class OpenAICompatibleAPIClient {
                 return output
             } catch OpenAICompatibleClientError.server(let rejection) {
                 guard attempt < Self.maximumAttempts,
-                      let adjusted = dialect.adjusted(after: rejection),
+                      let adjusted = dialect.adjusted(
+                          after: rejection,
+                          userFields: configuration.extraParameters.fieldNames
+                      ),
                       triedDialects.insert(adjusted).inserted else {
                     // The backend behind this address may have changed since the format was learned,
                     // and may refuse it in words Cotabby does not recognize. Starting the next
@@ -237,13 +240,14 @@ final class OpenAICompatibleAPIClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         applyHeaders(to: &request, apiKey: apiKey)
-        request.httpBody = try requestBody(
+        let body = try requestBody(
             mode: configuration.apiMode,
             model: configuration.modelName,
             prompt: prompt,
             options: options,
             dialect: dialect
         )
+        request.httpBody = try configuration.extraParameters.merged(into: body)
         return request
     }
 
