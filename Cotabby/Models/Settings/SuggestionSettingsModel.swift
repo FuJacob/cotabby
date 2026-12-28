@@ -821,6 +821,23 @@ final class SuggestionSettingsModel: ObservableObject {
         )
     }
 
+    /// The saved server, for telling whether an address on screen is another one.
+    var openAICompatibleServerOwner: OpenAICompatibleAPIKeyOwner {
+        Self.apiKeyOwner(provider: openAICompatibleProvider, baseURLString: openAICompatibleBaseURL)
+    }
+
+    /// Connect switched to another server: a model name saved for the previous one means nothing there.
+    /// Clearing it at the switch is what lets everything else trust a saved name as the user's for the
+    /// connected server: never replace it, and fill in an empty one. The power profiles hold names for
+    /// the endpoint too, and would bring the old one back. They go first, because observers of a
+    /// `@Published` value run before it changes and may still write a profile's old name.
+    func forgetOpenAICompatibleModelNames() {
+        for source in PowerSource.allCases {
+            setPowerProfileEndpointModelName("", for: source)
+        }
+        setOpenAICompatibleModelName("")
+    }
+
     /// Saves a key for exactly the server in `owner`; nil or blank clears that server's key and leaves
     /// a key saved for another one alone. Returns the key as saved.
     @discardableResult

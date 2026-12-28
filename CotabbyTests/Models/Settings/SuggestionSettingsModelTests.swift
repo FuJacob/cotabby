@@ -497,30 +497,24 @@ final class SuggestionSettingsModelTests: XCTestCase {
         }
     }
 
-    func test_extraParameters_savedPerProviderAreBoundToTheConnectedServer() throws {
+    func test_extraParameters_savedForAProviderAloneAreDropped() throws {
         defaults.set("custom", forKey: "cotabbyOpenAICompatibleProvider")
         defaults.set("https://first.example.com/v1", forKey: "cotabbyOpenAICompatibleBaseURL")
-        defaults.set(["custom": #"{"token": "secret"}"#, "deepSeek": #"{"top_k": 1}"#],
+        let key = try XCTUnwrap(
+            OpenAICompatibleExtraParameters.storageKey(for: owner(.custom, "https://second.example.com/v1"))
+        )
+        defaults.set(["custom": #"{"token": "secret"}"#, key: #"{"top_k": 1}"#],
                      forKey: "cotabbyOpenAICompatibleExtraParameters")
-        let credentials = InMemoryOpenAICompatibleCredentialStore()
-        func load() -> SuggestionSettingsModel {
-            SuggestionSettingsModel(configuration: .standard, userDefaults: defaults, endpointCredentialStore: credentials)
-        }
 
-        let upgraded = load()
-        XCTAssertEqual(try upgraded.openAICompatibleConfiguration.extraParameters.fieldNames, ["token"])
-        XCTAssertEqual(
-            upgraded.openAICompatibleExtraParameters(for: owner(.deepSeek)), "", "Nothing says which address it was for"
+        let model = SuggestionSettingsModel(
+            configuration: .standard,
+            userDefaults: defaults,
+            endpointCredentialStore: InMemoryOpenAICompatibleCredentialStore()
         )
-        try upgraded.approveOpenAICompatibleEndpoint(baseURLString: "https://second.example.com/v1", provider: .custom)
-
-        // A relaunch must not bind the old entry again, to the new server.
-        let relaunched = load()
-        XCTAssertTrue(try relaunched.openAICompatibleConfiguration.extraParameters.isEmpty)
-        XCTAssertEqual(
-            relaunched.openAICompatibleExtraParameters(for: owner(.custom, "https://first.example.com/v1")),
-            #"{"token": "secret"}"#
+        XCTAssertTrue(
+            try model.openAICompatibleConfiguration.extraParameters.isEmpty, "Nothing says which server it was for"
         )
+        XCTAssertEqual(model.endpointExtraParametersByServer, [key: #"{"top_k": 1}"#])
     }
 
     /// A server for extra parameters: `baseURL`, or the provider's own address.
@@ -533,7 +527,8 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     func test_extraParameters_editedOutsideSettingsAreDroppedWhenInvalid() {
         let deepSeek = OpenAICompatibleExtraParameters.storageKey(for: owner(.deepSeek)) ?? ""
-        defaults.set([deepSeek: #"{"model": "other"}"#, "ollama": #"{"keep_alive": -1}"#],
+        let ollama = OpenAICompatibleExtraParameters.storageKey(for: owner(.ollama)) ?? ""
+        defaults.set([deepSeek: #"{"model": "other"}"#, ollama: #"{"keep_alive": -1}"#],
                      forKey: "cotabbyOpenAICompatibleExtraParameters")
         let model = SuggestionSettingsModel(
             configuration: .standard,

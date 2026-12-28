@@ -10,9 +10,10 @@ import SwiftUI
 ///
 /// State ownership: `SuggestionSettingsModel` owns the saved provider, address, model, and keys;
 /// `OpenAICompatibleConnectionModel` owns the catalog and health. This view only holds drafts
-/// (provider, address, key) that Connect commits together, so browsing providers never changes
-/// where text or a key is sent. Members are internal because Swift extensions in separate files
-/// cannot share lexical `private` access; the owning view itself remains module-internal.
+/// (provider, address, key, model, format) that Connect commits together, so browsing providers never
+/// changes where text or a key is sent, or which model the server in use is asked for. Members are
+/// internal because Swift extensions in separate files cannot share lexical `private` access; the
+/// owning view itself remains module-internal.
 extension EngineAndModelPaneView {
     // MARK: - Sections
 
@@ -108,7 +109,7 @@ extension EngineAndModelPaneView {
         LabeledContent {
             HStack(spacing: 8) {
                 TextField(
-                    "",
+                    "Server address",
                     text: endpointBaseURLBinding,
                     prompt: Text(endpointProfile.defaultBaseURL ?? "https://models.example.com/v1")
                 )
@@ -132,7 +133,7 @@ extension EngineAndModelPaneView {
     private var endpointAPIKeyRow: some View {
         LabeledContent {
             HStack(spacing: 8) {
-                SecureField("", text: endpointAPIKeyBinding, prompt: Text(endpointAPIKeyPrompt))
+                SecureField("API key", text: endpointAPIKeyBinding, prompt: Text(endpointAPIKeyPrompt))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .frame(minWidth: 200, idealWidth: 260, maxWidth: 300)
@@ -144,7 +145,7 @@ extension EngineAndModelPaneView {
             }
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(endpointProfile.requiresAPIKey ? "API key" : "API key (optional)")
+                Text(endpointProfile.requiresAPIKey(at: endpointBaseURLText) ? "API key" : "API key (optional)")
                 HStack(spacing: 4) {
                     Text("Saved in your Keychain for \(endpointProfile.displayName) only.")
                     if let keyPage = endpointProfile.apiKeyPageURL {
@@ -165,9 +166,7 @@ extension EngineAndModelPaneView {
                 Menu {
                     endpointModelMenuContent
                 } label: {
-                    Text(suggestionSettings.openAICompatibleModelName.isEmpty
-                        ? "Choose a model"
-                        : suggestionSettings.openAICompatibleModelName)
+                    Text(endpointModelName.isEmpty ? "Choose a model" : endpointModelName)
                 }
                 .fixedSize()
                 .accessibilityLabel("Model")
@@ -177,8 +176,8 @@ extension EngineAndModelPaneView {
 
             if endpointShowsManualModelField {
                 TextField(
-                    "",
-                    text: suggestionSettings.binding(\.openAICompatibleModelName) { $0.setOpenAICompatibleModelName($1) },
+                    "Model ID",
+                    text: endpointModelNameBinding,
                     prompt: Text("Model ID, for example qwen3.5:2b")
                 )
                 .labelsHidden()
@@ -200,26 +199,26 @@ extension EngineAndModelPaneView {
         if !choices.recommended.isEmpty {
             Section("Recommended") {
                 ForEach(choices.recommended, id: \.self) { model in
-                    Button(model) { suggestionSettings.setOpenAICompatibleModelName(model) }
+                    Button(model) { pickEndpointModel(model) }
                 }
             }
         }
         if !choices.others.isEmpty {
             Section(choices.recommended.isEmpty ? "Models on this server" : "Other models") {
                 ForEach(choices.others, id: \.self) { model in
-                    Button(model) { suggestionSettings.setOpenAICompatibleModelName(model) }
+                    Button(model) { pickEndpointModel(model) }
                 }
             }
         }
         if !choices.reasoningOnly.isEmpty {
             Section("Can't turn off reasoning") {
                 ForEach(choices.reasoningOnly, id: \.self) { model in
-                    Button(model) { suggestionSettings.setOpenAICompatibleModelName(model) }
+                    Button(model) { pickEndpointModel(model) }
                 }
             }
         }
         Divider()
-        Button("Enter a Model ID…") { endpointEntersModelManually = true }
+        Button("Enter a Model ID…") { endpointModelDrafts.openManualEntry() }
     }
 
     // MARK: - Advanced
@@ -228,10 +227,13 @@ extension EngineAndModelPaneView {
     /// Save once it validates; the saved value is what requests use, never the draft.
     private var endpointExtraParametersRow: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // The field's own title is its VoiceOver name (`labelsHidden` only hides it on screen), so
+            // the visible caption is hidden from VoiceOver rather than read twice.
             Text("Extra request parameters")
+                .accessibilityHidden(true)
             HStack(alignment: .top, spacing: 8) {
                 TextField(
-                    "",
+                    "Extra request parameters",
                     text: endpointExtraParametersBinding,
                     prompt: Text(#"{"thinking": {"type": "disabled"}}"#),
                     axis: .vertical
@@ -257,9 +259,7 @@ extension EngineAndModelPaneView {
 
     private var endpointAPIFormatRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Picker("API format", selection: suggestionSettings.binding(\.openAICompatibleAPIMode) {
-                $0.setOpenAICompatibleAPIMode($1)
-            }) {
+            Picker("API format", selection: endpointAPIModeBinding) {
                 Text("Chat (recommended)").tag(OpenAICompatibleAPIMode.chatCompletions)
                 Text("Text completions").tag(OpenAICompatibleAPIMode.completions)
             }

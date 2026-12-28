@@ -83,10 +83,14 @@ extension EngineAndModelPaneView {
         endpointBaseURLDraft != nil || endpointProviderDraft != nil
     }
 
-    /// Where typed text goes for the address Connect would use (`OpenAICompatiblePrivacyNote`, the
-    /// same wording onboarding shows).
+    /// Where typed text goes, now and for the address Connect would use (`OpenAICompatiblePrivacyNote`,
+    /// the same wording onboarding shows).
     var endpointPrivacy: OpenAICompatiblePrivacyNote {
-        OpenAICompatiblePrivacyNote(baseURLString: endpointBaseURLText, provider: endpointProvider)
+        OpenAICompatiblePrivacyNote(
+            baseURLString: endpointBaseURLText,
+            provider: endpointProvider,
+            serverInUse: endpointConnector.serverInUse
+        )
     }
 
     /// The Connect sequence shared with onboarding. Built per use: it holds only the two long-lived
@@ -102,12 +106,13 @@ extension EngineAndModelPaneView {
         )
     }
 
-    /// Once connected and unchanged, the main action re-runs the check instead of reconnecting.
+    /// Once connected and unchanged, the main action re-runs the check instead of reconnecting. An
+    /// edited key is a change: pressing the button saves it.
     var endpointShowsTestAgain: Bool {
         guard !endpointHasUncommittedChanges, case .ready = openAICompatibleConnectionModel.state else {
             return false
         }
-        return true
+        return !endpointAPIKeyDrafts.hasUnsavedEdit(for: endpointFieldOwner)
     }
 
     var endpointIsBusy: Bool {
@@ -124,12 +129,56 @@ extension EngineAndModelPaneView {
         endpointHasUncommittedChanges ? [] : openAICompatibleConnectionModel.models
     }
 
+    /// The model for the server on screen: the pick waiting for Connect, or the saved one.
+    var endpointModelName: String {
+        endpointModelDrafts.shownModel(
+            saved: suggestionSettings.openAICompatibleModelName,
+            isSavedServer: endpointFieldOwner == suggestionSettings.openAICompatibleServerOwner
+        )
+    }
+
+    func pickEndpointModel(_ model: String) {
+        if let model = endpointModelDrafts.pickModel(model, isDrafting: endpointHasUncommittedChanges) {
+            suggestionSettings.setOpenAICompatibleModelName(model)
+        }
+    }
+
+    var endpointModelNameBinding: Binding<String> {
+        Binding(
+            get: { endpointModelName },
+            set: { text in
+                // SwiftUI may write a field's unchanged text back on focus; that is not a pick.
+                guard text != endpointModelName else { return }
+                if let text = endpointModelDrafts.typeModel(text, isDrafting: endpointHasUncommittedChanges) {
+                    suggestionSettings.setOpenAICompatibleModelName(text)
+                }
+            }
+        )
+    }
+
+    var endpointAPIModeBinding: Binding<OpenAICompatibleAPIMode> {
+        Binding(
+            get: {
+                endpointModelDrafts.shownAPIMode(automatic: endpointProfile.automaticAPIMode(
+                    saved: suggestionSettings.openAICompatibleAPIMode,
+                    changesServer: endpointFieldOwner != suggestionSettings.openAICompatibleServerOwner,
+                    address: endpointBaseURLText
+                ))
+            },
+            set: { mode in
+                if let mode = endpointModelDrafts.pickAPIMode(mode, isDrafting: endpointHasUncommittedChanges) {
+                    suggestionSettings.setOpenAICompatibleAPIMode(mode)
+                }
+            }
+        )
+    }
+
     var endpointShowsManualModelField: Bool {
-        endpointEntersModelManually
+        endpointModelDrafts.entersModelManually
             || endpointCatalog.isEmpty
-            || !endpointCatalog.contains { $0.id == suggestionSettings.openAICompatibleModelName }
-                && !suggestionSettings.openAICompatibleModelName.isEmpty
-                && !endpointProfile.recommendedModels.contains(suggestionSettings.openAICompatibleModelName)
+            || !endpointCatalog.contains { $0.id == endpointModelName }
+                && !endpointModelName.isEmpty
+                && !endpointProfile.recommendedModels.contains(endpointModelName)
     }
 
     /// The model menu's sections (`OpenAICompatibleModelChoices`, shared with onboarding).
@@ -141,7 +190,7 @@ extension EngineAndModelPaneView {
     }
 
     var endpointModelGuidanceText: (text: String, isWarning: Bool)? {
-        let model = suggestionSettings.openAICompatibleModelName
+        let model = endpointModelName
         guard !model.isEmpty else { return nil }
         switch endpointProfile.guidance(forModel: model) {
         case .recommended:
@@ -153,6 +202,8 @@ extension EngineAndModelPaneView {
                 true
             )
         case .notTextGeneration:
+            // The name is only a hint; a model that just wrote text generates text.
+            guard !openAICompatibleConnectionModel.health.provesTextGeneration(by: model) else { return nil }
             return ("This model doesn't generate text. Choose a chat model.", true)
         case .unknown:
             return nil
@@ -160,7 +211,8 @@ extension EngineAndModelPaneView {
     }
 
     /// Search can land on a control inside the closed Advanced group, which would otherwise scroll to
-    /// nothing. The scaffold repeats its scroll after layout, so opening here is early enough.
+    /// nothing. The scaffold scrolls only after a short wait, so opening here is early enough, whether
+    /// the pane just appeared or was already open.
     func openAdvancedIfNeeded(for item: SettingsItem?) {
         switch item {
         case .endpointAPIMode, .endpointExtraParameters:
@@ -180,7 +232,8 @@ extension EngineAndModelPaneView {
     }
 
     var endpointAPIFormatIsUnsupported: Bool {
-        suggestionSettings.openAICompatibleAPIMode == .completions && !endpointProfile.supportsTextCompletions
+        endpointAPIModeBinding.wrappedValue == .completions
+            && !endpointProfile.supportsTextCompletions(at: endpointBaseURLText)
     }
 
     var endpointAPIFormatCaption: String {
@@ -195,6 +248,8 @@ extension EngineAndModelPaneView {
             get: { endpointBaseURLText },
             set: { value in
                 endpointBaseURLDraft = value == suggestionSettings.openAICompatibleBaseURL ? nil : value
+                // Back on the server in use: picks made for the other address no longer have a Connect.
+                if !endpointHasUncommittedChanges { endpointModelDrafts = OpenAICompatibleModelDrafts() }
                 endpointAPIKeyDrafts.discardUnaddressedEdits()
                 loadEndpointAPIKey()
             }
@@ -301,20 +356,26 @@ extension EngineAndModelPaneView {
         // key that could not be read before gets another try.
         endpointAPIKeyDrafts.forgetSavedKey(for: owner.provider)
         loadEndpointAPIKey()
-        if let problem = endpointProfile.apiKeyProblem(endpointAPIKeyDrafts.knownKey(for: owner)) {
+        if let problem = endpointProfile.apiKeyProblem(
+            endpointAPIKeyDrafts.knownKey(for: owner),
+            address: baseURL
+        ) {
             endpointAPIKeyDrafts.setError(problem, for: owner)
             return
         }
         let typedAPIKey = endpointAPIKeyDrafts.typedKey(for: owner)
+        let choice = endpointModelDrafts.choice
         Task {
             do {
                 try await endpointConnector.connect(
                     baseURLString: baseURL,
                     provider: owner.provider,
-                    typedAPIKey: typedAPIKey
+                    typedAPIKey: typedAPIKey,
+                    choice: choice
                 ) {
                     endpointBaseURLDraft = nil
                     endpointProviderDraft = nil
+                    endpointModelDrafts.finishConnect()
                     endpointAPIKeyDrafts.finishEdit(for: owner)
                     loadEndpointAPIKey()
                 }

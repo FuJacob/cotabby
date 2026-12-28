@@ -6,38 +6,79 @@ import Foundation
 /// means the two surfaces cannot describe the same server differently, and every case is tested
 /// without rendering a view. Neither type imports SwiftUI: views map `tone` to a color themselves.
 
-/// Where typed text goes for the address Connect would use, said before the user presses it.
+/// The server suggestions are sent to. Built on demand by
+/// `OpenAICompatibleEndpointConnector.serverInUse`; nil there means no typed text goes to any server.
+nonisolated struct OpenAICompatibleServerInUse: Equatable, Sendable {
+    let baseURLString: String
+    let provider: OpenAICompatibleProvider
+    /// False while another engine generates and only a power profile leads here. Plugging in or
+    /// unplugging then starts sending text without another click, so notes must mention it, but must
+    /// not say it is happening now.
+    let receivesTextNow: Bool
+}
+
+/// Where typed text goes for the address on screen, said before the user presses Connect.
 ///
 /// Read from the address's host scope rather than from the provider, so a "local" provider pointed
 /// at another machine is described as one. That makes this note the disclosure the approval rule
-/// (#921) relies on: the user sees the destination, then Connect is their consent. Created on demand
+/// (#921) relies on: the user sees the destination, then Connect is their consent. The address may be
+/// one the user is only looking at while another server still receives their text, so the note must be
+/// true for both: it never says "nothing leaves your device" while something does. Created on demand
 /// by whichever view shows it; nothing owns it. Main-actor isolated (the module default) because it
 /// reads `OpenAICompatibleProvider.profile`, which is.
 struct OpenAICompatiblePrivacyNote: Equatable {
     let text: String
-    /// True only for a loopback server, where nothing leaves the Mac. Views pick a lock or a globe.
+    /// True only when nothing leaves the Mac, now or after Connect. Views pick a lock or a globe.
     let isLocal: Bool
 
-    init(baseURLString: String, provider: OpenAICompatibleProvider) {
-        // Model and route do not affect where the request goes, so placeholders keep this a pure
-        // question about the address.
-        let configuration = try? OpenAICompatibleEndpointConfiguration(
+    init(baseURLString: String, provider: OpenAICompatibleProvider, serverInUse: OpenAICompatibleServerInUse?) {
+        let shown = Self.configuration(baseURLString)
+        let inUse = serverInUse.flatMap { Self.configuration($0.baseURLString) }
+        let shownOrigin = shown.flatMap { OpenAICompatibleEndpointOrigin(url: $0.baseURL) }
+        let isInUse = shownOrigin != nil && shownOrigin == inUse.flatMap { OpenAICompatibleEndpointOrigin(url: $0.baseURL) }
+
+        // Named only when it is another server, and one off this Mac: that text is leaving the device
+        // whatever the address on screen says.
+        var stillReceiving: String?
+        if let serverInUse, let inUse, !isInUse, inUse.hostScope != .loopback {
+            let host = inUse.baseURL.host
+            stillReceiving = serverInUse.provider == .custom
+                ? host ?? "the current server"
+                : Self.destinationName(host: host, provider: serverInUse.provider)
+        }
+
+        isLocal = shown?.hostScope == .loopback && stillReceiving == nil
+        let note: String
+        switch shown?.hostScope {
+        case .loopback:
+            note = stillReceiving == nil
+                ? "Runs on this Mac. Nothing you type leaves your device."
+                : "Runs on this Mac, so nothing you type will leave your device once you connect."
+        case .publicInternet:
+            let destination = Self.destinationName(host: shown?.baseURL.host, provider: provider)
+            note = isInUse && serverInUse?.receivesTextNow == true
+                ? "What you type, and any context you've turned on, is sent to \(destination)."
+                : "When you use this server, what you type, and any context you've turned on, is sent to \(destination)."
+        case .localNetwork:
+            note = shown?.privacyWarning ?? ""
+        case nil:
+            note = "Enter a server address to see where your text would go."
+        }
+        text = stillReceiving.map { server in
+            serverInUse?.receivesTextNow == true
+                ? "\(note) Until then, what you type still goes to \(server)."
+                : "\(note) Until then, what you type goes to \(server) whenever a power profile switches to it."
+        } ?? note
+    }
+
+    /// Model and route do not affect where a request goes, so placeholders keep this a pure question
+    /// about the address.
+    private static func configuration(_ baseURLString: String) -> OpenAICompatibleEndpointConfiguration? {
+        try? OpenAICompatibleEndpointConfiguration(
             baseURLString: baseURLString,
             modelName: "",
             apiMode: .chatCompletions
         )
-        isLocal = configuration?.hostScope == .loopback
-        switch configuration?.hostScope {
-        case .loopback:
-            text = "Runs on this Mac. Nothing you type leaves your device."
-        case .publicInternet:
-            let destination = Self.destinationName(host: configuration?.baseURL.host, provider: provider)
-            text = "What you type, and any context you've turned on, is sent to \(destination)."
-        case .localNetwork:
-            text = configuration?.privacyWarning ?? ""
-        case nil:
-            text = "Enter a server address to see where your text would go."
-        }
     }
 
     /// Who receives the text. The provider's name only when the address is the provider's own host: a
@@ -106,6 +147,32 @@ struct OpenAICompatibleConnectionStatus: Equatable {
             symbolName = "checkmark.circle.fill"
             tone = .success
         }
+    }
+}
+
+nonisolated extension OpenAICompatibleEndpointHealth {
+    /// Whether this model just wrote text. That settles what its name can only hint at, so it
+    /// overrides `OpenAICompatibleModelGuidance.notTextGeneration`.
+    func provesTextGeneration(by modelName: String) -> Bool {
+        guard case .working(let model, _) = self else { return false }
+        return model == modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// One heading of provider tiles.
+///
+/// Custom gets a heading of its own: Cotabby cannot know where it runs, and listing it under Cloud
+/// told users of a server on their own Mac or network that their text goes to the internet.
+struct OpenAICompatibleProviderGroup: Equatable {
+    let title: String
+    let providers: [OpenAICompatibleProvider]
+
+    static let all: [OpenAICompatibleProviderGroup] = [
+        group("On this Mac", .thisMac), group("Cloud", .cloud), group("Other", .userDefined)
+    ]
+
+    private static func group(_ title: String, _ location: OpenAICompatibleProviderLocation) -> Self {
+        Self(title: title, providers: OpenAICompatibleProvider.allCases.filter { $0.profile.location == location })
     }
 }
 

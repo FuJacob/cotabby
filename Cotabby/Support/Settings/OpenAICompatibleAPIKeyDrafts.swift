@@ -35,6 +35,13 @@ nonisolated struct OpenAICompatibleAPIKeyDrafts: Equatable {
         typed[owner]
     }
 
+    /// Whether Connect would change the saved key, so the button must not read "Test Again". Text
+    /// typed back to what is saved is no change.
+    func hasUnsavedEdit(for owner: OpenAICompatibleAPIKeyOwner) -> Bool {
+        guard let typed = typed[owner] else { return false }
+        return typed != saved[owner.provider]?.key(for: owner.origin) ?? ""
+    }
+
     /// The last thing that went wrong with this server's key, shown only beside its own address.
     func error(for owner: OpenAICompatibleAPIKeyOwner) -> String? {
         errors[owner]

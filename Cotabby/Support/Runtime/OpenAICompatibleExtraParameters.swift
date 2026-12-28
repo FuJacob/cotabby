@@ -93,10 +93,12 @@ nonisolated struct OpenAICompatibleExtraParameters: Hashable, Sendable {
 
     /// Legacy completions servers answer `echo: true` with the prompt first, which spends the output
     /// budget and makes a connection test look successful on text the model never wrote. Switched off
-    /// explicitly it only restates the default, so `false` and `null` are accepted.
+    /// explicitly it only restates the default, so `false` and `null` are accepted. A numeric 0 is not:
+    /// it would be sent as a number, and `as? Bool` alone would let it through.
     private static func echoesPrompt(_ object: [String: Any]) -> Bool {
         guard let echo = object["echo"], !(echo is NSNull) else { return false }
-        return (echo as? Bool) != false
+        let isBoolean = CFGetTypeID(echo as CFTypeRef) == CFBooleanGetTypeID()
+        return !isBoolean || (echo as? Bool) != false
     }
 
     private var decodedObject: [String: Any]? {
@@ -113,7 +115,6 @@ nonisolated struct OpenAICompatibleExtraParameters: Hashable, Sendable {
 /// Unlike a key, each server keeps its own entry, so returning to one brings its fields back.
 nonisolated extension OpenAICompatibleExtraParameters {
     /// The dictionary key for a server's entry, or nil while the address is not one Cotabby would call.
-    /// Neither part can contain a space, so it can never equal an old provider-only key.
     static func storageKey(for owner: OpenAICompatibleAPIKeyOwner) -> String? {
         owner.origin.map { "\(owner.provider.rawValue) \($0)" }
     }
@@ -121,18 +122,10 @@ nonisolated extension OpenAICompatibleExtraParameters {
     /// The usable saved entries, keyed by server. Text that no longer validates is dropped rather than
     /// sent.
     ///
-    /// Entries saved before they were bound to a server name only a provider. The connected provider's
-    /// was being sent to the connected server, so it stays there. For any other provider nothing says
-    /// which address it was meant for, so it is dropped instead of guessing where a secret may go.
-    static func restoredEntries(
-        from saved: [String: String],
-        connected: OpenAICompatibleAPIKeyOwner
-    ) -> [String: String] {
-        let valid = saved.filter { (try? OpenAICompatibleExtraParameters(text: $0.value)) != nil }
-        var entries = valid.filter { $0.key.contains(" ") }
-        if let key = storageKey(for: connected), entries[key] == nil {
-            entries[key] = valid[connected.provider.rawValue]
-        }
-        return entries
+    /// Unreleased builds saved entries under a provider alone, a key without the space `storageKey`
+    /// puts in. Nothing records which server those were meant for, so they are dropped instead of
+    /// guessing where a secret may go.
+    static func restoredEntries(from saved: [String: String]) -> [String: String] {
+        saved.filter { $0.key.contains(" ") && (try? OpenAICompatibleExtraParameters(text: $0.value)) != nil }
     }
 }
