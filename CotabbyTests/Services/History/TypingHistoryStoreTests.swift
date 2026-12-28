@@ -305,6 +305,113 @@ final class TypingHistoryStoreTests: XCTestCase {
         XCTAssertNil(store.phraseContinuation(for: request, engine: .appleIntelligence))
     }
 
+    // MARK: - Removed writing leaves search
+
+    /// A store whose first full build has landed with sign-offs in it, and three notes patched in
+    /// over that build. The sign-offs are dated later than the notes, so a full history drops the
+    /// notes first. `rebuildDebounce` is far longer than a test, so only a patch or a build the
+    /// store starts at once can change what search answers.
+    private func makeStoreOfferingThreeNotes(
+        vault: TypingHistoryVault? = nil,
+        saveDelayNanoseconds: UInt64 = 600_000_000_000,
+        recordCapacity: Int = TypingHistoryStore.maximumRecords
+    ) async throws -> TypingHistoryStore {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: vault ?? makeVault(), userDefaults: defaults, loadsArchive: false,
+            saveDelayNanoseconds: saveDelayNanoseconds, rebuildDebounce: .seconds(600), recordCapacity: recordCapacity
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        await store.importCotypistExport(from: try writeExport(laterRows(signOffRows(count: 6))))
+        await waitUntil { self.phrase(store, after: "Thanks!\nBest regards, ") != nil }
+        for note in 0..<3 {
+            store.observe(focus("Note \(note). Ping me before the Lisbon offsite starts.", element: "note-\(note)")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+        await waitUntil { self.phrase(store, after: "Sure. Ping me before the ") != nil }
+        XCTAssertEqual(phrase(store, after: "Sure. Ping me before the "), "Lisbon offsite starts.")
+        XCTAssertFalse(noteExamples(store).isEmpty)
+        return store
+    }
+
+    private func laterRows(_ rows: [[String: Any]]) -> [[String: Any]] {
+        rows.map { $0.merging(["createdAt": "2099-01-01 00:00:00"]) { _, later in later } }
+    }
+
+    private func phrase(_ store: TypingHistoryStore, after text: String) -> String? {
+        store.phraseContinuation(for: CotabbyTestFixtures.suggestionRequest(precedingText: text), engine: .appleIntelligence)
+    }
+
+    /// The past notes search would put in a prompt about the same thing.
+    private func noteExamples(_ store: TypingHistoryStore) -> [String] {
+        store.historyExamples(for: CotabbyTestFixtures.focusedInputContext(
+            bundleIdentifier: "com.apple.mail",
+            precedingText: "Note to ping me before the Lisbon offsite starts in "
+        ), engine: .llamaOpenSource).filter { $0.contains("Lisbon") }
+    }
+
+    /// An import into a full history can trim the very record being typed in. Excluding its app
+    /// then finds nothing left to remove from the records, but search still holds the text.
+    func test_excludingAnAppClearsItsFieldFromSearchEvenWhenAnImportAlreadyTrimmedIt() async throws {
+        let store = try await makeStoreOfferingThreeNotes(recordCapacity: 10)
+        store.observe(focus("Note 0. Ping me before the Lisbon offsite starts.", element: "note-0")) { true }
+
+        // Nine records plus four newer ones is three too many: the three notes go.
+        let errands = (0..<4).map { ["textUpToCursor": "Errand \($0). Remember to water the balcony plants tonight."] }
+        await store.importCotypistExport(from: try writeExport(laterRows(errands)))
+        XCTAssertEqual(store.recordCount, 10, "The cap holds")
+        XCTAssertNotNil(phrase(store, after: "Sure. Ping me before the "), "The import's full build is still running")
+
+        store.setExcluded("com.apple.mail", excluded: true)
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertEqual(noteExamples(store), [])
+
+        // The build that was in flight is discarded; the one that replaces it brings the import in.
+        await waitUntil { self.phrase(store, after: "Sure. Remember to water ") != nil }
+        XCTAssertNotNil(phrase(store, after: "Sure. Remember to water "))
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertEqual(noteExamples(store), [])
+    }
+
+    /// Deleting a stored field's text down to nothing removes its record, and with it everything
+    /// search knew from it, before the store returns. The rest of the history then comes back.
+    func test_emptyingAStoredFieldTakesItOutOfSearchAtOnce() async throws {
+        let store = try await makeStoreOfferingThreeNotes()
+
+        for text in ["Note 0. Ping me before the Lisbon offsite starts.", "Note 0. Ping me before the", "Note 0. Ping me"] {
+            store.observe(focus(text, element: "note-0")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+
+        XCTAssertEqual(store.recordCount, 8)
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertEqual(noteExamples(store), [])
+        await waitUntil { self.phrase(store, after: "Thanks!\nBest regards, ") != nil }
+        XCTAssertEqual(phrase(store, after: "Thanks!\nBest regards, "), "Robin")
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "), "Two notes are left, three are needed")
+        XCTAssertFalse(noteExamples(store).contains { $0.contains("Note 0") })
+    }
+
+    /// Delete All with a full build in flight over patched notes: nothing comes back when that build
+    /// ends. The later import can only become searchable after it has.
+    func test_deleteAllDiscardsTheBuildInFlight() async throws {
+        let store = try await makeStoreOfferingThreeNotes()
+        await store.importCotypistExport(from: try writeExport(
+            (0..<4).map { ["textUpToCursor": "Errand \($0). Remember to water the balcony plants tonight."] }
+        ))
+
+        store.deleteAll()
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertEqual(noteExamples(store), [])
+
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
+        await waitUntil { self.phrase(store, after: "Thanks!\nBest regards, ") != nil }
+        XCTAssertEqual(phrase(store, after: "Thanks!\nBest regards, "), "Robin")
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertNil(phrase(store, after: "Sure. Remember to water "))
+        XCTAssertEqual(noteExamples(store), [])
+    }
+
     func test_recordingSkipsSecureFieldsExcludedAppsAndDisallowedContexts() {
         let store = makeStore()
         store.setRecording(true)

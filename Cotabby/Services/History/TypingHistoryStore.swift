@@ -89,7 +89,9 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
 
     /// Oldest records are dropped past this many. Retrieval and the phrase table stay small enough
     /// to rebuild in a second or two, and very old writing says little about how the user writes now.
-    static let maximumRecords = 20_000
+    nonisolated static let maximumRecords = 20_000
+    /// `maximumRecords`, unless a test passes a small capacity to reach it with a few records.
+    private let recordCapacity: Int
     private let vault: TypingHistoryVault
     /// Every write and delete goes through this so a deletion can never be undone by a save that
     /// was already running (see `TypingHistoryWriter`).
@@ -206,6 +208,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         loadsArchive: Bool = true,
         saveDelayNanoseconds: UInt64 = 30_000_000_000,
         rebuildDebounce: Duration = .milliseconds(2_500),
+        recordCapacity: Int = TypingHistoryStore.maximumRecords,
         deletesDebugArtifacts: @escaping () -> Void = {}
     ) {
         self.vault = vault
@@ -213,6 +216,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         self.userDefaults = userDefaults
         self.deletesDebugArtifacts = deletesDebugArtifacts
         self.saveDelayNanoseconds = saveDelayNanoseconds
+        self.recordCapacity = recordCapacity
         // The cap keeps steady field switching from postponing new history indefinitely.
         rebuildSchedule = TypingHistoryRebuildSchedule(debounce: rebuildDebounce, maximumDelay: .seconds(20))
         preferences = TypingHistoryPreferences(
@@ -264,8 +268,10 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             changeCount += 1
             markChanged(active.recordID)
             scheduleSave()
-            removeFromSearchNow()
         }
+        // Outside the check above: an import into a full history may have trimmed the record from
+        // `records` already, while search still answers from the build that held it.
+        removeFromSearchNow()
     }
 
     // MARK: - Loading, saving, rebuilding
@@ -438,23 +444,22 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     }
 
     /// Takes a record that was just removed out of search before returning, for text the user
-    /// asked to forget (an app excluded mid-field). Waiting for a background patch or build would
-    /// leave it searchable meanwhile, and a full build already in flight took its snapshot while
-    /// the record was still there, so that build is discarded, as Delete All does, and run again.
-    /// When too much changed to patch on the main actor, search is off until the new build lands.
+    /// asked to forget (an app excluded mid-field, a field they emptied).
+    ///
+    /// Search is switched off rather than patched here, because a patch can re-read hundreds of
+    /// records and this runs on the main actor. It comes back without the record as soon as the
+    /// background patch lands, or a full build when too much changed to patch.
     private func removeFromSearchNow() {
+        // Also discards a patch in flight, which may have read the record.
+        publish(nil)
         if changedSinceRebuildStarted != nil {
+            // The full build in flight took its snapshot while the record was still there, so it is
+            // discarded, as Delete All does, and run again.
             rebuildGeneration += 1
             changedSinceRebuildStarted = nil
             requestRebuild(.immediate)
         }
-        guard changedSinceBase.count <= Self.maximumPatchedRecords else {
-            publish(nil)
-            requestRebuild(.immediate)
-            return
-        }
-        guard let inputs = patchInputs() else { return }
-        publish(inputs.patched())
+        refreshSearch(.immediate)
     }
 
     /// What a patch of the last full build needs: the records changed since in their current
@@ -729,6 +734,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
                 recordCount = records.count
                 changeCount += 1
                 markChanged(active.recordID)
+                removeFromSearchNow()
                 return true
             }
             return false
@@ -755,9 +761,9 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     }
 
     private func trimToCapacity() {
-        guard records.count > Self.maximumRecords else { return }
+        guard records.count > recordCapacity else { return }
         records.sort { $0.updatedAt < $1.updatedAt }
-        let excess = records.count - Self.maximumRecords
+        let excess = records.count - recordCapacity
         for record in records.prefix(excess) {
             markChanged(record.id)
         }
