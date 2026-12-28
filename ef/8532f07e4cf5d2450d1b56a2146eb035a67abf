@@ -1,0 +1,77 @@
+ARCHITECTURE.md
+  s_9049870e24541f::t_ecb8d457406dcd 525-526
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_e3bb871dee7449 559,582,751,1332,1420,2430,2575,4921,5349,5737
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_9049870e24541f::t_6720856e0eb8b6 79-80,123-126,130-131,133,136
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_9049870e24541f::t_093890bbb5daf7 27-37,41-43,54,57,63-69,75-80,86-87,92
+Cotabby/Support/Onboarding/OnboardingEndpointSetupRules.swift
+  s_7e9c23c5ca70ec::t_b7226f83cf46e7 5,64,80-83,89-91,95,98,101-107,109,111-112,115-126,129-132,136-137,139,153-154,157,164-165,167,189-246
+Cotabby/Support/Runtime/OpenAICompatibleConnectionPresentation.swift
+  s_9049870e24541f::t_a71e125c4c94e4 9-16,20-22,27,30-48,50-52,54-57,59,61,63-73,145-170
+Cotabby/Support/Runtime/OpenAICompatibleProviderProfile.swift
+  s_7e9c23c5ca70ec::t_4043829ae52e27 58-60,73-76,79-80,86-116,118-120,123
+Cotabby/Support/Settings/OpenAICompatibleAPIKeyDrafts.swift
+  s_9049870e24541f::t_187dc4490f0ebb 38-44
+Cotabby/Support/Settings/OpenAICompatibleModelDrafts.swift
+  s_9049870e24541f::t_f5a2a38d4f613b 1-84
+Cotabby/UI/Components/OpenAICompatibleProviderPicker.swift
+  s_9049870e24541f::t_038c04d299958a 14,17,27-29,125-126
+Cotabby/UI/Onboarding/Welcome/WelcomeEndpointSetupView.swift
+  s_7e9c23c5ca70ec::t_c84dc9c403aee1 24-25,39-40,45-52,68-73,104-109,124,138,167,198,200-202,206-207,223-226,234-235,237-241,245-246,254-255,306-307,345,361-364,370-371,374
+Cotabby/UI/Onboarding/Welcome/WelcomeTemplateStepView.swift
+  s_9049870e24541f::t_1e4665e555b1e4 133-134
+Cotabby/UI/Onboarding/Welcome/WelcomeView.swift
+  s_9049870e24541f::t_e654d923041500 544-545
+Cotabby/UI/Settings/Components/Structure/SettingsPaneScaffold.swift
+  s_9049870e24541f::t_03ab567527b9eb 51-58,60-62
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_9049870e24541f::t_8936354a3e1ee8 86-87,89-93,109-110,117-122,137-180,182,184-186,198,210-211,219-220,240-241,256-257,364-367,372-376,382-383,387,417
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_9049870e24541f::t_31e10bbaf24ad3 13-16,112,136,148,169,179-180,202,209,216,221,230-231,233,236,262
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_7e9c23c5ca70ec::t_0dc1351a654547 19-22,24-25,38-39,76-81,123-128,135,138-142
+Cotabby/UI/Settings/SettingsContainerView.swift
+  s_9049870e24541f::t_5ee3a345a58511 63-67,144-145
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_9049870e24541f::t_a761666de4c5b4 350-374,659,667,670,672
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnectorTests.swift
+  s_7e9c23c5ca70ec::t_7f1c976a0bac60 137-239
+CotabbyTests/Support/Onboarding/OnboardingEndpointSetupRulesTests.swift
+  s_7e9c23c5ca70ec::t_3a61b0ce5728c3 46-49,68,70-104,122,124-126,128-129,131,135,140-160,162,165-167,169,174-180,187-190,195,197,200,204,207,214,217,222-239
+CotabbyTests/Support/Runtime/OpenAICompatibleConnectionPresentationTests.swift
+  s_7e9c23c5ca70ec::t_e9996c67749f54 10-26,28,32,37,42-60,62-75,81-93
+CotabbyTests/Support/Runtime/OpenAICompatibleProviderProfileTests.swift
+  s_7e9c23c5ca70ec::t_31355b209f4c20 56-96
+CotabbyTests/Support/Settings/OpenAICompatibleAPIKeyDraftsTests.swift
+  s_9049870e24541f::t_f19997556832cd 106,110,115-128
+CotabbyTests/Support/Settings/OpenAICompatibleModelDraftsTests.swift
+  s_7e9c23c5ca70ec::t_ffe24704d8375b 1-57
+CotabbyTests/UI/Settings/SettingsIndexTests.swift
+  s_7e9c23c5ca70ec::t_c5f381c15d4123 96-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ef8532f07e4cf5d2450d1b56a2146eb035a67abf",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_9049870e24541f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88a46bf8-caed-429a-aed8-e405c7edf84e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
