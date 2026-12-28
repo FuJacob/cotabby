@@ -254,16 +254,65 @@ enum OpenAICompatibleConnectionState: Equatable {
     }
 }
 
+/// The server an API key belongs to: a provider and the origin of an address.
+///
+/// The provider alone is not enough. Every server without a profile is Custom, so two unrelated
+/// servers would share a key. Built on demand from an address and compared; owned by nothing.
+nonisolated struct OpenAICompatibleAPIKeyOwner: Hashable, Sendable {
+    let provider: OpenAICompatibleProvider
+    /// A serialized `OpenAICompatibleEndpointOrigin`, or nil while the address is not one Cotabby would
+    /// call. No key belongs to a nil origin.
+    let origin: String?
+}
+
+/// An API key together with the origin it was saved for. The two are stored as one value, so a
+/// failed or interrupted write can never leave a key beside another server's origin.
+nonisolated struct OpenAICompatibleSavedAPIKey: Equatable, Sendable {
+    let origin: String
+    let key: String
+
+    init(origin: String, key: String) {
+        self.origin = origin
+        self.key = key
+    }
+
+    /// Reads `<origin> <key>`. Anything else names no server, so it is nobody's key.
+    init?(record: String) {
+        let parts = record.split(separator: " ", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        self.init(origin: parts[0], key: parts[1])
+    }
+
+    var record: String { "\(origin) \(key)" }
+
+    /// The key, only for the server it was saved for.
+    func key(for origin: String?) -> String? {
+        origin == self.origin ? key : nil
+    }
+}
+
 /// Narrow credential boundary so production uses Keychain while tests use an in-memory fake.
 ///
-/// The approved-server record lives here too, beside the key, rather than in UserDefaults: any
+/// Each provider has one saved key, bound to the origin it was saved for, so switching from one
+/// service or server to another can never send the first one's key to the second. The single pre-provider key ("legacy") is read only to migrate
+/// it once to the provider the saved address belonged to.
+///
+/// The approved-server record lives here too, beside the keys, rather than in UserDefaults: any
 /// process running as the same user can rewrite the defaults, so a record there could not tell
 /// Cotabby which server the user actually approved.
 @MainActor
 protocol OpenAICompatibleCredentialStoring: AnyObject {
-    func readAPIKey() throws -> String?
-    func saveAPIKey(_ apiKey: String?) throws
-    func deleteAPIKey() throws
+    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> OpenAICompatibleSavedAPIKey?
+    func saveAPIKey(_ apiKey: OpenAICompatibleSavedAPIKey, for provider: OpenAICompatibleProvider) throws
+    func deleteAPIKey(for provider: OpenAICompatibleProvider) throws
+    /// The one key saved before keys were per provider, or nil once migrated (or never saved).
+    func readLegacyAPIKey() throws -> String?
+    /// Also forgets the legacy key's owner record, which means nothing without the key.
+    func deleteLegacyAPIKey() throws
+    /// Which server the legacy key was saved for, in `OpenAICompatibleOriginApproval.record` form, or
+    /// nil when not recorded. Kept until the legacy key is gone so a retried migration still knows.
+    func readLegacyAPIKeyOwnerRecord() throws -> String?
+    func saveLegacyAPIKeyOwnerRecord(_ record: String) throws
     /// The `OpenAICompatibleOriginApproval.record` last saved, or nil when no record exists yet.
     func readApprovedOriginRecord() throws -> String?
     func saveApprovedOriginRecord(_ record: String) throws
@@ -273,11 +322,14 @@ protocol OpenAICompatibleCredentialStoring: AnyObject {
 /// The app composition root explicitly injects the Keychain implementation.
 @MainActor
 final class InMemoryOpenAICompatibleCredentialStore: OpenAICompatibleCredentialStoring {
-    private var apiKey: String?
+    private var apiKeys: [OpenAICompatibleProvider: OpenAICompatibleSavedAPIKey] = [:]
+    private var legacyAPIKey: String?
+    private var legacyAPIKeyOwnerRecord: String?
     private var approvedOriginRecord: String?
 
-    init(apiKey: String? = nil, approvedOriginRecord: String? = nil) {
-        self.apiKey = apiKey
+    /// `legacyAPIKey` stands for a key saved by a build that predates per-provider keys.
+    init(legacyAPIKey: String? = nil, approvedOriginRecord: String? = nil) {
+        self.legacyAPIKey = legacyAPIKey
         self.approvedOriginRecord = approvedOriginRecord
     }
 
@@ -286,15 +338,29 @@ final class InMemoryOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
     // Swift runtime bug; this can be removed once CI no longer supports those toolchains.
     deinit {}
 
-    func readAPIKey() throws -> String? { apiKey }
-
-    func saveAPIKey(_ apiKey: String?) throws {
-        let value = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.apiKey = value?.isEmpty == false ? value : nil
+    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> OpenAICompatibleSavedAPIKey? {
+        apiKeys[provider]
     }
 
-    func deleteAPIKey() throws {
-        apiKey = nil
+    func saveAPIKey(_ apiKey: OpenAICompatibleSavedAPIKey, for provider: OpenAICompatibleProvider) throws {
+        apiKeys[provider] = apiKey
+    }
+
+    func deleteAPIKey(for provider: OpenAICompatibleProvider) throws {
+        apiKeys[provider] = nil
+    }
+
+    func readLegacyAPIKey() throws -> String? { legacyAPIKey }
+
+    func deleteLegacyAPIKey() throws {
+        legacyAPIKey = nil
+        legacyAPIKeyOwnerRecord = nil
+    }
+
+    func readLegacyAPIKeyOwnerRecord() throws -> String? { legacyAPIKeyOwnerRecord }
+
+    func saveLegacyAPIKeyOwnerRecord(_ record: String) throws {
+        legacyAPIKeyOwnerRecord = record
     }
 
     func readApprovedOriginRecord() throws -> String? { approvedOriginRecord }
