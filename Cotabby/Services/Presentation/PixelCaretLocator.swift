@@ -170,8 +170,9 @@ final class PixelCaretLocator {
         /// A capture for it is in flight; `locate` joins it.
         case capturing
         case measured(Measurement)
-        /// Its capture already failed once. Callers take their fallback at once instead of holding
-        /// a presentation for a capture that will not help.
+        /// Its capture already failed once, or captures are waiting out recent failures. Callers
+        /// take their fallback at once instead of holding a presentation for a capture that will
+        /// not help. The second kind reads `unknown` again as soon as the wait is over.
         case failed
 
         var measurement: Measurement? {
@@ -216,7 +217,7 @@ final class PixelCaretLocator {
     /// The latest capture per run, the base every extrapolation on that run starts from (never an
     /// extrapolation itself, so their error does not compound).
     private var latestCaptures = BoundedCache<String, (request: Request, measurement: Measurement)>(limit: PixelCaretLocator.cacheLimit)
-    private let pixelCapture = HostPixelCapture()
+    private let pixelCapture: HostPixelCapture
 
     // Xcode 26.0-26.3 emits an isolated deinit for a stored-property @MainActor class whose
     // teardown double-frees when a test-scoped instance deallocates ("pointer being freed was not
@@ -227,8 +228,12 @@ final class PixelCaretLocator {
     /// or carried-forward one), so the overlay can fit the host's advance from real reads only.
     var onFreshCapture: (@MainActor (Request, Measurement) -> Void)?
 
-    init(permissionCheck: @escaping () -> Bool = { CGPreflightScreenCaptureAccess() }) {
+    init(
+        permissionCheck: @escaping () -> Bool = { CGPreflightScreenCaptureAccess() },
+        pixelCapture: HostPixelCapture? = nil
+    ) {
         self.permissionCheck = permissionCheck
+        self.pixelCapture = pixelCapture ?? HostPixelCapture()
     }
 
     func status(of request: Request) -> Status {
@@ -239,7 +244,11 @@ final class PixelCaretLocator {
         switch unresolved[key] {
         case .capturing?: return .capturing
         case .failed?: return .failed
-        case nil: return .unknown
+        // Never `unknown` during the retry wait: `OverlayController` answers `unknown` by holding
+        // the ghost and asking for a capture, and presents again when that capture is refused.
+        // Told `unknown` again, it would go round without a pause until the wait ended (up to
+        // eight seconds) with the suggestion off screen the whole time.
+        case nil: return pixelCapture.isCoolingDown ? .failed : .unknown
         }
     }
 
@@ -373,8 +382,8 @@ final class PixelCaretLocator {
             latestCaptures.insert((request, measurement), for: request.captureKey)
             onFreshCapture?(request, measurement)
         } else if case .failure(.coolingDown) = outcome {
-            // No capture was taken, so nothing is known about this request: it is asked about
-            // again once the wait has passed instead of being remembered as failed.
+            // No capture was taken, so nothing is known about this request. It is not remembered as
+            // failed: `status(of:)` reports it so only until the wait is over.
             unresolved[key] = nil
         } else {
             unresolved[key] = .failed

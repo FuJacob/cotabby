@@ -44,10 +44,18 @@ final class HostPixelCapture {
     private var shareableContent: SCShareableContent?
     /// The display layout `shareableContent` was enumerated under; nil when it could not be read.
     private var shareableContentLayout: [DisplayLayoutEntry]?
-    private var retryPolicy = PixelCaptureRetryPolicy()
+    private var retryPolicy: PixelCaptureRetryPolicy
     private let now: () -> TimeInterval
 
-    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+    /// True while captures wait out recent failures: `capture` would throw `coolingDown` at once.
+    var isCoolingDown: Bool { !retryPolicy.allowsCapture(at: now()) }
+
+    /// Tests pass a policy that has already seen failures, to reach the wait without capturing.
+    init(
+        retryPolicy: PixelCaptureRetryPolicy = PixelCaptureRetryPolicy(),
+        now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
+        self.retryPolicy = retryPolicy
         self.now = now
     }
 
@@ -67,7 +75,7 @@ final class HostPixelCapture {
     /// a row space the next attempt out (`PixelCaptureRetryPolicy`) instead of paying a
     /// ScreenCaptureKit round trip on every keystroke for a capture that keeps failing.
     func capture(_ requested: CGRect) async throws -> Capture {
-        guard retryPolicy.allowsCapture(at: now()) else { throw CaptureError.coolingDown }
+        guard !isCoolingDown else { throw CaptureError.coolingDown }
         do {
             let capture = try await captureUnchecked(requested)
             retryPolicy.noteSuccess()

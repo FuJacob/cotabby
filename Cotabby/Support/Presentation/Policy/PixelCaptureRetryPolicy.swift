@@ -16,7 +16,7 @@ import Foundation
 ///
 /// `HostPixelCapture` owns one value for its lifetime and feeds it the clock. A pure value, so the
 /// schedule is unit-tested without ScreenCaptureKit.
-struct PixelCaptureRetryPolicy: Equatable {
+nonisolated struct PixelCaptureRetryPolicy: Equatable {
     static let firstBackoff: TimeInterval = 0.5
     static let maximumBackoff: TimeInterval = 8
 
