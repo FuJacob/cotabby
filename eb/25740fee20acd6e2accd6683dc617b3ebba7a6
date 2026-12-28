@@ -1,0 +1,23 @@
+Cotabby/Services/Permission/Guidance/PermissionOverlayWindowController.swift
+  s_9049870e24541f::t_e3316e9ff94fc2 270
+Cotabby/Support/Accessibility/PermissionOverlayPlacement.swift
+  s_9049870e24541f::t_657fe84b380b54 30,32,35-37,39-49
+CotabbyTests/Support/Accessibility/PermissionOverlayPlacementTests.swift
+  s_9049870e24541f::t_660e5bfd701083 34-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eb25740fee20acd6e2accd6683dc617b3ebba7a6",
+  "prompts": {},
+  "sessions": {
+    "s_9049870e24541f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88a46bf8-caed-429a-aed8-e405c7edf84e",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
