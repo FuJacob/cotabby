@@ -42,16 +42,15 @@ final class TerminalCursorTracker: TerminalCursorProviding {
     /// while a cursorless terminal is focused, so in practice that is a key typed into it.
     private let secondsSinceKeyDown: () -> TimeInterval
     private var fix: TerminalCursorFix?
-    private var fixKey: Key?
+    /// The text area `fix` and `pacing` belong to.
+    private var textArea: TerminalTextArea?
     private var pacing = TerminalCursorCapturePacing()
     private var captureInFlight = false
+    /// Captures and measures one text area. Injected so tests can answer without a screen.
+    private let measure: Measure
 
-    /// What a fix is valid for: the same process and text area (a moved or resized window lays out
-    /// a different grid).
-    private struct Key: Equatable {
-        let processIdentifier: pid_t
-        let elementFrame: CGRect
-    }
+    typealias Measure = @MainActor (TerminalTextArea, GhosttyConfiguration) async
+        -> Result<TerminalCursorFix, MeasurementFailure>
 
     init(
         loadConfiguration: @escaping () -> GhosttyConfiguration = { GhosttyConfiguration.load() },
@@ -59,36 +58,37 @@ final class TerminalCursorTracker: TerminalCursorProviding {
         // `CGEventSource` reports the session's input idle time without any extra permission.
         secondsSinceKeyDown: @escaping () -> TimeInterval = {
             CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
-        }
+        },
+        measure: @escaping Measure = { await TerminalCursorTracker.measure($0, configuration: $1) }
     ) {
         self.loadConfiguration = loadConfiguration
         self.now = now
         self.secondsSinceKeyDown = secondsSinceKeyDown
+        self.measure = measure
     }
 
-    func cursorFix(processIdentifier: pid_t, elementFrame: CGRect, textLength: Int) -> TerminalCursorFix? {
-        let key = Key(processIdentifier: processIdentifier, elementFrame: elementFrame)
-        if fixKey != key {
+    func cursorFix(for textArea: TerminalTextArea, textLength: Int) -> TerminalCursorFix? {
+        if self.textArea != textArea {
             fix = nil
-            fixKey = key
+            self.textArea = textArea
             pacing = TerminalCursorCapturePacing()
         }
         let time = now()
         if !captureInFlight,
            pacing.shouldCapture(at: time, textLength: textLength, secondsSinceKeyDown: secondsSinceKeyDown()) {
             pacing.noteCaptureStarted(at: time, textLength: textLength)
-            startCapture(for: key)
+            startCapture(of: textArea)
         }
         return fix
     }
 
-    private func startCapture(for key: Key) {
+    private func startCapture(of textArea: TerminalTextArea) {
         captureInFlight = true
         let configuration = loadConfiguration()
         // `Task { }` inherits this type's main-actor isolation, so the state writes below need no
         // hop; only the awaited capture and the detached pixel scan inside `measure` leave it.
-        Task { [weak self] in
-            let outcome = await Self.measure(key: key, configuration: configuration)
+        Task { [weak self, measure] in
+            let outcome = await measure(textArea, configuration)
             let measured: TerminalCursorFix?
             switch outcome {
             case let .success(fix):
@@ -111,7 +111,7 @@ final class TerminalCursorTracker: TerminalCursorProviding {
             guard let self else { return }
             self.captureInFlight = false
             // A capture for a text area that is no longer focused must not overwrite the new one.
-            guard self.fixKey == key else { return }
+            guard self.textArea == textArea else { return }
             guard let measured else {
                 // Missed (a blink, or the cursor was hidden by a running program): the pacing waits
                 // longer before each further attempt instead of retrying on the next poll.
@@ -125,14 +125,14 @@ final class TerminalCursorTracker: TerminalCursorProviding {
     }
 
     /// Why a measurement produced no fix, for the debug log.
-    private struct MeasurementFailure: Error {
+    struct MeasurementFailure: Error {
         let reason: String
     }
 
     /// Captures the text area and measures the cursor; fails when the window is not capturable or
     /// the cursor is not visible in this frame (blink, scrolled away, ambiguous).
     private static func measure(
-        key: Key,
+        _ textArea: TerminalTextArea,
         configuration: GhosttyConfiguration
     ) async -> Result<TerminalCursorFix, MeasurementFailure> {
         guard CGPreflightScreenCaptureAccess() else { return .failure(.init(reason: "no-screen-recording")) }
@@ -141,14 +141,14 @@ final class TerminalCursorTracker: TerminalCursorProviding {
         // The front-most of the terminal's windows under the text area's centre, chosen the way the
         // screen-context capture chooses (`CaptureWindowSelector`): ScreenCaptureKit lists windows in
         // no documented order, and a background window of the same terminal can overlap the point.
-        let textAreaCenter = CGPoint(x: key.elementFrame.midX, y: key.elementFrame.midY)
+        let textAreaCenter = CGPoint(x: textArea.frame.midX, y: textArea.frame.midY)
         let appWindows = content.windows.filter {
-            $0.owningApplication?.processID == key.processIdentifier && $0.isOnScreen
+            $0.owningApplication?.processID == textArea.processIdentifier && $0.isOnScreen
         }
         let windowID = CaptureWindowSelector.select(
             appWindows.map { .init(id: $0.windowID, frame: $0.frame, isActive: $0.isActive) },
             caret: textAreaCenter,
-            frontToBack: WindowScreenshotService.frontToBackWindowIDs(for: key.processIdentifier)
+            frontToBack: WindowScreenshotService.frontToBackWindowIDs(for: textArea.processIdentifier)
         )
         guard let window = appWindows.first(where: { $0.windowID == windowID }),
               window.frame.contains(textAreaCenter)
@@ -158,19 +158,19 @@ final class TerminalCursorTracker: TerminalCursorProviding {
         // window-relative. AppKit screen frames have a bottom-left origin on the primary display, so
         // the midpoint is flipped against the primary display's height to find the screen it is on.
         let primaryHeight = NSScreen.screens.first?.frame.maxY ?? 0
-        let midpoint = NSPoint(x: key.elementFrame.midX, y: primaryHeight - key.elementFrame.midY)
+        let midpoint = NSPoint(x: textArea.frame.midX, y: primaryHeight - textArea.frame.midY)
         let scale = NSScreen.screens.first(where: { $0.frame.contains(midpoint) })?.backingScaleFactor ?? 2
         let streamConfiguration = SCStreamConfiguration()
         streamConfiguration.sourceRect = CGRect(
-            x: key.elementFrame.minX - window.frame.minX,
-            y: key.elementFrame.minY - window.frame.minY,
-            width: key.elementFrame.width,
-            height: key.elementFrame.height
+            x: textArea.frame.minX - window.frame.minX,
+            y: textArea.frame.minY - window.frame.minY,
+            width: textArea.frame.width,
+            height: textArea.frame.height
         )
         // Native pixels: the hollow cursor's edges are one device pixel wide and would blend away
         // at a lower scale.
-        streamConfiguration.width = max(1, Int((key.elementFrame.width * scale).rounded(.up)))
-        streamConfiguration.height = max(1, Int((key.elementFrame.height * scale).rounded(.up)))
+        streamConfiguration.width = max(1, Int((textArea.frame.width * scale).rounded(.up)))
+        streamConfiguration.height = max(1, Int((textArea.frame.height * scale).rounded(.up)))
         streamConfiguration.showsCursor = false
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let color = configuration.cursorColor
@@ -195,15 +195,15 @@ final class TerminalCursorTracker: TerminalCursorProviding {
         }
         guard let (image, measurement) = found else { return .failure(.init(reason: "cursor-not-found")) }
 
-        let pixelScale = CGFloat(image.width) / key.elementFrame.width
+        let pixelScale = CGFloat(image.width) / textArea.frame.width
         let cellWidth = CGFloat(measurement.columnPitch) / pixelScale
         let cursorX = CGFloat(measurement.cursorX) / pixelScale
         let column = Int(((cursorX - configuration.paddingX) / cellWidth).rounded())
         return .success(TerminalCursorFix(
-            elementFrame: key.elementFrame,
+            elementFrame: textArea.frame,
             caretRect: CGRect(
-                x: key.elementFrame.minX + cursorX,
-                y: key.elementFrame.minY + CGFloat(measurement.cursorTop) / pixelScale,
+                x: textArea.frame.minX + cursorX,
+                y: textArea.frame.minY + CGFloat(measurement.cursorTop) / pixelScale,
                 width: 0,
                 height: CGFloat(measurement.rowPitch) / pixelScale
             ),

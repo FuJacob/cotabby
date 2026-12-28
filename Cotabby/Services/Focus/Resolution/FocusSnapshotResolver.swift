@@ -1458,7 +1458,14 @@ struct FocusSnapshotResolver {
         else { return nil }
         var processIdentifier: pid_t = 0
         guard AXUIElementGetPid(element, &processIdentifier) == .success,
-              let fix = provider.cursorFix(processIdentifier: processIdentifier, elementFrame: frame, textLength: length)
+              let fix = provider.cursorFix(
+                  for: TerminalTextArea(
+                      processIdentifier: processIdentifier,
+                      elementIdentity: AXHelper.elementIdentity(for: element),
+                      frame: frame
+                  ),
+                  textLength: length
+              )
         else { return nil }
         // A screen is at most a few hundred rows of a few hundred columns; this tail always holds it.
         let tailLength = min(length, Self.terminalTailUTF16)
