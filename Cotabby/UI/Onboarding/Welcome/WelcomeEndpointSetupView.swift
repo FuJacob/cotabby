@@ -21,10 +21,8 @@ struct WelcomeEndpointSetupView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     @ObservedObject var connectionModel: OpenAICompatibleConnectionModel
 
-    @State private var provider: OpenAICompatibleProvider
-    @State private var address: String
-    /// Addresses typed for other tiles during this visit, so switching tiles and back restores them.
-    @State private var addressDrafts: [OpenAICompatibleProvider: String] = [:]
+    /// The tile being looked at, its address, and addresses typed for other tiles during this visit.
+    @State private var target: OnboardingEndpointTarget
     /// The key field's content and problems, kept per server, so a key typed or saved for one address
     /// never shows beside, or is sent to, another. A problem here is why Connect did not go ahead or
     /// failed before the switch (a bad address, a Keychain error); server answers appear in the shared
@@ -38,13 +36,18 @@ struct WelcomeEndpointSetupView: View {
         _connectionModel = ObservedObject(wrappedValue: connectionModel)
         // Start on the saved provider and its saved address, so a returning user sees their setup
         // and a new user sees the default (Ollama on this Mac). Neither is sent anywhere yet.
-        let savedProvider = suggestionSettings.openAICompatibleProvider
-        _provider = State(initialValue: savedProvider)
-        _address = State(initialValue: OnboardingEndpointSetupRules.initialAddress(
-            for: savedProvider,
-            savedProvider: savedProvider,
+        _target = State(initialValue: OnboardingEndpointTarget(
+            savedProvider: suggestionSettings.openAICompatibleProvider,
             savedBaseURL: suggestionSettings.openAICompatibleBaseURL
         ))
+    }
+
+    private var provider: OpenAICompatibleProvider { target.provider }
+    private var address: String { target.address }
+
+    /// Built per use: it holds only the two long-lived objects this view already observes.
+    private var connector: OpenAICompatibleEndpointConnector {
+        OpenAICompatibleEndpointConnector(settings: suggestionSettings, connection: connectionModel)
     }
 
     var body: some View {
@@ -62,8 +65,12 @@ struct WelcomeEndpointSetupView: View {
                 apiKeyField
             }
 
-            OpenAICompatiblePrivacyLabel(note: OpenAICompatiblePrivacyNote(baseURLString: address, provider: provider))
-                .font(.system(size: 11))
+            OpenAICompatiblePrivacyLabel(note: OpenAICompatiblePrivacyNote(
+                baseURLString: address,
+                provider: provider,
+                serverInUse: connector.serverInUse
+            ))
+            .font(.system(size: 11))
 
             Divider().opacity(0.4)
 
@@ -94,6 +101,12 @@ struct WelcomeEndpointSetupView: View {
             keyDrafts.discardUnaddressedEdits()
             loadKey()
         }
+        .onChange(of: suggestionSettings.openAICompatibleBaseURL) {
+            target.savedEndpointChanged(
+                savedProvider: suggestionSettings.openAICompatibleProvider,
+                savedBaseURL: suggestionSettings.openAICompatibleBaseURL
+            )
+        }
     }
 
     // MARK: - Fields
@@ -108,7 +121,7 @@ struct WelcomeEndpointSetupView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let defaultURL = OnboardingEndpointSetupRules.defaultAddressOffer(for: provider, address: address) {
                 Spacer(minLength: 4)
-                Button("Use Default") { address = defaultURL }
+                Button("Use Default") { target.address = defaultURL }
                     .controlSize(.small)
                     .help(defaultURL)
             }
@@ -122,7 +135,7 @@ struct WelcomeEndpointSetupView: View {
                 .accessibilityHidden(true)
             // The title stays the field's accessibility label while `labelsHidden` keeps it off screen;
             // the visible caption above is hidden from VoiceOver so it is not read twice.
-            TextField("Server address", text: $address, prompt: Text("https://models.example.com/v1"))
+            TextField("Server address", text: $target.address, prompt: Text("https://models.example.com/v1"))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(connect)
@@ -151,7 +164,7 @@ struct WelcomeEndpointSetupView: View {
     }
 
     private var keyFieldTitle: String {
-        provider.profile.requiresAPIKey ? "\(provider.profile.displayName) API key" : "API key (optional)"
+        provider.profile.requiresAPIKey(at: address) ? "\(provider.profile.displayName) API key" : "API key (optional)"
     }
 
     // MARK: - Connect
@@ -182,19 +195,16 @@ struct WelcomeEndpointSetupView: View {
     /// What the status area says while it does not show the live connection.
     private var idleHint: String {
         OnboardingEndpointSetupRules.idleHint(
-            provider: provider,
+            target: target,
             savedProvider: suggestionSettings.openAICompatibleProvider,
-            hasUncommittedChanges: hasUncommittedChanges,
-            savedServerInUse: savedServerInUse
+            savedBaseURL: suggestionSettings.openAICompatibleBaseURL,
+            savedServerIsApproved: savedServerIsApproved,
+            savedServerInUse: connector.serverInUse != nil
         )
     }
 
-    /// Whether Cotabby may already be talking to the saved server (a returning user's approved one).
-    private var savedServerInUse: Bool {
-        OnboardingEndpointSetupRules.savedServerInUse(
-            savedServerIsApproved: (try? suggestionSettings.openAICompatibleApprovedConfiguration) != nil,
-            state: connectionModel.state
-        )
+    private var savedServerIsApproved: Bool {
+        (try? suggestionSettings.openAICompatibleApprovedConfiguration) != nil
     }
 
     private var hasUncommittedChanges: Bool {
@@ -210,7 +220,10 @@ struct WelcomeEndpointSetupView: View {
         OnboardingEndpointSetupRules.showsLiveStatus(
             hasUncommittedChanges: hasUncommittedChanges,
             hasPressedConnect: hasPressedConnect,
-            savedServerInUse: savedServerInUse
+            savedServerHasStatus: OnboardingEndpointSetupRules.savedServerHasStatus(
+                savedServerIsApproved: savedServerIsApproved,
+                state: connectionModel.state
+            )
         )
     }
 
@@ -218,13 +231,19 @@ struct WelcomeEndpointSetupView: View {
 
     /// Once connected with a usable model, the button re-runs the check (for example after picking
     /// another model) instead of reconnecting. Without one it stays Connect, which lists the models
-    /// again, for a server that had none loaded the first time.
+    /// again, for a server that had none loaded the first time, and with an edited key too, because
+    /// pressing it saves that key.
     private var showsTestAgain: Bool {
-        showsLiveStatus && OnboardingEndpointSetupRules.isEndpointReady(
+        showsLiveStatus && isEndpointReady && !keyDrafts.hasUnsavedEdit(for: keyOwner)
+    }
+
+    private var isEndpointReady: Bool {
+        OnboardingEndpointSetupRules.isEndpointReady(
             state: connectionModel.state,
             catalog: catalog,
             modelName: suggestionSettings.openAICompatibleModelName,
-            profile: suggestionSettings.openAICompatibleProvider.profile
+            profile: suggestionSettings.openAICompatibleProvider.profile,
+            health: connectionModel.health
         )
     }
 
@@ -232,7 +251,8 @@ struct WelcomeEndpointSetupView: View {
         OnboardingEndpointSetupRules.modelProblem(
             catalog: catalog,
             modelName: suggestionSettings.openAICompatibleModelName,
-            profile: suggestionSettings.openAICompatibleProvider.profile
+            profile: suggestionSettings.openAICompatibleProvider.profile,
+            health: connectionModel.health
         )
     }
 
@@ -283,11 +303,8 @@ struct WelcomeEndpointSetupView: View {
     /// starting address) and its saved key. Reading the Keychain is local; nothing is sent.
     private func select(_ newProvider: OpenAICompatibleProvider) {
         guard newProvider != provider else { return }
-        addressDrafts[provider] = address
-        provider = newProvider
-        address = OnboardingEndpointSetupRules.address(
-            for: newProvider,
-            drafts: addressDrafts,
+        target.select(
+            newProvider,
             savedProvider: suggestionSettings.openAICompatibleProvider,
             savedBaseURL: suggestionSettings.openAICompatibleBaseURL
         )
@@ -325,7 +342,7 @@ struct WelcomeEndpointSetupView: View {
         // restart model listing or cut off the test the first one is running.
         guard !OpenAICompatibleConnectionStatus(state: connectionModel.state, health: connectionModel.health).isBusy
         else { return }
-        address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        target.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let baseURL = address
         let owner = keyOwner
         // Read the key again: it may have been saved in Settings since this field first read nothing,
@@ -341,15 +358,20 @@ struct WelcomeEndpointSetupView: View {
             return
         }
         let typedAPIKey = keyDrafts.typedKey(for: owner)
-        let connector = OpenAICompatibleEndpointConnector(settings: suggestionSettings, connection: connectionModel)
+        // A model that already works on this server is the user's; testing again must not replace it.
+        let choice = isEndpointReady && !hasUncommittedChanges
+            ? OpenAICompatibleConnectChoice(modelName: suggestionSettings.openAICompatibleModelName)
+            : .automatic
         Task {
             do {
                 try await connector.connect(
                     baseURLString: baseURL,
                     provider: owner.provider,
-                    typedAPIKey: typedAPIKey
+                    typedAPIKey: typedAPIKey,
+                    choice: choice
                 ) {
                     hasPressedConnect = true
+                    target.finishConnect(provider: owner.provider, address: baseURL)
                     keyDrafts.finishEdit(for: owner)
                     loadKey()
                 }

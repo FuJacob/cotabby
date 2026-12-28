@@ -130,7 +130,8 @@ struct WelcomeTemplateStepView: View {
                     state: openAICompatibleConnectionModel.state,
                     catalog: openAICompatibleConnectionModel.models.map(\.id),
                     modelName: modelName,
-                    profile: suggestionSettings.openAICompatibleProvider.profile
+                    profile: suggestionSettings.openAICompatibleProvider.profile,
+                    health: openAICompatibleConnectionModel.health
                 )
             )
         }

@@ -2,7 +2,7 @@ import Foundation
 
 /// File overview:
 /// Pure decisions behind the onboarding "Server or API" setup: which address a provider tile
-/// connects to, which fields it asks for, when Connect may go ahead, when the shared connection
+/// connects to (`OnboardingEndpointTarget` keeps the ones the user typed), which fields it asks for, when Connect may go ahead, when the shared connection
 /// status describes what the user is looking at, and how the tier cards describe the engine.
 ///
 /// Why its own type: onboarding shows the same provider tiles and Connect as Settings, but in a
@@ -24,18 +24,6 @@ enum OnboardingEndpointSetupRules {
             return savedBaseURL
         }
         return provider.profile.defaultBaseURL ?? ""
-    }
-
-    /// The address a tile shows when the user comes back to it: what they typed there earlier in
-    /// this visit, so browsing another provider never throws away a half-entered Custom address, or
-    /// else the tile's starting address.
-    static func address(
-        for provider: OpenAICompatibleProvider,
-        drafts: [OpenAICompatibleProvider: String],
-        savedProvider: OpenAICompatibleProvider,
-        savedBaseURL: String
-    ) -> String {
-        drafts[provider] ?? initialAddress(for: provider, savedProvider: savedProvider, savedBaseURL: savedBaseURL)
     }
 
     /// The provider's default address when the tile shows another one, else nil. Onboarding shows a
@@ -73,7 +61,7 @@ enum OnboardingEndpointSetupRules {
         if address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "Enter your server's address, then connect."
         }
-        return provider.profile.apiKeyProblem(apiKey)
+        return provider.profile.apiKeyProblem(apiKey, address: address)
     }
 
     /// True while the tiles show something other than the saved endpoint: Connect has not yet
@@ -89,51 +77,66 @@ enum OnboardingEndpointSetupRules {
                 != savedBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Whether Cotabby may already be talking to the saved server: the user approved it with an
-    /// earlier Connect and the connection has done something since launch. A returning user's tier
-    /// choice switches the engine on, and the engine then contacts that server on its own, so the
-    /// view must not claim that nothing is sent. A server nobody approved never gets a request.
-    static func savedServerInUse(savedServerIsApproved: Bool, state: OpenAICompatibleConnectionState) -> Bool {
+    /// Whether the shared connection status says something about the saved server: the user approved it
+    /// with an earlier Connect and the connection has done something since launch. A server nobody
+    /// approved never gets a request, so its status is only the refusal the engine records.
+    static func savedServerHasStatus(savedServerIsApproved: Bool, state: OpenAICompatibleConnectionState) -> Bool {
         savedServerIsApproved && state != .idle
     }
 
     /// Whether the shared connection status describes what the user sees. It describes the saved
     /// server, so it is hidden while another provider is being looked at. Before the user presses
-    /// Connect it is shown only while the saved server is in use (`savedServerInUse`): otherwise the
-    /// first thing a new user would read is the "press Connect to confirm" refusal the engine
-    /// records for a server nobody approved yet.
+    /// Connect it is shown only when it says something (`savedServerHasStatus`): otherwise the first
+    /// thing a new user would read is the "press Connect to confirm" refusal the engine records for a
+    /// server nobody approved yet.
     static func showsLiveStatus(
         hasUncommittedChanges: Bool,
         hasPressedConnect: Bool,
-        savedServerInUse: Bool
+        savedServerHasStatus: Bool
     ) -> Bool {
         guard !hasUncommittedChanges else { return false }
-        return hasPressedConnect || savedServerInUse
+        return hasPressedConnect || savedServerHasStatus
     }
 
-    /// What the status area says while it does not show the live connection. When the saved server
-    /// is in use the text names it, so the user knows where their text goes until Connect.
+    /// What the status area says while it does not show the live connection.
+    ///
+    /// Only a server nobody approved is certain to get nothing until Connect. An approved one starts
+    /// receiving text as soon as a tier card switches the engine on, and may be answering a Connect
+    /// right now, so for it the hint makes no such promise. `savedServerInUse` is stricter
+    /// (`OpenAICompatibleEndpointConnector.serverInUse`): typed text goes to it now, not to another
+    /// engine, so the hint can say which server Cotabby keeps using.
     static func idleHint(
-        provider: OpenAICompatibleProvider,
+        target: OnboardingEndpointTarget,
         savedProvider: OpenAICompatibleProvider,
-        hasUncommittedChanges: Bool,
+        savedBaseURL: String,
+        savedServerIsApproved: Bool,
         savedServerInUse: Bool
     ) -> String {
-        guard hasUncommittedChanges, savedServerInUse else {
-            return "Cotabby sends nothing until you press Connect."
-        }
-        return "Press Connect to use \(provider.profile.displayName). " +
-            "Until then Cotabby keeps using \(savedProvider.profile.displayName)."
+        guard savedServerIsApproved else { return "Cotabby sends nothing until you press Connect." }
+
+        // The same provider at another address: its name would read "use Ollama … keeps using Ollama".
+        let isSameProvider = target.provider == savedProvider
+        let address = target.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let next = isSameProvider && !address.isEmpty ? address : target.provider.profile.displayName
+        let isChange = hasUncommittedChanges(
+            provider: target.provider, address: address, savedProvider: savedProvider, savedBaseURL: savedBaseURL
+        )
+        guard isChange, savedServerInUse else { return "Press Connect to use \(next)." }
+        let current = isSameProvider ? savedBaseURL : savedProvider.profile.displayName
+        return "Press Connect to use \(next). Until then Cotabby keeps using \(current)."
     }
 
-    /// Whether a model name can serve suggestions from this catalog: the server lists it and it
-    /// generates text. A name left over from another server, or an embeddings model picked because
-    /// nothing else was listed, is not one.
+    /// Whether a model name can serve suggestions from this catalog. One that just wrote text can,
+    /// whatever it is called (`provesTextGeneration`). Otherwise the server must list it and its name
+    /// must not mark it as something else: a name left over from another server, or an embeddings
+    /// model picked because nothing else was listed, is not usable.
     static func isUsableModel(
         _ modelName: String,
         catalog: [String],
-        profile: OpenAICompatibleProviderProfile
+        profile: OpenAICompatibleProviderProfile,
+        health: OpenAICompatibleEndpointHealth
     ) -> Bool {
+        if health.provesTextGeneration(by: modelName) { return true }
         let model = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !model.isEmpty, catalog.contains(model) else { return false }
         return profile.guidance(forModel: model) != .notTextGeneration
@@ -147,19 +150,21 @@ enum OnboardingEndpointSetupRules {
         state: OpenAICompatibleConnectionState,
         catalog: [String],
         modelName: String,
-        profile: OpenAICompatibleProviderProfile
+        profile: OpenAICompatibleProviderProfile,
+        health: OpenAICompatibleEndpointHealth
     ) -> Bool {
         guard case .ready = state else { return false }
-        return isUsableModel(modelName, catalog: catalog, profile: profile)
+        return isUsableModel(modelName, catalog: catalog, profile: profile, health: health)
     }
 
     /// Why a connected server is not ready yet, shown under the model row, or nil when it is ready.
     static func modelProblem(
         catalog: [String],
         modelName: String,
-        profile: OpenAICompatibleProviderProfile
+        profile: OpenAICompatibleProviderProfile,
+        health: OpenAICompatibleEndpointHealth
     ) -> String? {
-        if isUsableModel(modelName, catalog: catalog, profile: profile) {
+        if isUsableModel(modelName, catalog: catalog, profile: profile, health: health) {
             return nil
         }
         if !catalog.contains(where: { profile.guidance(forModel: $0) != .notTextGeneration }) {
@@ -179,5 +184,63 @@ enum OnboardingEndpointSetupRules {
             return "Server or API · connect a provider above"
         }
         return "\(provider.profile.displayName) · \(model)"
+    }
+}
+
+/// The provider tile being looked at and the address Connect would use for it.
+///
+/// Why its own type: switching tiles must bring back an address the user typed, but only that one. An
+/// address that was merely shown is a copy of the saved one, and restoring the copy after Settings
+/// changed the original would connect to the old server. Telling the two apart needs the address the
+/// tile started from, which is only known here. `WelcomeEndpointSetupView` owns one as view state.
+struct OnboardingEndpointTarget: Equatable {
+    private(set) var provider: OpenAICompatibleProvider
+    /// What the address field holds. The field binds to it, so any change here is the user's edit.
+    var address: String
+    private var startingAddress: String
+    /// Edited addresses of the other tiles.
+    private var edits: [OpenAICompatibleProvider: String] = [:]
+
+    init(savedProvider: OpenAICompatibleProvider, savedBaseURL: String) {
+        provider = savedProvider
+        address = savedBaseURL
+        startingAddress = savedBaseURL
+    }
+
+    private var isEdited: Bool {
+        address.trimmingCharacters(in: .whitespacesAndNewlines)
+            != startingAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    mutating func select(
+        _ newProvider: OpenAICompatibleProvider,
+        savedProvider: OpenAICompatibleProvider,
+        savedBaseURL: String
+    ) {
+        edits[provider] = isEdited ? address : nil
+        provider = newProvider
+        startingAddress = OnboardingEndpointSetupRules.initialAddress(
+            for: newProvider, savedProvider: savedProvider, savedBaseURL: savedBaseURL
+        )
+        address = edits[newProvider] ?? startingAddress
+    }
+
+    /// The saved endpoint changed, here or in Settings: an address nobody edited follows it.
+    mutating func savedEndpointChanged(savedProvider: OpenAICompatibleProvider, savedBaseURL: String) {
+        let wasEdited = isEdited
+        startingAddress = OnboardingEndpointSetupRules.initialAddress(
+            for: provider, savedProvider: savedProvider, savedBaseURL: savedBaseURL
+        )
+        if !wasEdited { address = startingAddress }
+    }
+
+    /// Connect saved this address, so it is no longer an edit. Named explicitly because the user may
+    /// already be on another tile.
+    mutating func finishConnect(provider connected: OpenAICompatibleProvider, address saved: String) {
+        if connected == provider {
+            startingAddress = saved
+        } else {
+            edits[connected] = nil
+        }
     }
 }

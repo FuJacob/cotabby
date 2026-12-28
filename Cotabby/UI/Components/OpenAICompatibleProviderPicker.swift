@@ -11,11 +11,10 @@ import SwiftUI
 /// to the caller (`.font(...)` on the outside) because Settings uses system text styles while
 /// onboarding uses its own fixed sizes.
 
-/// Every provider as tiles, grouped by where it runs: "On this Mac" first, then "Cloud".
+/// Every provider as tiles, grouped by where it runs (`OpenAICompatibleProviderGroup`).
 ///
 /// Leading with local servers matches Cotabby's local-first default; the grouping itself tells the
-/// user, before any copy does, which choices send text off the Mac. Custom is grouped with Cloud
-/// because Cotabby cannot know where it runs and the privacy note below the tiles says so.
+/// user, before any copy does, which choices send text off the Mac.
 struct OpenAICompatibleProviderPicker: View {
     let selection: OpenAICompatibleProvider
     let onSelect: (OpenAICompatibleProvider) -> Void
@@ -25,8 +24,9 @@ struct OpenAICompatibleProviderPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            group("On this Mac", providers: OpenAICompatibleProvider.allCases.filter(\.isLocal))
-            group("Cloud", providers: OpenAICompatibleProvider.allCases.filter { !$0.isLocal })
+            ForEach(OpenAICompatibleProviderGroup.all, id: \.title) { section in
+                group(section.title, providers: section.providers)
+            }
         }
     }
 
@@ -122,7 +122,8 @@ struct OpenAICompatibleConnectionStatusLabel: View {
 
             Text(status.summary)
                 .foregroundStyle(color)
-                .lineLimit(2)
+                // No line limit: a server's error and what to do about it are only shown here. Server
+                // messages are already capped (`OpenAICompatibleServerError.maximumMessageLength`).
                 .fixedSize(horizontal: false, vertical: true)
         }
         // One VoiceOver element: "Server status, Working · gpt-6-luna · 240 ms". The explicit label

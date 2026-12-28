@@ -55,7 +55,9 @@ nonisolated struct OpenAICompatibleProviderProfile: Equatable, Sendable {
         if recommendedModels.contains(where: { $0.lowercased() == id }) {
             return .recommended
         }
-        if Self.nonTextModelMarkers.contains(where: { id.contains($0) }) {
+        // Only the model's own name counts: `embed-labs/llama-3.1` is a llama from a publisher.
+        let name = id.split(separator: "/").last.map(String.init) ?? id
+        if Self.nonTextModelMarkers.contains(where: { name.contains($0) }) {
             return .notTextGeneration
         }
         if reasoningOnlyModelPrefixes.contains(where: { Self.id(id, hasModelPrefix: $0) }) {
@@ -68,20 +70,57 @@ nonisolated struct OpenAICompatibleProviderProfile: Equatable, Sendable {
     /// refuses an empty key, so Cotabby asks for one instead of sending a request that can only
     /// fail. Settings and onboarding both check this before Connect sends anything.
     ///
+    /// Only the service itself is known to need one. The same tile can point at a proxy that takes no
+    /// key, so there Connect goes ahead without one; the server says so if it disagrees. This never
+    /// changes which key is sent: a key still goes only to the origin it was saved for.
+    ///
     /// Nil means the saved key could not be read. That is not a missing key, so Connect goes ahead
     /// and reports the Keychain's own error instead of asking for a key that may already exist.
-    func apiKeyProblem(_ apiKey: String?) -> String? {
-        guard requiresAPIKey, let apiKey, apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    func apiKeyProblem(_ apiKey: String?, address: String) -> String? {
+        guard requiresAPIKey(at: address), let apiKey, apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
         return "Paste your \(displayName) API key, then connect."
     }
 
+    func requiresAPIKey(at address: String) -> Bool {
+        requiresAPIKey && isOwnHost(address)
+    }
+
+    /// The missing route is a fact about the service, not about another server behind its tile.
+    func supportsTextCompletions(at address: String) -> Bool {
+        supportsTextCompletions || !isOwnHost(address)
+    }
+
+    /// The request format to connect with when the user picked none for this server. Text completions
+    /// chosen for the previous provider would make every request to a service without that route fail,
+    /// so switching to one starts with chat. A format set while already on the provider is kept: the
+    /// user may know a model that still takes it.
+    func automaticAPIMode(
+        saved: OpenAICompatibleAPIMode,
+        savedProvider: OpenAICompatibleProvider,
+        address: String
+    ) -> OpenAICompatibleAPIMode {
+        guard savedProvider != provider, !supportsTextCompletions(at: address) else { return saved }
+        return .chatCompletions
+    }
+
+    /// Whether the address is the provider's own host rather than one the user pointed its tile at.
+    private func isOwnHost(_ address: String) -> Bool {
+        func host(_ text: String) -> String? {
+            URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines))?.host?.lowercased()
+        }
+        guard let ownHost = defaultBaseURL.flatMap(host) else { return false }
+        return host(address) == ownHost
+    }
+
     /// Substrings that mark models outside text generation, shared by every provider because
-    /// OpenAI-style catalogs list embeddings, speech, and image models beside chat models.
+    /// OpenAI-style catalogs list embeddings, speech, and image models beside chat models. Bare
+    /// "audio" and "speech" are left out on purpose: Qwen2-Audio and Granite Speech listen to audio
+    /// but write text. Hiding a model that works is worse than listing one that does not.
     private static let nonTextModelMarkers = [
         "embed", "tts", "whisper", "transcribe", "dall-e", "gpt-image", "moderation", "rerank",
-        "realtime", "audio", "speech"
+        "realtime", "gpt-audio", "audio-preview", "stable-audio", "text-to-speech", "speecht5"
     ]
 
     /// A prefix matches the whole ID or a dash-separated version of it, so `o3` matches `o3` and
@@ -92,9 +131,6 @@ nonisolated struct OpenAICompatibleProviderProfile: Equatable, Sendable {
 }
 
 extension OpenAICompatibleProvider {
-    /// Whether the provider runs on this Mac, for grouping in the picker.
-    var isLocal: Bool { profile.location == .thisMac }
-
     var profile: OpenAICompatibleProviderProfile {
         switch self {
         case .ollama:

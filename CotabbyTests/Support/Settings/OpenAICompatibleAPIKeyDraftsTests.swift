@@ -103,13 +103,27 @@ final class OpenAICompatibleAPIKeyDraftsTests: XCTestCase {
         let owner = OpenAICompatibleAPIKeyOwner(provider: .openAI, origin: "https://api.openai.com")
         var drafts = OpenAICompatibleAPIKeyDrafts()
         XCTAssertNil(drafts.knownKey(for: owner), "Unread is not the same as missing")
-        XCTAssertNil(OpenAICompatibleProvider.openAI.profile.apiKeyProblem(drafts.knownKey(for: owner)))
+        XCTAssertNil(OpenAICompatibleProvider.openAI.profile.apiKeyProblem(drafts.knownKey(for: owner), address: "https://api.openai.com/v1"))
 
         drafts.setSavedKey(nil, for: .openAI)
         XCTAssertEqual(drafts.knownKey(for: owner), "")
-        XCTAssertNotNil(OpenAICompatibleProvider.openAI.profile.apiKeyProblem(drafts.knownKey(for: owner)))
+        XCTAssertNotNil(OpenAICompatibleProvider.openAI.profile.apiKeyProblem(drafts.knownKey(for: owner), address: "https://api.openai.com/v1"))
 
         drafts.type("sk-new", for: owner)
         XCTAssertEqual(drafts.knownKey(for: owner), "sk-new")
+    }
+
+    func test_hasUnsavedEdit_onlyWhenConnectWouldChangeTheSavedKey() {
+        let owner = OpenAICompatibleAPIKeyOwner(provider: .openAI, origin: "https://api.openai.com:443")
+        var drafts = OpenAICompatibleAPIKeyDrafts()
+        drafts.setSavedKey(.init(origin: "https://api.openai.com:443", key: "saved"), for: .openAI)
+        XCTAssertFalse(drafts.hasUnsavedEdit(for: owner))
+
+        drafts.type("edited", for: owner)
+        XCTAssertTrue(drafts.hasUnsavedEdit(for: owner))
+        drafts.type("", for: owner)
+        XCTAssertTrue(drafts.hasUnsavedEdit(for: owner), "Emptying the field removes the key")
+        drafts.type("saved", for: owner)
+        XCTAssertFalse(drafts.hasUnsavedEdit(for: owner))
     }
 }

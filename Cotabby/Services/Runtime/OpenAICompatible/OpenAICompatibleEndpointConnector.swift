@@ -24,8 +24,22 @@ struct OpenAICompatibleEndpointConnector {
     let settings: SuggestionSettingsModel
     let connection: OpenAICompatibleConnectionModel
 
+    /// The server that receives typed text right now: the approved one, and only while this engine is
+    /// the one generating. Onboarding can approve a server before the user switches to the engine.
+    var serverInUse: OpenAICompatibleServerInUse? {
+        guard settings.selectedEngine == .openAICompatible,
+              (try? settings.openAICompatibleApprovedConfiguration) != nil else { return nil }
+        return OpenAICompatibleServerInUse(
+            baseURLString: settings.openAICompatibleBaseURL,
+            provider: settings.openAICompatibleProvider
+        )
+    }
+
     /// Connects to `baseURLString` as `provider`, the user's explicit confirmation. `typedAPIKey` is nil
     /// when the user typed nothing, and the key saved for this very server is used; "" removes it.
+    ///
+    /// `choice` holds the model and format the user picked for this server. They are saved only once the
+    /// switch succeeded, so a refused address never changes what the previous server is asked for.
     ///
     /// `onCommitted` runs right after the key, address, and provider are saved and before any request,
     /// so a caller can drop its drafts at the moment they stop being drafts. Only the steps before that
@@ -37,31 +51,45 @@ struct OpenAICompatibleEndpointConnector {
         baseURLString: String,
         provider: OpenAICompatibleProvider,
         typedAPIKey: String?,
+        choice: OpenAICompatibleConnectChoice = .automatic,
         onCommitted: () -> Void = {}
     ) async throws {
+        let previousProvider = settings.openAICompatibleProvider
         let committed = try settings.connectOpenAICompatibleEndpoint(
             baseURLString: baseURLString,
             provider: provider,
             typedAPIKey: typedAPIKey
         )
+        // Listing models ignores both; the test below re-reads the settings, so it uses them.
+        settings.setOpenAICompatibleAPIMode(choice.apiMode ?? provider.profile.automaticAPIMode(
+            saved: settings.openAICompatibleAPIMode,
+            savedProvider: previousProvider,
+            address: baseURLString
+        ))
+        if let modelName = choice.modelName { settings.setOpenAICompatibleModelName(modelName) }
         onCommitted()
         // Connecting again to the same server and key changes no setting, yet must still lift a pause,
         // even when listing models fails and the test below is skipped.
         connection.resetHealth()
         // False also when a newer Connect took over: that one picks the model and runs its own test.
-        guard await connection.refresh(configuration: committed.configuration, apiKey: committed.apiKey) else { return }
-        adoptPreferredModel()
+        guard await connection.refresh(
+            configuration: committed.configuration,
+            apiKey: committed.apiKey,
+            isConnect: true
+        ) else { return }
+        if choice.modelName == nil { adoptPreferredModel() }
         await runTest()
     }
 
     /// Lists models from the server the user already approved, without approving anything new.
     /// Used when a view appears; an unapproved server gets no request, and the recorded failure
-    /// tells the user to press Connect instead.
+    /// tells the user to press Connect instead. The user did not ask for this, so it only fills in a
+    /// missing model: one the server does not list may still be one they typed and use.
     func refreshApproved() async {
         do {
             let configuration = try settings.openAICompatibleApprovedConfiguration
             let apiKey = try settings.openAICompatibleAPIKey()
-            if await connection.refresh(configuration: configuration, apiKey: apiKey) {
+            if await connection.refresh(configuration: configuration, apiKey: apiKey), configuration.modelName.isEmpty {
                 adoptPreferredModel()
             }
         } catch {

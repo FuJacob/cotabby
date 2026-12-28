@@ -347,6 +347,31 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The engine whose controls include this row, for rows the Engine & Model pane renders only then.
+    private var requiredEngine: SuggestionEngineKind? {
+        switch self {
+        case .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointExtraParameters, .endpointAPIKey,
+             .endpointStatus, .endpointModel:
+            return .openAICompatible
+        default:
+            return nil
+        }
+    }
+
+    /// The row search should scroll to and highlight. A row that belongs to another engine is not on
+    /// screen, so search lands on the engine picker instead. It never switches the engine itself:
+    /// looking for a setting is not a decision about where typed text goes.
+    func visibleItem(selectedEngine: SuggestionEngineKind) -> SettingsItem {
+        guard let requiredEngine, requiredEngine != selectedEngine else { return self }
+        return .engine
+    }
+
+    /// Why search landed on the engine picker, or nil when the row itself is on screen.
+    func hiddenExplanation(selectedEngine: SuggestionEngineKind) -> String? {
+        guard let requiredEngine, requiredEngine != selectedEngine else { return nil }
+        return "\(title) belongs to the \(requiredEngine.displayLabel) engine. Choose that engine above to see it."
+    }
+
     /// One-line caption shown under the title in search results, and searched for descriptive
     /// phrasing the title doesn't carry ("looks too big", "on every keystroke").
     var summary: String {
@@ -631,7 +656,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["lm studio", "lmstudio", "import", "library", "external", "source",
                     "third party"]
         case .endpointProvider:
-            return ["provider", "ollama", "lm studio", "llama.cpp", "openai", "openrouter", "deepseek",
+            return ["endpoint", "provider", "ollama", "lm studio", "llama.cpp", "openai", "openrouter", "deepseek",
                     "groq", "cloud", "api", "server", "custom", "remote", "hosted"]
         case .endpointBaseURL:
             return ["endpoint", "url", "server", "host", "ollama", "localhost", "openai", "v1", "address"]
@@ -639,12 +664,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["json", "thinking", "reasoning", "extra", "parameters", "fields", "body", "options",
                     "endpoint", "server", "deepseek"]
         case .endpointAPIMode:
-            return ["completion", "chat completion", "text completion", "api", "format",
+            return ["endpoint", "completion", "chat completion", "text completion", "api", "format",
                     "mode", "request", "openai"]
         case .endpointAPIKey:
-            return ["api key", "token", "bearer", "credential", "keychain", "authentication"]
+            return ["endpoint", "api key", "token", "bearer", "credential", "keychain", "authentication"]
         case .endpointStatus:
-            return ["connect", "connection", "server", "status", "refresh", "health", "models"]
+            return ["endpoint", "connect", "connection", "server", "status", "refresh", "health", "models"]
         case .endpointModel:
             return ["model", "identifier", "ollama", "lm studio", "vllm", "endpoint"]
         case .acceptanceMode:

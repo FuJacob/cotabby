@@ -93,6 +93,34 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    func test_searchStillFindsEndpointSettingsByTheirOldNames() {
+        let oldNames: [(String, SettingsItem)] = [
+            ("Endpoint Server URL", .endpointBaseURL), ("Endpoint API Format", .endpointAPIMode),
+            ("Endpoint API Key", .endpointAPIKey), ("Endpoint Status", .endpointStatus),
+            ("Endpoint Model", .endpointModel)
+        ]
+        for (name, item) in oldNames {
+            XCTAssertTrue(SettingsItem.results(for: name).contains(item), "\"\(name)\" should surface \(item)")
+        }
+    }
+
+    /// The endpoint rows exist only while their engine is selected; otherwise search must land on
+    /// something that is on screen and say why.
+    func test_endpointRowsLandOnTheEnginePickerUnderAnotherEngine() throws {
+        let endpointItems = SettingsItem.allCases.filter { $0.rawValue.hasPrefix("endpoint") }
+        XCTAssertEqual(endpointItems.count, 7)
+        for item in endpointItems {
+            for engine in [SuggestionEngineKind.appleIntelligence, .llamaOpenSource] {
+                XCTAssertEqual(item.visibleItem(selectedEngine: engine), .engine)
+                let explanation = try XCTUnwrap(item.hiddenExplanation(selectedEngine: engine))
+                XCTAssertTrue(explanation.contains(item.title), explanation)
+            }
+            XCTAssertEqual(item.visibleItem(selectedEngine: .openAICompatible), item)
+            XCTAssertNil(item.hiddenExplanation(selectedEngine: .openAICompatible))
+        }
+        XCTAssertEqual(SettingsItem.ghostTextSize.visibleItem(selectedEngine: .llamaOpenSource), .ghostTextSize)
+    }
+
     func test_blankQueryReturnsNothing() {
         for query in ["", "   ", "\n\t"] {
             XCTAssertEqual(SettingsItem.results(for: query), [], "query \(query.debugDescription)")

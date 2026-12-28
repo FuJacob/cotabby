@@ -134,6 +134,109 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertNotNil(connection.state.failureDetail, "The user is asked to press Connect instead")
     }
 
+    /// A model the user typed can work without being listed, so nothing automatic, and no repeated
+    /// test, may swap it for a listed one.
+    func test_aChosenModelTheServerDoesNotListSurvivesRefreshAndConnect() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(
+            baseURLString: "https://one.example.com/v1",
+            provider: .custom,
+            typedAPIKey: nil,
+            choice: OpenAICompatibleConnectChoice(modelName: "my-finetune")
+        )
+        XCTAssertEqual(settings.openAICompatibleModelName, "my-finetune")
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "my-finetune"), "\(connection.health)")
+
+        await connector.refreshApproved()
+        XCTAssertEqual(settings.openAICompatibleModelName, "my-finetune")
+
+        settings.setOpenAICompatibleModelName("")
+        await connector.refreshApproved()
+        XCTAssertFalse(settings.openAICompatibleModelName.isEmpty, "A missing model is still filled in")
+    }
+
+    func test_connect_refusedAddressKeepsTheModelAndFormatOfTheServerInUse() async {
+        let (settings, connection, _) = makeRig()
+        settings.setOpenAICompatibleModelName("qwen3.5:2b")
+        do {
+            try await OpenAICompatibleEndpointConnector(settings: settings, connection: connection).connect(
+                baseURLString: "http://api.openai.com/v1",
+                provider: .openAI,
+                typedAPIKey: nil,
+                choice: OpenAICompatibleConnectChoice(modelName: "gpt-6-luna", apiMode: .completions)
+            )
+            XCTFail("A public HTTP address must be refused")
+        } catch {
+            XCTAssertEqual(settings.openAICompatibleModelName, "qwen3.5:2b")
+            XCTAssertEqual(settings.openAICompatibleAPIMode, .chatCompletions)
+        }
+    }
+
+    func test_connect_toAProviderWithoutTextCompletionsTestsWithChat() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        settings.setOpenAICompatibleAPIMode(.completions)
+
+        try await OpenAICompatibleEndpointConnector(settings: settings, connection: connection).connect(
+            baseURLString: "https://api.deepseek.com/v1",
+            provider: .deepSeek,
+            typedAPIKey: "sk-test"
+        )
+
+        XCTAssertEqual(settings.openAICompatibleAPIMode, .chatCompletions)
+        XCTAssertEqual(ConnectorStubURLProtocol.requests.last?.url?.path, "/v1/chat/completions")
+    }
+
+    /// Switching the engine away and back while Connect lists models starts an automatic refresh. It
+    /// must not take over, or Connect would skip choosing a model and the test.
+    func test_automaticRefreshDuringConnectDoesNotTakeOver() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let answer = try XCTUnwrap(ConnectorStubURLProtocol.handler)
+        let mayAnswer = DispatchSemaphore(value: 0)
+        ConnectorStubURLProtocol.handler = { request in
+            if request.url?.path.hasSuffix("/models") == true { _ = mayAnswer.wait(timeout: .now() + 10) }
+            return try answer(request)
+        }
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        let connect = Task {
+            try await connector.connect(
+                baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test"
+            )
+        }
+        while connection.state != .connecting { await Task.yield() }
+
+        // Enough for both listings, so a regression fails the assertions instead of hanging.
+        let refresh = Task { await connector.refreshApproved() }
+        await Task.yield()
+        mayAnswer.signal()
+        mayAnswer.signal()
+        await refresh.value
+        try await connect.value
+
+        XCTAssertEqual(ConnectorStubURLProtocol.requests.compactMap { $0.url?.path }, ["/v1/models", "/v1/chat/completions"])
+        XCTAssertEqual(settings.openAICompatibleModelName, "gpt-6-luna")
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
+    }
+
+    func test_serverInUse_onlyWhileTheEngineIsSelectedAndTheServerApproved() throws {
+        let (settings, connection, _) = makeRig()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        settings.selectEngine(.openAICompatible)
+        XCTAssertNil(connector.serverInUse, "Nobody approved the server")
+
+        try settings.approveOpenAICompatibleEndpoint(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        XCTAssertEqual(
+            connector.serverInUse,
+            OpenAICompatibleServerInUse(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        )
+
+        settings.selectEngine(.llamaOpenSource)
+        XCTAssertNil(connector.serverInUse, "Another engine generates")
+    }
+
     private static func response(
         _ request: URLRequest,
         contentType: String = "application/json",
