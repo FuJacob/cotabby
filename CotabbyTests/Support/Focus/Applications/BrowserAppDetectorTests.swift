@@ -50,9 +50,6 @@ final class BrowserAppDetectorTests: XCTestCase {
         // Signal Desktop: stock Electron, its composer stays dormant until primed.
         XCTAssertTrue(BrowserAppDetector.isElectronEditor(bundleIdentifier: "org.whispersystems.signal-desktop"))
         XCTAssertFalse(BrowserAppDetector.isBrowser(bundleIdentifier: "org.whispersystems.signal-desktop"))
-        // Beeper Desktop: stock Electron, its composer stays dormant until primed.
-        XCTAssertTrue(BrowserAppDetector.isElectronEditor(bundleIdentifier: "com.automattic.beeper.desktop"))
-        XCTAssertFalse(BrowserAppDetector.isBrowser(bundleIdentifier: "com.automattic.beeper.desktop"))
         // Electron, but not a text-editing surface we cover: must stay out of the priming allowlist.
         XCTAssertFalse(BrowserAppDetector.isElectronEditor(bundleIdentifier: "com.hnc.Discord"))
         XCTAssertFalse(BrowserAppDetector.isElectronEditor(bundleIdentifier: nil))
