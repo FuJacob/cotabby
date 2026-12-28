@@ -1,0 +1,41 @@
+ARCHITECTURE.md
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 338-341
+Cotabby/Support/Runtime/OpenAICompatibleRequestDialect.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 1-164
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngineTests.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 53-54,57,59,64
+CotabbyTests/Support/Runtime/OpenAICompatibleRequestDialectTests.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 1-162
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 189,238,313,455,569,1009,1356,1512,1978,2002,3458-3459,4279-4280,4822-4823,5235-5236,5610-5611
+CotabbyTests/Support/Focus/Applications/AppSurfaceClassifierTests.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 26
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngine.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 124-128,156
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 3,14-15,24,32-42,57-59,105,128-129,133-136,148-207,220-221,223-224,226-232,235-242,251,277-293,338-339,343-345,347-349,353-355,365-367,547-555,557-566,568,570-581,593-594,596-601,613-614,617-675
+Cotabby/Support/Focus/Applications/AppSurfaceClassifier.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 77-78
+Cotabby/Support/Runtime/OpenAICompatibleServerError.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 1-125
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 37-38,355-359,365-594,896-899,922,1003-1011,1036-1038,1056-1059
+CotabbyTests/Support/Runtime/OpenAICompatibleServerErrorTests.swift
+  s_7e9c23c5ca70ec::t_5c84b73c5372fb 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "92d55e4a6b564af829bbf5cd5268d0c4fef73cb1",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
