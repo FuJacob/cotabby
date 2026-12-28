@@ -149,9 +149,10 @@ From Xcode:
 2. Choose your Mac as the run destination.
 3. Build and run. The dev build is named "Cotabby Dev" and has its own menu bar icon.
 4. Complete onboarding.
-5. Grant **Accessibility** to "Cotabby Dev" when prompted, and optionally
-   **Screen Recording** for visual context. These map to the features in
-   [README.md](README.md#permissions).
+5. Grant **Accessibility** to "Cotabby Dev" when prompted. macOS 27.3 and later does not prompt for
+   it: add the app with **+** under System & App Protection Override and choose **Override System
+   Protections**. Optionally, also allow **Screen Recording** in its own list for visual context.
+   These map to the features in [README.md](README.md#permissions).
 6. Pick Apple Intelligence if available, or use the Open Source engine with a downloaded GGUF
    model.
 

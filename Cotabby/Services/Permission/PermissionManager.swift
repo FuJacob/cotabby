@@ -15,12 +15,24 @@ import Logging
 /// on Accessibility instead; creating a listen-only tap *without* it would make macOS prompt for
 /// Input Monitoring, which is why the gate must stay in place.
 ///
+/// From macOS 27.3 the user can allow Cotabby to control only the apps they choose. Event taps
+/// receive nothing under that grant, so it is published as its own state but never counts as granted.
+///
 /// `@MainActor` guarantees permission state is mutated on the UI thread.
 @MainActor
 final class PermissionManager: ObservableObject {
-    @Published private(set) var accessibilityGranted = false
+    /// The full answer, for surfaces that explain a partial grant.
+    @Published private(set) var accessibilityGrant = AccessibilityGrant.notGranted
     @Published private(set) var screenRecordingGranted = false
 
+    /// Whether Cotabby can work: only access to every app counts. Services gate on this, which also
+    /// means the event taps are first created once macOS will really deliver keys to them.
+    var accessibilityGranted: Bool {
+        accessibilityGrant == .full
+    }
+
+    private let readAccessibilityGrant: @MainActor () -> AccessibilityGrant
+    private let requestPostEventAccess: @MainActor () -> Void
     private var pollTimer: Timer?
     private var activationObserver: NSObjectProtocol?
 
@@ -33,7 +45,18 @@ final class PermissionManager: ObservableObject {
     /// refresh on activation and keep the short catch-up poll alive ONLY while a required permission
     /// is still missing — the onboarding window where snappy feedback matters. Once the required set
     /// is granted the timer is torn down, so an established user pays zero idle wakeups here.
-    init() {
+    ///
+    /// - Parameters:
+    ///   - readAccessibilityGrant: reads the live grant. Tests replace it, because a test process
+    ///     cannot change its own macOS permissions.
+    ///   - requestPostEventAccess: asks macOS for event posting. Tests replace it, because before
+    ///     macOS 27.3 the real call shows a prompt.
+    init(
+        readAccessibilityGrant: @escaping @MainActor () -> AccessibilityGrant = AccessibilityTrustReader.currentGrant,
+        requestPostEventAccess: @escaping @MainActor () -> Void = { _ = CGRequestPostEventAccess() }
+    ) {
+        self.readAccessibilityGrant = readAccessibilityGrant
+        self.requestPostEventAccess = requestPostEventAccess
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
@@ -62,14 +85,14 @@ final class PermissionManager: ObservableObject {
 
     /// Re-reads the current system permission state and republishes any changes to observers.
     func refresh() {
-        let latestAccessibilityGranted = AXIsProcessTrusted()
+        let latestAccessibilityGrant = readAccessibilityGrant()
         let latestScreenRecordingGranted = CGPreflightScreenCaptureAccess()
 
         // `@Published` notifies on assignment, even when the value is unchanged. Compare first so
         // the 2-second poll does not redraw SwiftUI surfaces that already have the right state.
-        if accessibilityGranted != latestAccessibilityGranted {
-            CotabbyLogger.app.info("Accessibility permission changed: \(latestAccessibilityGranted)")
-            accessibilityGranted = latestAccessibilityGranted
+        if accessibilityGrant != latestAccessibilityGrant {
+            CotabbyLogger.app.info("Accessibility permission changed: \(latestAccessibilityGrant)")
+            accessibilityGrant = latestAccessibilityGrant
         }
 
         if screenRecordingGranted != latestScreenRecordingGranted {
@@ -121,6 +144,14 @@ final class PermissionManager: ObservableObject {
     /// after, and callers decide from that published state.
     func requestSystemAccess(for permission: CotabbyPermissionKind) {
         switch permission {
+        case .accessibility where AccessibilitySettingsPane.current.addsAppsWithButtonOnly:
+            // The Accessibility request below shows no prompt on macOS 27.3, so there is nothing to
+            // wait for. A partly allowed app is still listed and needs no entry in the + menu until the
+            // user removes it. Asking before that could use up the request (see below).
+            if accessibilityGrant == .notGranted {
+                requestListingInAddMenu()
+            }
+
         case .accessibility:
             let options = [
                 kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
@@ -134,6 +165,16 @@ final class PermissionManager: ObservableObject {
         refresh()
     }
 
+    /// Asks macOS 27.3 and later to offer Cotabby under "Recently Requested" in the + menu of System &
+    /// App Protection Override, so the user need not look for it in Applications.
+    ///
+    /// Event posting is covered by the same grant, and asking for it shows nothing on those releases.
+    /// It is best effort: another app's authors measured that macOS acts on it once per launch, so a
+    /// second call may do nothing. The helper's steps therefore also say where else to find Cotabby.
+    func requestListingInAddMenu() {
+        requestPostEventAccess()
+    }
+
     /// Returns the latest cached grant state for a specific permission kind.
     ///
     /// Keeping this switch here means higher-level UI can reason in terms of `CotabbyPermissionKind`
@@ -145,6 +186,12 @@ final class PermissionManager: ObservableObject {
         case .screenRecording:
             screenRecordingGranted
         }
+    }
+
+    /// Why `permission` still counts as missing although the user already allowed Cotabby, or `nil`
+    /// when there is nothing to explain. Only Accessibility can be granted for part of the Mac.
+    func limitedAccessNotice(for permission: CotabbyPermissionKind) -> String? {
+        permission == .accessibility ? accessibilityGrant.limitedAccessNotice : nil
     }
 
     /// Core autocomplete depends on Accessibility. Screen Recording is
@@ -181,7 +228,10 @@ extension PermissionManager: SuggestionPermissionProviding {
     /// on a grant, leave the event taps uninstalled until some later change. Hopping to the next main
     /// queue turn delivers after the assignment lands, so every reader sees the new state.
     var accessibilityGrantedPublisher: AnyPublisher<Bool, Never> {
-        $accessibilityGranted
+        $accessibilityGrant
+            .map { $0 == .full }
+            // "Chosen apps only" and "not granted" are the same answer to every subscriber.
+            .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .eraseToAnyPublisher()
     }
