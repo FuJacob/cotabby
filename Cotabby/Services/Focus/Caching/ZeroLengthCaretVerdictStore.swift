@@ -13,10 +13,12 @@ import Foundation
 /// such a field too. It is still shifted, but the zoom may have changed since its text was measured,
 /// and with it the caret's height; nothing is lost, because blank text gets no suggestion.
 ///
-/// Several candidate elements can be resolved in one refresh, hence one entry per element. Entries
-/// live for one focus session (`FocusSessionScopedCache`), whose handful of candidates is the bound
-/// on their number. Owned by `FocusSnapshotResolver`, which hands it to `AXTextGeometryResolver` for
-/// native fields only.
+/// Several candidate elements can be resolved in one refresh, hence one entry per element, and within
+/// it one per height the host reports for the caret: characters testify only about lines as tall as
+/// their own (`ZeroLengthCaretClassifier.isSameLineHeight`), so what they said must not follow the caret
+/// into a paragraph with another line height. Entries live for one focus session
+/// (`FocusSessionScopedCache`), whose handful of candidates and line heights bounds their number.
+/// Owned by `FocusSnapshotResolver`, which hands it to `AXTextGeometryResolver` for native fields only.
 @MainActor
 final class ZeroLengthCaretVerdictStore {
     /// How long a proven shift is used before looking again. The shift itself belongs to the host's
@@ -31,7 +33,8 @@ final class ZeroLengthCaretVerdictStore {
         let lookedAt: TimeInterval
     }
 
-    private let entries = FocusSessionScopedCache<Entry>()
+    /// What each field's characters said, by the caret height they were asked about (`heightKey`).
+    private let fields = FocusSessionScopedCache<[Int: Entry]>()
     /// Seconds since boot. Injected so tests can step time.
     private let uptime: () -> TimeInterval
 
@@ -51,49 +54,52 @@ final class ZeroLengthCaretVerdictStore {
         focusChangeSequence: UInt64
     ) -> CGRect? {
         // Asking about characters is pointless when the answer to correct is not a caret.
-        guard ZeroLengthCaretClassifier.isCaretBox(caretBox),
-              let finding = finding(probe: probe, elementKey: elementKey, focusChangeSequence: focusChangeSequence),
-              finding.verdict == .shifted
-        else {
+        guard ZeroLengthCaretClassifier.isCaretBox(caretBox) else { return nil }
+        let height = Self.heightKey(caretBox)
+        var entries = fields.cachedValue(forKey: elementKey, focusChangeSequence: focusChangeSequence) ?? [:]
+        // An honest field has no height scale to follow, and honesty is the host's, not the line's: one
+        // look lasts the focus session.
+        if entries.values.contains(where: { $0.finding?.verdict == .honest }) { return nil }
+
+        var entry: Entry
+        if let known = entries[height], uptime() - known.lookedAt < Self.refreshInterval {
+            entry = known
+        } else if let latest = look(probe, for: caretBox) {
+            entry = latest
+        } else {
             return nil
         }
-        if let corrected = probe.correctedCaretBox(caretBox, finding: finding) { return corrected }
-        // The line break before the caret did not confirm the box. That question costs a call, and an
-        // unanswered one the whole messaging timeout, so the field is left alone until the next look
-        // is due instead of being asked again on every poll.
-        entries.store(
-            Entry(finding: nil, lookedAt: uptime()), forKey: elementKey, focusChangeSequence: focusChangeSequence
-        )
-        return nil
+        var corrected: CGRect?
+        if let finding = entry.finding, finding.verdict == .shifted {
+            corrected = probe.correctedCaretBox(caretBox, finding: finding)
+            // The line break before the caret did not confirm the box. That question costs a call, and
+            // an unanswered one the whole messaging timeout, so the field is left alone until the next
+            // look is due instead of being asked again on every poll.
+            if corrected == nil { entry = Entry(finding: nil, lookedAt: uptime()) }
+        }
+        entries[height] = entry
+        fields.store(entries, forKey: elementKey, focusChangeSequence: focusChangeSequence)
+        return corrected
     }
 
-    private func finding(
-        probe: ZeroLengthCaretProbe,
-        elementKey: String,
-        focusChangeSequence: UInt64
-    ) -> ZeroLengthCaretFinding? {
+    /// Asks the characters, or returns nil when there was none to ask. That costs nothing, so it is not
+    /// remembered: the next poll may already have text.
+    private func look(_ probe: ZeroLengthCaretProbe, for caretBox: CGRect) -> Entry? {
         let now = uptime()
-        let known = entries.cachedValue(forKey: elementKey, focusChangeSequence: focusChangeSequence)
-        // An honest field has no height scale to follow, so one look lasts the focus session.
-        if let known, known.finding?.verdict == .honest || now - known.lookedAt < Self.refreshInterval {
-            return known.finding
-        }
-
-        let finding: ZeroLengthCaretFinding?
-        switch probe.run() {
-        case .witnessed(let latest):
-            finding = latest.verdict == .unknown ? nil : latest
+        switch probe.run(for: caretBox) {
+        case .witnessed(let finding):
+            return Entry(finding: finding.verdict == .unknown ? nil : finding, lookedAt: now)
         case .noWitness(asked: false):
-            // Nothing was asked, so nothing needs pacing: the next poll may already have text.
             return nil
         case .noWitness(asked: true), .declined:
             // What characters said before does not carry over. They may have stood on other lines or
             // at another zoom, and a finding kept without a fresh witness would never expire.
-            finding = nil
+            return Entry(finding: nil, lookedAt: now)
         }
-        entries.store(
-            Entry(finding: finding, lookedAt: now), forKey: elementKey, focusChangeSequence: focusChangeSequence
-        )
-        return finding
+    }
+
+    /// Tenths of a point: finer than any real difference between line heights, coarser than rounding.
+    private static func heightKey(_ caretBox: CGRect) -> Int {
+        Int((min(caretBox.height, 100_000) * 10).rounded())
     }
 }

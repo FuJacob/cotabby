@@ -35,6 +35,10 @@ final class ZeroLengthCaretProbeTests: XCTestCase {
         func probe(caret: Int) -> ZeroLengthCaretProbe {
             ZeroLengthCaretProbe(text: text, caret: caret, documentOffset: 0, boundsForRange: { self.bounds(for: $0) })
         }
+
+        func run(caret: Int) -> ZeroLengthCaretProbe.Outcome {
+            probe(caret: caret).run(for: trueCaret(at: caret).offsetBy(dx: 0, dy: lineOffset * 20))
+        }
     }
 
     private let shifted = ZeroLengthCaretFinding(verdict: .shifted, heightScale: 1)
@@ -80,7 +84,7 @@ final class ZeroLengthCaretProbeTests: XCTestCase {
         for (offset, finding) in [(-1, shifted), (0, honest)] as [(CGFloat, ZeroLengthCaretFinding)] {
             let host = ScriptedHost("first line\n", lineOffset: offset)
 
-            XCTAssertEqual(host.probe(caret: 11).run(), .witnessed(finding))
+            XCTAssertEqual(host.run(caret: 11), .witnessed(finding))
             XCTAssertEqual(host.asked.count, 4)
         }
     }
@@ -93,7 +97,7 @@ final class ZeroLengthCaretProbeTests: XCTestCase {
             return CGRect(x: 0, y: 0, width: 0, height: 0)
         }
 
-        _ = probe.run()
+        _ = probe.run(for: .zero)
 
         XCTAssertEqual(asked, [5_001, 5_001, 5_000, 5_000])
     }
@@ -101,15 +105,28 @@ final class ZeroLengthCaretProbeTests: XCTestCase {
     func test_run_looksPastOneUnusableBoxAndThenGivesUp() {
         let host = ScriptedHost("abcdefgh\n", lineOffset: -1)
         host.overrides[NSRange(location: 7, length: 1)] = CGRect(x: 0, y: 0, width: 90, height: 40)
-        XCTAssertEqual(host.probe(caret: 9).run(), .witnessed(shifted))
+        XCTAssertEqual(host.run(caret: 9), .witnessed(shifted))
         XCTAssertEqual(host.asked.count, 6)
 
         host.asked = []
         for location in 0..<8 {
             host.overrides[NSRange(location: location, length: 1)] = CGRect(x: 0, y: 0, width: 200, height: 40)
         }
-        XCTAssertEqual(host.probe(caret: 9).run(), .noWitness(asked: true))
+        XCTAssertEqual(host.run(caret: 9), .noWitness(asked: true))
         XCTAssertEqual(host.asked.count, 6, "the bound on a first look")
+    }
+
+    /// The empty line below a heading, or one set tighter than the text above it: those characters show
+    /// the shift but not how tall this line's text is drawn.
+    func test_run_asksOnlyAboutLinesAsTallAsTheCarets() {
+        let host = ScriptedHost("ab\n", lineOffset: -1)
+        for location in 0..<2 {
+            let box = host.trueCaret(at: location)
+            host.overrides[NSRange(location: location, length: 0)] = CGRect(x: box.minX, y: 72, width: 0, height: 28)
+        }
+
+        XCTAssertEqual(host.run(caret: 3), .noWitness(asked: true))
+        XCTAssertEqual(host.asked.count, 2, "one call shows the height, the character's box is not needed")
     }
 
     func test_run_disagreeingCharactersAreUnknown() {
@@ -117,7 +134,7 @@ final class ZeroLengthCaretProbeTests: XCTestCase {
         host.overrides[NSRange(location: 0, length: 0)] = host.trueCaret(at: 0)
 
         XCTAssertEqual(
-            host.probe(caret: 3).run(), .witnessed(ZeroLengthCaretFinding(verdict: .unknown, heightScale: 1))
+            host.run(caret: 3), .witnessed(ZeroLengthCaretFinding(verdict: .unknown, heightScale: 1))
         )
     }
 
@@ -126,14 +143,14 @@ final class ZeroLengthCaretProbeTests: XCTestCase {
         let host = ScriptedHost("ab\n", lineOffset: -1)
         host.overrides[NSRange(location: 1, length: 0)] = .some(nil)
 
-        XCTAssertEqual(host.probe(caret: 3).run(), .declined)
+        XCTAssertEqual(host.run(caret: 3), .declined)
         XCTAssertEqual(host.asked.count, 1)
     }
 
     func test_run_asksNothingInAnEmptyField() {
         let host = ScriptedHost("", lineOffset: -1)
 
-        XCTAssertEqual(host.probe(caret: 0).run(), .noWitness(asked: false))
+        XCTAssertEqual(host.run(caret: 0), .noWitness(asked: false))
         XCTAssertTrue(host.asked.isEmpty)
     }
 

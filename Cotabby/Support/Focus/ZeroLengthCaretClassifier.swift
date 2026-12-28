@@ -61,6 +61,17 @@ nonisolated enum ZeroLengthCaretClassifier {
         isFinite(box) && box.height > 0 && box.width <= maximumCaretWidth
     }
 
+    /// Whether two zero-length boxes of one field are equally tall, so that a character at one says how
+    /// tall the text at the other is drawn.
+    ///
+    /// Any character can prove the shift, but the ghost's baseline follows the height, and TextKit 1
+    /// draws a line set tighter than its font in a taller box than the caret's. An empty line set that
+    /// way has no character of its own to show it, and one on a line of the usual height would vouch
+    /// for a ghost 2 to 4pt below the text. Magnification scales neither box, so it does not matter.
+    static func isSameLineHeight(_ box: CGRect, _ other: CGRect) -> Bool {
+        abs(box.height - other.height) <= heightScaleTolerance * max(box.height, other.height)
+    }
+
     /// What one character says, given the host's zero-length box and character box for the *same*
     /// offset. Nil when the pair is no evidence either way, so the caller can try another character.
     static func witness(caretBox: CGRect, characterBox: CGRect) -> ZeroLengthCaretFinding? {

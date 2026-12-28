@@ -72,6 +72,13 @@ final class ZeroLengthCaretClassifierTests: XCTestCase {
         XCTAssertNil(verdict(caret(top: 183), CGRect(x: 100, y: CGFloat.infinity, width: 8, height: 17)))
     }
 
+    func test_isSameLineHeight() {
+        XCTAssertTrue(ZeroLengthCaretClassifier.isSameLineHeight(caret(top: 183), caret(top: 40, height: 17.2)))
+        XCTAssertFalse(ZeroLengthCaretClassifier.isSameLineHeight(caret(top: 183), caret(top: 40, height: 15.3)), "0.9 of it")
+        XCTAssertFalse(ZeroLengthCaretClassifier.isSameLineHeight(caret(top: 183), caret(top: 40, height: 28)), "a heading")
+        XCTAssertFalse(ZeroLengthCaretClassifier.isSameLineHeight(caret(top: 183), caret(top: 40, height: .nan)))
+    }
+
     // MARK: - Two witnesses
 
     func test_finding_needsAgreement() {

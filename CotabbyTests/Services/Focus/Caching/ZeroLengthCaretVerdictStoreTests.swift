@@ -29,10 +29,13 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
         }
     }
 
-    /// The corrected top of a caret the host reports at y 300, or nil when it is left alone.
-    private func correctedTop(_ text: String, key: String = "field", sequence: UInt64 = 1) -> CGFloat? {
+    /// The corrected top of a caret whose reported box ends at y 320, or nil when it is left alone.
+    private func correctedTop(
+        _ text: String, height: CGFloat = 20, key: String = "field", sequence: UInt64 = 1
+    ) -> CGFloat? {
         store.correctedCaretBox(
-            CGRect(x: 0, y: 300, width: 0, height: 20), probe: probe(text), elementKey: key, focusChangeSequence: sequence
+            CGRect(x: 0, y: 320 - height, width: 0, height: height),
+            probe: probe(text), elementKey: key, focusChangeSequence: sequence
         )?.minY
     }
 
@@ -95,6 +98,19 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
         XCTAssertNil(correctedTop("ab"))
         XCTAssertNil(correctedTop("ab"))
         XCTAssertEqual(calls, 8, "still one look per second")
+    }
+
+    /// Moving into a paragraph with another line height, or setting one in place, raises no focus change.
+    /// What was learned holds for lines like the one it was learned on, at once and without new calls.
+    func test_aVerdictDoesNotFollowTheCaretOntoALineOfAnotherHeight() {
+        XCTAssertEqual(correctedTop("ab"), 320)
+
+        XCTAssertNil(correctedTop("ab", height: 16))
+        XCTAssertNil(correctedTop("ab", height: 16))
+        XCTAssertEqual(calls, 6, "one call for each character on the other line")
+
+        XCTAssertEqual(correctedTop("ab"), 320)
+        XCTAssertEqual(calls, 6)
     }
 
     /// The one thing never done is guessing: a wrong shift is as visible as the fault.

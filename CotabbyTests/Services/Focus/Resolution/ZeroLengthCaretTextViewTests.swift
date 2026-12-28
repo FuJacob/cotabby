@@ -198,6 +198,10 @@ final class ZeroLengthCaretTextViewTests: XCTestCase {
 
             for offset in [0, 12, 25] {
                 try assertCaretMatchesLayout(multiple, at: offset, "\(engine), line height 1.6, offset \(offset)")
+            }
+            // The empty last line is another height here (spacing counts for one and not the other), so
+            // no character speaks for it and the line queries keep it.
+            for offset in [0, 12] {
                 try assertCaretMatchesLayout(spaced, at: offset, "\(engine), 9pt spacing, offset \(offset)")
             }
         }
@@ -243,6 +247,25 @@ final class ZeroLengthCaretTextViewTests: XCTestCase {
                     "\(text.debugDescription) at \(multiple), offset \(offset)"
                 )
             }
+        }
+    }
+
+    /// The same below a paragraph at the usual height, whose characters could testify for it: at the tight
+    /// paragraph's start, on the empty line after it, and with what the first line proved remembered.
+    func test_inProcess_aTightParagraphIsNotVouchedForByTheOneAbove() {
+        let text = "First line.\nSecond line.\n"
+        let view = makeTextView(NSTextView.self, .textKit1, text: text)
+        let tight = NSMutableParagraphStyle()
+        tight.lineHeightMultiple = 0.8
+        view.textStorage?.addAttribute(.paragraphStyle, value: tight, range: NSRange(location: 12, length: 13))
+        view.typingAttributes[.paragraphStyle] = tight
+
+        let store = ZeroLengthCaretVerdictStore()
+        _ = inProcessCaret(in: view, at: 0, store: store)
+
+        for offset in [12, 25] {
+            XCTAssertNil(inProcessCaret(in: view, at: offset, store: store), "offset \(offset), after the first line")
+            XCTAssertNil(inProcessCaret(in: view, at: offset, store: ZeroLengthCaretVerdictStore()), "offset \(offset), cold")
         }
     }
 

@@ -41,16 +41,18 @@ nonisolated struct ZeroLengthCaretProbe {
         case declined
     }
 
-    /// Asks the host about up to `maximumCandidates` characters.
-    func run() -> Outcome {
+    /// Asks the host about up to `maximumCandidates` characters. Only those on a line as tall as
+    /// `reportedCaret`, the host's own box for the caret, can testify about it; the others cost one call
+    /// instead of two.
+    func run(for reportedCaret: CGRect) -> Outcome {
         var witnesses: [ZeroLengthCaretFinding] = []
         let candidates = witnessCandidates()
         for character in candidates {
             let start = NSRange(location: character.location + documentOffset, length: 0)
             let whole = NSRange(location: character.location + documentOffset, length: character.length)
-            guard let caretBox = boundsForRange(start), let characterBox = boundsForRange(whole) else {
-                return .declined
-            }
+            guard let caretBox = boundsForRange(start) else { return .declined }
+            guard ZeroLengthCaretClassifier.isSameLineHeight(caretBox, reportedCaret) else { continue }
+            guard let characterBox = boundsForRange(whole) else { return .declined }
             if let witness = ZeroLengthCaretClassifier.witness(caretBox: caretBox, characterBox: characterBox) {
                 witnesses.append(witness)
             }
