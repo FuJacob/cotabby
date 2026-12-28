@@ -321,8 +321,10 @@ extension EngineAndModelPaneView {
               let configuration = try? suggestionSettings.openAICompatibleApprovedConfiguration else {
             return
         }
-        let apiKey = try? suggestionSettings.openAICompatibleAPIKey()
-        await openAICompatibleConnectionModel.runTest(configuration: configuration, apiKey: apiKey)
+        await openAICompatibleConnectionModel.runTest(
+            configuration: configuration,
+            apiKey: try suggestionSettings.openAICompatibleAPIKey()
+        )
     }
 
     func adoptPreferredEndpointModel() {

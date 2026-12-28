@@ -139,7 +139,13 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// Sends one tiny generation through the same client and request format suggestions use, so
     /// "Working" means suggestions will work. It also teaches the client's dialect memory which
     /// request format this server accepts, before the user types anything.
-    func runTest(configuration: OpenAICompatibleEndpointConfiguration, apiKey: String?) async {
+    ///
+    /// `apiKey` is evaluated here (`@autoclosure`) so that a key which cannot be read is reported as the
+    /// failure it is. Passing nil instead would send a request without the key and blame the server.
+    func runTest(
+        configuration: OpenAICompatibleEndpointConfiguration,
+        apiKey: @autoclosure () throws -> String?
+    ) async {
         beginHealthGeneration()
         let generation = healthGeneration
         guard !configuration.modelName.isEmpty else {
@@ -155,15 +161,18 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         do {
             let output = try await client.generate(
                 configuration: configuration,
-                apiKey: apiKey,
+                apiKey: try apiKey(),
                 prompt: Self.testPrompt,
                 options: Self.testOptions,
                 onPartialRawText: nil
             )
             guard healthGeneration == generation else { return }
+            // Suggestions sent while the test ran count too, but the server just accepted a request.
+            failureStreak.reset()
             if output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 health = .failing(Self.noVisibleTextFailure(model: configuration.modelName))
             } else {
+                consecutiveEmptyAnswers = 0
                 health = .working(
                     model: configuration.modelName,
                     latencyMilliseconds: Self.milliseconds(ProcessInfo.processInfo.systemUptime - startedAt)

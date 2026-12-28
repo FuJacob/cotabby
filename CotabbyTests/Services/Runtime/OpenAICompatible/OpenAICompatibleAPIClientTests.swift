@@ -1054,6 +1054,58 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertEqual(connection.health, .unknown, "The server answers again, but no text has been seen")
     }
 
+    func test_connectionTest_successRestartsBothCounts() async throws {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        let refusal = OpenAICompatibleClientError.server(.init(statusCode: 404, message: "No such model"))
+        let endpoint = try configuration()
+        // Suggestions finish while the test is still waiting for its own answer.
+        func runTest(meanwhile: @escaping @MainActor () -> Void) async {
+            EndpointStubURLProtocol.handler = { request in
+                DispatchQueue.main.sync { MainActor.assumeIsolated { meanwhile() } }
+                return Self.response(
+                    request: request,
+                    contentType: "text/event-stream",
+                    body: "data: {\"choices\":[{\"delta\":{\"content\":\" lazy dog\"}}]}\n\ndata: [DONE]\n\n"
+                )
+            }
+            await connection.runTest(configuration: endpoint, apiKey: nil)
+        }
+
+        await runTest {
+            for _ in 1..<OpenAICompatibleFailureStreak.pauseThreshold {
+                connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
+            }
+        }
+        connection.recordGenerationFailure(refusal, generation: connection.healthGeneration)
+        XCTAssertNil(connection.pausedReason)
+
+        await runTest {
+            for _ in 1..<OpenAICompatibleConnectionModel.emptyAnswerThreshold {
+                connection.recordEmptyGeneration(model: "m", generation: connection.healthGeneration)
+            }
+        }
+        connection.recordEmptyGeneration(model: "m", generation: connection.healthGeneration)
+        XCTAssertNil(connection.health.failure)
+    }
+
+    func test_connectionTest_unreadableKeyIsReportedAndNothingIsSent() async throws {
+        let connection = OpenAICompatibleConnectionModel(client: makeClient())
+        TestLifetime.retain(connection)
+        var requestCount = 0
+        EndpointStubURLProtocol.handler = { request in
+            requestCount += 1
+            return Self.response(request: request, contentType: "text/event-stream", body: "data: [DONE]\n\n")
+        }
+        struct Locked: LocalizedError { var errorDescription: String? { "Keychain locked" } }
+        func readKey() throws -> String? { throw Locked() }
+
+        await connection.runTest(configuration: try configuration(), apiKey: try readKey())
+
+        XCTAssertEqual(connection.attentionDetail, "Keychain locked")
+        XCTAssertEqual(requestCount, 0)
+    }
+
     func test_connectionTest_cancelledDoesNotStayTesting() async throws {
         let connection = OpenAICompatibleConnectionModel(client: makeClient())
         TestLifetime.retain(connection)
