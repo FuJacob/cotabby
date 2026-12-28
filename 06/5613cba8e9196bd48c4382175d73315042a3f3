@@ -1,0 +1,23 @@
+Cotabby/Services/Runtime/Llama/LlamaRuntimeCore.swift
+  s_7e9c23c5ca70ec::t_59cfff7290ac19 42-47,306-317,320,364-366,392,439
+CotabbyTests/Evals/LlamaLatencyBenchTests.swift
+  s_7e9c23c5ca70ec::t_5103ffd75fcfc6 144
+scripts/latency_report.py
+  s_7e9c23c5ca70ec::t_4dc101e7e098ae 64-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "065613cba8e9196bd48c4382175d73315042a3f3",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
