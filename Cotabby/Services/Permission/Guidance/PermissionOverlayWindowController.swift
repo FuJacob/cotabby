@@ -37,23 +37,28 @@ final class PermissionOverlayWindowController: NSWindowController {
     private var knownDisplays: [PermissionOverlayPlacement.Display] = []
     /// The System Settings frame the current spot was decided for.
     private var knownSettingsFrame = CGRect.null
+    private let isMouseButtonDown: () -> Bool
 
     /// The fly-in in progress and the display link driving it, or `nil` when the overlay is at
     /// rest. One optional for both, so a running link always has an animation to step and a
     /// finished animation never leaves a link behind.
     private var launch: (animation: PermissionOverlayLaunchAnimation, displayLink: CADisplayLink)?
 
-    /// - Parameter displays: reads the connected displays. Tests replace it to plug and unplug them.
+    /// - Parameters:
+    ///   - displays: reads the connected displays. Tests replace it to plug and unplug them.
+    ///   - isMouseButtonDown: whether the user may be dragging right now. Tests replace it to do so.
     init(
         hostApp: PermissionHostApp,
         instructions: PermissionGuidanceInstructions,
         displays: @escaping () -> [PermissionOverlayPlacement.Display] = {
             NSScreen.screens.map { .init(frame: $0.frame, visibleFrame: $0.visibleFrame) }
         },
+        isMouseButtonDown: @escaping () -> Bool = { NSEvent.pressedMouseButtons != 0 },
         onDismiss: @escaping () -> Void
     ) {
         self.instructions = instructions
         self.displays = displays
+        self.isMouseButtonDown = isMouseButtonDown
         overlayContent = PermissionOverlayContentView(
             hostApp: hostApp,
             instructions: instructions,
@@ -124,12 +129,12 @@ final class PermissionOverlayWindowController: NSWindowController {
         }
 
         noticeDrag()
-        let oldSettingsFrame = knownSettingsFrame
+        if mustLeaveChosenSpot(for: settingsFrame) {
+            spot = .unsettled
+        }
         knownSettingsFrame = settingsFrame
         knownDisplays = displays()
-        if spot == .chosenByUser,
-           PermissionOverlayPlacement.isReachable(window.frame, on: knownDisplays),
-           !PermissionOverlayPlacement.windowMovedUnder(window.frame, from: oldSettingsFrame, to: settingsFrame) {
+        if spot == .chosenByUser {
             window.orderFrontRegardless()
             return
         }
@@ -147,14 +152,18 @@ final class PermissionOverlayWindowController: NSWindowController {
     }
 
     /// Covers what the tracker does not see while System Settings stays put: the user dragging the
-    /// + button helper, and displays being added, removed, or resized. Safe to call on every tick,
-    /// because the window is only touched when the displays changed.
-    func updatePositionIfDisplaysChanged(with settingsFrame: CGRect, visibleFrame: CGRect) {
+    /// + button helper, even nearly off screen, and displays being added, removed, or resized. Safe to
+    /// call on every tick, because the window is only touched when one of those asks for it.
+    func updatePositionIfNeeded(with settingsFrame: CGRect, visibleFrame: CGRect) {
         guard case .addWithButton = instructions else {
             return
         }
         noticeDrag()
-        if displays() != knownDisplays {
+        // A tick can come in the middle of a drag, and must not pull the helper out of the user's hand.
+        guard !isMouseButtonDown() else {
+            return
+        }
+        if displays() != knownDisplays || mustLeaveChosenSpot(for: settingsFrame) {
             updatePosition(with: settingsFrame, visibleFrame: visibleFrame)
         }
     }
@@ -248,6 +257,15 @@ final class PermissionOverlayWindowController: NSWindowController {
         if case .addWithButton = instructions, let window {
             spot = .automatic(window.frame.origin)
         }
+    }
+
+    /// The one rule for when a spot the user chose becomes automatic again (see `Spot`).
+    private func mustLeaveChosenSpot(for settingsFrame: CGRect) -> Bool {
+        guard spot == .chosenByUser, let window else {
+            return false
+        }
+        return !PermissionOverlayPlacement.isReachable(window.frame, on: displays())
+            || PermissionOverlayPlacement.windowMovedUnder(window.frame, from: knownSettingsFrame, to: settingsFrame)
     }
 
     /// Hands the spot over to the user once the window is somewhere this class did not put it.

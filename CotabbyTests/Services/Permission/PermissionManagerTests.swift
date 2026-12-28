@@ -284,12 +284,14 @@ final class PermissionGuidanceControllerTests: XCTestCase {
     private func presentedHelper(
         pane: AccessibilitySettingsPane = .systemAndAppProtectionOverride,
         from source: CGRect? = nil,
-        displays: (() -> [PermissionOverlayPlacement.Display])? = nil
+        displays: (() -> [PermissionOverlayPlacement.Display])? = nil,
+        isMouseButtonDown: @escaping () -> Bool = { false }
     ) throws -> (overlay: PermissionOverlayWindowController, window: NSWindow) {
         let overlay = PermissionOverlayWindowController(
             hostApp: hostApp,
             instructions: steps(grant: .notGranted, pane: pane),
             displays: displays ?? { [screen = display(screen)] in [screen] },
+            isMouseButtonDown: isMouseButtonDown,
             onDismiss: {}
         )
         addTeardownBlock { @MainActor in overlay.close() }
@@ -318,7 +320,7 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
         let aboveTheDock = CGRect(x: 40_000, y: 200, width: 1728, height: 879)
         displays = [display(screen, visibleFrame: aboveTheDock)]
-        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: aboveTheDock)
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: aboveTheDock)
         XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame, visibleFrame: aboveTheDock))
         XCTAssertNotEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
     }
@@ -410,7 +412,7 @@ final class PermissionGuidanceControllerTests: XCTestCase {
 
         // Only the displays change.
         displays.append(display(otherScreen))
-        overlay.updatePositionIfDisplaysChanged(with: lower, visibleFrame: screen)
+        overlay.updatePositionIfNeeded(with: lower, visibleFrame: screen)
         XCTAssertEqual(window.frame.origin, overTheTop)
 
         // The window moves clear of the helper, and the user drags the helper over it there. That spot is
@@ -433,13 +435,27 @@ final class PermissionGuidanceControllerTests: XCTestCase {
             let (overlay, window) = try presentedHelper(displays: { displays })
             let parked = CGPoint(x: 40_600, y: -60)
             window.setFrameOrigin(parked)
-            overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: visible)
+            overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: visible)
 
             displays = [own, display(otherScreen)]
-            overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: visible)
+            overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: visible)
 
             XCTAssertEqual(window.frame.origin, parked)
         }
+    }
+
+    func test_aHelperDraggedNearlyOffScreen_comesBackOnceTheUserLetsGo() throws {
+        var isMouseButtonDown = true
+        let (overlay, window) = try presentedHelper(isMouseButtonDown: { isMouseButtonDown })
+        let nearlyGone = CGPoint(x: 40_600, y: -90)
+        window.setFrameOrigin(nearlyGone)
+
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, nearlyGone, "The user is still dragging it")
+
+        isMouseButtonDown = false
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
     }
 
     func test_aHelperOnAnUnpluggedDisplayComesBack() throws {
@@ -448,11 +464,11 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         let dragged = CGPoint(x: 42_400, y: 500)
         window.setFrameOrigin(dragged)
 
-        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
         XCTAssertEqual(window.frame.origin, dragged, "Nothing changed yet")
 
         displays = [display(screen)]
-        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
         XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
 
         // It is back at the automatic spot, so it keeps to it again.
@@ -467,7 +483,7 @@ final class PermissionGuidanceControllerTests: XCTestCase {
 
         displays = [display(screen)]
         window.setFrameOrigin(CGPoint(x: 40_700, y: 400))
-        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
 
         XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
     }
@@ -503,7 +519,7 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         window.setFrameOrigin(elsewhere)
 
         displays = []
-        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
+        overlay.updatePositionIfNeeded(with: settingsFrame, visibleFrame: screen)
         XCTAssertEqual(window.frame.origin, elsewhere, "Only the tracker moves the drag helper")
 
         overlay.updatePosition(with: settingsFrame, visibleFrame: screen)

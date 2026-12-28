@@ -212,7 +212,7 @@ final class PermissionGuidanceController {
             session.overlay.hide()
 
         case (.none, let snapshot?):
-            session.overlay.updatePositionIfDisplaysChanged(
+            session.overlay.updatePositionIfNeeded(
                 with: snapshot.frame,
                 visibleFrame: snapshot.visibleFrame
             )
