@@ -961,9 +961,11 @@ final class OverlayController: SuggestionOverlayControlling {
     ///
     /// The list opens just after the host publishes the composed text, and a prediction that was
     /// already waiting for that text can put the card up first. One look is enough, so nothing polls
-    /// while the card is up: every key press after this either hides the card or presents it again,
-    /// and a presentation reads the windows afresh. The card moves only off a window that is on top
-    /// of it and never back, so it moves at most once per presentation.
+    /// while the card is up: typing, deleting, moving the caret or dismissing either hides the card
+    /// or presents it again, and a presentation reads the windows afresh. The few keys that do
+    /// neither (Tab when it does not accept, a Control chord) can at worst leave the card where it
+    /// is until the next one. The card moves only off a window that is on top of it and never back,
+    /// so it moves at most once per presentation.
     private func recheckCandidateList(for layout: MirrorOverlayLayout) {
         candidateListRecheck = Task { [weak self] in
             try? await Task.sleep(for: Self.candidateListRecheckDelay)
