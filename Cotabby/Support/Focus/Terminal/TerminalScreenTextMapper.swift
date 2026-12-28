@@ -14,20 +14,44 @@ import Foundation
 nonisolated enum TerminalScreenTextMapper {
     /// The UTF-16 offset in `tail` of the cell `column` on the line `rowsAboveLastInk` lines above
     /// `tail`'s last non-blank line. The column is clamped to its line: the text drops a row's
-    /// trailing blanks, so a cursor after typed spaces sits past the line's end. `nil` when that line
-    /// is not wholly inside `tail` (its first line may have been cut mid-way) or the tail is blank.
-    ///
-    /// A column counts one UTF-16 unit per cell, exact for the single-width characters prompt lines
-    /// are made of; wide glyphs (CJK, emoji) before the cursor put it a little off.
-    static func caretOffset(in tail: String, rowsAboveLastInk: Int, column: Int) -> Int? {
+    /// trailing blanks, so a cursor after typed spaces sits past the line's end. `nil` when the tail
+    /// is blank, when that line may have been cut mid-way (`tail`'s first line, unless
+    /// `isCompleteText` says nothing was cut), or when a character before the cursor does not take
+    /// exactly one cell: the column then no longer counts characters.
+    static func caretOffset(in tail: String, isCompleteText: Bool, rowsAboveLastInk: Int, column: Int) -> Int? {
         let lines = (tail as NSString).components(separatedBy: "\n")
         guard let lastInked = lines.lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
             return nil
         }
         let cursorLine = lastInked - max(0, rowsAboveLastInk)
-        guard cursorLine >= 1 else { return nil }
+        guard cursorLine >= (isCompleteText ? 0 : 1) else { return nil }
         let lineStart = lines[..<cursorLine].reduce(0) { $0 + ($1 as NSString).length + 1 }
-        let lineLength = (lines[cursorLine] as NSString).length
-        return lineStart + min(max(0, column), lineLength)
+        // Every scalar let through is one cell and one UTF-16 unit, so one count serves as both.
+        var cells = 0
+        for scalar in lines[cursorLine].unicodeScalars {
+            guard cells < column else { break }
+            guard takesOneCell(scalar) else { return nil }
+            cells += 1
+        }
+        return lineStart + cells
+    }
+
+    /// Whether a terminal draws `scalar` in exactly one cell, as far as that is certain. East Asian
+    /// wide characters and emoji take two, combining marks and joiners none. Everything past the
+    /// Basic Multilingual Plane is refused as well: it is mostly emoji, and two UTF-16 units.
+    private static func takesOneCell(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x1100...0x11FF, 0x2E80...0xA4CF, 0xA960...0xA97F, 0xAC00...0xD7FF, 0xF900...0xFAFF,
+             0xFE30...0xFE6F, 0xFF00...0xFF60, 0xFFE0...0xFFE6, 0x10000...:
+            return false
+        default:
+            break
+        }
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .spacingMark, .enclosingMark, .format, .control:
+            return false
+        default:
+            return !scalar.properties.isEmojiPresentation
+        }
     }
 }

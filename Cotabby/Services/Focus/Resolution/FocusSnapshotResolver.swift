@@ -1475,7 +1475,8 @@ struct FocusSnapshotResolver {
                   on: element
               ),
               let offset = TerminalScreenTextMapper.caretOffset(
-                  in: tail, rowsAboveLastInk: fix.rowsAboveLastInk, column: fix.column
+                  in: tail, isCompleteText: tailLength == length,
+                  rowsAboveLastInk: fix.rowsAboveLastInk, column: fix.column
               )
         else {
             CotabbyLogger.focus.debug(
