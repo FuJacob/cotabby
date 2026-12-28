@@ -308,6 +308,9 @@ final class LlamaRuntimeManager: ObservableObject {
             await unloadToFinish?.value
             let result: Result<PreparedLlamaRuntime, Error>
             do {
+                // A stop or a model switch may have abandoned this load while it waited. Reading a
+                // whole model in only to discard it would also hold up the next unload and load.
+                try Task.checkCancellation()
                 // Detached so the blocking native load never runs on the main actor.
                 result = .success(try await Task.detached {
                     try loadModel(resolvedRuntime, configuration)

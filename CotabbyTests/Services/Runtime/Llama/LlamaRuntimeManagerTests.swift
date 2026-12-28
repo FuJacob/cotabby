@@ -191,6 +191,33 @@ final class LlamaRuntimeManagerTests: XCTestCase {
         XCTAssertEqual(loader.events, ["load alpha.gguf", "unload", "unloaded", "unload", "unloaded", "load alpha.gguf"])
     }
 
+    /// A load abandoned while it still waits for an unload must never start: reading the model in
+    /// only to discard it would also delay the next unload and load.
+    func test_loadStoppedWhileWaitingForAnUnloadNeverStarts() async throws {
+        let loader = GatedModelLoader()
+        let manager = try makeManager(loader)
+        try await manager.prepare()
+
+        loader.holdUnloads()
+        manager.stop()
+        let abandoned = Task { try await manager.prepare() }
+        try await loader.waitForEvent("unload")
+        // The second stop only abandons the load if the manager has already begun it.
+        for _ in 0..<1_000 {
+            if case .loading = manager.state { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        manager.stop()
+
+        loader.releaseUnload(call: 0)
+        await assertCancelled(abandoned)
+        try await loader.waitForEvent("unload", count: 2)
+        loader.releaseUnload(call: 1)
+        try await loader.waitForEvent("unloaded", count: 2)
+        XCTAssertEqual(loader.startedFilenames, ["alpha.gguf"], "Only the original load ever ran")
+        XCTAssertEqual(manager.state, .idle)
+    }
+
     /// If the core ever answers that no model is loaded while the manager holds one as loaded,
     /// the manager forgets it, so the next request loads again instead of every later request
     /// failing the same way until the app restarts. The test loader never loads anything into the
