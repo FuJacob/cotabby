@@ -1,0 +1,63 @@
+CONTRIBUTING.md
+  s_7e9c23c5ca70ec::t_00a41dce93761b 275-294
+Cotabby/Models/Focus/FocusModels.swift
+  s_7e9c23c5ca70ec::t_f85beb341284d9 575-577,579-581,584-603
+Cotabby/Services/Focus/Resolution/FocusSnapshotResolver.swift
+  s_7e9c23c5ca70ec::t_0492701e196da2 683-684,692,1347-1355,1436-1438,1500-1501
+Cotabby/Services/History/TypingHistoryStore.swift
+  s_7e9c23c5ca70ec::t_0197526c8d061e 384,467-469
+Cotabby/Services/Runtime/Llama/LlamaRuntimeCore.swift
+  s_7e9c23c5ca70ec::t_320d82cad4a80a 38-47,151,187,306-317,320,364-366,392,439
+Cotabby/Services/Runtime/Llama/LlamaSuggestionEngine.swift
+  s_7e9c23c5ca70ec::t_984cb4d0133786 256
+Cotabby/Support/Input/MarkerSelectionSynthesizer.swift
+  s_7e9c23c5ca70ec::t_fc78a2c43feeb6 23-24,58-62,65-67
+Cotabby/Support/Prompting/BaseCompletionPromptRenderer.swift
+  s_7e9c23c5ca70ec::t_319a4d71f372ce 112-113,184-190,197-200
+Cotabby/Support/Prompting/PromptSectionBudget.swift
+  s_7e9c23c5ca70ec::t_96bf80414836af 37-48,90-93,113-133
+Cotabby/Support/Suggestion/Request/SuggestionRequestFactory.swift
+  s_7e9c23c5ca70ec::t_b432bd739b7edd 199-209,211,216-217,221-233
+Cotabby/Support/Suggestion/Session/SuggestionContinuationPlan.swift
+  s_7e9c23c5ca70ec::t_2b002d232247ec 54-58
+CotabbyTests/Evals/LlamaLatencyBenchTests.swift
+  s_7e9c23c5ca70ec::t_330188e4123f5e 1-458
+CotabbyTests/Models/Focus/FocusModelsTests.swift
+  s_7e9c23c5ca70ec::t_0cb5117413c650 204-228
+CotabbyTests/Services/Focus/Resolution/FocusSnapshotResolverLiveTests.swift
+  s_7e9c23c5ca70ec::t_8bfb97bd6b31ec 195,197,200-204
+CotabbyTests/Services/Focus/Resolution/FocusSnapshotResolverSelectionTests.swift
+  s_7e9c23c5ca70ec::t_0efc76f5da3319 141-142,146,162-163,209-210,213-215
+CotabbyTests/Services/Focus/Resolution/NativeTextWindowTests.swift
+  s_7e9c23c5ca70ec::t_1c3179f705bbbe 61-119
+CotabbyTests/Support/Input/MarkerSelectionSynthesizerTests.swift
+  s_7e9c23c5ca70ec::t_5c94699408b58e 45-70
+CotabbyTests/Support/Prompting/BaseCompletionPromptRendererTests.swift
+  s_7e9c23c5ca70ec::t_4ae71be422a7d2 252-274,276,278,280-284
+CotabbyTests/Support/Prompting/PromptSectionBudgetTests.swift
+  s_7e9c23c5ca70ec::t_e22dcc55d21e2b 33-83
+CotabbyTests/Support/Suggestion/Request/SuggestionRequestFactoryTests.swift
+  s_7e9c23c5ca70ec::t_d7b9edcc47bec7 113-115,118-142,627-633
+CotabbyTests/Support/Suggestion/Session/SuggestionContinuationPlanTests.swift
+  s_7e9c23c5ca70ec::t_fae5506051a399 101-130
+scripts/latency_report.py
+  s_7e9c23c5ca70ec::t_eef29b82de13b6 1-158
+scripts/tests/test_latency_report.py
+  s_7e9c23c5ca70ec::t_6a523fc395a9d7 1-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3ae0788d8f448b20ee2b4e07f7b5ff7c4e3f9e18",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
