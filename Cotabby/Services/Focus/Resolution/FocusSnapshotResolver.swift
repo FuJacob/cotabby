@@ -621,70 +621,6 @@ struct FocusSnapshotResolver {
     ) -> FocusCandidateResolution {
         var bestPartial: FocusCapabilityCandidateEvaluation?
 
-        // Buttons, links, the application itself, windows, and similar chrome are never a
-        // text-input wrapper (unlike Electron AXGroup / Chromium AXWebArea). Skip the nearby
-        // and descendant walks; they cannot find a field the user is actually typing into.
-        if !FocusTargetRolePolicy.shouldSearchNearbyTextTarget(role: focusedReading.role) {
-            let candidate = candidateSnapshot(
-                for: focusedReading.element,
-                bundleIdentifier: bundleIdentifier,
-                focusChangeSequence: focusChangeSequence,
-                focusedReading: focusedReading
-            )
-            let evaluation = FocusCapabilityResolver.evaluate(candidate.resolverCandidate)
-            // AXCell and similar excluded roles can still be the real editor when the host
-            // exposes a full capability set on the focused element itself. Keep the nearby
-            // search skipped; only accept the focused element when it is already complete.
-            if evaluation.hasFullCapabilities {
-                return .resolved(candidate)
-            }
-            // A focused row or cell can wrap the field editor that owns the text, selection
-            // and caret. Look only inside the focused element: the nearby search would also
-            // visit ancestors and sibling rows, and could adopt an editor from another row.
-            if FocusTargetRolePolicy.shouldSearchDescendantEditor(role: focusedReading.role) {
-                var seen = Set<String>()
-                var descendants: [AXUIElement] = []
-                appendEditableDescendants(of: [focusedReading.element]) { element in
-                    guard !CFEqual(element, focusedReading.element),
-                          seen.insert(AXHelper.elementIdentity(for: element)).inserted else {
-                        return
-                    }
-                    descendants.append(element)
-                }
-                var inspected: [(candidate: AXFocusCandidate, focus: FocusDescendantEditorSelection.Candidate)] = []
-                for element in descendants {
-                    let descendant = candidateSnapshot(
-                        for: element,
-                        bundleIdentifier: bundleIdentifier,
-                        focusChangeSequence: focusChangeSequence,
-                        focusedReading: focusedReading
-                    )
-                    inspected.append(
-                        (
-                            descendant,
-                            FocusDescendantEditorSelection.Candidate(
-                                isFocused: AXHelper.isFocused(element),
-                                hasFullCapabilities: FocusCapabilityResolver.evaluate(
-                                    descendant.resolverCandidate
-                                ).hasFullCapabilities
-                            )
-                        )
-                    )
-                }
-                if let index = FocusDescendantEditorSelection.selectedIndex(inspected.map { $0.focus }) {
-                    return .resolved(inspected[index].candidate)
-                }
-            }
-            logFocusedElementLacksCapabilitiesIfNeeded(
-                applicationName: applicationName,
-                candidate: candidate,
-                evaluation: evaluation,
-                focusedElement: focusedReading.element,
-                element: focusedReading.element
-            )
-            return .unresolved(bestPartial: evaluation)
-        }
-
         func winner(in elements: [AXUIElement]) -> FocusCandidateResolution? {
             for element in elements {
                 let candidate = candidateSnapshot(
@@ -705,9 +641,7 @@ struct FocusSnapshotResolver {
                     logFocusedElementLacksCapabilitiesIfNeeded(
                         applicationName: applicationName,
                         candidate: candidate,
-                        evaluation: evaluation,
-                        focusedElement: focusedReading.element,
-                        element: element
+                        evaluation: evaluation
                     )
                 }
 
@@ -749,7 +683,7 @@ struct FocusSnapshotResolver {
         role: String,
         bestPartial: FocusCapabilityCandidateEvaluation?
     ) -> String {
-        if !FocusTargetRolePolicy.shouldSearchNearbyTextTarget(role: role) {
+        if FocusTargetRolePolicy.isNonTextRole(role) {
             return FocusTargetRolePolicy.nonTextInputReason(role: role)
         }
         if !AXHelper.isKnownEditableRole(role),
@@ -777,13 +711,8 @@ struct FocusSnapshotResolver {
     private func logFocusedElementLacksCapabilitiesIfNeeded(
         applicationName: String,
         candidate: AXFocusCandidate,
-        evaluation: FocusCapabilityCandidateEvaluation,
-        focusedElement: AXUIElement,
-        element: AXUIElement
+        evaluation: FocusCapabilityCandidateEvaluation
     ) {
-        guard CFEqual(element, focusedElement) else {
-            return
-        }
         let missing = evaluation.missingCapabilities.map { "\($0)" }.joined(separator: ",")
         let key = "partial:\(applicationName):\(candidate.role):\(missing)"
         let decision = partialCapabilityLogGate.allow(key)
