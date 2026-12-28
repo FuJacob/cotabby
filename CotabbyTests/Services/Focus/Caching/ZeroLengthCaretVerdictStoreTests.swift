@@ -10,6 +10,8 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
     private var lineOffset: CGFloat = -1
     private var scale: CGFloat = 1
     private var answers = true
+    /// An offset the host does not answer for while it answers for the others.
+    private var unanswered: Int?
 
     private lazy var store = ZeroLengthCaretVerdictStore(uptime: { [unowned self] in self.now })
 
@@ -17,7 +19,7 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
     private func probe(_ text: String) -> ZeroLengthCaretProbe {
         ZeroLengthCaretProbe(text: text as NSString, caret: (text as NSString).length, documentOffset: 0) { [unowned self] range in
             self.calls += 1
-            guard self.answers else { return nil }
+            guard self.answers, range.location != self.unanswered else { return nil }
             let left = CGFloat(range.location) * 10 * self.scale
             return range.length == 0
                 ? CGRect(x: left, y: 200 + self.lineOffset * 20, width: 0, height: 20)
@@ -126,6 +128,20 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
         XCTAssertEqual(correctedTop("ab"), 320)
         XCTAssertEqual(correctedTop("ab"), 320)
         XCTAssertEqual(calls, 5)
+    }
+
+    /// Every unanswered call can hold the main thread for the whole messaging timeout, so a line break
+    /// the host does not place is not asked about on every poll.
+    func test_anUnansweredLineBreakIsAskedAboutOncePerSecond() {
+        unanswered = 2
+        XCTAssertNil(correctedTop("ab\n"))
+        XCTAssertEqual(calls, 5, "two characters and the break")
+        XCTAssertNil(correctedTop("ab\n"))
+        XCTAssertEqual(calls, 5)
+
+        now += ZeroLengthCaretVerdictStore.refreshInterval
+        unanswered = nil
+        XCTAssertEqual(correctedTop("ab\n"), 320)
     }
 
     func test_anAnswerThatIsNoCaretCostsNothing() {

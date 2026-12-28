@@ -161,6 +161,27 @@ final class ZeroLengthCaretProbeTests: XCTestCase {
         XCTAssertNil(host.probe(caret: 4).correctedCaretBox(answer, finding: shifted))
     }
 
+    /// Without the break's own line nothing says the caret left it, so the box is not vouched for.
+    func test_correctedCaretBox_refusesACaretWhoseLineBreakIsNotPlaced() {
+        let answers: [(String, CGRect?)] = [
+            ("no answer", nil), ("no height", .zero), ("a whole line", CGRect(x: 0, y: 80, width: 300, height: 20))
+        ]
+        for (name, breakAnswer) in answers {
+            let host = ScriptedHost("one\n", lineOffset: -1)
+            host.overrides[NSRange(location: 3, length: 0)] = .some(breakAnswer)
+            let answer = host.trueCaret(at: 4).offsetBy(dx: 0, dy: -20)
+
+            XCTAssertNil(host.probe(caret: 4).correctedCaretBox(answer, finding: shifted), name)
+        }
+    }
+
+    func test_correctedCaretBox_refusesACaretOutsideTheText() {
+        let host = ScriptedHost("one", lineOffset: -1)
+
+        XCTAssertNil(host.probe(caret: 9).correctedCaretBox(CGRect(x: 50, y: 80, width: 0, height: 20), finding: shifted))
+        XCTAssertTrue(host.asked.isEmpty)
+    }
+
     func test_correctedCaretBox_leavesAnHonestFieldAloneWithoutAsking() {
         let host = ScriptedHost("one\n", lineOffset: 0)
 

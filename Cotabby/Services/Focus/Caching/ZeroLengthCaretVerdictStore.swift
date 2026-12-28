@@ -50,11 +50,19 @@ final class ZeroLengthCaretVerdictStore {
     ) -> CGRect? {
         // Asking about characters is pointless when the answer to correct is not a caret.
         guard ZeroLengthCaretClassifier.isCaretBox(caretBox),
-              let finding = finding(probe: probe, elementKey: elementKey, focusChangeSequence: focusChangeSequence)
+              let finding = finding(probe: probe, elementKey: elementKey, focusChangeSequence: focusChangeSequence),
+              finding.verdict == .shifted
         else {
             return nil
         }
-        return probe.correctedCaretBox(caretBox, finding: finding)
+        if let corrected = probe.correctedCaretBox(caretBox, finding: finding) { return corrected }
+        // The line break before the caret did not confirm the box. That question costs a call, and an
+        // unanswered one the whole messaging timeout, so the field is left alone until the next look
+        // is due instead of being asked again on every poll.
+        entries.store(
+            Entry(finding: nil, lookedAt: uptime()), forKey: elementKey, focusChangeSequence: focusChangeSequence
+        )
+        return nil
     }
 
     private func finding(

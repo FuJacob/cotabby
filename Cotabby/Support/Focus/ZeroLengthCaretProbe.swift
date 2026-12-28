@@ -63,19 +63,27 @@ nonisolated struct ZeroLengthCaretProbe {
     }
 
     /// The caret's real box from the host's zero-length answer, or nil when `finding` proves no shift
-    /// or the corrected box contradicts the text.
+    /// or the corrected box is not confirmed by the text.
     ///
     /// Right after a line break one more call checks that the caret stands below the line the break
     /// closes. A field can be classified correctly and still report this one caret on the old line.
+    /// A break the host does not place leaves that question open, and an open question is a no: the
+    /// caller publishes this box as exact, and a ghost on the old line is worse than the card.
     func correctedCaretBox(_ caretBox: CGRect, finding: ZeroLengthCaretFinding) -> CGRect? {
-        guard let corrected = ZeroLengthCaretClassifier.correctedBox(caretBox, finding: finding) else { return nil }
-        guard let lineBreak = lineBreakBeforeCaret,
-              let breakAnswer = boundsForRange(NSRange(location: lineBreak + documentOffset, length: 0)),
-              let breakBox = ZeroLengthCaretClassifier.correctedBox(breakAnswer, finding: finding)
+        // A caret outside the text (the two were read a moment apart) cannot be checked either.
+        guard caret >= 0, caret <= text.length,
+              let corrected = ZeroLengthCaretClassifier.correctedBox(caretBox, finding: finding)
         else {
-            return corrected
+            return nil
         }
-        return ZeroLengthCaretClassifier.isOnLaterLine(corrected, thanBreakAt: breakBox) ? corrected : nil
+        guard let lineBreak = lineBreakBeforeCaret else { return corrected }
+        guard let breakAnswer = boundsForRange(NSRange(location: lineBreak + documentOffset, length: 0)),
+              let breakBox = ZeroLengthCaretClassifier.correctedBox(breakAnswer, finding: finding),
+              ZeroLengthCaretClassifier.isOnLaterLine(corrected, thanBreakAt: breakBox)
+        else {
+            return nil
+        }
+        return corrected
     }
 
     /// Visible characters worth asking about, nearest first: those before the caret, then those
@@ -112,7 +120,7 @@ nonisolated struct ZeroLengthCaretProbe {
 
     /// Offset in `text` of the line break directly before the caret, or nil.
     private var lineBreakBeforeCaret: Int? {
-        guard caret > 0, caret <= text.length else { return nil }
+        guard caret > 0 else { return nil }
         let character = text.rangeOfComposedCharacterSequence(at: caret - 1)
         return text.substring(with: character).first?.isNewline == true ? character.location : nil
     }
