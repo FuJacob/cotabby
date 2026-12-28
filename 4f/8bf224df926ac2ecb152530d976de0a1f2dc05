@@ -1,0 +1,35 @@
+CotabbyTests/Services/Presentation/OverlayControllerLifecycleTests.swift
+  s_7e9c23c5ca70ec::t_6e9f926a91a012 116-203
+CotabbyTests/Support/Presentation/Geometry/MirrorOverlayLayoutTests.swift
+  s_7e9c23c5ca70ec::t_7ef7e09b212300 300-373
+Cotabby/Services/Input/KeyboardInputSourceMonitor.swift
+  s_7e9c23c5ca70ec::t_235528783506e0 12-13
+Cotabby/Services/Presentation/OverlayController.swift
+  s_7e9c23c5ca70ec::t_431d874c943f2e 61-70,197,273,898-899,946-947,955-956,960-975
+Cotabby/Support/Presentation/Geometry/MirrorOverlayLayout.swift
+  s_7e9c23c5ca70ec::t_051dd28b8ac4cf 43-48,169-171,175-207
+Cotabby/Services/Input/InputMethodWindowLocator.swift
+  s_7e9c23c5ca70ec::t_0357ab1d6db017 2,5-44,47-63
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_7e9c23c5ca70ec::t_babbe87ecf92c3 188-192
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_d7343907d6b6c2 106,895,956,1408,1870,2190,2386,4888,5320,5718
+CotabbyTests/Services/Input/InputMethodWindowLocatorTests.swift
+  s_7e9c23c5ca70ec::t_70b8a6604aba79 1-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4f8bf224df926ac2ecb152530d976de0a1f2dc05",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
