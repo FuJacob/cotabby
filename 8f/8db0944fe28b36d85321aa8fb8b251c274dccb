@@ -1,0 +1,21 @@
+Cotabby/Services/History/TypingHistoryStore.swift
+  s_7e9c23c5ca70ec::t_5d3fbbee052962 134-137,401,475,499,678-681,856
+CotabbyTests/Services/History/TypingHistoryStoreTests.swift
+  s_7e9c23c5ca70ec::t_257ee83eae9ae9 395-410
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8f8db0944fe28b36d85321aa8fb8b251c274dccb",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
