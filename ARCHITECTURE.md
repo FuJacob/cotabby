@@ -490,7 +490,8 @@ produces an explicit unavailable state without disabling text-only autocomplete.
 artifacts exist only under the explicit debug launch mode.
 
 Local engines refresh context three seconds after the previous capture finishes, while generation
-continues using the last ready excerpt. Every refresh rechecks focus, permissions and eligibility;
+continues using the last ready excerpt. VisualContextRefreshPacing stops the refresh once the field has
+gone a minute without an edit, resumes it on the next one, and spaces failing captures out. Every refresh rechecks focus, permissions and eligibility;
 unchanged pixels reuse OCR and unchanged excerpts do not trigger generation. The focused field's own
 pixels and OCR lines do not count, so typing alone keeps the excerpt and the llama prompt head
 unchanged, and VisualContextExcerptStability keeps the excerpt in use when a refresh differs only by
