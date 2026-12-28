@@ -1,0 +1,21 @@
+Cotabby/Support/Suggestion/Request/MenuBarStatusResolver.swift
+  s_473c0a288ba360::t_6215a5552ae8e9 153,163-167
+CotabbyTests/Support/Suggestion/Request/MenuBarStatusResolverTests.swift
+  s_473c0a288ba360::t_8a003c04605fd0 232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "243f54250b7f5bf9f9135e5fc083dcabab7a5931",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
