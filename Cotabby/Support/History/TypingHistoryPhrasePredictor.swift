@@ -16,10 +16,14 @@ import Foundation
 ///
 /// Like `TypingHistoryIndex`, it has a base built from every record and a small patch for records
 /// that changed since (`patched(adding:removing:)`): the patch holds signed counts (the new
-/// versions added, the base versions taken off) that are summed with the base at lookup time. One
-/// approximation: the base keeps counts only for contexts already frequent enough to matter, so a
-/// context that was rare in the base and became frequent through recent writing is not offered
-/// until the next full build. Every other answer is the one a full build of the same records gives.
+/// versions added, the base versions taken off) that are summed with the base at lookup time.
+///
+/// A patched table never offers a phrase that a full build of the same records would not; at worst
+/// it stays silent, or stops a word early, until the next full build. The base keeps no counts for
+/// contexts it saw too rarely to matter, so when a patch touches such a context the missing counts
+/// are assumed to be as many as they could be and all against the phrase (see `Evidence`). The
+/// one other difference is capitalization: a word shared by several records can keep the spelling
+/// of the record that changed until the next full build.
 nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     struct Limits: Equatable, Sendable {
         var maxWords: Int
@@ -175,18 +179,31 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         patch.displayForms[id] ?? displayForms[Int(id)]
     }
 
-    /// Base counts plus the patch's, for a context whose total reaches `minimumCount`, else nil:
-    /// the same table a full build keeps, which leaves rarer contexts out entirely.
+    /// The next words seen after one context, and how many more the base may have seen.
+    private struct Evidence {
+        let counts: [Int32: Int32]
+        /// Occurrences that could be missing from `counts`: a context the base saw fewer than
+        /// `minimumCount` times was dropped from its tables without a trace, so when a patch adds
+        /// to it, up to `minimumCount - 1` earlier occurrences are unknown. They may all have been
+        /// followed by another word, and are weighed as if they were.
+        let possiblyMissing: Int32
+    }
+
+    /// Base counts plus the patch's, for a context whose total may reach `minimumCount`, else nil:
+    /// a full build leaves rarer contexts out of its table entirely. `isNewToBase` says the base
+    /// cannot have seen this context (it holds a word the base never saw), so nothing is missing.
     private static func merged<Key: Hashable>(
-        _ key: Key, base: [Key: [Int32: Int32]], patch: [Key: [Int32: Int32]], minimumCount: Int32
-    ) -> [Int32: Int32]? {
-        guard let delta = patch[key] else { return base[key] }
+        _ key: Key, base: [Key: [Int32: Int32]], patch: [Key: [Int32: Int32]], minimumCount: Int32, isNewToBase: Bool
+    ) -> Evidence? {
+        guard let delta = patch[key] else { return base[key].map { Evidence(counts: $0, possiblyMissing: 0) } }
         var counts = base[key] ?? [:]
         for (id, change) in delta {
             counts[id, default: 0] += change
         }
         counts = counts.filter { $0.value > 0 }
-        return counts.values.reduce(0, +) >= minimumCount ? counts : nil
+        let possiblyMissing = base[key] == nil && !isNewToBase ? minimumCount - 1 : 0
+        guard counts.values.reduce(0, +) + possiblyMissing >= minimumCount else { return nil }
+        return Evidence(counts: counts, possiblyMissing: possiblyMissing)
     }
 
     /// Next-token counts for every context of `contextLength` words seen at least `minimumCount`
@@ -285,36 +302,40 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     /// The next token history is confident about (its id and count): from the three-word table
     /// when it knows the context, otherwise from the stricter two-word fallback.
     private func confidentNextToken(after ids: [Int32], prefix: String?) -> (Int32, Int32)? {
+        // A patch numbers the words the base never saw on from the base's last id.
+        let firstNewID = Int32(displayForms.count)
         let context = Self.context(in: ids, before: ids.count)
-        if let candidates = Self.merged(
-            context, base: continuations, patch: patch.continuations, minimumCount: Self.minimumCount
+        if let evidence = Self.merged(
+            context, base: continuations, patch: patch.continuations, minimumCount: Self.minimumCount,
+            isNewToBase: ids.suffix(Self.contextLength).contains { $0 >= firstNewID }
         ) {
             return confidentCandidate(
-                in: candidates, prefix: prefix, minimumCount: Self.minimumCount, minimumShare: Self.minimumShare
+                in: evidence, prefix: prefix, minimumCount: Self.minimumCount, minimumShare: Self.minimumShare
             )
         }
         let shortContext = Self.shortContext(in: ids, before: ids.count)
-        guard let candidates = Self.merged(
-            shortContext, base: shortContinuations, patch: patch.shortContinuations, minimumCount: Self.backoffMinimumCount
+        guard let evidence = Self.merged(
+            shortContext, base: shortContinuations, patch: patch.shortContinuations, minimumCount: Self.backoffMinimumCount,
+            isNewToBase: ids.suffix(2).contains { $0 >= firstNewID }
         ) else { return nil }
         return confidentCandidate(
-            in: candidates, prefix: prefix, minimumCount: Self.backoffMinimumCount, minimumShare: Self.backoffMinimumShare
+            in: evidence, prefix: prefix, minimumCount: Self.backoffMinimumCount, minimumShare: Self.backoffMinimumShare
         )
     }
 
     private func confidentCandidate(
-        in candidates: [Int32: Int32],
+        in evidence: Evidence,
         prefix: String?,
         minimumCount: Int32,
         minimumShare: Double
     ) -> (Int32, Int32)? {
         let eligible = prefix.map { prefix in
-            candidates.filter { id, _ in
+            evidence.counts.filter { id, _ in
                 let form = displayForm(id).lowercased()
                 return form != Self.newlineToken && form.hasPrefix(prefix)
             }
-        } ?? candidates
-        let total = eligible.values.reduce(0, +)
+        } ?? evidence.counts
+        let total = eligible.values.reduce(0, +) + evidence.possiblyMissing
         guard let best = eligible.max(by: { $0.value < $1.value }), total > 0,
               best.value >= minimumCount, Double(best.value) / Double(total) >= minimumShare
         else { return nil }

@@ -161,7 +161,7 @@ final class TypingHistoryPatchTests: XCTestCase {
 
         for prompt in [
             "Thanks. Best ", "Thanks. Kind regards,\n", "Talk soon and ", "on the Contoso ",
-            "Speak tomorrow at the ", "Thanks. Speak tomorrow ", "Update 9 on the "
+            "Speak tomorrow at the ", "Thanks. Speak tomorrow "
         ] {
             XCTAssertEqual(
                 patched.continuation(after: prompt, limits: limits),
@@ -169,5 +169,117 @@ final class TypingHistoryPatchTests: XCTestCase {
                 "Continuation after '\(prompt)'"
             )
         }
+
+        // "9 on the" is in one record of the base, too rare for its tables, and in one added record.
+        // The patched table cannot rule out earlier occurrences that ended differently, so it leaves
+        // the answer to the model until the next full build.
+        XCTAssertEqual(full.continuation(after: "Update 9 on the ", limits: limits), "Contoso pilot.")
+        XCTAssertNil(patched.continuation(after: "Update 9 on the ", limits: limits))
+    }
+
+    /// The base drops a two-word context it saw fewer than five times without a trace. Four earlier
+    /// "receipt." endings are such a context, so five new "invoice." ones are not a clear winner,
+    /// and the patched table must not treat them as the only evidence there is.
+    func test_patchedPredictorDoesNotOfferAPhraseThatDroppedBaseWordingCompetesWith() {
+        let openers = ["kindly", "tomorrow", "just", "then", "also", "maybe", "today", "again", "soon"]
+        let baseRecords = openers.prefix(4).map { record("\($0) please send receipt.") }
+        let newRecords = openers.suffix(5).map { record("\($0) please send invoice.") }
+
+        let patched = TypingHistoryPhrasePredictor(records: baseRecords).patched(adding: newRecords, removing: [])
+        let full = TypingHistoryPhrasePredictor(records: baseRecords + newRecords)
+
+        XCTAssertNil(full.continuation(after: "Could you please send ", limits: limits), "Five of nine is too close")
+        XCTAssertNil(patched.continuation(after: "Could you please send ", limits: limits))
+    }
+
+    // MARK: - Randomized comparison
+
+    /// Random adds, edits, and removals, patched over one base several times and compared with a
+    /// full build of the same records each time. A handful of words makes almost every context
+    /// repeat a few times, right around the counts where the tables decide, which hand-written
+    /// examples rarely hit. The index must match exactly; the phrase table may stay silent or stop
+    /// early, but may never offer anything a full build would not. Seeded, so a failure repeats.
+    func test_randomPatchesNeverDisagreeWithAFullBuild() {
+        var offeredByBoth = 0
+        for seed in 0..<40 {
+            var generator = SeededGenerator(state: UInt64(seed) &* 7_919 &+ 1)
+            let vocabularySize = Int.random(in: 6...12, using: &generator)
+            var records = (0..<Int.random(in: 5...50, using: &generator)).map { _ in
+                record(Self.randomText(vocabularySize: vocabularySize, using: &generator))
+            }
+            let built = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
+            let baseIndex = TypingHistoryIndex(records: records)
+            let basePhrases = TypingHistoryPhrasePredictor(records: records)
+            var changed: Set<UUID> = []
+
+            for _ in 0..<3 {
+                for _ in 0..<Int.random(in: 1...10, using: &generator) {
+                    let text = Self.randomText(vocabularySize: vocabularySize, using: &generator)
+                    let choice = Int.random(in: 0..<4, using: &generator)
+                    if choice < 2, let index = records.indices.randomElement(using: &generator) {
+                        changed.insert(records[index].id)
+                        if choice == 0 { records.remove(at: index) } else { records[index].text = text }
+                    } else {
+                        let added = record(text)
+                        changed.insert(added.id)
+                        records.append(added)
+                    }
+                }
+                let adding = records.filter { changed.contains($0.id) }
+                let index = baseIndex.patched(adding: adding, removing: changed)
+                let phrases = basePhrases.patched(adding: adding, removing: changed.compactMap { built[$0] })
+                let fullIndex = TypingHistoryIndex(records: records)
+                let fullPhrases = TypingHistoryPhrasePredictor(records: records)
+
+                XCTAssertEqual(index.documentCount, fullIndex.documentCount, "Seed \(seed)")
+                assertSameRanking(index, fullIndex, queries: (0..<3).map { _ in
+                    Self.randomText(vocabularySize: vocabularySize, using: &generator)
+                })
+                for prompt in Self.prompts(vocabularySize: vocabularySize) {
+                    guard let offered = phrases.continuation(after: prompt, limits: limits) else { continue }
+                    let expected = fullPhrases.continuation(after: prompt, limits: limits)
+                    XCTAssertTrue(
+                        expected?.hasPrefix(offered) == true,
+                        "Seed \(seed), after '\(prompt)': patched '\(offered)', full '\(expected ?? "nothing")'"
+                    )
+                    offeredByBoth += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(offeredByBoth, 200, "The comparison has to see real offers to mean anything")
+    }
+
+    private static func randomText(vocabularySize: Int, using generator: inout SeededGenerator) -> String {
+        var words = (0..<Int.random(in: 9...16, using: &generator)).map { _ in
+            "word\(Int.random(in: 0..<vocabularySize, using: &generator))"
+        }
+        // A phrase common enough to be offered, and now and then a word the base may never have seen.
+        if Bool.random(using: &generator) { words += ["word1", "word2", "word3", "word4"] }
+        if Int.random(in: 0..<6, using: &generator) == 0 { words.append("fresh\(Int.random(in: 0..<3, using: &generator))") }
+        // A number of its own keeps texts distinct, which `assertSameRanking` relies on.
+        return words.joined(separator: " ") + " \(generator.next())"
+    }
+
+    /// Every pair of words before the caret, after a few different third words, whole and cut
+    /// inside the next word.
+    private static func prompts(vocabularySize: Int) -> [String] {
+        (0..<vocabularySize).flatMap { second in
+            (0..<vocabularySize).flatMap { third in
+                [0, 1, second].map { "word\($0) word\(second) word\(third) " } + ["word\(second) word\(third) wo"]
+            }
+        }
+    }
+}
+
+/// SplitMix64: a small generator with a fixed seed, so a randomized test repeats exactly.
+private struct SeededGenerator: RandomNumberGenerator {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var mixed = state
+        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+        return mixed ^ (mixed >> 31)
     }
 }
