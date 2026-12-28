@@ -1,0 +1,227 @@
+CotabbyTests/Support/Runtime/OpenAICompatibleRequestDialectTests.swift
+  s_5120a24afcb9f4::t_8c1ec5bf135b38 9-23,25,27-30,32
+  s_5120a24afcb9f4::t_36986a148306ff 1-8,24,26,31,33-116,138-162
+ARCHITECTURE.md
+  s_5120a24afcb9f4::t_18b0b826c640b6 343-346
+  s_5120a24afcb9f4::t_01bb86bd01933a 126
+  s_5120a24afcb9f4::t_1a880b4715b856 347-349
+  s_473c0a288ba360::t_5a69c7a90db0f5 516-520,525-530
+  s_473c0a288ba360::t_31027c547a55a5 350
+  s_473c0a288ba360::t_097e70356e8fda 127,521-524,531-538
+  s_473c0a288ba360::t_3f0257d348a3f9 351-353
+CotabbyTests/Support/Runtime/OpenAICompatibleServerErrorTests.swift
+  s_5120a24afcb9f4::t_36986a148306ff 1-7,10-35,38-50,61-67
+  s_5120a24afcb9f4::t_8c1ec5bf135b38 8-9,36-37
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_5120a24afcb9f4::t_155ab4664a9ed0 2,21-22,31,64-66,112,135-136,172,176-179,181-184,191-194,206-207,210-213,214-223,227,229-232,247-248,263,269-270,312-328,373-374,378-380,382-384,388-390,400-402,511-519,521-530,532,534-545,557-558,560-565,577-578,581-596,599-606,608-625,631-632
+  s_5120a24afcb9f4::t_8c1ec5bf135b38 180,185-190,228,233-234,251-252,254-258,260,283
+  s_473c0a288ba360::t_e3674e2fe18fc3 646,650-661,665-674
+  s_473c0a288ba360::t_3f0257d348a3f9 11-18,140-156,161,167,259,275-278,288-291,293,309,434-436,481-485,675
+  s_9049870e24541f::t_acd4fed4438acc 197-200,243,250
+Cotabby/Support/Runtime/OpenAICompatibleServerError.swift
+  s_5120a24afcb9f4::t_e7e3eb3c2817d4 40-41
+  s_5120a24afcb9f4::t_e748d8a0e975cb 1-39,43-99,111-125
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_5120a24afcb9f4::t_8c1ec5bf135b38 427-429
+  s_5120a24afcb9f4::t_e7e3eb3c2817d4 999
+  s_5120a24afcb9f4::t_36986a148306ff 383-387,393-426,430-455,646-671,973-976
+  s_5120a24afcb9f4::t_d62841826f1553 1008-1054,1057,1059-1065,1068,1071-1076
+  s_473c0a288ba360::t_31027c547a55a5 1055-1056,1058,1066-1067,1069-1070,1077-1105,1107,1111-1135,1252-1265
+  s_473c0a288ba360::t_ce279415ae6edd 1200-1227,1229-1230,1232-1251
+  s_473c0a288ba360::t_3f0257d348a3f9 1106,1108-1110,1136-1199,1228,1231
+  s_9049870e24541f::t_b3ce0dfb343948 34-61
+  s_9049870e24541f::t_be7619a64d99bf 597-645
+Cotabby/Support/Runtime/OpenAICompatibleRequestDialect.swift
+  s_5120a24afcb9f4::t_f87a24bbc1c2cc 1-14,16-69,74-75,79-129,147-168
+  s_9049870e24541f::t_8d6015349c2f9c 70-73,77
+Cotabby.xcodeproj/project.pbxproj
+  s_5120a24afcb9f4::t_77acd995569a23 192,241,318,465,583,1035,1396,1555,2035,2060,3529-3530,4362-4363,4918-4919,5345-5346,5730-5731
+  s_5120a24afcb9f4::t_7a8466f1915d0d 164,770,1135,1193,1253,1357,1417,1862,3528,3633,4361,4915,4917,5342,5344,5729
+  s_5120a24afcb9f4::t_9341927e7aa03c 938,2001,4360,5727
+  s_5120a24afcb9f4::t_5a6c129ffdc16f 459,777,1019,1280,1513,1640,3527,4019,4906,4913,5333,5340
+  s_473c0a288ba360::t_5a69c7a90db0f5 339,524,926,1438,2056,2424,2568,4905,5332,5721
+  s_9049870e24541f::t_1a6f65d925c39f 69,569,799,1349,2108,3526,4359,4912,5339,5726
+  s_9049870e24541f::t_7bc80bf0b2fc5f 184,246,297,450,468,572,707,726,977,1037,1077,1087,1161,1330,1603,1787,1838,1845,1897,1955,2022,2679,3208,3524,3848,3967,4021,4159,4357,4895,4907,4909,4916,5077,5322,5334,5336,5343,5504,5713,5722,5724
+CotabbyTests/Support/Runtime/OpenAICompatibleProviderProfileTests.swift
+  s_5120a24afcb9f4::t_7a8466f1915d0d 1-56,67-82
+  s_9049870e24541f::t_39d6348f2a5b42 57-66
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_5120a24afcb9f4::t_93ff384be10311 132,236,352-357,568,678,888-889
+  s_5120a24afcb9f4::t_04abd11fe8b77d 890-891
+  s_9049870e24541f::t_731387af09b2c4 136,240,363-367,572,682,900-903
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleCredentialStore.swift
+  s_5120a24afcb9f4::t_93ff384be10311 6,16-17,30,38-46,49,59-67,69
+  s_473c0a288ba360::t_fb78f4cf1b9d3c 18,47-48,50-58
+  s_473c0a288ba360::t_dd25fbba9186c6 4-5,29,31,34-35
+Cotabby/Models/Runtime/OpenAICompatibleProvider.swift
+  s_5120a24afcb9f4::t_c2fcc44b5c9515 1-25,44-51,57-58,60-61
+  s_5120a24afcb9f4::t_ad50ef42c4ea66 26-38,52-56,59
+  s_5120a24afcb9f4::t_21a56c2e00ef43 39-43
+Cotabby/Support/Runtime/OpenAICompatibleProviderProfile.swift
+  s_5120a24afcb9f4::t_4ce9330d653555 1-66,80-197
+  s_9049870e24541f::t_52e4ca889dc9f5 67-79
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_5120a24afcb9f4::t_7a8466f1915d0d 362-375,377-380,382-385,387-394,396-398,461-468,470-475,477-479
+  s_5120a24afcb9f4::t_e66f2a108267d0 349,1883-1885
+  s_473c0a288ba360::t_5a69c7a90db0f5 483-486,489-493,495-497,499-501,503-506,508-514,516-522,524-532,534-559,561-578,580-581,583-586,588-594,596-601,603-604,606-608,610-614,813-814,1061,1075-1076,1084,1089,1096-1101,1108-1111,1817,1821,1824,1829-1833,1836-1837,1844-1845,1850,1852-1853,1858,1871-1872,1886-1887
+  s_473c0a288ba360::t_097e70356e8fda 350-352,356-357,361,376,381,386,395,469,476,480,487-488,494,498,502,507,515,523,533,560,579,582,587,595,602,605,609,615-688,690-695,697-766,786-803,809-812,1155,1816,1818-1820,1822-1823,1825-1828,1834-1835,1838-1843,1846-1849,1851,1854-1857,1859-1870,1881-1882
+  s_473c0a288ba360::t_3f0257d348a3f9 689,696,767-785,804-808
+  s_9049870e24541f::t_91c51ea8bc063c 399-460
+Cotabby/Models/Settings/SuggestionSettingsData.swift
+  s_5120a24afcb9f4::t_93ff384be10311 21-23,172
+  s_9049870e24541f::t_8243c0c1039332 27-29,178-180
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_5120a24afcb9f4::t_93ff384be10311 312-314,321-323,325,340,344-346,361-364,367-370
+  s_5120a24afcb9f4::t_e68a92b64eae1e 386-393,396-430
+  s_473c0a288ba360::t_fb78f4cf1b9d3c 324,326-329,341,371-377
+  s_473c0a288ba360::t_31027c547a55a5 394-395
+  s_473c0a288ba360::t_dd25fbba9186c6 271-307,310-311,319-320,339,355-357,359-360
+  s_9049870e24541f::t_8e451e5c052087 35-38,42-43,51,53-58
+  s_9049870e24541f::t_ada8db2bfec0ad 82-83,88-89,122
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_5120a24afcb9f4::t_e66f2a108267d0 63-65,237,323,412,656-661,663-666,681-682,683,786-787,791,848-849,880-881,893-894,895-896,898-902
+  s_5120a24afcb9f4::t_143100122119b4 903
+  s_473c0a288ba360::t_fb78f4cf1b9d3c 624-625,627-628,634,645-653,671-673,678-680,704-708,716,734,735-736,739-740,772,779-781,783,882-885,904-905,913-916,924-939
+  s_473c0a288ba360::t_c016f77438728b 940
+  s_473c0a288ba360::t_5a69c7a90db0f5 641-642
+  s_473c0a288ba360::t_dd25fbba9186c6 381,667,675-676,684,689-703,709-712,718-719,724-726,728,730-733,756-769,784-785,788-790,794-805,817-822,824,826-827,830-831,839,841-845,850-873,877-879,886-890,897,906-912,917-923,941,944,950-951
+  s_473c0a288ba360::t_39a308e6502663 952
+  s_473c0a288ba360::t_3f0257d348a3f9 713-715,717,720-723,727,729,806-816,823,825,828-829,832-838,840,846-847,891-892,942-943,945-949
+  s_9049870e24541f::t_4d9443b7c95212 69-70,241,327,416,571-575,580-608
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_5120a24afcb9f4::t_5a6c129ffdc16f 174,175-176,200,359
+  s_5120a24afcb9f4::t_044038e73b12d3 360
+  s_473c0a288ba360::t_5a69c7a90db0f5 109,111-112,115-116,267,269-272,274,308,310
+  s_473c0a288ba360::t_dd25fbba9186c6 206,208-209,212-213,257-258,260-261,263-266,268,273,275-277,285,297,304,309,321
+  s_473c0a288ba360::t_fe0d337b994751 358
+  s_473c0a288ba360::t_3f0257d348a3f9 278-283,318-320
+  s_9049870e24541f::t_f8ca9c2528e823 26-29,31,76-85,90-91,96-97,103-113,115-134,141-165,167-190,204-205,207,299,302-303,326-340,343-346,371,378
+  s_9049870e24541f::t_4bc29ecf0a25f3 166,341-342,347-371
+  s_9049870e24541f::t_8b697c4bbbd445 86-89,92-95,98-102,114,135-140,220-223,290-294,298,300-301,307,311-316,376
+CotabbyTests/Support/Runtime/OpenAICompatibleFailureStreakTests.swift
+  s_5120a24afcb9f4::t_d62841826f1553 1-44
+Cotabby/UI/Settings/SettingsContainerView.swift
+  s_5120a24afcb9f4::t_19d9f4e16ce332 102
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_5120a24afcb9f4::t_e68a92b64eae1e 1-11,21-31,33-78,80,87-100,102-104,113-117,122-124,126-130,132,134,136,138,140-152,162-174,176-179,183,185,188-193,195,197,199-202,209-215,218,221-234,258-271,280-290
+  s_473c0a288ba360::t_31027c547a55a5 12-16,20,32,79,86,101,105-108,111-112,160-161,180,184,194,196,198,203-208,216-217,244-245,248-256,272-277
+  s_473c0a288ba360::t_850982b27439ae 278-279
+  s_473c0a288ba360::t_6e718639156a96 153-159,175,181-182
+  s_473c0a288ba360::t_3f0257d348a3f9 17-19,81-85,109-110,118-121,125,131,133,135,137,139,186-187,219-220,235-243,246-247,257
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngineTests.swift
+  s_5120a24afcb9f4::t_50cb4731b1df47 81-97,99,102-104,155-167,170-171,179-180,182,263-267,269,271,273-275
+  s_5120a24afcb9f4::t_65e50c9d16322e 288
+  s_473c0a288ba360::t_31027c547a55a5 98,100-101,105-107,115-116,118-134,268,272,276-279,282-287
+  s_473c0a288ba360::t_3f0257d348a3f9 108-114,117,270,280-281
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_5120a24afcb9f4::t_19d9f4e16ce332 237-238,586-590,595-599
+  s_473c0a288ba360::t_31027c547a55a5 581-583
+  s_9049870e24541f::t_204c005f91897b 591-594
+  s_9049870e24541f::t_cc9e7a91796171 165-166
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngine.swift
+  s_5120a24afcb9f4::t_19d9f4e16ce332 12-14,21-22,27,47
+  s_473c0a288ba360::t_31027c547a55a5 48-50,99-101,107-113,153
+  s_473c0a288ba360::t_3f0257d348a3f9 83,96,102-106
+Cotabby/UI/Settings/Panes/HomePaneView.swift
+  s_5120a24afcb9f4::t_5a6c129ffdc16f 330-335
+Cotabby/Support/Runtime/OpenAICompatibleFailureStreak.swift
+  s_5120a24afcb9f4::t_e68a92b64eae1e 1-53
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_473c0a288ba360::t_5a69c7a90db0f5 24,101
+  s_9049870e24541f::t_f34a5d9eaebab1 7-8,19,25-28,32-33,64,108-110
+  s_9049870e24541f::t_3fefdd03e6d511 29-31
+CotabbyTests/Support/Settings/OpenAICompatibleAPIKeyDraftsTests.swift
+  s_473c0a288ba360::t_5a69c7a90db0f5 1-3,5,13-14,17,19,37-38,40,47,51-54,89,93,96-97
+  s_473c0a288ba360::t_097e70356e8fda 4,6-12,15-16,18,20-23,26,28-31,33-36,55-66,68-76,78-81
+  s_473c0a288ba360::t_3f0257d348a3f9 39-52
+  s_9049870e24541f::t_844096925b3e06 83-96
+Cotabby/Support/Settings/OpenAICompatibleOriginApprovalPolicy.swift
+  s_473c0a288ba360::t_fb78f4cf1b9d3c 7-12,16-17,22-24,31-34,36-45,51,57-58,75-78,83,90-91,94,97-98
+Cotabby/Support/Settings/OpenAICompatibleAPIKeyDrafts.swift
+  s_473c0a288ba360::t_fb78f4cf1b9d3c 1-2,4-6,10-13,19,23-24,32-33,41-42,48,50-51,57-59,70-71,79-80
+  s_473c0a288ba360::t_dd25fbba9186c6 3,7-9,14-18,20-22,31,34-35,38-47,49,52-56,60-62,74-77
+  s_473c0a288ba360::t_097e70356e8fda 72-73,78
+  s_473c0a288ba360::t_3f0257d348a3f9 65-71
+  s_9049870e24541f::t_27bd3991dc294e 25-30
+CotabbyTests/Support/Settings/OpenAICompatibleOriginApprovalPolicyTests.swift
+  s_473c0a288ba360::t_5a69c7a90db0f5 17,21-44,47-58,60,67,78,85-87,93,97,106,110,124-133,140-141
+Cotabby/Models/Suggestion/SuggestionEngineModels.swift
+  s_9049870e24541f::t_42c542136e1eb8 24-25
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_9049870e24541f::t_3d325d0f6d49c8 82,179-181,183-185,280,402,417,422,633-635,637
+  s_9049870e24541f::t_819332614f002e 85,182,283,333-334,420,638-640
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_9049870e24541f::t_1d3a3c4bbddeb3 3-15,17,21-26,29-30,32-33,35-38,40-43,45-55,57-60,62-73,78,80-81,83-85,88-90,92-102,104-113,115-125,127-128,130,132-135,138-151,154-155,157-160,162-173,175-182,184-192,198-217,220-223,225,258-264,266-274
+  s_9049870e24541f::t_66a72865c4c14e 75-76,227-257
+  s_9049870e24541f::t_894d934f5f1608 27-28,86-87
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+OpenSource.swift
+  s_9049870e24541f::t_a8c2677f6bfdf1 125-155
+Cotabby/Services/Runtime/SuggestionEngineRouter.swift
+  s_9049870e24541f::t_b957279fb0f0eb 108
+CotabbyTests/Services/Runtime/SuggestionEngineRouterTests.swift
+  s_9049870e24541f::t_e3b88c5b23f7fd 300
+Cotabby/Support/Runtime/OpenAICompatibleExtraParameters.swift
+  s_9049870e24541f::t_a9529bedb66f9f 1-92
+CotabbyTests/Support/Runtime/OpenAICompatibleExtraParametersTests.swift
+  s_9049870e24541f::t_9d18786df66ba1 1-46
+Cotabby/Support/Runtime/OpenAICompatibleConnectionPresentation.swift
+  s_9049870e24541f::t_d159814f541b19 1-145
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnectorTests.swift
+  s_9049870e24541f::t_02be783b7cc15a 1-192
+CotabbyTests/Support/Onboarding/OnboardingTemplateWizardRulesTests.swift
+  s_9049870e24541f::t_3d56ad89247f7a 70-76,83-84,88-89,96,99-121
+Cotabby/UI/Onboarding/Welcome/WelcomeView.swift
+  s_9049870e24541f::t_0e19610b49268c 22-23,30-32,71,85,221-222,254-256,539-543,559-562
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_9049870e24541f::t_009eb3a5f7d3c6 1-96
+Cotabby/UI/Onboarding/Welcome/WelcomeEndpointSetupView.swift
+  s_9049870e24541f::t_ba708d92a04dcf 1-299
+CotabbyTests/Support/Onboarding/OnboardingTemplateRecommenderTests.swift
+  s_9049870e24541f::t_42ac6809d34f36 7-8,61-87
+Cotabby/UI/Onboarding/Welcome/WelcomeTemplateStepView.swift
+  s_9049870e24541f::t_faa0b54678e8be 4-8,12-14,18-19,39-46,62,72-74,77-80,103-133,171,425
+CotabbyTests/Support/Runtime/OpenAICompatibleConnectionPresentationTests.swift
+  s_9049870e24541f::t_aef339aa80d0c3 1-103
+Cotabby/Support/Onboarding/OnboardingTemplateRecommender.swift
+  s_9049870e24541f::t_a6c27422367100 25-28,34-36,84-88,91-92,98,100-101,110-120,123-125,163-166,171
+Cotabby/App/Coordinators/WelcomeCoordinator.swift
+  s_9049870e24541f::t_b94a01b2829a3d 25-26,39,48,102
+Cotabby/UI/Components/OpenAICompatibleProviderPicker.swift
+  s_9049870e24541f::t_d1c4d20b4579f6 1-155
+Cotabby/Support/Onboarding/OnboardingEndpointSetupRules.swift
+  s_9049870e24541f::t_e5b27e89a6635a 1-105
+CotabbyTests/Support/Onboarding/OnboardingEndpointSetupRulesTests.swift
+  s_9049870e24541f::t_c5c33232e389ae 1-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "30f89d962667566c6538192451af6997701797f4",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_5120a24afcb9f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6592c7a-4552-4f80-b4bf-4305ebf8fac1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_9049870e24541f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88a46bf8-caed-429a-aed8-e405c7edf84e",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
