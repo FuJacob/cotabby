@@ -1,0 +1,21 @@
+Cotabby/Support/Focus/Terminal/TerminalCursorCapturePacing.swift
+  s_7e9c23c5ca70ec::t_1dae232e0dbc85 22-23,48-53
+CotabbyTests/Support/Focus/Terminal/TerminalCursorCapturePacingTests.swift
+  s_7e9c23c5ca70ec::t_0632ec2e81d2c8 64-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ade79412c51ab5c9f8af679f6ee90f306756f0a7",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
