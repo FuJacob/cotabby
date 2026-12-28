@@ -285,7 +285,9 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
             XCTAssertEqual(rig.inserter.replacements.count, 1)
             XCTAssertNil(rig.interactionState.activeSession)
             XCTAssertEqual(rig.engine.requests.map(\.prefixText), ["Please receive "])
-            XCTAssertFalse(rig.coordinator.postExhaustionAcceptanceState.isArmed)
+            // Tab goes back to the host by itself. Waited for, not read at a fixed moment: the window's
+            // own backstop is longer than the sleep above, and a busy runner can need all of it.
+            await waitUntil { !rig.coordinator.postExhaustionAcceptanceState.isArmed }
             rig.coordinator.stop()
         }
     }
