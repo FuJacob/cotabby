@@ -432,11 +432,11 @@ final class VisualContextCoordinatorTests: XCTestCase {
     func test_refreshParksWhenTheFieldIsIdleAndResumesOnTheNextEdit() async throws {
         let generator = StubVisualContextGenerator()
         var uptime: TimeInterval = 10
-        let coordinator = VisualContextCoordinator(
+        let coordinator = TestLifetime.retain(VisualContextCoordinator(
             screenshotContextGenerator: generator, screenRecordingPermissionProvider: { true },
             refreshIntervalNanoseconds: 30_000_000, now: { uptime },
             secondsSinceKeyDown: { 60 }
-        )
+        ))
         var live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft")
         coordinator.refreshContextProvider = { live }
         coordinator.startSessionIfNeeded(for: live, configuration: .local)
@@ -444,7 +444,7 @@ final class VisualContextCoordinatorTests: XCTestCase {
         try await waitUntil { generator.contexts.count >= 2 }
 
         // Nothing typed for longer than the idle cutoff: the next timer parks instead of capturing.
-        uptime += 20
+        uptime += VisualContextRefreshPacing.defaultIdleCutoff
         try await Task.sleep(nanoseconds: 120_000_000)
         let parkedCount = generator.contexts.count
         try await Task.sleep(nanoseconds: 200_000_000)
@@ -474,7 +474,7 @@ final class VisualContextCoordinatorTests: XCTestCase {
     func test_failingCapturesBackOffInsteadOfRetryingEveryTick() async throws {
         let generator = StubVisualContextGenerator()
         generator.error = ScreenshotContextGenerationError.failed("OCR broke")
-        let coordinator = makeCoordinator(generator)
+        let coordinator = TestLifetime.retain(makeCoordinator(generator))
         let snapshot = CotabbyTestFixtures.focusedInputSnapshot()
         coordinator.refreshContextProvider = { snapshot }
         coordinator.startSessionIfNeeded(for: snapshot, configuration: .local)

@@ -17,8 +17,12 @@ import Foundation
 ///
 /// It is a pure value with an injected clock reading so the rules are unit-testable without timers.
 struct VisualContextRefreshPacing: Equatable {
-    /// How long a field may go without an edit before its refresh parks.
-    static let defaultIdleCutoff: TimeInterval = 15
+    /// How long a field may go without an edit before its refresh parks. Parking has a visible
+    /// cost: the excerpt expires a few seconds later, and `SuggestionCoordinator` then takes down
+    /// the suggestion built on it, because nothing checks any more that the screen is still the same.
+    /// A minute keeps a suggestion up while the user stops to read or think; a field that is really
+    /// left alone still parks.
+    nonisolated static let defaultIdleCutoff: TimeInterval = 60
 
     /// Upper bound for the failure backoff. Short enough that a screen which starts carrying text
     /// is picked up within half a minute while the user keeps typing.
