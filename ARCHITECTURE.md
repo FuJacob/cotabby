@@ -348,7 +348,9 @@ text. Posting events is not treated as proof of success; the later AX snapshot i
   sends a fixed test prompt, every real generation reports its outcome, and after three identical
   refusals (`OpenAICompatibleFailureStreak`) automatic requests pause until the server, key, or model changes.
   Outcomes carry the health generation they were sent under, so a request from before such a change is
-  ignored. An empty answer never counts as working; five in a row, or an empty test, count as failing.
+  ignored. An empty answer never counts as working. An empty test counts as failing, and so do five
+  empty answers with no text between them that the server says ran out of tokens (or, if it gives no
+  reason, from a model that has not written any text yet).
 
 LlamaRuntimeCore is a nonisolated lock/condition-protected native boundary, not a Swift actor. Its
 autocomplete lock serializes cache/decode state, and its lifecycle condition prevents shutdown from

@@ -81,6 +81,7 @@ extension EngineAndModelPaneView {
             get: { endpointBaseURLText },
             set: { value in
                 endpointBaseURLDraft = value == suggestionSettings.openAICompatibleBaseURL ? nil : value
+                endpointAPIKeyDrafts.discardUnaddressedEdits()
                 loadEndpointAPIKey()
             }
         )
@@ -257,6 +258,12 @@ extension EngineAndModelPaneView {
             try suggestionSettings.saveOpenAICompatibleAPIKey(nil, for: owner)
             endpointAPIKeyDrafts.finishEdit(for: owner)
             loadEndpointAPIKey()
+            // Removing the connected server's key drops its catalog and health. The server is still
+            // the approved one and may need no key, so ask it again instead of reading "Not connected".
+            if openAICompatibleConnectionModel.state == .idle,
+               (try? suggestionSettings.openAICompatibleApprovedConfiguration) != nil {
+                refreshApprovedEndpointModels()
+            }
         } catch {
             endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
         }
@@ -284,15 +291,17 @@ extension EngineAndModelPaneView {
                 // Connecting again to the same server and key changes no setting, yet must still lift a
                 // pause, even when listing models fails and the test below is skipped.
                 openAICompatibleConnectionModel.resetHealth()
-                await openAICompatibleConnectionModel.refresh(
+                guard await openAICompatibleConnectionModel.refresh(
                     configuration: connection.configuration,
                     apiKey: connection.apiKey
-                )
+                ) else { return }
                 adoptPreferredEndpointModel()
                 await testEndpoint()
             } catch {
+                // Only the steps before the switch throw, so the endpoint in use is still the previous
+                // one and its status stands. The callout under the key field shows what went wrong,
+                // including an address that is not valid.
                 endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
-                openAICompatibleConnectionModel.setFailure(error.localizedDescription)
             }
         }
     }
@@ -305,8 +314,9 @@ extension EngineAndModelPaneView {
             do {
                 let configuration = try suggestionSettings.openAICompatibleApprovedConfiguration
                 let apiKey = try suggestionSettings.openAICompatibleAPIKey()
-                await openAICompatibleConnectionModel.refresh(configuration: configuration, apiKey: apiKey)
-                adoptPreferredEndpointModel()
+                if await openAICompatibleConnectionModel.refresh(configuration: configuration, apiKey: apiKey) {
+                    adoptPreferredEndpointModel()
+                }
             } catch {
                 openAICompatibleConnectionModel.setFailure(error.localizedDescription)
             }

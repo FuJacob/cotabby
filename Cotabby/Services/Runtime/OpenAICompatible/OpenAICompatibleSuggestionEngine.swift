@@ -80,7 +80,7 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
                 ]) { _, new in new }
             )
 
-            let raw = try await client.generate(
+            let completion = try await client.complete(
                 configuration: configuration,
                 apiKey: apiKey,
                 prompt: request.prompt,
@@ -93,12 +93,17 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
             )
             try Task.checkCancellation()
 
+            let raw = completion.text
             let normalization = SuggestionTextNormalizer.normalizeDetailed(raw, for: request)
             let latency = Date().timeIntervalSince(startTime)
             // The raw text decides, as in the connection test: what normalization drops is Cotabby's
             // choice and says nothing about the server.
             if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                healthReporter?.recordEmptyGeneration(model: configuration.modelName, generation: healthGeneration)
+                healthReporter?.recordEmptyGeneration(
+                    model: configuration.modelName,
+                    reachedTokenLimit: completion.reachedTokenLimit,
+                    generation: healthGeneration
+                )
             } else {
                 healthReporter?.recordGenerationSuccess(
                     model: configuration.modelName,

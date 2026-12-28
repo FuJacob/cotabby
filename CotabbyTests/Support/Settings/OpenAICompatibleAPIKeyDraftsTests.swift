@@ -36,6 +36,20 @@ final class OpenAICompatibleAPIKeyDraftsTests: XCTestCase {
         XCTAssertEqual(drafts.text(for: first), "first-key", "Comes back with its address")
     }
 
+    func test_whatWasTypedBesideAnInvalidAddressDoesNotFollowToTheNext() {
+        var drafts = OpenAICompatibleAPIKeyDrafts()
+        let invalid = OpenAICompatibleAPIKeyOwner(provider: .custom, origin: nil)
+        drafts.type("first-key", for: first)
+        drafts.type("stray-key", for: invalid)
+        drafts.setError("Invalid address", for: invalid)
+
+        drafts.discardUnaddressedEdits()
+
+        XCTAssertNil(drafts.typedKey(for: invalid))
+        XCTAssertNil(drafts.error(for: invalid))
+        XCTAssertEqual(drafts.typedKey(for: first), "first-key")
+    }
+
     func test_anEmptiedFieldIsAnEditButAnUnreadKeyIsNot() {
         var drafts = OpenAICompatibleAPIKeyDrafts()
         XCTAssertEqual(drafts.text(for: openAI), "")

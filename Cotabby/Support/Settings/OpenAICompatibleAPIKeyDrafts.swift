@@ -56,6 +56,13 @@ nonisolated struct OpenAICompatibleAPIKeyDrafts: Equatable {
         typed[owner] = text
     }
 
+    /// The address was edited. An address that names no server (half-typed or invalid) has no identity
+    /// of its own, so what was typed or went wrong beside one must not show up beside the next.
+    mutating func discardUnaddressedEdits() {
+        typed = typed.filter { $0.key.origin != nil }
+        errors = errors.filter { $0.key.origin != nil }
+    }
+
     /// The edit for `owner` was saved or cleared. What was read before is out of date, so the caller
     /// reads the provider's key again.
     mutating func finishEdit(for owner: OpenAICompatibleAPIKeyOwner) {

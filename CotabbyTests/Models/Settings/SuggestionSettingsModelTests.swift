@@ -624,12 +624,14 @@ final class SuggestionSettingsModelTests: XCTestCase {
             let model = makeModel(credentials: credentials)
             _ = try model.connectOpenAICompatibleEndpoint(baseURLString: first, provider: .custom, typedAPIKey: "first-key")
 
+            let revision = model.endpointCredentialRevision
             credentials.failing = [failure]
             XCTAssertThrowsError(
                 try model.connectOpenAICompatibleEndpoint(baseURLString: second, provider: .custom, typedAPIKey: typed),
                 "\(failure)"
             )
             credentials.failing = []
+            XCTAssertEqual(model.endpointCredentialRevision, revision, "Nothing changed for it: \(failure)")
             XCTAssertEqual(model.openAICompatibleBaseURL, first, "\(failure)")
             XCTAssertEqual(try model.openAICompatibleAPIKey(), "first-key", "\(failure)")
         }
@@ -700,6 +702,25 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertNil(try relaunched.openAICompatibleAPIKey(), "A cleared key does not come back")
     }
 
+    func test_clear_isNotBlockedByAnotherServersUnreadableOldKey() throws {
+        let groq = OpenAICompatibleAPIKeyOwner(provider: .groq, origin: "https://api.groq.com:443")
+        // With the owner on record, and without: then the approval record names it.
+        for ownerRecord in ["https://api.openai.com:443 openAI", nil] {
+            let credentials = TestLifetime.retain(
+                FlakyCredentialStore(legacyAPIKey: "openai-key", approvedOriginRecord: "https://api.openai.com:443 openAI")
+            )
+            if let ownerRecord { try credentials.saveLegacyAPIKeyOwnerRecord(ownerRecord) }
+            try credentials.saveAPIKey(.init(origin: "https://api.groq.com:443", key: "groq-key"), for: .groq)
+            let model = makeModel(credentials: credentials)
+            credentials.failing = [.readLegacy]
+            try model.saveOpenAICompatibleAPIKey(nil, for: groq)
+
+            credentials.failing = []
+            XCTAssertNil(try credentials.readAPIKey(for: .groq))
+            XCTAssertEqual(try credentials.readLegacyAPIKey(), "openai-key", "Another server's key stays")
+        }
+    }
+
     func test_credentialRevision_changesOnlyWithTheApprovedServersKey() throws {
         let model = makeModel(credentials: InMemoryOpenAICompatibleCredentialStore())
         let first = OpenAICompatibleAPIKeyOwner(provider: .custom, origin: "https://first.example.com:443")
@@ -718,6 +739,11 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.endpointCredentialRevision, connected + 1)
         try model.saveOpenAICompatibleAPIKey(nil, for: first)
         XCTAssertEqual(model.endpointCredentialRevision, connected + 2)
+
+        _ = try model.connectOpenAICompatibleEndpoint(
+            baseURLString: "https://first.example.com/v1", provider: .custom, typedAPIKey: "typed"
+        )
+        XCTAssertEqual(model.endpointCredentialRevision, connected + 3, "Connecting with a new key signals once")
     }
 
     private func openAIKey(_ key: String) -> OpenAICompatibleSavedAPIKey {

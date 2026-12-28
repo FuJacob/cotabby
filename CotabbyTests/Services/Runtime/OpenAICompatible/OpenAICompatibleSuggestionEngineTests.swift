@@ -105,11 +105,16 @@ final class OpenAICompatibleSuggestionEngineTests: XCTestCase {
     func test_generation_reportsAnAnswerWithoutVisibleTextAsEmpty() async {
         let reporter = RecordingHealthReporter()
         let engine = makeEngine(reporter: reporter)
-        for body in ["data: [DONE]\n\n", "data: {\"choices\":[{\"text\":\" \\n\"}]}\n\ndata: [DONE]\n\n"] {
-            EngineStubURLProtocol.handler = { request in Self.sse(request, body) }
+        // The last reason is not a string: ignored rather than refused as a malformed answer.
+        for choice in ["", "{\"text\":\" \\n\"}", "{\"text\":\"\",\"finish_reason\":\"length\"}",
+                       "{\"text\":\" \",\"finish_reason\":\"length\"}", "{\"text\":\"\",\"finish_reason\":\"stop\"}",
+                       "{\"text\":\"\",\"finish_reason\":2}"] {
+            EngineStubURLProtocol.handler = { request in
+                Self.sse(request, "data: {\"choices\":[\(choice)]}\n\ndata: [DONE]\n\n")
+            }
             _ = try? await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
         }
-        XCTAssertEqual(reporter.empties, 2)
+        XCTAssertEqual(reporter.empties, [nil, nil, true, true, false, nil])
         XCTAssertTrue(reporter.successes.isEmpty)
         XCTAssertEqual(reporter.failures, 0)
     }
@@ -262,7 +267,7 @@ private final class RecordingHealthReporter: OpenAICompatibleHealthReporting {
     var pausedReason: String?
     var healthGeneration: UInt64 = 0
     private(set) var successes: [String] = []
-    private(set) var empties = 0
+    private(set) var empties: [Bool?] = []
     private(set) var failures = 0
     private(set) var generations: [UInt64] = []
 
@@ -272,8 +277,8 @@ private final class RecordingHealthReporter: OpenAICompatibleHealthReporting {
         successes.append(model)
         generations.append(generation)
     }
-    func recordEmptyGeneration(model: String, generation: UInt64) {
-        empties += 1
+    func recordEmptyGeneration(model: String, reachedTokenLimit: Bool?, generation: UInt64) {
+        empties.append(reachedTokenLimit)
         generations.append(generation)
     }
     func recordGenerationFailure(_ error: Error, generation: UInt64) {
