@@ -68,7 +68,11 @@ final class PermissionGuidanceControllerTests: XCTestCase {
     private var grant = AccessibilityGrant.notGranted
     private var listingRequests = 0
     private var controller: PermissionGuidanceController!
-    private let hostApp = PermissionHostApp(displayName: "Cotabby", bundleURL: Bundle.main.bundleURL, icon: NSImage())
+    private let hostApp = PermissionHostApp(
+        displayName: "Cotabby",
+        bundleURL: URL(fileURLWithPath: "/Applications/Cotabby.app"),
+        icon: NSImage()
+    )
 
     override func tearDown() {
         controller?.dismiss()
@@ -101,7 +105,35 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         grant: AccessibilityGrant,
         pane: AccessibilitySettingsPane = .systemAndAppProtectionOverride
     ) -> PermissionGuidanceInstructions {
-        .make(for: .accessibility, grant: grant, pane: pane, appName: hostApp.displayName)
+        .make(for: .accessibility, grant: grant, pane: pane, appName: hostApp.displayName, isInApplications: true)
+    }
+
+    func test_aDevBuildIsNotLookedForInApplications() {
+        let devBuild = PermissionHostApp(
+            displayName: "Cotabby Dev",
+            bundleURL: URL(fileURLWithPath: "/Users/sam/cotabby/build/DerivedData/Build/Products/Debug/Cotabby Dev.app"),
+            icon: NSImage()
+        )
+        controller = PermissionGuidanceController(
+            permissionManager: PermissionManager(
+                readAccessibilityGrant: { .notGranted },
+                requestPostEventAccess: {}
+            ),
+            hostApp: devBuild,
+            pane: .systemAndAppProtectionOverride
+        )
+        controller.beginSession(for: .accessibility)
+
+        XCTAssertEqual(
+            controller.shownInstructions,
+            .make(
+                for: .accessibility,
+                grant: .notGranted,
+                pane: .systemAndAppProtectionOverride,
+                appName: "Cotabby Dev",
+                isInApplications: false
+            )
+        )
     }
 
     func test_choosingOnlySomeAppsWhileTheHelperIsUp_switchesToRemovingAndAddingAgain() {
@@ -199,25 +231,31 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         for appName in ["Cotabby", "Cotabby Dev"] {
             for permission in CotabbyPermissionKind.allCases {
                 for grant in [AccessibilityGrant.notGranted, .chosenAppsOnly] {
-                    let overlay = PermissionOverlayWindowController(
-                        hostApp: hostApp,
-                        instructions: .make(
-                            for: permission, grant: grant, pane: .systemAndAppProtectionOverride, appName: appName
-                        ),
-                        onDismiss: {}
-                    )
-                    let content = try XCTUnwrap(overlay.window?.contentView)
-                    content.layoutSubtreeIfNeeded()
-
-                    for label in textFields(in: content) {
-                        let needed = try XCTUnwrap(label.cell).cellSize(
-                            forBounds: CGRect(x: 0, y: 0, width: label.bounds.width, height: .greatestFiniteMagnitude)
-                        )
-                        XCTAssertLessThanOrEqual(needed.width, label.bounds.width, label.stringValue)
-                        XCTAssertLessThanOrEqual(needed.height, label.bounds.height, label.stringValue)
+                    for isInApplications in [true, false] {
+                        try assertNothingIsCutOff(in: .make(
+                            for: permission,
+                            grant: grant,
+                            pane: .systemAndAppProtectionOverride,
+                            appName: appName,
+                            isInApplications: isInApplications
+                        ))
                     }
                 }
             }
+        }
+    }
+
+    private func assertNothingIsCutOff(in instructions: PermissionGuidanceInstructions) throws {
+        let overlay = PermissionOverlayWindowController(hostApp: hostApp, instructions: instructions, onDismiss: {})
+        let content = try XCTUnwrap(overlay.window?.contentView)
+        content.layoutSubtreeIfNeeded()
+
+        for label in textFields(in: content) {
+            let needed = try XCTUnwrap(label.cell).cellSize(
+                forBounds: CGRect(x: 0, y: 0, width: label.bounds.width, height: .greatestFiniteMagnitude)
+            )
+            XCTAssertLessThanOrEqual(needed.width, label.bounds.width, label.stringValue)
+            XCTAssertLessThanOrEqual(needed.height, label.bounds.height, label.stringValue)
         }
     }
 

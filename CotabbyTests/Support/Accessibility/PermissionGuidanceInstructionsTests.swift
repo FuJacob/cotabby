@@ -6,9 +6,10 @@ final class PermissionGuidanceInstructionsTests: XCTestCase {
     private func instructions(
         _ permission: CotabbyPermissionKind,
         grant: AccessibilityGrant = .notGranted,
-        pane: AccessibilitySettingsPane
+        pane: AccessibilitySettingsPane,
+        isInApplications: Bool = true
     ) -> PermissionGuidanceInstructions {
-        .make(for: permission, grant: grant, pane: pane, appName: "Cotabby")
+        .make(for: permission, grant: grant, pane: pane, appName: "Cotabby", isInApplications: isInApplications)
     }
 
     func test_beforeMacOS27Point3_asksForADragAndNamesThePane() {
@@ -75,6 +76,52 @@ final class PermissionGuidanceInstructionsTests: XCTestCase {
         XCTAssertTrue(title.contains("find it in Applications"), title)
         // "Not granted" does not prove that Cotabby is off the list.
         XCTAssertTrue(detail.contains("If Cotabby is already listed there, remove it with − first"), detail)
+    }
+
+    func test_aCopyOutsideApplications_isNotLookedForThere() {
+        // A dev build runs from Xcode's build products. The Cotabby in Applications is another app.
+        let pane = AccessibilitySettingsPane.systemAndAppProtectionOverride
+        for permission in CotabbyPermissionKind.allCases {
+            for grant in [AccessibilityGrant.notGranted, .chosenAppsOnly] {
+                guard case .addWithButton(let title, let detail) = instructions(
+                    permission, grant: grant, pane: pane, isInApplications: false
+                ) else {
+                    return XCTFail("Expected + button steps")
+                }
+                XCTAssertFalse((title + detail).contains("Applications"), title + detail)
+            }
+        }
+        XCTAssertEqual(title(of: instructions(.accessibility, pane: pane, isInApplications: false)),
+                       "Click + and choose Cotabby, or find the copy you opened")
+    }
+
+    func test_isInApplications_onlyInsideAnApplicationsFolder() {
+        let home = URL(fileURLWithPath: "/Users/sam", isDirectory: true)
+        let expectations = [
+            "/Applications/Cotabby.app": true,
+            "/Applications/Utilities/Cotabby.app": true,
+            "/Users/sam/Applications/Cotabby.app": true,
+            "/Users/sam/Downloads/Cotabby.app": false,
+            "/Users/kim/Applications/Cotabby.app": false,
+            "/Applications Old/Cotabby.app": false,
+            // A build product, an archive, and a translocated download.
+            "/Users/sam/cotabby/build/DerivedData/Build/Products/Debug/Cotabby Dev.app": false,
+            "/Users/sam/cotabby/build/Cotabby.xcarchive/Products/Applications/Cotabby.app": false,
+            "/private/var/folders/ab/T/AppTranslocation/6F1C/d/Cotabby.app": false
+        ]
+        for (path, expected) in expectations {
+            XCTAssertEqual(
+                PermissionGuidanceInstructions.isInApplications(URL(fileURLWithPath: path), homeDirectory: home),
+                expected,
+                path
+            )
+        }
+    }
+
+    private func title(of instructions: PermissionGuidanceInstructions) -> String {
+        switch instructions {
+        case .dragIntoList(let title), .addWithButton(let title, _): title
+        }
     }
 
     func test_partialAccessibilityGrant_doesNotChangeScreenRecordingSteps() {

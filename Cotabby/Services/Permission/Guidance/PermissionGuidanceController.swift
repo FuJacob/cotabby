@@ -119,7 +119,11 @@ final class PermissionGuidanceController {
             for: permission,
             grant: permissionManager.accessibilityGrant,
             pane: pane,
-            appName: hostApp.displayName
+            appName: hostApp.displayName,
+            isInApplications: PermissionGuidanceInstructions.isInApplications(
+                hostApp.bundleURL,
+                homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+            )
         )
     }
 
