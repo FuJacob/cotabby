@@ -186,7 +186,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "Toggle Cotabby"
         case .disabledApps: return "Disabled Apps"
         case .suggestInIntegratedTerminals: return "Suggest in Integrated Terminals"
-        case .accessibility: return "Accessibility"
+        case .accessibility: return CotabbyPermissionKind.accessibility.title
         case .screenRecording: return "Screen Recording"
         case .performanceTracking: return "Enable Performance Tracking"
         case .suggestionQualityStats: return "Suggestion Quality"
@@ -199,6 +199,15 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .acknowledgements: return "Acknowledgements"
         case .uninstall: return "Uninstall"
         }
+    }
+
+    /// How many lines a search result may use for the title.
+    ///
+    /// The Accessibility row is named after the list macOS keeps the grant in, and the user has to find
+    /// that exact name in System Settings. From macOS 27 it is too long for the narrow sidebar, so it
+    /// wraps instead of being cut off.
+    var titleLineLimit: Int {
+        self == .accessibility ? 2 : 1
     }
 
     var systemImage: String {
@@ -647,7 +656,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "cursor", "shell", "xterm", "command line", "cli", "console",
                     "ghost text in terminal"]
         case .accessibility:
-            return ["accessibility", "ax", "permission", "access", "system settings",
+            return ["accessibility", "system & app protection override",
+                    "device control and data access", "ax", "permission", "access", "system settings",
                     "privacy", "grant", "allow", "input", "monitoring", "keystrokes", "keyboard"]
         case .screenRecording:
             return ["screen", "recording", "screenshot", "permission", "ocr", "vision",

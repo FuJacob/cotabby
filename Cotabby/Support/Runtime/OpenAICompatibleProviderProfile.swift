@@ -1,0 +1,184 @@
+import Foundation
+
+/// Where a provider runs, which decides the privacy wording Settings shows beside it.
+nonisolated enum OpenAICompatibleProviderLocation: Equatable, Sendable {
+    /// A server the user runs on this Mac; text never leaves the device unless they point it elsewhere.
+    case thisMac
+    /// A hosted service; typed text and enabled context are sent to it over the internet.
+    case cloud
+    /// Custom: Cotabby cannot know, so the address's own host scope decides the wording.
+    case userDefined
+}
+
+/// How well a model is likely to serve inline autocomplete, so the model picker can lead with good
+/// choices and explain bad ones instead of letting the user discover them as silence.
+nonisolated enum OpenAICompatibleModelGuidance: Equatable, Sendable {
+    /// Fast, accepts `reasoning_effort: "none"`, and was checked against the provider's docs.
+    case recommended
+    /// Nothing known against it.
+    case unknown
+    /// Its provider documents that it cannot turn reasoning off, so it spends Cotabby's 5–120 token
+    /// budget thinking and returns nothing visible.
+    case cannotDisableReasoning
+    /// Not a text-generation model (embeddings, speech, images, moderation).
+    case notTextGeneration
+}
+
+/// Everything Cotabby knows about one provider, as static data.
+///
+/// Why this exists as its own type: provider facts were previously spread across UI copy ("Ollama
+/// uses http://127.0.0.1:11434 by default"), a hard-coded default URL, and nothing at all for hosted
+/// services. One pure table means each fact has one home, one test, and one place to change when a
+/// provider does. Profiles are created on demand from `OpenAICompatibleProvider.profile` and owned
+/// by nobody; the request-format rules stay in `OpenAICompatibleRequestDialect`, which keys on the
+/// server's host so a Custom address pointing at OpenAI still gets OpenAI's format.
+nonisolated struct OpenAICompatibleProviderProfile: Equatable, Sendable {
+    let provider: OpenAICompatibleProvider
+    let displayName: String
+    let location: OpenAICompatibleProviderLocation
+    /// The address Connect uses when the user has not entered their own. Nil only for Custom.
+    let defaultBaseURL: String?
+    let requiresAPIKey: Bool
+    /// Where the user creates a key, shown as a link beside the key field.
+    let apiKeyPageURL: URL?
+    /// Whether the legacy `/v1/completions` route is worth offering. OpenAI's current models do not
+    /// support it, and the hosted services here do not document it.
+    let supportsTextCompletions: Bool
+    /// Models to suggest first, each documented by its provider as fast and able to turn reasoning off.
+    let recommendedModels: [String]
+    /// Model-ID prefixes the provider documents as unable to turn reasoning off.
+    let reasoningOnlyModelPrefixes: [String]
+
+    /// The guidance for one model ID returned by this provider's `/models`.
+    func guidance(forModel modelID: String) -> OpenAICompatibleModelGuidance {
+        let id = modelID.lowercased()
+        if recommendedModels.contains(where: { $0.lowercased() == id }) {
+            return .recommended
+        }
+        if Self.nonTextModelMarkers.contains(where: { id.contains($0) }) {
+            return .notTextGeneration
+        }
+        if reasoningOnlyModelPrefixes.contains(where: { Self.id(id, hasModelPrefix: $0) }) {
+            return .cannotDisableReasoning
+        }
+        return .unknown
+    }
+
+    /// Substrings that mark models outside text generation, shared by every provider because
+    /// OpenAI-style catalogs list embeddings, speech, and image models beside chat models.
+    private static let nonTextModelMarkers = [
+        "embed", "tts", "whisper", "transcribe", "dall-e", "gpt-image", "moderation", "rerank",
+        "realtime", "audio", "speech"
+    ]
+
+    /// A prefix matches the whole ID or a dash-separated version of it, so `o3` matches `o3` and
+    /// `o3-mini` but not `o3x`.
+    private static func id(_ id: String, hasModelPrefix prefix: String) -> Bool {
+        id == prefix || id.hasPrefix(prefix + "-")
+    }
+}
+
+extension OpenAICompatibleProvider {
+    /// Whether the provider runs on this Mac, for grouping in the picker.
+    var isLocal: Bool { profile.location == .thisMac }
+
+    var profile: OpenAICompatibleProviderProfile {
+        switch self {
+        case .ollama:
+            return .local(self, "Ollama", baseURL: OpenAICompatibleEndpointConfiguration.defaultBaseURLString)
+        case .lmStudio:
+            return .local(self, "LM Studio", baseURL: "http://127.0.0.1:1234/v1")
+        case .llamaServer:
+            return .local(self, "llama.cpp server", baseURL: "http://127.0.0.1:8080/v1")
+        case .openAI:
+            // OpenAI's reasoning guide: GPT-6 Astra, 6.1 Sol, 6.2 Astra/Sol and 6.3 Astra reject
+            // `reasoning_effort: "none"`; the o-series has no "none" either. gpt-6-luna accepts it
+            // and is documented as the lowest-latency option.
+            return OpenAICompatibleProviderProfile(
+                provider: self,
+                displayName: "OpenAI",
+                location: .cloud,
+                defaultBaseURL: "https://api.openai.com/v1",
+                requiresAPIKey: true,
+                apiKeyPageURL: URL(string: "https://platform.openai.com/api-keys"),
+                supportsTextCompletions: false,
+                recommendedModels: ["gpt-6-luna"],
+                reasoningOnlyModelPrefixes: [
+                    "o1", "o3", "o4", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"
+                ]
+            )
+        case .openRouter:
+            return OpenAICompatibleProviderProfile(
+                provider: self,
+                displayName: "OpenRouter",
+                location: .cloud,
+                defaultBaseURL: "https://openrouter.ai/api/v1",
+                requiresAPIKey: true,
+                apiKeyPageURL: URL(string: "https://openrouter.ai/keys"),
+                supportsTextCompletions: true,
+                recommendedModels: [],
+                reasoningOnlyModelPrefixes: []
+            )
+        case .deepSeek:
+            // DeepSeek's chat reference: `reasoning_effort` accepts "none", which turns thinking off.
+            return OpenAICompatibleProviderProfile(
+                provider: self,
+                displayName: "DeepSeek",
+                location: .cloud,
+                defaultBaseURL: "https://api.deepseek.com/v1",
+                requiresAPIKey: true,
+                apiKeyPageURL: URL(string: "https://platform.deepseek.com/api_keys"),
+                supportsTextCompletions: false,
+                recommendedModels: ["deepseek-v4-flash"],
+                reasoningOnlyModelPrefixes: []
+            )
+        case .groq:
+            // Groq's API reference: gpt-oss models reject "none"; qwen3 models accept it.
+            return OpenAICompatibleProviderProfile(
+                provider: self,
+                displayName: "Groq",
+                location: .cloud,
+                defaultBaseURL: "https://api.groq.com/openai/v1",
+                requiresAPIKey: true,
+                apiKeyPageURL: URL(string: "https://console.groq.com/keys"),
+                supportsTextCompletions: false,
+                recommendedModels: [],
+                reasoningOnlyModelPrefixes: ["openai/gpt-oss", "gpt-oss"]
+            )
+        case .custom:
+            return OpenAICompatibleProviderProfile(
+                provider: self,
+                displayName: "Custom server",
+                location: .userDefined,
+                defaultBaseURL: nil,
+                requiresAPIKey: false,
+                apiKeyPageURL: nil,
+                supportsTextCompletions: true,
+                recommendedModels: [],
+                reasoningOnlyModelPrefixes: []
+            )
+        }
+    }
+}
+
+private extension OpenAICompatibleProviderProfile {
+    /// Local servers share every fact but their name and port: no key, text completions available
+    /// (useful for base models), and the user's own models, so nothing to recommend.
+    static func local(
+        _ provider: OpenAICompatibleProvider,
+        _ displayName: String,
+        baseURL: String
+    ) -> OpenAICompatibleProviderProfile {
+        OpenAICompatibleProviderProfile(
+            provider: provider,
+            displayName: displayName,
+            location: .thisMac,
+            defaultBaseURL: baseURL,
+            requiresAPIKey: false,
+            apiKeyPageURL: nil,
+            supportsTextCompletions: true,
+            recommendedModels: [],
+            reasoningOnlyModelPrefixes: []
+        )
+    }
+}

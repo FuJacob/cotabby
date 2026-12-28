@@ -99,7 +99,7 @@ struct SettingsContainerView: View {
                 foundationModelAvailable: foundationModelAvailabilityService.isAvailable,
                 llamaRuntimeFailedReason: runtimeModel.state.failureDetail,
                 endpointConfigurationError: suggestionSettings.openAICompatibleConfigurationError,
-                endpointConnectionFailedReason: openAICompatibleConnectionModel.state.failureDetail
+                endpointConnectionFailedReason: openAICompatibleConnectionModel.attentionDetail
             )
         )
     }
