@@ -268,6 +268,22 @@ secrets such as API keys and recovery phrases
 Chromium/Electron require accessibility priming, cursor hit-test recovery, and out-of-process iframe
 handling. All fallbacks are revalidated and yield to a valid system-focused element.
 
+Priming reaches further than the rest. The hit test, the deeper element walk and the Tab exceptions
+apply only to the browsers and Electron editors named in
+[BrowserAppDetector.swift](Cotabby/Support/Focus/Applications/BrowserAppDetector.swift). Priming also
+covers any app whose own bundle shows it is built on Electron
+([ElectronBundleDetector.swift](Cotabby/Support/Focus/Applications/ElectronBundleDetector.swift)),
+because a tree that was never woken means no suggestions at all, and a name list always trailed the
+apps people use. An app found that way gets `AXManualAccessibility` only, never
+`AXEnhancedUserInterface`, which makes window managers misplace windows. Known password managers and
+wallets, terminals, and apps where Cotabby is off are left asleep, since a woken tree is readable by
+every assistive client; one missing from that list is woken like any other app. A successful write does not prove the tree woke, and a VS Code family editor only
+learns of it from a second one, so an Electron app gets one more write three seconds after each
+activation ([ChromiumPrimingPolicy.swift](Cotabby/Support/Focus/ChromiumPrimingPolicy.swift)); no
+detected app is written to on every poll. That second write is also what can make such an editor ask
+whether to turn on its screen reader mode, and answering No makes it ignore wake-ups.
+`defaults write <bundle> cotabbyElectronDetectionDisabled -bool YES` falls back to the named list.
+
 AXTextGeometryResolver tries direct range bounds, browser text-marker bounds, a nearby measured
 character, child static-text runs, and field-frame estimation. Geometry is labeled exact, derived,
 estimated, or layoutEstimated; presentation uses that quality rather than pretending every rectangle
