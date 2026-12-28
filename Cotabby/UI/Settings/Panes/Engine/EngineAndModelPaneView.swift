@@ -108,6 +108,13 @@ struct EngineAndModelPaneView: View {
         .onChange(of: highlightedItem, initial: true) { _, item in
             openAdvancedIfNeeded(for: item)
         }
+        // Extra parameters belong to the provider the pane shows. That provider can change without a
+        // tile tap here: onboarding's Connect commits another one while this window is open. A draft
+        // typed for the previous provider must not then be saved, and sent, as the new one's.
+        .onChange(of: endpointProvider) {
+            endpointExtraParametersDraft = nil
+            endpointExtraParametersError = nil
+        }
         .onChange(of: suggestionSettings.selectedEngine) { _, engine in
             if engine == .openAICompatible, openAICompatibleConnectionModel.state == .idle {
                 refreshApprovedEndpointModels()
