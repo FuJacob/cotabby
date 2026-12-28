@@ -34,6 +34,8 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
     override func tearDown() {
         EndpointStubURLProtocol.handler = nil
         EndpointStubURLProtocol.holdRequests = false
+        EndpointStubURLProtocol.holdAfterResponse = false
+        EndpointStubURLProtocol.onResponseDelivered = nil
         EndpointStubURLProtocol.onStart = nil
         EndpointStubURLProtocol.onStop = nil
         super.tearDown()
@@ -421,6 +423,147 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         )
         XCTAssertEqual(bodies.count, 3, "The corrected request is remembered, so no second refusal")
         XCTAssertEqual(bodies.last?["max_completion_tokens"] as? Int, 8)
+    }
+
+    func test_generation_correctsEveryFieldAServerRefusesOneAtATime() async throws {
+        let client = makeClient()
+        var requestCount = 0
+        EndpointStubURLProtocol.handler = { request in
+            requestCount += 1
+            let json = try Self.jsonBody(request)
+            for field in ["max_tokens", "temperature", "reasoning_effort"] where json[field] != nil {
+                return Self.unsupportedField(field, request: request)
+            }
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" fixed\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        let endpoint = try configuration(baseURL: "https://proxy.example.com/v1")
+
+        for expectedCount in [4, 5] {
+            let output = try await client.generate(
+                configuration: endpoint, apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+            XCTAssertEqual(output, " fixed")
+            XCTAssertEqual(requestCount, expectedCount, "Three corrections once, then none")
+        }
+    }
+
+    func test_generation_neverRepeatsAFormatWhenBothCapNamesAreRefused() async throws {
+        let client = makeClient()
+        var requestCount = 0
+        EndpointStubURLProtocol.handler = { request in
+            requestCount += 1
+            let json = try Self.jsonBody(request)
+            let field = json["max_tokens"] != nil ? "max_tokens" : "max_completion_tokens"
+            return Self.unsupportedField(field, request: request)
+        }
+
+        do {
+            _ = try await client.generate(
+                configuration: configuration(), apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+            XCTFail("Expected the rejection")
+        } catch is OpenAICompatibleClientError {
+            XCTAssertEqual(requestCount, 2)
+        }
+    }
+
+    func test_generation_returnsToTheInitialFormatWhenTheRememberedOneStopsWorking() async throws {
+        let client = makeClient()
+        var refusedField = "max_tokens"
+        var fields: [String] = []
+        EndpointStubURLProtocol.handler = { request in
+            let json = try Self.jsonBody(request)
+            let field = json["max_tokens"] != nil ? "max_tokens" : "max_completion_tokens"
+            fields.append(field)
+            guard field != refusedField else {
+                // The replacement backend refuses the learned format without naming the field.
+                return refusedField == "max_tokens"
+                    ? Self.unsupportedField(field, request: request)
+                    : Self.response(request: request, statusCode: 400, body: #"{"error":"bad request"}"#)
+            }
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" ok\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        let endpoint = try configuration(baseURL: "https://proxy.example.com/v1")
+        func generate() async throws -> String {
+            try await client.generate(
+                configuration: endpoint, apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+        }
+
+        _ = try await generate()
+        refusedField = "max_completion_tokens"
+        do {
+            _ = try await generate()
+            XCTFail("Expected the unrecognized rejection")
+        } catch is OpenAICompatibleClientError {}
+        let recovered = try await generate()
+
+        XCTAssertEqual(recovered, " ok")
+        XCTAssertEqual(fields, ["max_tokens", "max_completion_tokens", "max_completion_tokens", "max_tokens"])
+    }
+
+    func test_dialectMemory_keepsBackendsBehindOneHostApart() throws {
+        let memory = TestLifetime.retain(OpenAICompatibleDialectMemory())
+        let openAI = try configuration(baseURL: "https://gateway.example.com/openai/v1")
+        memory.remember(.openAIChat, for: openAI)
+
+        XCTAssertEqual(memory.dialect(for: openAI), .openAIChat)
+        XCTAssertEqual(
+            memory.dialect(for: try configuration(baseURL: "https://gateway.example.com/openai/v1/")),
+            .openAIChat,
+            "A trailing slash is the same backend"
+        )
+        XCTAssertNil(memory.dialect(for: try configuration(baseURL: "https://gateway.example.com/ollama/v1")))
+    }
+
+    func test_logDescription_neverRepeatsWhatTheServerWrote() {
+        let echoed = "my private sentence"
+        let errors: [OpenAICompatibleClientError] = [
+            .server(OpenAICompatibleServerError(statusCode: 400, message: echoed, code: echoed, param: echoed)),
+            .streamError(echoed)
+        ]
+        for error in errors {
+            XCTAssertTrue(error.localizedDescription.contains(echoed), "The UI keeps the server's words")
+            XCTAssertFalse(OpenAICompatibleClientError.logDescription(for: error).contains(echoed))
+        }
+        XCTAssertTrue(OpenAICompatibleClientError.logDescription(for: errors[0]).contains("400"))
+    }
+
+    func test_generation_cancelledWhileReadingAnErrorBodyIsACancellation() async {
+        let client = makeClient()
+        let started = expectation(description: "error headers delivered")
+        // Headers and part of a body arrive, then the server stalls until the task is cancelled.
+        EndpointStubURLProtocol.holdAfterResponse = true
+        EndpointStubURLProtocol.handler = { request in
+            Self.response(request: request, statusCode: 500, body: "partial")
+        }
+        EndpointStubURLProtocol.onResponseDelivered = { started.fulfill() }
+
+        let generation = Task { @MainActor in
+            try await client.generate(
+                configuration: configuration(), apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+        }
+        await fulfillment(of: [started], timeout: 1)
+        // Let the client get past the headers and into the body read before cancelling.
+        try? await Task.sleep(for: .milliseconds(200))
+        generation.cancel()
+        do {
+            _ = try await generation.value
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {
+            // Expected.
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
     }
 
     func test_generation_doesNotRetryAnUnrelatedRejection() async throws {
@@ -926,6 +1069,15 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         return (response, Data(body.utf8))
     }
 
+    private static func unsupportedField(_ field: String, request: URLRequest) -> (HTTPURLResponse, Data) {
+        response(
+            request: request,
+            statusCode: 400,
+            body: #"{"error":{"message":"Unsupported parameter: '\#(field)'","param":"\#(field)","# +
+                #""code":"unsupported_parameter"}}"#
+        )
+    }
+
     private static func jsonBody(_ request: URLRequest) throws -> [String: Any] {
         let data = try XCTUnwrap(request.httpBody ?? Self.readBodyStream(request.httpBodyStream))
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -950,6 +1102,9 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
 private final class EndpointStubURLProtocol: URLProtocol {
     nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
     nonisolated(unsafe) static var holdRequests = false
+    /// Delivers the handler's response and data but never finishes the load.
+    nonisolated(unsafe) static var holdAfterResponse = false
+    nonisolated(unsafe) static var onResponseDelivered: (() -> Void)?
     nonisolated(unsafe) static var onStart: (() -> Void)?
     nonisolated(unsafe) static var onStop: (() -> Void)?
 
@@ -967,6 +1122,10 @@ private final class EndpointStubURLProtocol: URLProtocol {
             let (response, data) = try handler(request)
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
+            if Self.holdAfterResponse {
+                Self.onResponseDelivered?()
+                return
+            }
             client?.urlProtocolDidFinishLoading(self)
         } catch {
             client?.urlProtocol(self, didFailWithError: error)

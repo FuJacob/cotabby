@@ -40,9 +40,10 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
             "engine": .string(SuggestionEngineKind.openAICompatible.logLabel)
         ]
         let startTime = Date()
-        // Refused the same way several times in a row: say why instead of sending it again.
-        if let pausedReason = healthReporter?.pausedReason {
-            throw SuggestionClientError.unavailable(pausedReason)
+        // Refused the same way several times in a row: stop sending. Settings shows the full reason;
+        // this error is logged, and the reason quotes the server, whose words can echo the prompt.
+        if healthReporter?.pausedReason != nil {
+            throw SuggestionClientError.unavailable("Endpoint requests are paused after repeated errors.")
         }
         do {
             let configuration = try configurationProvider()
@@ -132,11 +133,11 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
             throw SuggestionClientError.unavailable(error.localizedDescription)
         } catch {
             healthReporter?.recordGenerationFailure(error)
-            CotabbyLogger.suggestion.error(
-                "OpenAI-compatible endpoint failed: \(error.localizedDescription)",
-                metadata: metadata
-            )
-            throw SuggestionClientError.generationFailed(error.localizedDescription)
+            // The coordinator only logs a failed generation, it never shows the message, so the error
+            // thrown on is content-free too. Settings gets the server's words from the client itself.
+            let summary = OpenAICompatibleClientError.logDescription(for: error)
+            CotabbyLogger.suggestion.error("OpenAI-compatible endpoint failed: \(summary)", metadata: metadata)
+            throw SuggestionClientError.generationFailed(summary)
         }
     }
 
@@ -164,7 +165,7 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
                     // App shutdown may cancel opportunistic work; warmup never becomes user-facing.
                 } catch {
                     CotabbyLogger.runtime.warning(
-                        "Default Ollama model preload failed: \(error.localizedDescription)"
+                        "Default Ollama model preload failed: \(OpenAICompatibleClientError.logDescription(for: error))"
                     )
                 }
             }

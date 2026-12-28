@@ -269,6 +269,22 @@ secrets such as API keys and recovery phrases
 Chromium/Electron require accessibility priming, cursor hit-test recovery, and out-of-process iframe
 handling. All fallbacks are revalidated and yield to a valid system-focused element.
 
+Priming reaches further than the rest. The hit test, the deeper element walk and the Tab exceptions
+apply only to the browsers and Electron editors named in
+[BrowserAppDetector.swift](Cotabby/Support/Focus/Applications/BrowserAppDetector.swift). Priming also
+covers any app whose own bundle shows it is built on Electron
+([ElectronBundleDetector.swift](Cotabby/Support/Focus/Applications/ElectronBundleDetector.swift)),
+because a tree that was never woken means no suggestions at all, and a name list always trailed the
+apps people use. An app found that way gets `AXManualAccessibility` only, never
+`AXEnhancedUserInterface`, which makes window managers misplace windows. Known password managers and
+wallets, terminals, and apps where Cotabby is off are left asleep, since a woken tree is readable by
+every assistive client; one missing from that list is woken like any other app. A successful write does not prove the tree woke, and a VS Code family editor only
+learns of it from a second one, so an Electron app gets one more write three seconds after each
+activation ([ChromiumPrimingPolicy.swift](Cotabby/Support/Focus/ChromiumPrimingPolicy.swift)); no
+detected app is written to on every poll. That second write is also what can make such an editor ask
+whether to turn on its screen reader mode, and answering No makes it ignore wake-ups.
+`defaults write <bundle> cotabbyElectronDetectionDisabled -bool YES` falls back to the named list.
+
 AXTextGeometryResolver tries direct range bounds, browser text-marker bounds, a nearby measured
 character, child static-text runs, and field-frame estimation. Geometry is labeled exact, derived,
 estimated, or layoutEstimated; presentation uses that quality rather than pretending every rectangle
@@ -483,12 +499,25 @@ Endpoint credentials are stored in Keychain. A remote endpoint receives its boun
 request; its privacy scope must remain visible in settings and documentation.
 
 The server URL and engine choice are UserDefaults keys, which any same-user process can rewrite, so
-they do not decide on their own where text goes. Pressing Connect records the server's origin
-(scheme, host, port) in the same Keychain service as the API key. Generation, Ollama warmup, and
-model discovery read `SuggestionSettingsModel.openAICompatibleApprovedConfiguration`, which refuses
-any other origin before the API key is even read; Settings then asks the user to confirm the server.
-Typing in the Server URL field only edits a draft. On the first launch with this rule, an existing
-endpoint user adopts the origin already configured, once (`OpenAICompatibleOriginApprovalPolicy`).
+they do not decide on their own where text goes. Neither does the provider, which picks the API key.
+Pressing Connect records the server's origin (scheme, host, port) and its provider in the same
+Keychain service as the API keys. Generation, Ollama warmup, and model discovery read
+`SuggestionSettingsModel.openAICompatibleApprovedConfiguration`, which refuses any other origin or
+provider before an API key is even read; Settings then asks the user to confirm the server.
+Typing in the Server URL field only edits a draft, and the key field follows it: it shows and sends
+only the key of the provider that address belongs to (`OpenAICompatibleAPIKeyDrafts`).
+
+Upgrades (`OpenAICompatibleOriginApprovalPolicy`):
+
+- No approval record: an existing endpoint user adopts the server already configured, once, with the
+  provider its address belongs to.
+- A record holding only an origin (written before providers existed): the provider is derived from
+  that recorded origin, never from UserDefaults, and the record is rewritten. If the provider in the
+  defaults disagrees, nothing is sent until the user presses Connect.
+- The single API key saved before keys were per provider moves to the provider of the server it was
+  saved for. That owner is recorded in the Keychain first and kept until the old item is gone, so a
+  retry after a failure cannot file the key under a provider connected to in between. If the owner's
+  provider is by then approved for a different server, the old key stays where it is, unsent.
 
 Typing history (Settings → Context → Typing History) is the one store of the user's writing that
 outlives its field. Both of its switches are off by default. When recording is on,

@@ -114,6 +114,27 @@ final class OpenAICompatibleRequestDialectTests: XCTestCase {
         }
     }
 
+    func test_adjusted_doesNotRenameACapWhoseValueIsRefused() {
+        let message = "Invalid parameter: max_tokens must be less than or equal to 64"
+        for code in ["invalid_value", nil] {
+            let rejection = OpenAICompatibleServerError(
+                statusCode: 400, message: message, code: code, param: "max_tokens"
+            )
+            XCTAssertNil(OpenAICompatibleRequestDialect.standard.adjusted(after: rejection), code ?? "no code")
+        }
+
+        let range = OpenAICompatibleServerError(
+            statusCode: 400, message: "Invalid parameter: 'max_tokens' must be between 1 and 4096"
+        )
+        XCTAssertNil(OpenAICompatibleRequestDialect.standard.adjusted(after: range))
+
+        // Dropping a sampling field does fix a refused value, so that fallback stays.
+        let temperature = OpenAICompatibleServerError(
+            statusCode: 400, message: "Invalid parameter: temperature must be at least 1", param: "temperature"
+        )
+        XCTAssertEqual(OpenAICompatibleRequestDialect.standard.adjusted(after: temperature)?.sendsSampling, false)
+    }
+
     func test_adjusted_returnsNilOnceTheFieldIsAlreadyAdjusted() {
         let noReasoning = OpenAICompatibleRequestDialect(
             tokenLimitField: .maxTokens,

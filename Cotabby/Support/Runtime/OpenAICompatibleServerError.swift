@@ -39,7 +39,7 @@ nonisolated struct OpenAICompatibleServerError: Equatable, Sendable {
         let parsed = Self.parse(object)
         // Only a body that is not JSON at all is shown as text; a JSON body without a recognized
         // message (`{}`) says nothing a user can act on.
-        let fallback = object == nil ? (String(bytes: body.prefix(4_096), encoding: .utf8) ?? "") : ""
+        let fallback = object == nil ? Self.leadingText(of: body) : ""
         self.init(
             statusCode: statusCode,
             message: parsed?.message ?? fallback,
@@ -95,6 +95,17 @@ nonisolated struct OpenAICompatibleServerError: Equatable, Sendable {
             return Parsed(message: message, code: nonEmpty(dictionary["code"] as? String))
         }
         return nil
+    }
+
+    /// The start of a plain-text body, or "" when it is not text. The cut can land inside a multibyte
+    /// character, whose missing bytes would make the whole excerpt undecodable; UTF-8 characters are
+    /// at most four bytes, so dropping up to three trailing ones is always enough.
+    private static func leadingText(of body: Data) -> String {
+        let excerpt = body.prefix(4_096)
+        for dropped in 0...3 {
+            if let text = String(bytes: excerpt.dropLast(dropped), encoding: .utf8) { return text }
+        }
+        return ""
     }
 
     private static func nonEmpty(_ value: String?) -> String? {
