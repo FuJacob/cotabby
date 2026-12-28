@@ -28,14 +28,14 @@ nonisolated enum PermissionGuidanceInstructions: Equatable, Sendable {
             // widened by removing the app and adding it again.
             return .addWithButton(
                 title: "Remove \(appName) with −, then add it again with +",
-                detail: "This time choose Override System Protections. With Choose Apps, macOS hides your typing " +
-                    "from \(appName), so no suggestions appear."
+                detail: "Do this in \(pane.title), and this time choose Override System Protections. With Choose " +
+                    "Apps, macOS hides your typing from \(appName), so no suggestions appear."
             )
         case .accessibility:
             return .addWithButton(
                 title: "Click + and choose \(appName)",
-                detail: "Then choose Override System Protections, not Choose Apps. macOS lists everything this " +
-                    "permission could allow: click OK on each item, then Allow."
+                detail: "Do this in \(pane.title). Choose Override System Protections, not Choose Apps, then " +
+                    "click OK on each item and Allow."
             )
         case .screenRecording:
             return .addWithButton(

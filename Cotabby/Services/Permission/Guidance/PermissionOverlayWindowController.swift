@@ -307,15 +307,19 @@ private final class PermissionOverlayContentView: NSView {
 
         let symbolName: String
         let body: NSView
+        let bodyHeight: CGFloat
         switch instructions {
         case .dragIntoList:
             symbolName = "arrow.up"
             body = PermissionDragSourceView(hostApp: hostApp)
+            bodyHeight = 43
         case .addWithButton:
             // Not an arrow: this helper can sit on any side of the window, so it has no direction.
             symbolName = "plus.app"
             configureDetailLabel()
             body = detailLabel
+            // Three lines need 45 points. A label drops a line that does not fit without any ellipsis.
+            bodyHeight = 48
         }
         setText(from: instructions)
 
@@ -369,7 +373,7 @@ private final class PermissionOverlayContentView: NSView {
             body.leadingAnchor.constraint(equalTo: materialView.leadingAnchor, constant: 64),
             body.trailingAnchor.constraint(equalTo: materialView.trailingAnchor, constant: -21),
             body.topAnchor.constraint(equalTo: materialView.topAnchor, constant: 47),
-            body.heightAnchor.constraint(equalToConstant: 43)
+            body.heightAnchor.constraint(equalToConstant: bodyHeight)
         ])
     }
 

@@ -56,6 +56,16 @@ final class PermissionGuidanceInstructionsTests: XCTestCase {
         XCTAssertTrue(title.hasPrefix("Remove Cotabby"), title)
     }
 
+    func test_accessibilitySteps_nameTheListInCaseSettingsOpenedSomewhereElse() {
+        let pane = AccessibilitySettingsPane.systemAndAppProtectionOverride
+        for grant in [AccessibilityGrant.notGranted, .chosenAppsOnly] {
+            guard case .addWithButton(_, let detail) = instructions(.accessibility, grant: grant, pane: pane) else {
+                return XCTFail("Expected + button steps")
+            }
+            XCTAssertTrue(detail.contains(pane.title), detail)
+        }
+    }
+
     func test_partialAccessibilityGrant_doesNotChangeScreenRecordingSteps() {
         let pane = AccessibilitySettingsPane.systemAndAppProtectionOverride
         XCTAssertEqual(

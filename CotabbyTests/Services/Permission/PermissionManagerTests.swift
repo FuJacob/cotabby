@@ -162,6 +162,32 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         XCTAssertFalse(window.isVisible, "New steps must not bring back a hidden helper")
     }
 
+    func test_theStepsAreNeverCutOff() throws {
+        for appName in ["Cotabby", "Cotabby Dev"] {
+            for permission in CotabbyPermissionKind.allCases {
+                for grant in [AccessibilityGrant.notGranted, .chosenAppsOnly] {
+                    let overlay = PermissionOverlayWindowController(
+                        hostApp: hostApp,
+                        instructions: .make(
+                            for: permission, grant: grant, pane: .systemAndAppProtectionOverride, appName: appName
+                        ),
+                        onDismiss: {}
+                    )
+                    let content = try XCTUnwrap(overlay.window?.contentView)
+                    content.layoutSubtreeIfNeeded()
+
+                    for label in textFields(in: content) {
+                        let needed = try XCTUnwrap(label.cell).cellSize(
+                            forBounds: CGRect(x: 0, y: 0, width: label.bounds.width, height: .greatestFiniteMagnitude)
+                        )
+                        XCTAssertLessThanOrEqual(needed.width, label.bounds.width, label.stringValue)
+                        XCTAssertLessThanOrEqual(needed.height, label.bounds.height, label.stringValue)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Where the helper goes
 
     // Far from any real display, so the panel never shows up on the Mac running the tests.
@@ -248,6 +274,10 @@ final class PermissionGuidanceControllerTests: XCTestCase {
 
         overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
         XCTAssertEqual(window.frame.origin, overTheList)
+    }
+
+    private func textFields(in view: NSView) -> [NSTextField] {
+        ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(textFields(in:))
     }
 
     private func visibleText(in view: NSView) -> Set<String> {

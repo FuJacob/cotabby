@@ -96,8 +96,10 @@ nonisolated enum CotabbyPermissionKind: String, CaseIterable, Identifiable, Send
     /// known to work in this app, so the refactor can focus on the new guided experience rather
     /// than changing URL behavior at the same time.
     ///
-    /// `Privacy_Accessibility` also stays correct where the pane was renamed: other apps shipping on
-    /// macOS 27.3 report that it opens System & App Protection Override for a non-assistive app.
+    /// `Privacy_Accessibility` also stays correct where the pane was renamed: several other projects
+    /// checked on macOS 27.3 (26C62) that it opens System & App Protection Override. Apple does not
+    /// document these links, and one project reported that a 27.3 beta stopped at Privacy & Security, so
+    /// the helper's steps name the list instead of assuming it is open.
     var settingsURL: URL {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(rawValue)") else {
             preconditionFailure("Invalid System Settings URL for permission \(rawValue)")
