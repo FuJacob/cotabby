@@ -64,6 +64,25 @@ final class ZeroLengthCaretVerdictStoreTests: XCTestCase {
         XCTAssertNil(correctedTop("ab", sequence: 2))
     }
 
+    /// `FocusTracker` resolves a newly focused field twice, before and after it starts the session. The
+    /// field must be new to both, or the first look is paid for and thrown away.
+    func test_aFieldIsNewOncePerFocusSession() {
+        XCTAssertFalse(store.hasMet(elementKey: "field", focusChangeSequence: 1), "resolved in the old session")
+        XCTAssertFalse(store.hasMet(elementKey: "field", focusChangeSequence: 2), "and again in its own")
+
+        XCTAssertTrue(store.hasMet(elementKey: "field", focusChangeSequence: 2), "the next poll")
+        XCTAssertFalse(store.hasMet(elementKey: "other", focusChangeSequence: 2))
+    }
+
+    func test_meetingAFieldAgainKeepsWhatItsCharactersSaid() {
+        _ = store.hasMet(elementKey: "field", focusChangeSequence: 1)
+        XCTAssertEqual(correctedTop("ab"), 320)
+
+        XCTAssertTrue(store.hasMet(elementKey: "field", focusChangeSequence: 1))
+        XCTAssertEqual(correctedTop("ab"), 320)
+        XCTAssertEqual(calls, 4)
+    }
+
     /// An honest field keeps the line-query path, so all a second look could do is cost calls.
     func test_anHonestFieldIsAskedAboutOnce() {
         lineOffset = 0

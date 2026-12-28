@@ -45,6 +45,18 @@ final class ZeroLengthCaretVerdictStore {
     // Value-typed storage only; see `FieldStyleCache` for why the deinit is nonisolated.
     nonisolated deinit {}
 
+    /// Whether this focus session has resolved the field before, noting it if not.
+    ///
+    /// `FocusTracker.capture` resolves a newly focused field, starts a focus session because the field
+    /// is new, and resolves it again. A look taken the first time would be dropped with the old session
+    /// and paid for twice in one click. So the caller leaves a field it has not met to the line queries,
+    /// and the next poll looks once.
+    func hasMet(elementKey: String, focusChangeSequence: UInt64) -> Bool {
+        if fields.cachedValue(forKey: elementKey, focusChangeSequence: focusChangeSequence) != nil { return true }
+        fields.store([:], forKey: elementKey, focusChangeSequence: focusChangeSequence)
+        return false
+    }
+
     /// The caret's real box for the host's zero-length answer, or nil when this field is not proven
     /// to be shifted.
     func correctedCaretBox(

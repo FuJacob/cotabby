@@ -1106,11 +1106,15 @@ struct FocusSnapshotResolver {
                 supportsLineQueries: markerSelection == nil
                     && supportedParameterizedAttributes.contains(kAXLineForIndexParameterizedAttribute as String)
                     && supportedParameterizedAttributes.contains(kAXRangeForLineParameterizedAttribute as String),
-                zeroLengthVerdicts: WebContentFieldDetector.showsWebEngine(
+                // Native fields only, and not the first time a focus session meets one: `FocusTracker`
+                // resolves a newly focused field twice in a row (see `hasMet`).
+                zeroLengthVerdicts: !WebContentFieldDetector.showsWebEngine(
                     bundleIdentifier: bundleIdentifier,
                     attributes: supportedAttributes,
                     parameterizedAttributes: supportedParameterizedAttributes
-                ) ? nil : zeroLengthVerdicts
+                ) && zeroLengthVerdicts.hasMet(
+                    elementKey: AXHelper.elementIdentity(for: element), focusChangeSequence: focusChangeSequence
+                ) ? zeroLengthVerdicts : nil
             )
         }
         let caretRect = caretResult?.rect

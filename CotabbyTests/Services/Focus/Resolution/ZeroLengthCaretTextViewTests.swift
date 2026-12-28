@@ -378,17 +378,21 @@ final class ZeroLengthCaretTextViewTests: XCTestCase {
     }
 
     /// The whole focus path, for the caret Return leaves at the end of a TextKit 1 view. The host names
-    /// no line for it, so without a witness it is only `.estimated` and the ghost becomes a card.
+    /// no line for it, so without a witness it is only `.estimated` and the ghost becomes a card. That is
+    /// also what the first refresh answers, which only takes note of the field.
     func test_throughAccessibility_snapshotAfterReturnHasAnExactCaret() throws {
         let view = makeTextView(NSTextView.self, .textKit1, text: "Dear reader,\n")
         let element = try element(for: view)
         view.setSelectedRange(NSRange(location: 13, length: 0))
 
-        let snapshot = FocusSnapshotResolver().resolveSnapshot(
-            focusedElement: element, application: NSRunningApplication.current, focusChangeSequence: 7
-        )
+        let resolver = FocusSnapshotResolver()
+        let snapshots = (0..<2).map { _ in
+            resolver.resolveSnapshot(
+                focusedElement: element, application: NSRunningApplication.current, focusChangeSequence: 7
+            )
+        }
 
-        let context = try XCTUnwrap(snapshot.context)
+        let context = try XCTUnwrap(snapshots[1].context)
         let expected = try XCTUnwrap(Self.layoutCaret(in: view, at: 13))
         XCTAssertEqual(context.caretQuality, .exact)
         XCTAssertEqual(context.caretRect.maxY, expected.maxY, accuracy: 0.5)
