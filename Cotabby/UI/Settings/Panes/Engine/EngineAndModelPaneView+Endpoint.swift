@@ -37,7 +37,7 @@ extension EngineAndModelPaneView {
                     .settingsItem(.endpointBaseURL)
             }
 
-            if endpointProfile.requiresAPIKey || endpointProvider == .custom {
+            if endpointShowsAPIKeyInConnection {
                 endpointAPIKeyRow
                     .settingsItem(.endpointAPIKey)
             }
@@ -47,8 +47,10 @@ extension EngineAndModelPaneView {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            if let endpointCredentialError {
-                SettingsCalloutView(callout: SettingsPaneCallout(tone: .warning, message: endpointCredentialError))
+            if let endpointCredentialError = endpointAPIKeyDrafts.error(for: endpointFieldOwner) {
+                SettingsCalloutView(
+                    callout: SettingsPaneCallout(tone: .warning, message: endpointCredentialError)
+                )
             }
         }
 
@@ -62,16 +64,19 @@ extension EngineAndModelPaneView {
                 VStack(alignment: .leading, spacing: 14) {
                     if endpointProvider != .custom {
                         endpointServerAddressRow
+                            .settingsItem(.endpointBaseURL)
                     }
                     endpointAPIFormatRow
-                    if !endpointProfile.requiresAPIKey, endpointProvider != .custom {
+                        .settingsItem(.endpointAPIMode)
+                    if !endpointShowsAPIKeyInConnection {
                         endpointAPIKeyRow
+                            .settingsItem(.endpointAPIKey)
                     }
                     endpointExtraParametersRow
+                        .settingsItem(.endpointExtraParameters)
                 }
                 .padding(.top, 8)
             }
-            .settingsItem(.endpointAPIMode)
         }
     }
 
@@ -114,7 +119,8 @@ extension EngineAndModelPaneView {
 
                 if let defaultURL = endpointProfile.defaultBaseURL, endpointBaseURLText != defaultURL {
                     Button("Use Default") {
-                        endpointBaseURLDraft = suggestionSettings.openAICompatibleBaseURL == defaultURL ? nil : defaultURL
+                        // Through the binding, so the key field moves to the new address's own key.
+                        endpointBaseURLBinding.wrappedValue = defaultURL
                     }
                 }
             }
@@ -126,13 +132,13 @@ extension EngineAndModelPaneView {
     private var endpointAPIKeyRow: some View {
         LabeledContent {
             HStack(spacing: 8) {
-                SecureField("", text: $endpointAPIKeyDraft, prompt: Text(endpointAPIKeyPrompt))
+                SecureField("", text: endpointAPIKeyBinding, prompt: Text(endpointAPIKeyPrompt))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .frame(minWidth: 200, idealWidth: 260, maxWidth: 300)
                     .onSubmit(connectEndpoint)
 
-                if !endpointAPIKeyDraft.isEmpty {
+                if !endpointAPIKeyBinding.wrappedValue.isEmpty {
                     Button("Clear", action: clearEndpointAPIKey)
                 }
             }

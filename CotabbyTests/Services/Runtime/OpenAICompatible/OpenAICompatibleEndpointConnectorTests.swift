@@ -56,7 +56,7 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         try await OpenAICompatibleEndpointConnector(settings: settings, connection: connection).connect(
             baseURLString: "https://api.openai.com/v1",
             provider: .openAI,
-            apiKey: "sk-test"
+            typedAPIKey: "sk-test"
         ) {
             committedBeforeAnyRequest = ConnectorStubURLProtocol.requests.isEmpty
                 && settings.openAICompatibleProvider == .openAI
@@ -64,7 +64,8 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
 
         XCTAssertTrue(committedBeforeAnyRequest, "The provider is committed before the first request")
         XCTAssertNil(settings.openAICompatibleConfigurationError, "The server is approved with a model chosen")
-        XCTAssertEqual(try credentials.readAPIKey(for: .openAI), "sk-test")
+        XCTAssertEqual(try credentials.readAPIKey(for: .openAI)?.key, "sk-test", "Saved under its provider")
+        XCTAssertEqual(try settings.openAICompatibleAPIKey(), "sk-test", "And for the server that was approved")
         XCTAssertEqual(
             settings.openAICompatibleModelName,
             "gpt-6-luna",
@@ -95,7 +96,7 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
             try await OpenAICompatibleEndpointConnector(settings: settings, connection: connection).connect(
                 baseURLString: "http://api.openai.com/v1",
                 provider: .openAI,
-                apiKey: "sk-test"
+                typedAPIKey: "sk-test"
             )
             XCTFail("A public HTTP address must be refused")
         } catch {
@@ -105,7 +106,22 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertTrue(ConnectorStubURLProtocol.requests.isEmpty)
         XCTAssertEqual(settings.openAICompatibleBaseURL, savedURL)
         XCTAssertEqual(settings.openAICompatibleProvider, savedProvider)
-        XCTAssertNotNil(connection.state.failureDetail, "The status line explains the refusal")
+        XCTAssertEqual(connection.state, .idle, "The previous endpoint is still in use, so its status stands")
+    }
+
+    func test_connect_neverSendsAKeySavedForAnotherServer() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://one.example.com/v1", provider: .custom, typedAPIKey: "sk-one")
+        ConnectorStubURLProtocol.clearRequests()
+
+        try await connector.connect(baseURLString: "https://two.example.com/v1", provider: .custom, typedAPIKey: nil)
+
+        XCTAssertFalse(ConnectorStubURLProtocol.requests.isEmpty)
+        XCTAssertTrue(ConnectorStubURLProtocol.requests.allSatisfy {
+            $0.url?.host == "two.example.com" && $0.value(forHTTPHeaderField: "Authorization") == nil
+        })
     }
 
     func test_refreshApproved_sendsNothingToAServerNobodyApproved() async {
@@ -144,9 +160,13 @@ private final class ConnectorStubURLProtocol: URLProtocol {
         lock.withLock { recorded }
     }
 
+    static func clearRequests() {
+        lock.withLock { recorded = [] }
+    }
+
     static func reset() {
         handler = nil
-        lock.withLock { recorded = [] }
+        clearRequests()
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }

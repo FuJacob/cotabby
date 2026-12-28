@@ -67,8 +67,11 @@ nonisolated struct OpenAICompatibleProviderProfile: Equatable, Sendable {
     /// Why Connect cannot go ahead with this key, or nil when it can. A hosted service always
     /// refuses an empty key, so Cotabby asks for one instead of sending a request that can only
     /// fail. Settings and onboarding both check this before Connect sends anything.
-    func apiKeyProblem(_ apiKey: String) -> String? {
-        guard requiresAPIKey, apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    ///
+    /// Nil means the saved key could not be read. That is not a missing key, so Connect goes ahead
+    /// and reports the Keychain's own error instead of asking for a key that may already exist.
+    func apiKeyProblem(_ apiKey: String?) -> String? {
+        guard requiresAPIKey, let apiKey, apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
         return "Paste your \(displayName) API key, then connect."

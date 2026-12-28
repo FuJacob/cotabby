@@ -31,6 +31,11 @@ final class OpenAICompatibleConnectionPresentationTests: XCTestCase {
         XCTAssertEqual(empty.text, "Enter a server address to see where your text would go.")
     }
 
+    func test_privacyNote_namesTheHostWhenAProviderPointsAtAnotherServer() {
+        let proxied = OpenAICompatiblePrivacyNote(baseURLString: "https://proxy.example.com/v1", provider: .openAI)
+        XCTAssertEqual(proxied.text, "What you type, and any context you've turned on, is sent to proxy.example.com.")
+    }
+
     // MARK: - Connection status
 
     func test_status_beforeConnectingIsNeutralAndConnectingIsBusy() {

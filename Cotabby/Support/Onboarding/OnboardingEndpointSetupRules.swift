@@ -40,11 +40,12 @@ enum OnboardingEndpointSetupRules {
 
     /// Why Connect cannot go ahead yet, or nil when it can. An empty address or a missing required
     /// key is caught here, before anything is approved or sent; a malformed address is reported by
-    /// `SuggestionSettingsModel.approveOpenAICompatibleEndpoint`, which owns URL validation.
+    /// `SuggestionSettingsModel.connectOpenAICompatibleEndpoint`, which owns URL validation. A nil key
+    /// could not be read from the Keychain; see `OpenAICompatibleProviderProfile.apiKeyProblem`.
     static func connectProblem(
         provider: OpenAICompatibleProvider,
         address: String,
-        apiKey: String
+        apiKey: String?
     ) -> String? {
         if address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "Enter your server's address, then connect."

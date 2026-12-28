@@ -118,10 +118,16 @@ extension EngineAndModelPaneView {
         endpointProvider == .openAI ? "sk-…" : "Paste API key"
     }
 
+    /// The connected server's models, or none while another provider or address is being drafted: the
+    /// catalog says nothing about a server that has not been asked yet.
+    private var endpointCatalog: [OpenAICompatibleModelOption] {
+        endpointHasUncommittedChanges ? [] : openAICompatibleConnectionModel.models
+    }
+
     var endpointShowsManualModelField: Bool {
         endpointEntersModelManually
-            || openAICompatibleConnectionModel.models.isEmpty
-            || !openAICompatibleConnectionModel.models.contains { $0.id == suggestionSettings.openAICompatibleModelName }
+            || endpointCatalog.isEmpty
+            || !endpointCatalog.contains { $0.id == suggestionSettings.openAICompatibleModelName }
                 && !suggestionSettings.openAICompatibleModelName.isEmpty
                 && !endpointProfile.recommendedModels.contains(suggestionSettings.openAICompatibleModelName)
     }
@@ -129,7 +135,7 @@ extension EngineAndModelPaneView {
     /// The model menu's sections (`OpenAICompatibleModelChoices`, shared with onboarding).
     var endpointModelChoices: OpenAICompatibleModelChoices {
         OpenAICompatibleModelChoices(
-            catalog: openAICompatibleConnectionModel.models.map(\.id),
+            catalog: endpointCatalog.map(\.id),
             profile: endpointProfile
         )
     }
@@ -153,6 +159,26 @@ extension EngineAndModelPaneView {
         }
     }
 
+    /// Search can land on a control inside the closed Advanced group, which would otherwise scroll to
+    /// nothing. The scaffold repeats its scroll after layout, so opening here is early enough.
+    func openAdvancedIfNeeded(for item: SettingsItem?) {
+        switch item {
+        case .endpointAPIMode, .endpointExtraParameters:
+            endpointShowsAdvanced = true
+        case .endpointBaseURL where endpointProvider != .custom:
+            endpointShowsAdvanced = true
+        case .endpointAPIKey where !endpointShowsAPIKeyInConnection:
+            endpointShowsAdvanced = true
+        default:
+            break
+        }
+    }
+
+    /// Whether the key belongs beside Connect or, being optional for a local server, under Advanced.
+    var endpointShowsAPIKeyInConnection: Bool {
+        endpointProfile.requiresAPIKey || endpointProvider == .custom
+    }
+
     var endpointAPIFormatIsUnsupported: Bool {
         suggestionSettings.openAICompatibleAPIMode == .completions && !endpointProfile.supportsTextCompletions
     }
@@ -169,7 +195,22 @@ extension EngineAndModelPaneView {
             get: { endpointBaseURLText },
             set: { value in
                 endpointBaseURLDraft = value == suggestionSettings.openAICompatibleBaseURL ? nil : value
+                endpointAPIKeyDrafts.discardUnaddressedEdits()
+                loadEndpointAPIKey()
             }
+        )
+    }
+
+    /// The server in the address field, which is the one whose key the key field shows and Connect
+    /// saves and sends.
+    var endpointFieldOwner: OpenAICompatibleAPIKeyOwner {
+        SuggestionSettingsModel.apiKeyOwner(provider: endpointProvider, baseURLString: endpointBaseURLText)
+    }
+
+    var endpointAPIKeyBinding: Binding<String> {
+        Binding(
+            get: { endpointAPIKeyDrafts.text(for: endpointFieldOwner) },
+            set: { endpointAPIKeyDrafts.type($0, for: endpointFieldOwner) }
         )
     }
 
@@ -180,7 +221,6 @@ extension EngineAndModelPaneView {
         return OpenAICompatibleConnectionStatusLabel(status: status)
             .font(.caption.weight(.medium))
             .accessibilityValue("\(status.summary), \(endpointDisplayURL)")
-            .settingsItem(.endpointStatus)
     }
 
     var endpointDisplayURL: String {
@@ -214,38 +254,71 @@ extension EngineAndModelPaneView {
         runtimeModel.refreshAvailableModels()
     }
 
+    /// Shows the key saved for the server in the field. Runs on every address edit, so it reads the
+    /// Keychain only the first time each provider comes up.
     func loadEndpointAPIKey() {
+        let owner = endpointFieldOwner
+        guard endpointAPIKeyDrafts.needsSavedKey(for: owner.provider) else { return }
         do {
-            endpointAPIKeyDraft = try suggestionSettings.openAICompatibleAPIKey() ?? ""
-            endpointCredentialError = nil
+            endpointAPIKeyDrafts.setSavedKey(
+                try suggestionSettings.savedOpenAICompatibleAPIKey(for: owner.provider),
+                for: owner.provider
+            )
         } catch {
-            endpointCredentialError = error.localizedDescription
+            endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
+        }
+    }
+
+    func clearEndpointAPIKey() {
+        let owner = endpointFieldOwner
+        do {
+            try suggestionSettings.saveOpenAICompatibleAPIKey(nil, for: owner)
+            endpointAPIKeyDrafts.finishEdit(for: owner)
+            loadEndpointAPIKey()
+            // Removing the connected server's key drops its catalog and health. The server is still
+            // the approved one and may need no key, so ask it again instead of reading "Not connected".
+            if openAICompatibleConnectionModel.state == .idle,
+               (try? suggestionSettings.openAICompatibleApprovedConfiguration) != nil {
+                refreshApprovedEndpointModels()
+            }
+        } catch {
+            endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
         }
     }
 
     /// Connect (button or Return) is the only action that changes which server receives text and
-    /// which key goes with it. `OpenAICompatibleEndpointConnector` approves the address's server,
-    /// commits the address and provider together, saves the key draft as that provider's key, and
-    /// only then sends the first request: list models, choose one, and send a test generation.
-    /// Pressing it is the user's confirmation, including for a plain-HTTP LAN server whose warning
-    /// says the key is unencrypted.
+    /// which key goes with it. `OpenAICompatibleEndpointConnector` saves the key typed for that server,
+    /// approves the server, commits the address and provider together, and only then sends the first
+    /// request, with that server's key and never the one shown for another server: list models, choose
+    /// one, and send a test generation. Pressing it is the user's confirmation, including for a
+    /// plain-HTTP LAN server whose warning says the key is unencrypted.
     func connectEndpoint() {
         let baseURL = endpointBaseURLText
-        let provider = endpointProvider
-        let apiKey = endpointAPIKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let problem = provider.profile.apiKeyProblem(apiKey) {
-            endpointCredentialError = problem
+        let owner = endpointFieldOwner
+        // Retries a key that could not be read before.
+        loadEndpointAPIKey()
+        if let problem = endpointProfile.apiKeyProblem(endpointAPIKeyDrafts.knownKey(for: owner)) {
+            endpointAPIKeyDrafts.setError(problem, for: owner)
             return
         }
+        let typedAPIKey = endpointAPIKeyDrafts.typedKey(for: owner)
         Task {
             do {
-                try await endpointConnector.connect(baseURLString: baseURL, provider: provider, apiKey: apiKey) {
+                try await endpointConnector.connect(
+                    baseURLString: baseURL,
+                    provider: owner.provider,
+                    typedAPIKey: typedAPIKey
+                ) {
                     endpointBaseURLDraft = nil
                     endpointProviderDraft = nil
+                    endpointAPIKeyDrafts.finishEdit(for: owner)
+                    loadEndpointAPIKey()
                 }
-                endpointCredentialError = nil
             } catch {
-                endpointCredentialError = error.localizedDescription
+                // Only the steps before the switch throw, so the endpoint in use is still the previous
+                // one and its status stands. The callout under the key field shows what went wrong,
+                // including an address that is not valid.
+                endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
             }
         }
     }
@@ -265,15 +338,10 @@ extension EngineAndModelPaneView {
                 endpointBaseURLDraft = defaultURL == savedURL ? nil : defaultURL
             }
         }
-        endpointCredentialError = nil
         endpointExtraParametersDraft = nil
         endpointExtraParametersError = nil
-        do {
-            endpointAPIKeyDraft = try suggestionSettings.openAICompatibleAPIKey(for: provider) ?? ""
-        } catch {
-            endpointAPIKeyDraft = ""
-            endpointCredentialError = error.localizedDescription
-        }
+        endpointAPIKeyDrafts.discardUnaddressedEdits()
+        loadEndpointAPIKey()
     }
 
     /// Extra parameters belong to the provider being looked at, so the field follows the tiles.
@@ -298,16 +366,6 @@ extension EngineAndModelPaneView {
             endpointExtraParametersError = nil
         } catch {
             endpointExtraParametersError = error.localizedDescription
-        }
-    }
-
-    func clearEndpointAPIKey() {
-        endpointAPIKeyDraft = ""
-        do {
-            try suggestionSettings.saveOpenAICompatibleAPIKey(nil, for: endpointProvider)
-            endpointCredentialError = nil
-        } catch {
-            endpointCredentialError = error.localizedDescription
         }
     }
 

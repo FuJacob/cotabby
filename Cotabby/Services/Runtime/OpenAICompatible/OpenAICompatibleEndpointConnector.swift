@@ -5,10 +5,11 @@ import Foundation
 ///
 /// Why it exists as its own type: Connect is the one action that decides which server receives the
 /// user's text and which key goes with it (the approval rule from #921), and it has to happen in a
-/// fixed order: approve the server and commit the address with its provider, save the key under that
-/// provider, list the models, choose one with the provider's guidance, then send a test generation.
-/// Two views running their own copy of that order would drift (one saving the key before approving,
-/// one choosing a model without the profile). One type keeps the order in one place.
+/// fixed order: save the key for exactly that server, approve it and commit the address with its
+/// provider (`SuggestionSettingsModel.connectOpenAICompatibleEndpoint`), list the models, choose one
+/// with the provider's guidance, then send a test generation. Two views running their own copy of that
+/// order would drift (one sending another server's key, one choosing a model without the profile).
+/// One type keeps the order in one place.
 ///
 /// Ownership: a lightweight value created on demand by a view from the two long-lived objects
 /// `CotabbyAppEnvironment` builds, `SuggestionSettingsModel` (saved provider, address, model, keys)
@@ -23,35 +24,34 @@ struct OpenAICompatibleEndpointConnector {
     let settings: SuggestionSettingsModel
     let connection: OpenAICompatibleConnectionModel
 
-    /// Connects to `baseURLString` as `provider` with `apiKey`, the user's explicit confirmation.
+    /// Connects to `baseURLString` as `provider`, the user's explicit confirmation. `typedAPIKey` is nil
+    /// when the user typed nothing, and the key saved for this very server is used; "" removes it.
     ///
-    /// `onCommitted` runs right after the address and provider are saved and before any request,
-    /// so a caller can drop its drafts at the moment they stop being drafts. A failure is recorded
-    /// on the connection (so the status line explains it) and rethrown for the caller's own copy.
+    /// `onCommitted` runs right after the key, address, and provider are saved and before any request,
+    /// so a caller can drop its drafts at the moment they stop being drafts. Only the steps before that
+    /// throw: the endpoint in use is then still the previous one, so its status is left alone and the
+    /// caller shows the error beside its own fields. What the server answers is on the connection.
     /// Callers check `OpenAICompatibleProviderProfile.apiKeyProblem` first, so a hosted service is
     /// never sent a request without a key.
     func connect(
         baseURLString: String,
         provider: OpenAICompatibleProvider,
-        apiKey: String,
+        typedAPIKey: String?,
         onCommitted: () -> Void = {}
     ) async throws {
-        do {
-            // Approval first: it validates the address and writes the Keychain record, so a bad
-            // address leaves the previous approval, address, provider, and key untouched.
-            let configuration = try settings.approveOpenAICompatibleEndpoint(
-                baseURLString: baseURLString,
-                provider: provider
-            )
-            onCommitted()
-            try settings.saveOpenAICompatibleAPIKey(apiKey, for: provider)
-            await connection.refresh(configuration: configuration, apiKey: apiKey)
-            adoptPreferredModel()
-            await runTest()
-        } catch {
-            connection.setFailure(error.localizedDescription)
-            throw error
-        }
+        let committed = try settings.connectOpenAICompatibleEndpoint(
+            baseURLString: baseURLString,
+            provider: provider,
+            typedAPIKey: typedAPIKey
+        )
+        onCommitted()
+        // Connecting again to the same server and key changes no setting, yet must still lift a pause,
+        // even when listing models fails and the test below is skipped.
+        connection.resetHealth()
+        // False also when a newer Connect took over: that one picks the model and runs its own test.
+        guard await connection.refresh(configuration: committed.configuration, apiKey: committed.apiKey) else { return }
+        adoptPreferredModel()
+        await runTest()
     }
 
     /// Lists models from the server the user already approved, without approving anything new.
@@ -61,8 +61,9 @@ struct OpenAICompatibleEndpointConnector {
         do {
             let configuration = try settings.openAICompatibleApprovedConfiguration
             let apiKey = try settings.openAICompatibleAPIKey()
-            await connection.refresh(configuration: configuration, apiKey: apiKey)
-            adoptPreferredModel()
+            if await connection.refresh(configuration: configuration, apiKey: apiKey) {
+                adoptPreferredModel()
+            }
         } catch {
             connection.setFailure(error.localizedDescription)
         }
@@ -76,8 +77,8 @@ struct OpenAICompatibleEndpointConnector {
               let configuration = try? settings.openAICompatibleApprovedConfiguration else {
             return
         }
-        let apiKey = try? settings.openAICompatibleAPIKey()
-        await connection.runTest(configuration: configuration, apiKey: apiKey)
+        // Evaluated inside `runTest`, which reports a key that cannot be read as that failure.
+        await connection.runTest(configuration: configuration, apiKey: try settings.openAICompatibleAPIKey())
     }
 
     /// Keeps a model that is still served, otherwise picks the connected provider's recommended

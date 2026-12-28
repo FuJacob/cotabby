@@ -31,13 +31,22 @@ struct OpenAICompatiblePrivacyNote: Equatable {
         case .loopback:
             text = "Runs on this Mac. Nothing you type leaves your device."
         case .publicInternet:
-            let destination = provider == .custom ? "this server" : provider.profile.displayName
+            let destination = Self.destinationName(host: configuration?.baseURL.host, provider: provider)
             text = "What you type, and any context you've turned on, is sent to \(destination)."
         case .localNetwork:
             text = configuration?.privacyWarning ?? ""
         case nil:
             text = "Enter a server address to see where your text would go."
         }
+    }
+
+    /// Who receives the text. The provider's name only when the address is the provider's own host: a
+    /// provider pointed at another server must not be described as if the provider received it.
+    private static func destinationName(host: String?, provider: OpenAICompatibleProvider) -> String {
+        guard provider != .custom else { return "this server" }
+        let providerHost = provider.profile.defaultBaseURL.flatMap { URLComponents(string: $0)?.host }
+        if let host, host.lowercased() != providerHost?.lowercased() { return host }
+        return provider.profile.displayName
     }
 }
 

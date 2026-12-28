@@ -9,8 +9,15 @@ import Foundation
 protocol OpenAICompatibleHealthReporting: AnyObject {
     /// Non-nil while automatic requests are paused after repeated refusals; the text says why.
     var pausedReason: String? { get }
-    func recordGenerationSuccess(model: String, latency: TimeInterval)
-    func recordGenerationFailure(_ error: Error)
+    /// Identifies the configuration health currently describes. The engine reads it together with the
+    /// configuration, before sending, and hands it back with the outcome: an answer to a request sent
+    /// before the model, route, server, or key changed says nothing about the new choice.
+    var healthGeneration: UInt64 { get }
+    func recordGenerationSuccess(model: String, latency: TimeInterval, generation: UInt64)
+    /// The server answered, but with nothing except whitespace. `reachedTokenLimit` is
+    /// nil when it did not say why the answer ended.
+    func recordEmptyGeneration(model: String, reachedTokenLimit: Bool?, generation: UInt64)
+    func recordGenerationFailure(_ error: Error, generation: UInt64)
 }
 
 /// The endpoint's connection as Settings and the Home card show it: the model catalog from
@@ -22,7 +29,7 @@ protocol OpenAICompatibleHealthReporting: AnyObject {
 /// Connect sends (`runTest`) and from every real generation the engine reports.
 ///
 /// A refresh generation prevents a slow response for an old URL from replacing a newer catalog, and
-/// a test generation does the same for health.
+/// `healthGeneration` does the same for health, for tests and real requests alike.
 @MainActor
 final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleHealthReporting {
     /// The catalog lives inside the phase that produced it, so a published model list can never
@@ -69,8 +76,14 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     private let client: OpenAICompatibleAPIClient
     private var refreshGeneration: UInt64 = 0
-    private var testGeneration: UInt64 = 0
+    private(set) var healthGeneration: UInt64 = 0
     private var failureStreak = OpenAICompatibleFailureStreak()
+    /// Suspicious empty answers since the last visible text (`recordEmptyGeneration` decides which).
+    private var suspectEmptyAnswers = 0
+    /// Whether this health generation has produced visible text, in a suggestion or the test.
+    private var hasSeenVisibleText = false
+    /// How many suspicious empty answers count as a problem.
+    static let emptyAnswerThreshold = 5
 
     init(client: OpenAICompatibleAPIClient) {
         self.client = client
@@ -85,9 +98,16 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     /// The model or route changed: the catalog still holds, but health described another request.
     func resetHealth() {
-        testGeneration &+= 1
-        failureStreak.reset()
+        beginHealthGeneration()
         health = .unknown
+    }
+
+    /// Starts counting afresh, so nothing still in flight can speak for what comes next.
+    private func beginHealthGeneration() {
+        healthGeneration &+= 1
+        failureStreak.reset()
+        suspectEmptyAnswers = 0
+        hasSeenVisibleText = false
     }
 
     func setFailure(_ message: String) {
@@ -95,22 +115,28 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         phase = .failed(message)
     }
 
+    /// Returns whether this call's own catalog is now the one shown. False when listing failed or
+    /// something newer replaced it; the caller must then not go on to choose a model or run the test,
+    /// because the connection now belongs to that newer request.
+    @discardableResult
     func refresh(
         configuration: OpenAICompatibleEndpointConfiguration,
         apiKey: String?
-    ) async {
+    ) async -> Bool {
         refreshGeneration &+= 1
         let generation = refreshGeneration
         phase = .connecting(retained: models)
         do {
             let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
-            guard refreshGeneration == generation else { return }
+            guard refreshGeneration == generation else { return false }
             phase = .ready(fetched)
+            return true
         } catch is CancellationError {
-            return
+            return false
         } catch {
-            guard refreshGeneration == generation else { return }
+            guard refreshGeneration == generation else { return false }
             phase = .failed(error.localizedDescription)
+            return false
         }
     }
 
@@ -124,10 +150,15 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// Sends one tiny generation through the same client and request format suggestions use, so
     /// "Working" means suggestions will work. It also teaches the client's dialect memory which
     /// request format this server accepts, before the user types anything.
-    func runTest(configuration: OpenAICompatibleEndpointConfiguration, apiKey: String?) async {
-        failureStreak.reset()
-        testGeneration &+= 1
-        let generation = testGeneration
+    ///
+    /// `apiKey` is evaluated here (`@autoclosure`) so that a key which cannot be read is reported as the
+    /// failure it is. Passing nil instead would send a request without the key and blame the server.
+    func runTest(
+        configuration: OpenAICompatibleEndpointConfiguration,
+        apiKey: @autoclosure () throws -> String?
+    ) async {
+        beginHealthGeneration()
+        let generation = healthGeneration
         guard !configuration.modelName.isEmpty else {
             health = .failing(.init(
                 kind: .rejected,
@@ -141,32 +172,38 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         do {
             let output = try await client.generate(
                 configuration: configuration,
-                apiKey: apiKey,
+                apiKey: try apiKey(),
                 prompt: Self.testPrompt,
                 options: Self.testOptions,
                 onPartialRawText: nil
             )
-            guard testGeneration == generation else { return }
+            guard healthGeneration == generation else { return }
+            // Suggestions sent while the test ran count too, but the server just accepted a request.
+            failureStreak.reset()
             if output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                health = .failing(.init(
-                    kind: .noVisibleText,
-                    message: "\(configuration.modelName) answered with no text. It's probably spending its " +
-                        "budget on reasoning; choose a model that can turn reasoning off."
-                ))
+                health = .failing(Self.noVisibleTextFailure(model: configuration.modelName))
             } else {
+                suspectEmptyAnswers = 0
+                hasSeenVisibleText = true
                 health = .working(
                     model: configuration.modelName,
                     latencyMilliseconds: Self.milliseconds(ProcessInfo.processInfo.systemUptime - startedAt)
                 )
             }
         } catch is CancellationError {
-            return
+            abandonTest(generation: generation)
         } catch let error as URLError where error.code == .cancelled {
-            return
+            abandonTest(generation: generation)
         } catch {
-            guard testGeneration == generation else { return }
+            guard healthGeneration == generation else { return }
             health = .failing(Self.failure(for: error))
         }
+    }
+
+    /// A cancelled test proves nothing; without this the status would read "Testing…" indefinitely.
+    private func abandonTest(generation: UInt64) {
+        guard healthGeneration == generation, health == .testing else { return }
+        health = .unknown
     }
 
     // MARK: - OpenAICompatibleHealthReporting
@@ -176,8 +213,11 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         return failure.message
     }
 
-    func recordGenerationSuccess(model: String, latency: TimeInterval) {
+    func recordGenerationSuccess(model: String, latency: TimeInterval, generation: UInt64) {
+        guard generation == healthGeneration else { return }
         failureStreak.reset()
+        suspectEmptyAnswers = 0
+        hasSeenVisibleText = true
         let next = OpenAICompatibleEndpointHealth.working(
             model: model,
             latencyMilliseconds: Self.milliseconds(latency)
@@ -192,7 +232,29 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         health = next
     }
 
-    func recordGenerationFailure(_ error: Error) {
+    /// An empty answer is ambiguous: a good model writes nothing when the text is already complete,
+    /// and a reasoning model writes nothing because it used up the budget thinking. The server's reason
+    /// for ending tells them apart, so only answers cut off by the budget are suspicious. Without a
+    /// reason, a model that has already written visible text gets the benefit of the doubt.
+    ///
+    /// Empty never counts as working, and only several suspicious answers with no visible text between
+    /// them, or the test's fixed prompt, count as failing. Otherwise the status stays as it was, except
+    /// that a server which answers is no longer refusing or down.
+    func recordEmptyGeneration(model: String, reachedTokenLimit: Bool?, generation: UInt64) {
+        guard generation == healthGeneration else { return }
+        failureStreak.reset()
+        if reachedTokenLimit ?? !hasSeenVisibleText { suspectEmptyAnswers += 1 }
+        if suspectEmptyAnswers >= Self.emptyAnswerThreshold {
+            let next = OpenAICompatibleEndpointHealth.failing(Self.noVisibleTextFailure(model: model))
+            if health != next { health = next }
+        } else if let failure = health.failure, failure.kind != .noVisibleText {
+            health = .unknown
+        }
+    }
+
+    func recordGenerationFailure(_ error: Error, generation: UInt64) {
+        guard generation == healthGeneration else { return }
+        suspectEmptyAnswers = 0
         failureStreak.recordFailure(signature: OpenAICompatibleFailureStreak.refusalSignature(for: error))
         var failure = Self.failure(for: error)
         if failureStreak.isPaused {
@@ -205,6 +267,14 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         if health != .failing(failure) {
             health = .failing(failure)
         }
+    }
+
+    private static func noVisibleTextFailure(model: String) -> OpenAICompatibleEndpointFailure {
+        .init(
+            kind: .noVisibleText,
+            message: "\(model) answered with no text. It's probably spending its budget on reasoning; " +
+                "choose a model that can turn reasoning off."
+        )
     }
 
     private static func failure(for error: Error) -> OpenAICompatibleEndpointFailure {

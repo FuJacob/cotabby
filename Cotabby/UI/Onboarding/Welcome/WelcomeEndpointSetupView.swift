@@ -23,11 +23,12 @@ struct WelcomeEndpointSetupView: View {
 
     @State private var provider: OpenAICompatibleProvider
     @State private var address: String
-    @State private var apiKey = ""
-    /// Why Connect did not go ahead, or why it failed before the server answered (a bad address,
-    /// a Keychain error). Server answers appear in the shared status line instead.
-    @State private var problem: String?
-    /// Set when the user presses Connect here, so the status line stays quiet until they ask.
+    /// The key field's content and problems, kept per server, so a key typed or saved for one address
+    /// never shows beside, or is sent to, another. A problem here is why Connect did not go ahead or
+    /// failed before the switch (a bad address, a Keychain error); server answers appear in the shared
+    /// status line instead.
+    @State private var keyDrafts = OpenAICompatibleAPIKeyDrafts()
+    /// Set once a Connect here has switched to the server, so the status line stays quiet until they ask.
     @State private var hasPressedConnect = false
 
     init(suggestionSettings: SuggestionSettingsModel, connectionModel: OpenAICompatibleConnectionModel) {
@@ -69,9 +70,7 @@ struct WelcomeEndpointSetupView: View {
 
             connectRow
 
-            // A failure the connector also recorded on the connection already shows in the status
-            // line; repeating it underneath would read as two problems.
-            if let problem, !(showsLiveStatus && connectionModel.state.failureDetail == problem) {
+            if let problem = keyDrafts.error(for: keyOwner) {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11))
                     .foregroundStyle(.orange)
@@ -86,6 +85,10 @@ struct WelcomeEndpointSetupView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .onboardingCard(cornerRadius: 14)
         .onAppear(perform: loadKey)
+        .onChange(of: address) {
+            keyDrafts.discardUnaddressedEdits()
+            loadKey()
+        }
     }
 
     // MARK: - Fields
@@ -106,7 +109,7 @@ struct WelcomeEndpointSetupView: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text(profile.requiresAPIKey ? "API key" : "API key (optional)")
                 .font(.system(size: 12, weight: .medium))
-            SecureField("", text: $apiKey, prompt: Text(provider == .openAI ? "sk-…" : "Paste API key"))
+            SecureField("", text: keyBinding, prompt: Text(provider == .openAI ? "sk-…" : "Paste API key"))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(connect)
@@ -232,43 +235,64 @@ struct WelcomeEndpointSetupView: View {
             savedProvider: suggestionSettings.openAICompatibleProvider,
             savedBaseURL: suggestionSettings.openAICompatibleBaseURL
         )
-        problem = nil
+        keyDrafts.discardUnaddressedEdits()
         loadKey()
     }
 
+    /// The server Connect would use, which is the one whose key the field shows.
+    private var keyOwner: OpenAICompatibleAPIKeyOwner {
+        SuggestionSettingsModel.apiKeyOwner(provider: provider, baseURLString: address)
+    }
+
+    private var keyBinding: Binding<String> {
+        Binding(
+            get: { keyDrafts.text(for: keyOwner) },
+            set: { keyDrafts.type($0, for: keyOwner) }
+        )
+    }
+
+    /// Runs on every address edit, so it reads the Keychain only the first time each provider comes up.
     private func loadKey() {
+        guard keyDrafts.needsSavedKey(for: provider) else { return }
         do {
-            apiKey = try suggestionSettings.openAICompatibleAPIKey(for: provider) ?? ""
+            keyDrafts.setSavedKey(try suggestionSettings.savedOpenAICompatibleAPIKey(for: provider), for: provider)
         } catch {
-            apiKey = ""
-            problem = error.localizedDescription
+            keyDrafts.setError(error.localizedDescription, for: keyOwner)
         }
     }
 
-    /// The only place this view sends anything. The connector approves the server, commits the
-    /// provider and address, saves the key, lists models, picks one with the provider's guidance,
-    /// and runs the test generation; the shared status line then shows the result.
+    /// The only place this view sends anything. The connector saves the key for this server, approves
+    /// it, commits the provider and address, lists models, picks one with the provider's guidance, and
+    /// runs the test generation; the shared status line then shows the result.
     private func connect() {
-        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let baseURL = address
+        let owner = keyOwner
+        // Retries a key that could not be read before.
+        loadKey()
         if let blocker = OnboardingEndpointSetupRules.connectProblem(
             provider: provider,
-            address: trimmedAddress,
-            apiKey: trimmedKey
+            address: baseURL,
+            apiKey: keyDrafts.knownKey(for: owner)
         ) {
-            problem = blocker
+            keyDrafts.setError(blocker, for: owner)
             return
         }
-        problem = nil
-        hasPressedConnect = true
-        address = trimmedAddress
+        let typedAPIKey = keyDrafts.typedKey(for: owner)
         let connector = OpenAICompatibleEndpointConnector(settings: suggestionSettings, connection: connectionModel)
-        let provider = provider
         Task {
             do {
-                try await connector.connect(baseURLString: trimmedAddress, provider: provider, apiKey: trimmedKey)
+                try await connector.connect(
+                    baseURLString: baseURL,
+                    provider: owner.provider,
+                    typedAPIKey: typedAPIKey
+                ) {
+                    hasPressedConnect = true
+                    keyDrafts.finishEdit(for: owner)
+                    loadKey()
+                }
             } catch {
-                problem = error.localizedDescription
+                keyDrafts.setError(error.localizedDescription, for: owner)
             }
         }
     }
