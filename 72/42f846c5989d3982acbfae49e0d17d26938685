@@ -1,0 +1,25 @@
+Cotabby/Services/Presentation/HostPixelCapture.swift
+  s_7e9c23c5ca70ec::t_8fea54e0f0b50b 47,50-58,78
+Cotabby/Services/Presentation/PixelCaretLocator.swift
+  s_7e9c23c5ca70ec::t_a63efec0b76817 173-175,220,231-234,236,247-251,385-386
+Cotabby/Support/Presentation/Policy/PixelCaptureRetryPolicy.swift
+  s_7e9c23c5ca70ec::t_b310f0ad73e352 19
+CotabbyTests/Services/Presentation/PixelCaretLocatorTests.swift
+  s_7e9c23c5ca70ec::t_ca620801cadf64 492,554-577
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7242f846c5989d3982acbfae49e0d17d26938685",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
