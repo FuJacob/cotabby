@@ -61,87 +61,36 @@ final class PermissionOverlayPlacementTests: XCTestCase {
         XCTAssertTrue(visible.contains(outside(settings, visibleFrame: visible)))
     }
 
-    // MARK: - After the helper is showing
+    // MARK: - A helper the user moved
 
-    private let settings = CGRect(x: 500, y: 300, width: 720, height: 600)
-
-    private func surroundings(
-        _ settingsFrame: CGRect,
-        on visibleFrame: CGRect? = nil,
-        displays: [CGRect]? = nil
-    ) -> PermissionOverlayPlacement.Surroundings {
-        .init(
-            settingsFrame: settingsFrame,
-            visibleFrame: visibleFrame ?? screen,
-            displays: displays ?? [visibleFrame ?? screen]
+    private func isReachable(x: CGFloat, y: CGFloat, on frames: [CGRect]) -> Bool {
+        PermissionOverlayPlacement.isReachable(
+            CGRect(origin: CGPoint(x: x, y: y), size: overlaySize),
+            on: frames.map { .init(frame: $0, visibleFrame: $0) }
         )
     }
 
-    private func next(
-        from old: PermissionOverlayPlacement.Surroundings,
-        to new: PermissionOverlayPlacement.Surroundings,
-        currentOrigin: CGPoint
-    ) -> CGPoint {
-        PermissionOverlayPlacement.outsideWindow(
-            from: old, to: new, currentOrigin: currentOrigin, overlaySize: overlaySize
+    func test_reachable_whileEnoughOfItIsOnADisplay() {
+        XCTAssertTrue(isReachable(x: 600, y: 300, on: [screen]))
+        XCTAssertTrue(isReachable(x: 600, y: -72, on: [screen]), "40 points still show at the bottom")
+        XCTAssertTrue(isReachable(x: -500, y: 300, on: [screen]), "40 points still show on the left")
+    }
+
+    func test_notReachable_withOnlyASliverLeftOrNoDisplayUnderIt() {
+        XCTAssertFalse(isReachable(x: 600, y: -73, on: [screen]))
+        XCTAssertFalse(isReachable(x: -501, y: 300, on: [screen]))
+        XCTAssertFalse(isReachable(x: 2400, y: 500, on: [screen]))
+        XCTAssertFalse(isReachable(x: 600, y: 300, on: []))
+    }
+
+    func test_reachable_overTheDock() {
+        // The helper floats above the Dock, so the user can park it there and still use it.
+        let display = PermissionOverlayPlacement.Display(
+            frame: screen,
+            visibleFrame: CGRect(x: 0, y: 100, width: 1728, height: 979)
         )
-    }
-
-    func test_nothingChanged_leavesTheHelperWhereTheUserPutIt() {
-        let here = surroundings(settings)
-        // The second spot hangs over the bottom edge, where a user on a small screen may push it.
-        for spot in [CGPoint(x: 40, y: 700), CGPoint(x: 600, y: -60)] {
-            XCTAssertEqual(next(from: here, to: here, currentOrigin: spot), spot)
-        }
-    }
-
-    func test_windowMoved_carriesADraggedHelperAlong() {
-        let moved = settings.offsetBy(dx: 60, dy: -40)
-        XCTAssertEqual(
-            next(from: surroundings(settings), to: surroundings(moved), currentOrigin: CGPoint(x: 40, y: 700)),
-            CGPoint(x: 100, y: 660)
-        )
-    }
-
-    func test_windowMoved_placesAHelperNobodyDraggedAfresh() {
-        // Near the bottom there is no room below, so following the window would leave it off screen.
-        let moved = CGRect(x: 500, y: 40, width: 720, height: 600)
-        let automatic = outside(settings).origin
-        // AppKit may have rounded the origin it was given.
-        for current in [automatic, CGPoint(x: automatic.x + 0.5, y: automatic.y - 0.5)] {
-            XCTAssertEqual(
-                next(from: surroundings(settings), to: surroundings(moved), currentOrigin: current),
-                outside(moved).origin
-            )
-        }
-    }
-
-    func test_windowMovedToAnotherDisplay_neverLeavesADraggedHelperOffScreen() {
-        let small = CGRect(x: 1728, y: 0, width: 1280, height: 775)
-        let moved = CGRect(x: 1800, y: 60, width: 720, height: 660)
-        let displays = [screen, small]
-
-        // Far to the right of the window: following it would end past the edge of the small display.
-        let origin = next(
-            from: surroundings(CGRect(x: 100, y: 300, width: 720, height: 660), displays: displays),
-            to: surroundings(moved, on: small, displays: displays),
-            currentOrigin: CGPoint(x: 1100, y: 500)
-        )
-
-        XCTAssertEqual(origin, outside(moved, visibleFrame: small).origin)
-        XCTAssertTrue(small.contains(CGRect(origin: origin, size: overlaySize)))
-    }
-
-    func test_displayUnplugged_bringsAHelperOnItBackEvenIfTheWindowStayed() {
-        let external = CGRect(x: 1728, y: 0, width: 1920, height: 1055)
-        XCTAssertEqual(
-            next(
-                from: surroundings(settings, displays: [screen, external]),
-                to: surroundings(settings, displays: [screen]),
-                currentOrigin: CGPoint(x: 2400, y: 500)
-            ),
-            outside(settings).origin
-        )
+        let overTheDock = CGRect(origin: CGPoint(x: 600, y: -20), size: overlaySize)
+        XCTAssertTrue(PermissionOverlayPlacement.isReachable(overTheDock, on: [display]))
     }
 
     func test_inside_keepsTheDragHelperOverTheListPastTheSidebar() {

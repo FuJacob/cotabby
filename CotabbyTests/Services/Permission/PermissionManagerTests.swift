@@ -223,79 +223,190 @@ final class PermissionGuidanceControllerTests: XCTestCase {
 
     // MARK: - Where the helper goes
 
-    // Far from any real display, so the panel never shows up on the Mac running the tests.
+    // Far from any real display, so the panel never shows up on the Mac running the tests. Setting the
+    // window's origin directly stands in for the user dragging it.
     private let screen = CGRect(x: 40_000, y: 0, width: 1728, height: 1079)
     private let settingsFrame = CGRect(x: 40_500, y: 300, width: 720, height: 600)
+    private let otherScreen = CGRect(x: 41_728, y: 0, width: 1920, height: 1055)
+    /// Just above System Settings, clear of its controls.
+    private let aboveSettings = CGPoint(x: 40_590, y: 910)
+
+    private func display(_ frame: CGRect, visibleFrame: CGRect? = nil) -> PermissionOverlayPlacement.Display {
+        .init(frame: frame, visibleFrame: visibleFrame ?? frame)
+    }
+
+    private func automaticOrigin(for settingsFrame: CGRect, visibleFrame: CGRect? = nil) -> CGPoint {
+        PermissionOverlayPlacement.outsideWindow(
+            settingsFrame: settingsFrame,
+            visibleFrame: visibleFrame ?? screen,
+            overlaySize: CGSize(width: 540, height: 112)
+        )
+    }
 
     private func presentedHelper(
         pane: AccessibilitySettingsPane = .systemAndAppProtectionOverride,
-        displays: @escaping () -> [CGRect]
+        from source: CGRect? = nil,
+        displays: (() -> [PermissionOverlayPlacement.Display])? = nil
     ) throws -> (overlay: PermissionOverlayWindowController, window: NSWindow) {
         let overlay = PermissionOverlayWindowController(
             hostApp: hostApp,
             instructions: steps(grant: .notGranted, pane: pane),
-            displays: displays,
+            displays: displays ?? { [screen = display(screen)] in [screen] },
             onDismiss: {}
         )
         addTeardownBlock { @MainActor in overlay.close() }
-        overlay.present(from: nil, settingsFrame: settingsFrame, visibleFrame: screen)
+        overlay.present(from: source, settingsFrame: settingsFrame, visibleFrame: screen)
         return (overlay, try XCTUnwrap(overlay.window))
     }
 
+    func test_aHelperNobodyMovedKeepsToItsAutomaticSpot() throws {
+        var displays = [display(screen)]
+        let (overlay, window) = try presentedHelper(displays: { displays })
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
+
+        // An odd width asks for half a point, which AppKit rounds. That must not look like a drag.
+        overlay.updatePosition(with: CGRect(x: 40_500, y: 300, width: 721, height: 600), visibleFrame: screen)
+
+        // Moved near the bottom, then resized so that only the side has room.
+        for frame in [
+            CGRect(x: 40_500, y: 40, width: 720, height: 600),
+            CGRect(x: 40_100, y: 40, width: 720, height: 1000)
+        ] {
+            overlay.updatePosition(with: frame, visibleFrame: screen)
+            XCTAssertEqual(window.frame.origin, automaticOrigin(for: frame))
+        }
+
+        // The Dock grows while System Settings stays where it is.
+        overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
+        let aboveTheDock = CGRect(x: 40_000, y: 200, width: 1728, height: 879)
+        displays = [display(screen, visibleFrame: aboveTheDock)]
+        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: aboveTheDock)
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame, visibleFrame: aboveTheDock))
+        XCTAssertNotEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
+    }
+
     func test_aHelperTheUserMovedComesBackWhereTheyLeftIt() throws {
-        let (overlay, window) = try presentedHelper(displays: { [screen] in [screen] })
-        let dragged = CGPoint(x: 40_040, y: 700)
-        window.setFrameOrigin(dragged)
+        var displays = [display(screen)]
+        let (overlay, window) = try presentedHelper(displays: { displays })
+        window.setFrameOrigin(aboveSettings)
 
         // Another app, such as the password dialog, comes to the front and goes away again.
         overlay.hide()
         overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
 
-        XCTAssertEqual(window.frame.origin, dragged)
+        XCTAssertEqual(window.frame.origin, aboveSettings)
         XCTAssertTrue(window.isVisible)
+
+        // Again, but with a display plugged in meanwhile and no tick between the drag and the switch.
+        let elsewhere = CGPoint(x: 40_040, y: 700)
+        overlay.present(from: nil, settingsFrame: settingsFrame, visibleFrame: screen)
+        window.setFrameOrigin(elsewhere)
+        overlay.hide()
+        displays.append(display(otherScreen))
+        overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
+
+        XCTAssertEqual(window.frame.origin, elsewhere)
     }
 
-    func test_aHelperTheUserMovedFollowsTheSettingsWindow() throws {
-        let (overlay, window) = try presentedHelper(displays: { [screen] in [screen] })
-        window.setFrameOrigin(CGPoint(x: 40_040, y: 700))
+    func test_resizingSystemSettings_leavesAHelperTheUserMovedAlone() throws {
+        let (overlay, window) = try presentedHelper()
+        window.setFrameOrigin(aboveSettings)
 
-        for step in 1...3 {
-            let distance = CGFloat(step * 20)
-            overlay.updatePosition(with: settingsFrame.offsetBy(dx: distance, dy: 0), visibleFrame: screen)
-            XCTAssertEqual(window.frame.origin, CGPoint(x: 40_040 + distance, y: 700))
+        // Dragging the bottom edge down lowers minY although the top of the window stays put.
+        let taller = CGRect(x: 40_500, y: 200, width: 720, height: 700)
+        overlay.updatePosition(with: taller, visibleFrame: screen)
+
+        XCTAssertEqual(window.frame.origin, aboveSettings)
+        XCTAssertFalse(window.frame.intersects(taller))
+    }
+
+    func test_aHelperTheUserMovedStaysTheirsWhereverSystemSettingsGoes() throws {
+        let (overlay, window) = try presentedHelper()
+        window.setFrameOrigin(aboveSettings)
+
+        // The second frame puts the automatic spot exactly where the user left the helper. Being there
+        // does not make it automatic again.
+        let sameSpot = CGRect(x: 40_500, y: 40, width: 720, height: 860)
+        XCTAssertEqual(automaticOrigin(for: sameSpot), aboveSettings)
+        for frame in [settingsFrame.offsetBy(dx: 0, dy: -260), sameSpot, settingsFrame] {
+            overlay.updatePosition(with: frame, visibleFrame: screen)
+        }
+
+        XCTAssertEqual(window.frame.origin, aboveSettings)
+    }
+
+    func test_anUnrelatedDisplayChange_leavesAParkedHelperAlone() throws {
+        let aboveTheDock = CGRect(x: 40_000, y: 100, width: 1728, height: 979)
+        // Partly past the bottom edge, and the same over a tall Dock.
+        for (own, visible) in [(display(screen), screen), (display(screen, visibleFrame: aboveTheDock), aboveTheDock)] {
+            var displays = [own]
+            let (overlay, window) = try presentedHelper(displays: { displays })
+            let parked = CGPoint(x: 40_600, y: -60)
+            window.setFrameOrigin(parked)
+            overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: visible)
+
+            displays = [own, display(otherScreen)]
+            overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: visible)
+
+            XCTAssertEqual(window.frame.origin, parked)
         }
     }
 
     func test_aHelperOnAnUnpluggedDisplayComesBack() throws {
-        let external = CGRect(x: 41_728, y: 0, width: 1920, height: 1055)
-        var displays = [screen, external]
+        var displays = [display(screen), display(otherScreen)]
         let (overlay, window) = try presentedHelper(displays: { displays })
-        let automatic = window.frame.origin
         let dragged = CGPoint(x: 42_400, y: 500)
         window.setFrameOrigin(dragged)
 
         overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
         XCTAssertEqual(window.frame.origin, dragged, "Nothing changed yet")
 
-        displays = [screen]
+        displays = [display(screen)]
         overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
-        XCTAssertEqual(window.frame.origin, automatic)
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
+
+        // It is back at the automatic spot, so it keeps to it again.
+        let nearTheBottom = CGRect(x: 40_500, y: 40, width: 720, height: 600)
+        overlay.updatePosition(with: nearTheBottom, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: nearTheBottom))
     }
 
-    func test_aFlyInCutShortDoesNotCountAsAMoveByTheUser() throws {
-        let (overlay, window) = try presentedHelper(displays: { [screen] in [screen] })
-        let automatic = window.frame.origin
+    func test_macOSMovingTheHelperOffALostDisplayDoesNotCountAsAMoveByTheUser() throws {
+        var displays = [display(screen), display(otherScreen)]
+        let (overlay, window) = try presentedHelper(displays: { displays })
+
+        displays = [display(screen)]
+        window.setFrameOrigin(CGPoint(x: 40_700, y: 400))
+        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
+
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
+    }
+
+    func test_aFlyInDoesNotCountAsAMoveByTheUserButADragAfterItDoes() throws {
         let button = CGRect(x: 40_040, y: 900, width: 200, height: 44)
+        let (overlay, window) = try presentedHelper(from: button)
 
-        overlay.present(from: button, settingsFrame: settingsFrame, visibleFrame: screen)
+        // Cut short: the window stops somewhere on the way.
         overlay.hide()
+        XCTAssertNotEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
         overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
 
-        XCTAssertEqual(window.frame.origin, automatic)
+        // Completed. A display link does not fire for a window that is on no display, so take the last
+        // step by hand once the time is up.
+        overlay.present(from: button, settingsFrame: settingsFrame, visibleFrame: screen)
+        RunLoop.main.run(until: Date().addingTimeInterval(PermissionOverlayLaunchAnimation.duration + 0.05))
+        let displayLinkDidFire = Selector(("displayLinkDidFire:"))
+        overlay.perform(displayLinkDidFire, with: window.displayLink(target: overlay, selector: displayLinkDidFire))
+        XCTAssertEqual(window.frame.origin, automaticOrigin(for: settingsFrame))
+
+        window.setFrameOrigin(aboveSettings)
+        overlay.updatePosition(with: settingsFrame.offsetBy(dx: 60, dy: 0), visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, aboveSettings)
     }
 
     func test_beforeMacOS27Point3_theDragHelperAlwaysReturnsToTheList() throws {
-        var displays = [screen]
+        var displays = [display(screen)]
         let (overlay, window) = try presentedHelper(pane: .accessibility, displays: { displays })
         let overTheList = window.frame.origin
         let elsewhere = CGPoint(x: 40_040, y: 700)

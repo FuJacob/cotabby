@@ -11,6 +11,7 @@ import CoreGraphics
 nonisolated enum PermissionOverlayPlacement {
     private static let screenMargin: CGFloat = 8
     private static let windowGap: CGFloat = 10
+    private static let minimumReachableLength: CGFloat = 40
 
     /// Over the content area of the Privacy pane rather than the sidebar.
     static func insideWindow(settingsFrame: CGRect, visibleFrame: CGRect, overlaySize: CGSize) -> CGPoint {
@@ -49,49 +50,22 @@ nonisolated enum PermissionOverlayPlacement {
             ?? clamped(above, visibleFrame: visibleFrame, overlaySize: overlaySize)
     }
 
-    /// Everything the spot of a helper outside the window depends on.
-    struct Surroundings: Equatable {
-        let settingsFrame: CGRect
-        /// The usable part of the screen System Settings is on.
+    /// One display, as far as the helper is concerned.
+    nonisolated struct Display: Equatable {
+        /// All of it. The helper floats above the Dock and the menu bar, so it can be used there too.
+        let frame: CGRect
+        /// The part the Dock and the menu bar leave free, which is where the helper is placed.
         let visibleFrame: CGRect
-        /// The usable part of every display.
-        let displays: [CGRect]
     }
 
-    /// Where a helper that is already showing outside the window goes when its surroundings may have
-    /// changed.
+    /// Whether enough of the helper is on one display to see it and drag it.
     ///
-    /// The user can drag this helper off something it covers, so its spot is theirs to keep. With
-    /// nothing changed it stays exactly where it is, even partly over a screen edge. When the window
-    /// moved, a dragged helper moves along with it and so stays clear of the same controls. It only
-    /// goes back to the automatic spot when following would not leave it wholly on a display, for
-    /// example after the window went to another display or a display was unplugged.
-    static func outsideWindow(
-        from old: Surroundings,
-        to new: Surroundings,
-        currentOrigin: CGPoint,
-        overlaySize: CGSize
-    ) -> CGPoint {
-        guard new != old else {
-            return currentOrigin
+    /// The user may park the helper partly off screen, so this asks for much less than all of it.
+    static func isReachable(_ overlayFrame: CGRect, on displays: [Display]) -> Bool {
+        displays.contains { display in
+            let shown = display.frame.intersection(overlayFrame)
+            return shown.width >= minimumReachableLength && shown.height >= minimumReachableLength
         }
-
-        // Not being where the old surroundings put it means the user dragged it. AppKit may round a
-        // window's origin, so a difference of up to a point does not count.
-        let oldSpot = outsideWindow(
-            settingsFrame: old.settingsFrame, visibleFrame: old.visibleFrame, overlaySize: overlaySize
-        )
-        let wasDragged = abs(currentOrigin.x - oldSpot.x) > 1 || abs(currentOrigin.y - oldSpot.y) > 1
-        let followed = CGRect(origin: currentOrigin, size: overlaySize).offsetBy(
-            dx: new.settingsFrame.minX - old.settingsFrame.minX,
-            dy: new.settingsFrame.minY - old.settingsFrame.minY
-        )
-        if wasDragged, new.displays.contains(where: { $0.contains(followed) }) {
-            return followed.origin
-        }
-        return outsideWindow(
-            settingsFrame: new.settingsFrame, visibleFrame: new.visibleFrame, overlaySize: overlaySize
-        )
     }
 
     private static func clamped(_ origin: CGPoint, visibleFrame: CGRect, overlaySize: CGSize) -> CGPoint {
