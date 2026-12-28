@@ -139,13 +139,26 @@ enum LoginSessionSurface {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
             return nil
         }
-        return info.map { window in
+        return screensaverLevelSamples(in: info) { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+    }
+
+    /// Samples only the windows at the screensaver level, since no other window can answer the
+    /// question. The level is already in the window list, while each owner lookup is a separate
+    /// system call on the main thread: one per window cost several times the list itself.
+    static func screensaverLevelSamples(
+        in windowList: [[String: Any]],
+        bundleIdentifierForPID: (pid_t) -> String?
+    ) -> [ScreensaverWindowSample] {
+        let screensaverLevel = Int(CGWindowLevelForKey(.screenSaverWindow))
+        return windowList.compactMap { window in
+            guard let layer = (window[kCGWindowLayer as String] as? NSNumber)?.intValue,
+                  layer == screensaverLevel else {
+                return nil
+            }
             let pid = (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
-            let bundle = pid.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
-            let layer = (window[kCGWindowLayer as String] as? NSNumber)?.intValue
             return ScreensaverWindowSample(
                 ownerName: window[kCGWindowOwnerName as String] as? String,
-                bundleIdentifier: bundle,
+                bundleIdentifier: pid.flatMap(bundleIdentifierForPID),
                 layer: layer
             )
         }
