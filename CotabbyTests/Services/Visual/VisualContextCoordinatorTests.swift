@@ -432,11 +432,10 @@ final class VisualContextCoordinatorTests: XCTestCase {
     func test_refreshParksWhenTheFieldIsIdleAndResumesOnTheNextEdit() async throws {
         let generator = StubVisualContextGenerator()
         var uptime: TimeInterval = 10
-        var secondsSinceKeyDown: TimeInterval = 60
         let coordinator = VisualContextCoordinator(
             screenshotContextGenerator: generator, screenRecordingPermissionProvider: { true },
             refreshIntervalNanoseconds: 30_000_000, now: { uptime },
-            secondsSinceKeyDown: { secondsSinceKeyDown }
+            secondsSinceKeyDown: { 60 }
         )
         var live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft")
         coordinator.refreshContextProvider = { live }
@@ -456,13 +455,16 @@ final class VisualContextCoordinatorTests: XCTestCase {
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(generator.contexts.count, parkedCount)
 
-        // Text the host changed by itself (a terminal printing output) is not an edit either.
-        live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft\nbuild output")
+        // Neither is a selection made with the mouse, though it takes the selected text out of the
+        // snapshot (`VisualContextRefreshPacingTests` covers the other changes that are not edits).
+        live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Dr", selection: NSRange(location: 2, length: 3))
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft")
         coordinator.startSessionIfNeeded(for: live, configuration: .local)
         try await Task.sleep(nanoseconds: 100_000_000)
-        XCTAssertEqual(generator.contexts.count, parkedCount, "Output nobody typed must not wake the refresh")
+        XCTAssertEqual(generator.contexts.count, parkedCount, "Selecting text must not wake the refresh")
 
-        secondsSinceKeyDown = 0.1
+        // A paste from the mouse menu, with no key pressed, does.
         live = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Draft continues")
         coordinator.startSessionIfNeeded(for: live, configuration: .local)
         try await waitUntil { generator.contexts.count > parkedCount }

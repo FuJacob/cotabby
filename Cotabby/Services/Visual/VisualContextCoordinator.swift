@@ -20,8 +20,8 @@ final class VisualContextCoordinator {
     private let excerptLifetimeSeconds: TimeInterval
     private let idleRefreshCutoffSeconds: TimeInterval
     private let now: () -> TimeInterval
-    /// Seconds since the user last pressed a key: a field's text changing counts as an edit only
-    /// right after one (see `VisualContextRefreshPacing.keystrokeWindow`).
+    /// Seconds since the user last pressed a key, which tells typing from text the host changed on
+    /// its own (see `VisualContextRefreshPacing.noteField`).
     private let secondsSinceKeyDown: () -> TimeInterval
     private var configuration = VisualContextConfiguration.default
 
@@ -129,17 +129,14 @@ final class VisualContextCoordinator {
         scheduleSessionStart(for: snapshotContext)
     }
 
-    /// Every focus publish for the active field passes through here; an edit (changed field text
-    /// right after a key press) renews the session's activity and wakes a parked refresh. The wake-up goes through the
-    /// normal refresh task with no delay rather than capturing inline: this runs inside a focus
-    /// publish, and the refresh re-reads live focus, which must not re-enter that publish.
+    /// Every focus publish for the active field passes through here; an edit (as
+    /// `VisualContextRefreshPacing.noteField` judges it) renews the session's activity and wakes a
+    /// parked refresh. The wake-up goes through the normal refresh task with no delay rather than
+    /// capturing inline: this runs inside a focus publish, and the refresh re-reads live focus,
+    /// which must not re-enter that publish.
     private func noteFieldActivity(in snapshotContext: FocusedInputSnapshot) {
         guard let session = phase.session, session.field == snapshotContext.identity,
-              pacing?.noteFieldText(
-                  snapshotContext.precedingText + snapshotContext.trailingText,
-                  at: now(),
-                  secondsSinceKeyDown: secondsSinceKeyDown()
-              ) == true,
+              pacing?.noteField(snapshotContext, at: now(), secondsSinceKeyDown: secondsSinceKeyDown()) == true,
               isRefreshParked else {
             return
         }
@@ -172,9 +169,7 @@ final class VisualContextCoordinator {
             surface: snapshotContext.sessionIdentity
         )
         phase.launch(session, hasPermission: hasPermission, permissionMissingReason: Self.permissionMissingReason)
-        pacing = VisualContextRefreshPacing(
-            startedAt: now(), fieldText: snapshotContext.precedingText + snapshotContext.trailingText
-        )
+        pacing = VisualContextRefreshPacing(startedAt: now(), field: snapshotContext)
         isRefreshParked = false
         publishState()
 
