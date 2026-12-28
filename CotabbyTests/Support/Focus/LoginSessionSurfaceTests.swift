@@ -105,13 +105,36 @@ final class LoginSessionSurfaceTests: XCTestCase {
         )
     }
 
-    func test_wallpaperAgentAloneIsNotAScreensaver() {
+    /// WallpaperAgent also draws the ordinary desktop, so only a running screensaver makes it a
+    /// surface to skip. The reading is passed in: the live one depends on the Mac running the test.
+    func test_wallpaperAgentIsSkippedOnlyWhileAScreensaverRuns() {
+        for (running, isSkipped) in [(true, true), (false, false), (nil, false)] as [(Bool?, Bool)] {
+            XCTAssertEqual(
+                LoginSessionSurface.shouldSkipFocusCapture(
+                    bundleIdentifier: "com.apple.wallpaper.agent",
+                    applicationName: "Wallpaper",
+                    screensaverRunning: { running }
+                ),
+                isSkipped,
+                "screensaver running: \(String(describing: running))"
+            )
+        }
+    }
+
+    /// The live reading walks every window on screen, so a poll of an ordinary app must not ask.
+    func test_ordinaryAppsNeverAskForTheLiveScreensaverReading() {
+        var liveReadings = 0
         XCTAssertFalse(
             LoginSessionSurface.shouldSkipFocusCapture(
-                bundleIdentifier: "com.apple.wallpaper.agent",
-                applicationName: "Wallpaper"
+                bundleIdentifier: "com.apple.Safari",
+                applicationName: "Safari",
+                screensaverRunning: {
+                    liveReadings += 1
+                    return true
+                }
             )
         )
+        XCTAssertEqual(liveReadings, 0)
     }
 
     func test_modernScreensaverWindowCountsEvenWhenClassicEngineIsGone() {

@@ -6,13 +6,31 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     private let lockedSession: [String: Any] = [ScreenSessionProbe.screenIsLockedKey: true, "kCGSSessionUserIDKey": 501]
     private let unlockedSession: [String: Any] = ["kCGSSessionUserIDKey": 501]
 
+    /// Every reading a test does not set is a fixed "nothing is wrong" value. The production
+    /// defaults read the real Mac, so a test left on them fails while its own screensaver is up or
+    /// its display is asleep. Retained because releasing a main-actor object inside a test can crash
+    /// the runner (see `TestLifetime`); each test still calls `stop()`.
+    private func makeMonitor(
+        sessionInfo: @escaping () -> [String: Any]?,
+        frontmostIdentity: @escaping () -> (bundle: String?, name: String?),
+        displayIsAsleep: @escaping () -> Bool? = { false },
+        screensaverEngineRunning: @escaping () -> Bool? = { false }
+    ) -> FocusSessionPauseMonitor {
+        TestLifetime.retain(FocusSessionPauseMonitor(
+            sessionInfo: sessionInfo,
+            frontmostIdentity: frontmostIdentity,
+            displayIsAsleep: displayIsAsleep,
+            screensaverEngineRunning: screensaverEngineRunning
+        ))
+    }
+
     /// Regression: after unlock macOS removes the lock key. A watchdog re-read of that snapshot
     /// must clear a stale locked flag; previously the missing key meant "unknown" and the pause
     /// stuck until Cotabby was relaunched.
     func test_refreshClearsStaleLockOnceSessionDropsLockKey() {
         var session: [String: Any]? = lockedSession
         var frontmost: (bundle: String?, name: String?) = ("com.apple.loginwindow", "loginwindow")
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { session },
             frontmostIdentity: { frontmost }
         )
@@ -36,7 +54,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     }
 
     func test_refreshKeepsLockWhileKeyIsPresent() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.lockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") }
         )
@@ -47,7 +65,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     }
 
     func test_unavailableSnapshotKeepsNotificationDrivenState() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { nil },
             frontmostIdentity: { ("com.apple.Safari", "Safari") }
         )
@@ -66,7 +84,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
 
     func test_screensWokeDoesNotPublishAnUnlockedStateWhileTheLockKeyIsSet() {
         var session: [String: Any]? = unlockedSession
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { session },
             frontmostIdentity: { ("com.apple.Safari", "Safari") }
         )
@@ -95,7 +113,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     /// once the engine has exited, a refresh clears the stale screensaver flag.
     func test_refreshClearsAStaleScreensaverFlagOnceTheEngineExits() {
         var engineRunning: Bool? = true
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             screensaverEngineRunning: { engineRunning }
@@ -114,7 +132,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     /// Regression: the screensaver can cover the desktop while the app underneath stays
     /// frontmost. A watchdog or manual refresh must not read that app as "screensaver stopped".
     func test_refreshKeepsScreensaverPauseWhileEngineRunsBehindFrontmostApp() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             screensaverEngineRunning: { true }
@@ -132,7 +150,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     func test_refreshDoesNotClearScreensaverWhenEngineStateIsUnknown() {
         var frontmost: (bundle: String?, name: String?) = ("com.apple.Safari", "Safari")
         var engineRunning: Bool? = true
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { frontmost },
             screensaverEngineRunning: { engineRunning }
@@ -150,7 +168,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     /// Launching while the screensaver is already running missed `didstart`, and the app
     /// underneath can still be frontmost. The running engine pauses polling at start.
     func test_startPausesWhenScreensaverEngineIsAlreadyRunning() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             displayIsAsleep: { false },
@@ -166,7 +184,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     /// adopts the live asleep reading, and the watchdog can still clear it once they wake.
     func test_startPausesWhenDisplaysAreAlreadyAsleep() {
         var asleep: Bool? = true
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             displayIsAsleep: { asleep },
@@ -186,7 +204,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     func test_startPausesWhenSessionIsAlreadyOffConsole() {
         var session = unlockedSession
         session[ScreenSessionProbe.onConsoleKey] = false
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { session },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             displayIsAsleep: { false },
@@ -202,7 +220,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
         var asleep: Bool? = false
         var session = unlockedSession
         session[ScreenSessionProbe.onConsoleKey] = true
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { session },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             displayIsAsleep: { asleep },
@@ -222,7 +240,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     /// The tracker safety net must attribute a screensaver capture to the screensaver, and the
     /// next refresh must not undo it just because another app is frontmost.
     func test_screensaverCaptureNotesScreensaverNotLoginWindow() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             screensaverEngineRunning: { true }
@@ -241,7 +259,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     }
 
     func test_loginWindowCaptureStillNotesLoginWindow() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.loginwindow", "loginwindow") },
             screensaverEngineRunning: { false }
@@ -269,7 +287,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
 
     func test_screensaverStartAndStopEventsPauseAndResume() {
         var engineRunning: Bool? = false
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             displayIsAsleep: { false },
@@ -293,7 +311,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     /// when the probe cannot tell. On macOS 14+ the engine is short-lived, and a false
     /// reading would clear the flag set by didstart.
     func test_refreshKeepsScreensaverPauseWhenProbeCannotTell() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             displayIsAsleep: { false },
@@ -308,7 +326,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     }
 
     func test_legacyScreenSaverCaptureNotesScreensaverNotLoginWindow() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             screensaverEngineRunning: { true }
@@ -323,9 +341,8 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
         monitor.stop()
     }
 
-
     func test_frontmostScreensaverReportsScreensaverNotLoginWindow() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.ScreenSaver.Engine", "ScreenSaverEngine") },
             screensaverEngineRunning: { false }
@@ -339,7 +356,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
 
     func test_refreshRecoversAMissedDisplayWake() {
         var asleep: Bool? = true
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             displayIsAsleep: { asleep }
@@ -361,7 +378,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
 
     func test_refreshRecoversAMissedSessionActiveOnlyWhenOnConsole() {
         var session: [String: Any] = unlockedSession
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { session },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             displayIsAsleep: { false }
@@ -382,7 +399,7 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
     }
 
     func test_repeatedStartKeepsADisplaySleepPause() {
-        let monitor = FocusSessionPauseMonitor(
+        let monitor = makeMonitor(
             sessionInfo: { self.unlockedSession },
             frontmostIdentity: { ("com.apple.Safari", "Safari") },
             displayIsAsleep: { true }
