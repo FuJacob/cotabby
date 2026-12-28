@@ -32,6 +32,9 @@ struct CaretGeometryResult {
     /// False when this resolver already inspected the relevant descendants and intentionally
     /// demoted an ambiguous frame so presentation-time text layout can repair it.
     let allowsDeepSearch: Bool
+    /// Points `ChromiumCaretRounding` added to the x the host's own answer gave, 0 for every other
+    /// caret. Kept so a consumer that compares one poll's caret with the last can take it out again.
+    let roundingCorrection: CGFloat
 
     init(
         rect: CGRect,
@@ -39,7 +42,8 @@ struct CaretGeometryResult {
         observedCharWidth: CGFloat? = nil,
         observedContentEdges: ObservedContentEdges? = nil,
         sourceDetail: CaretSourceDetail? = nil,
-        allowsDeepSearch: Bool = true
+        allowsDeepSearch: Bool = true,
+        roundingCorrection: CGFloat = 0
     ) {
         self.rect = rect
         self.quality = quality
@@ -47,6 +51,7 @@ struct CaretGeometryResult {
         self.observedContentEdges = observedContentEdges
         self.sourceDetail = sourceDetail
         self.allowsDeepSearch = allowsDeepSearch
+        self.roundingCorrection = roundingCorrection
     }
 }
 
@@ -78,6 +83,9 @@ struct AXTextGeometryResolver {
     /// Finds the best caret anchor available, preferring bounds-for-range and falling back to element frame.
     /// `cocoaAnchorFrame` is the element's AXFrame already converted to Cocoa coordinates — it serves
     /// as the ground-truth reference for detecting whether text-range rects need pixel-to-point scaling.
+    /// `undoesChromiumRounding` is set only for elements Chromium vends on a display `ChromiumCaretRounding`
+    /// covers; without it no branch asks or answers anything different. `queries` is for tests that
+    /// stand in for a host.
     func resolveCaretRect(
         for element: AXUIElement,
         selection: NSRange,
@@ -89,8 +97,11 @@ struct AXTextGeometryResolver {
         staticRunThrottle: FocusSessionWalkThrottle<[StaticTextRun]>? = nil,
         focusChangeSequence: UInt64 = 0,
         supportsLineQueries: Bool = false,
-        zeroLengthVerdicts: ZeroLengthCaretVerdictStore? = nil
+        zeroLengthVerdicts: ZeroLengthCaretVerdictStore? = nil,
+        undoesChromiumRounding: Bool = false,
+        queries: CaretQueries? = nil
     ) -> CaretGeometryResult? {
+        let queries = queries ?? .accessibility(element)
         let selectionInTextValue = textSelection ?? selection
 
         // Branch 1 (previous-character trailing edge). Ask the host for the bounds of the character
@@ -105,24 +116,30 @@ struct AXTextGeometryResolver {
         // the focused app's AX implementation; the `AXHelper.isRect(_:nearAnchor:)` validator stays as
         // a correctness guard for supporters that return rects belonging to an unrelated range.
         let previousCharacter = Self.character(before: selectionInTextValue.location, in: textValue)
+        // `ChromiumCaretRounding` needs the edge a branch does not already have, which costs the host
+        // another question. Nil, and so never asked, unless the caret is an insertion point with a
+        // character before it in its own paragraph.
+        let followsCharacter = selection.length == 0 && previousCharacter?.isNewline == false
+        let secondEdge = undoesChromiumRounding && followsCharacter ? queries : nil
         if supportsBoundsForRange,
             selection.location > 0,
             let previousCharacter, !previousCharacter.isNewline,
-            let rect = AXHelper.parameterizedRectValue(
-                for: kAXBoundsForRangeParameterizedAttribute as CFString,
-                range: NSRange(location: selection.location - 1, length: 1),
-                on: element
-            ), rect.width > 0, rect.height > 0, AXHelper.rectHasFiniteComponents(rect) {
+            let rect = queries.boundsForRange(NSRange(location: selection.location - 1, length: 1)),
+            rect.width > 0, rect.height > 0, AXHelper.rectHasFiniteComponents(rect) {
             let cocoaRect = AXHelper.validatedCocoaTextRect(
                 fromAccessibilityRect: rect,
                 anchorFrame: cocoaAnchorFrame
             )
             if AXHelper.isRect(cocoaRect, nearAnchor: cocoaAnchorFrame) {
                 let isRightToLeft = textValue.map(TextDirectionDetector.isRightToLeft) ?? false
-                return CaretGeometryResult(
+                let caret = CaretGeometryResult(
                     rect: Self.caretRect(afterCharacterFrame: cocoaRect, rightToLeft: isRightToLeft),
                     quality: .exact,
                     sourceDetail: .previousCharacter
+                )
+                let caretBox = isRightToLeft ? nil : secondEdge?.boundsForRange(NSRange(location: selection.location, length: 0))
+                return Self.undoingChromiumRounding(
+                    in: caret, caretBox: Self.cocoaTextBox(caretBox, anchorFrame: cocoaAnchorFrame), previousCharacterBox: cocoaRect
                 )
             }
         }
@@ -132,11 +149,8 @@ struct AXTextGeometryResolver {
         // height, not `isEmpty` (which is true for any zero-width rect and used to discard every
         // legitimate caret box here).
         if supportsBoundsForRange,
-            let rect = AXHelper.parameterizedRectValue(
-                for: kAXBoundsForRangeParameterizedAttribute as CFString,
-                range: NSRange(location: selection.location, length: 0),
-                on: element
-            ), rect.height > 0, AXHelper.rectHasFiniteComponents(rect) {
+            let rect = queries.boundsForRange(NSRange(location: selection.location, length: 0)),
+            rect.height > 0, AXHelper.rectHasFiniteComponents(rect) {
             let cocoaRect = AXHelper.validatedCocoaTextRect(
                 fromAccessibilityRect: rect,
                 anchorFrame: cocoaAnchorFrame
@@ -170,17 +184,24 @@ struct AXTextGeometryResolver {
         // Apps like Discord/Chrome fail NSRange queries but return a correct bounding box
         // when we ask for the caret via their internal AXTextMarkerRange objects. The caret box is
         // zero-width, so only its height is checked.
-        if let markerRect = AXHelper.textMarkerCaretRect(on: element),
-            markerRect.height > 0, AXHelper.rectHasFiniteComponents(markerRect) {
+        if let markerCaret = queries.markerCaret(),
+            markerCaret.box.height > 0, AXHelper.rectHasFiniteComponents(markerCaret.box) {
             let cocoaRect = AXHelper.validatedCocoaTextRect(
-                fromAccessibilityRect: markerRect,
+                fromAccessibilityRect: markerCaret.box,
                 anchorFrame: cocoaAnchorFrame
             )
             if AXHelper.isRect(cocoaRect, nearAnchor: cocoaAnchorFrame) {
-                return CaretGeometryResult(
+                let caret = CaretGeometryResult(
                     rect: normalizedCaretRect(fromZeroLengthRangeRect: cocoaRect),
                     quality: .exact,
                     sourceDetail: .textMarker
+                )
+                // A box as wide as an empty line is one the rule declines, so nothing is asked about it.
+                let isInsertionPoint = cocoaRect.width <= ChromiumCaretRounding.maximumCaretWidth
+                let previousBox = isInsertionPoint ? secondEdge?.characterBoxBeforeMarker(markerCaret.range) : nil
+                return Self.undoingChromiumRounding(
+                    in: caret, caretBox: cocoaRect,
+                    previousCharacterBox: Self.cocoaTextBox(previousBox, anchorFrame: cocoaAnchorFrame)
                 )
             }
         }
@@ -226,6 +247,33 @@ struct AXTextGeometryResolver {
         }
 
         return nil
+    }
+
+    /// `caret` with Chromium's rounding taken out of its x, or `caret` itself when either box is missing
+    /// or `ChromiumCaretRounding` finds any doubt in them. Line, height, quality and source always stay
+    /// the host answer's.
+    private static func undoingChromiumRounding(
+        in caret: CaretGeometryResult, caretBox: CGRect?, previousCharacterBox: CGRect?
+    ) -> CaretGeometryResult {
+        guard let caretBox, let previousCharacterBox,
+              let caretX = ChromiumCaretRounding.caretX(caretBox: caretBox, previousCharacterBox: previousCharacterBox)
+        else {
+            return caret
+        }
+        return CaretGeometryResult(
+            rect: CGRect(x: caretX, y: caret.rect.minY, width: caret.rect.width, height: caret.rect.height),
+            quality: caret.quality,
+            sourceDetail: caret.sourceDetail,
+            roundingCorrection: caretX - caret.rect.minX
+        )
+    }
+
+    /// A host's text box in Cocoa points, or nil when it is missing, has no height, is not finite, or is
+    /// not at this field: the checks each branch makes on the answer it places the caret from.
+    private static func cocoaTextBox(_ raw: CGRect?, anchorFrame: CGRect?) -> CGRect? {
+        guard let raw, raw.height > 0, AXHelper.rectHasFiniteComponents(raw) else { return nil }
+        let box = AXHelper.validatedCocoaTextRect(fromAccessibilityRect: raw, anchorFrame: anchorFrame)
+        return AXHelper.isRect(box, nearAnchor: anchorFrame) ? box : nil
     }
 
     /// The three host queries a line-margin lookup issues, in call order.

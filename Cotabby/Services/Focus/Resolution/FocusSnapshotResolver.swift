@@ -237,6 +237,7 @@ struct FocusSnapshotResolver {
             primaryObservedCharWidth: resolvedCandidate.observedCharWidth,
             primaryObservedContentEdges: resolvedCandidate.observedContentEdges,
             primarySourceDetail: resolvedCandidate.caretSourceDetail,
+            primaryRoundingCorrection: resolvedCandidate.caretRoundingCorrection,
             deepResult: deepResult
         ) else {
             return FocusSnapshot(
@@ -574,7 +575,7 @@ struct FocusSnapshotResolver {
         return caretAdvanceSamples.sample(
             forKey: "\(processIdentifier):\(candidate.elementIdentifier)",
             observation: CaretAdvanceSampler.Observation(
-                caretX: caret.rect.minX,
+                caretX: caret.hostCaretX,
                 lineY: caret.rect.maxY,
                 documentCaret: candidate.documentCaretLocation ?? offset,
                 precedingText: nsText.substring(to: offset),
@@ -1114,7 +1115,11 @@ struct FocusSnapshotResolver {
                     parameterizedAttributes: supportedParameterizedAttributes
                 ) && zeroLengthVerdicts.hasMet(
                     elementKey: AXHelper.elementIdentity(for: element), focusChangeSequence: focusChangeSequence
-                ) ? zeroLengthVerdicts : nil
+                ) ? zeroLengthVerdicts : nil,
+                // Judged from the attribute list already read for this element and the display cache:
+                // no extra round trip.
+                undoesChromiumRounding: WebContentFieldDetector.isChromiumElement(supportedAttributes)
+                    && AXHelper.everyDisplay(hasScale: ChromiumCaretRounding.displayScale)
             )
         }
         let caretRect = caretResult?.rect
@@ -1192,6 +1197,7 @@ struct FocusSnapshotResolver {
             observedContentEdges: observedContentEdges,
             caretSourceDetail: caretResult?.sourceDetail,
             caretAllowsDeepSearch: caretResult?.allowsDeepSearch ?? true,
+            caretRoundingCorrection: caretResult?.roundingCorrection ?? 0,
             inputFrameRect: inputFrameRect,
             elementFrameRect: elementFrameRect,
             markedTextRange: markedTextRange,
@@ -1716,6 +1722,8 @@ private struct AXFocusCandidate {
     let observedContentEdges: ObservedContentEdges?
     let caretSourceDetail: CaretSourceDetail?
     let caretAllowsDeepSearch: Bool
+    /// See `CaretGeometryResult.roundingCorrection`.
+    let caretRoundingCorrection: CGFloat
     let inputFrameRect: CGRect?
     /// The element's own `AXFrame` before any widening (see `FocusedInputSnapshot.elementFrameRect`).
     let elementFrameRect: CGRect?

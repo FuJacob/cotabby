@@ -121,4 +121,26 @@ final class CaretGeometrySelectorTests: XCTestCase {
         XCTAssertEqual(deep.source, "exact deep")
         XCTAssertNil(deep.sourceDetail)
     }
+
+    /// The correction may come and go between two polls of one caret (a query that timed out). What is
+    /// compared across polls must not see that: read as text, it would throw away or skew the width
+    /// `CaretAdvanceSampler` measures.
+    func test_select_theHostsOwnCaretXSurvivesTheRoundingCorrection() throws {
+        func select(x: CGFloat, correction: CGFloat, quality: CaretGeometryQuality = .exact) throws -> CaretGeometrySelector.Selected {
+            try XCTUnwrap(CaretGeometrySelector.select(
+                primaryRect: CGRect(x: x, y: 20, width: 2, height: 18),
+                primaryQuality: quality,
+                primaryObservedCharWidth: nil,
+                primaryRoundingCorrection: correction,
+                deepResult: quality == .exact ? nil : CaretGeometryResult(rect: deepRect, quality: .derived)
+            ))
+        }
+        let corrected = try select(x: 100.25, correction: -0.75)
+        XCTAssertEqual(corrected.rect.minX, 100.25)
+        XCTAssertEqual(corrected.hostCaretX, 101)
+        XCTAssertEqual(try select(x: 101, correction: 0).hostCaretX, corrected.hostCaretX)
+
+        // The correction belongs to the primary caret, not to a descendant's that replaced it.
+        XCTAssertEqual(try select(x: 100.25, correction: -0.75, quality: .estimated).hostCaretX, deepRect.minX)
+    }
 }

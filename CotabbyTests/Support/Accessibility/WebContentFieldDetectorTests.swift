@@ -174,4 +174,11 @@ final class WebContentFieldDetectorTests: XCTestCase {
         XCTAssertTrue(shows("com.example.notes", ["AXValue"], ["AXStringForTextMarkerRange"]))
         XCTAssertFalse(shows(nil, ["AXValue"], []))
     }
+
+    func test_onlyChromiumsNodeIdentifierMarksAChromiumElement() {
+        XCTAssertTrue(WebContentFieldDetector.isChromiumElement(["AXValue", "AXDOMIdentifier", "ChromeAXNodeId"]))
+        // WebKit reflects the DOM as well and vends the same text markers.
+        XCTAssertFalse(WebContentFieldDetector.isChromiumElement(["AXValue", "AXDOMIdentifier", "AXSelectedTextMarkerRange"]))
+        XCTAssertFalse(WebContentFieldDetector.isChromiumElement(["AXValue", "AXSelectedTextRange"]))
+    }
 }
