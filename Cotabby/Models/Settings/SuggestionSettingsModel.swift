@@ -66,6 +66,8 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var openAICompatibleBaseURL: String
     @Published private(set) var openAICompatibleModelName: String
     @Published private(set) var openAICompatibleAPIMode: OpenAICompatibleAPIMode
+    /// Validated extra request JSON per provider raw value; see `OpenAICompatibleExtraParameters`.
+    @Published private(set) var endpointExtraParametersByProvider: [String: String]
     /// Non-secret change token that lets lifecycle observers react to Keychain updates without
     /// publishing the credential itself.
     @Published private(set) var endpointCredentialRevision: UInt64 = 0
@@ -236,6 +238,7 @@ final class SuggestionSettingsModel: ObservableObject {
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
+        endpointExtraParametersByProvider = data.endpointExtraParametersByProvider
         selectedWordCountPreset = data.selectedWordCountPreset
         isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
         customWordCountLowWords = data.customWordCountLowWords
@@ -321,6 +324,7 @@ final class SuggestionSettingsModel: ObservableObject {
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
+        endpointExtraParametersByProvider = data.endpointExtraParametersByProvider
         selectedWordCountPreset = data.selectedWordCountPreset
         isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
         customWordCountLowWords = data.customWordCountLowWords
@@ -409,6 +413,7 @@ final class SuggestionSettingsModel: ObservableObject {
                 openAICompatibleBaseURL: openAICompatibleBaseURL,
                 openAICompatibleModelName: openAICompatibleModelName,
                 openAICompatibleAPIMode: openAICompatibleAPIMode,
+                endpointExtraParametersByProvider: endpointExtraParametersByProvider,
                 isPowerBasedModelSwitchingEnabled: isPowerBasedModelSwitchingEnabled,
                 batteryEngine: batteryEngine,
                 batteryModelFilename: batteryModelFilename,
@@ -563,9 +568,42 @@ final class SuggestionSettingsModel: ObservableObject {
             try OpenAICompatibleEndpointConfiguration(
                 baseURLString: openAICompatibleBaseURL,
                 modelName: openAICompatibleModelName,
-                apiMode: openAICompatibleAPIMode
+                apiMode: openAICompatibleAPIMode,
+                // Only the connected provider's fields: another provider's switches never leak.
+                extraParameters: (try? OpenAICompatibleExtraParameters(
+                    text: openAICompatibleExtraParameters(for: openAICompatibleProvider)
+                )) ?? .none
             )
         }
+    }
+
+    /// The saved extra-parameters text for a provider, empty when it has none.
+    func openAICompatibleExtraParameters(for provider: OpenAICompatibleProvider) -> String {
+        endpointExtraParametersByProvider[provider.rawValue] ?? ""
+    }
+
+    /// Fires when the fields sent with the connected provider's requests change. Saving fields for a
+    /// provider the user is only looking at changes no request, so it must not clear the connected
+    /// server's status or lift its pause. Built from the emitted values because `@Published` publishes
+    /// from `willSet`, when the properties still hold the old ones.
+    var connectedExtraParametersChanges: AnyPublisher<Void, Never> {
+        Publishers.CombineLatest($openAICompatibleProvider, $endpointExtraParametersByProvider)
+            .map { provider, parametersByProvider in parametersByProvider[provider.rawValue] ?? "" }
+            .removeDuplicates()
+            .dropFirst()
+            .map { _ in () }
+            .eraseToAnyPublisher()
+    }
+
+    /// Validates and saves a provider's extra request fields. Invalid text throws and changes
+    /// nothing, so a half-typed object never reaches a request; blank text removes the fields.
+    func setOpenAICompatibleExtraParameters(_ text: String, for provider: OpenAICompatibleProvider) throws {
+        let parameters = try OpenAICompatibleExtraParameters(text: text)
+        var updated = endpointExtraParametersByProvider
+        updated[provider.rawValue] = parameters.isEmpty ? nil : text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard updated != endpointExtraParametersByProvider else { return }
+        endpointExtraParametersByProvider = updated
+        store.saveOpenAICompatibleExtraParameters(updated)
     }
 
     /// Why the endpoint cannot be used as configured, or nil when it can. The sidebar's attention

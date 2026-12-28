@@ -82,6 +82,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case endpointProvider
     case endpointBaseURL
     case endpointAPIMode
+    case endpointExtraParameters
     case endpointAPIKey
     case endpointStatus
     case endpointModel
@@ -178,6 +179,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .endpointProvider: return "Server or API Provider"
         case .endpointBaseURL: return "Server Address"
         case .endpointAPIMode: return "Server API Format"
+        case .endpointExtraParameters: return "Extra Request Parameters"
         case .endpointAPIKey: return "Provider API Key"
         case .endpointStatus: return "Server Status"
         case .endpointModel: return "Server Model"
@@ -278,6 +280,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .endpointProvider: return "square.grid.2x2"
         case .endpointBaseURL: return "network"
         case .endpointAPIMode: return "arrow.left.arrow.right"
+        case .endpointExtraParameters: return "curlybraces"
         case .endpointAPIKey: return "key"
         case .endpointStatus: return "info.circle"
         case .endpointModel: return "shippingbox"
@@ -327,7 +330,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .appleLanguageFallbackModel, .modelStatus, .selectedModel, .lowPowerModeAutoDisable,
              .powerBasedModelSwitching, .batteryModel, .pluggedInModel,
              .downloadModels, .huggingFaceBrowser, .modelsFolder, .lmStudio,
-             .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointAPIKey, .endpointStatus, .endpointModel:
+             .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointExtraParameters, .endpointAPIKey,
+             .endpointStatus, .endpointModel:
             return .engineAndModel
         case .acceptanceMode, .acceptWord, .acceptEntireSuggestion, .tabLeavesSingleLineFields, .toggleTabby:
             return .shortcuts
@@ -413,6 +417,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .endpointProvider: return "Ollama, LM Studio, llama.cpp, OpenAI, OpenRouter, DeepSeek, Groq, or a custom server."
         case .endpointBaseURL: return "The OpenAI-compatible server address; /v1 is added when omitted."
         case .endpointAPIMode: return "Choose Chat Completions or Text Completions for this model."
+        case .endpointExtraParameters: return "JSON added to every request, for example to turn off a model's thinking."
         case .endpointAPIKey: return "Optional bearer token stored securely in Keychain."
         case .endpointStatus: return "Whether suggestions from the server work, tested when you connect."
         case .endpointModel: return "The model identifier sent to the configured endpoint."
@@ -630,6 +635,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "groq", "cloud", "api", "server", "custom", "remote", "hosted"]
         case .endpointBaseURL:
             return ["endpoint", "url", "server", "host", "ollama", "localhost", "openai", "v1", "address"]
+        case .endpointExtraParameters:
+            return ["json", "thinking", "reasoning", "extra", "parameters", "fields", "body", "options",
+                    "endpoint", "server", "deepseek"]
         case .endpointAPIMode:
             return ["completion", "chat completion", "text completion", "api", "format",
                     "mode", "request", "openai"]

@@ -594,6 +594,55 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         }
     }
 
+    func test_generation_mergesTheProvidersExtraParameters() async throws {
+        let client = makeClient()
+        EndpointStubURLProtocol.handler = { request in
+            let json = try Self.jsonBody(request)
+            XCTAssertEqual((json["thinking"] as? [String: Any])?["type"] as? String, "disabled")
+            XCTAssertEqual(json["max_tokens"] as? Int, 8, "Cotabby's own fields stay")
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" ok\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        let endpoint = try OpenAICompatibleEndpointConfiguration(
+            baseURLString: "https://api.deepseek.com/v1",
+            modelName: "deepseek-v4-flash",
+            apiMode: .chatCompletions,
+            extraParameters: OpenAICompatibleExtraParameters(text: #"{"thinking": {"type": "disabled"}}"#)
+        )
+
+        let output = try await client.generate(
+            configuration: endpoint, apiKey: "key", prompt: "text", options: Self.options, onPartialRawText: nil
+        )
+        XCTAssertEqual(output, " ok")
+    }
+
+    func test_generation_doesNotResendAFieldTheUserSetAfterTheServerRefusesIt() async throws {
+        let client = makeClient()
+        var requestCount = 0
+        EndpointStubURLProtocol.handler = { request in
+            requestCount += 1
+            return Self.unsupportedField("reasoning_effort", request: request)
+        }
+        let endpoint = try OpenAICompatibleEndpointConfiguration(
+            baseURLString: "https://proxy.example.com/v1",
+            modelName: "model",
+            apiMode: .chatCompletions,
+            extraParameters: OpenAICompatibleExtraParameters(text: #"{"reasoning_effort": "low"}"#)
+        )
+
+        do {
+            _ = try await client.generate(
+                configuration: endpoint, apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+            XCTFail("Expected the rejection")
+        } catch is OpenAICompatibleClientError {
+            XCTAssertEqual(requestCount, 1, "Dropping Cotabby's own field would send the user's value again")
+        }
+    }
+
     func test_generation_doesNotRetryAnUnrelatedRejection() async throws {
         let client = makeClient()
         var requestCount = 0

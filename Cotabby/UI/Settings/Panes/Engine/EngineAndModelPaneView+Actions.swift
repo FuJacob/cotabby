@@ -197,7 +197,7 @@ extension EngineAndModelPaneView {
     /// nothing. The scaffold repeats its scroll after layout, so opening here is early enough.
     func openAdvancedIfNeeded(for item: SettingsItem?) {
         switch item {
-        case .endpointAPIMode:
+        case .endpointAPIMode, .endpointExtraParameters:
             endpointShowsAdvanced = true
         case .endpointBaseURL where endpointProvider != .custom:
             endpointShowsAdvanced = true
@@ -437,8 +437,35 @@ extension EngineAndModelPaneView {
                 endpointBaseURLDraft = defaultURL == savedURL ? nil : defaultURL
             }
         }
+        endpointExtraParametersDraft = nil
+        endpointExtraParametersError = nil
         endpointAPIKeyDrafts.discardUnaddressedEdits()
         loadEndpointAPIKey()
+    }
+
+    /// Extra parameters belong to the provider being looked at, so the field follows the tiles.
+    var endpointExtraParametersBinding: Binding<String> {
+        Binding(
+            get: {
+                endpointExtraParametersDraft ?? suggestionSettings.openAICompatibleExtraParameters(for: endpointProvider)
+            },
+            set: { value in
+                let saved = suggestionSettings.openAICompatibleExtraParameters(for: endpointProvider)
+                endpointExtraParametersDraft = value == saved ? nil : value
+                endpointExtraParametersError = nil
+            }
+        )
+    }
+
+    func saveEndpointExtraParameters() {
+        guard let draft = endpointExtraParametersDraft else { return }
+        do {
+            try suggestionSettings.setOpenAICompatibleExtraParameters(draft, for: endpointProvider)
+            endpointExtraParametersDraft = nil
+            endpointExtraParametersError = nil
+        } catch {
+            endpointExtraParametersError = error.localizedDescription
+        }
     }
 
     /// Automatic discovery (the pane appears, or the engine is switched here) only talks to the
