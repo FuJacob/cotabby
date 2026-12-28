@@ -21,6 +21,8 @@ import Foundation
 ///   doubling from `firstFailureBackoff` up to `maximumFailureBackoff`, instead of retrying on the
 ///   next poll. One success resets it. A key pressed during that wait is still owed a measurement
 ///   when the wait ends, however long ago it was by then.
+/// - Once the user stops typing nothing is measured again, so a fix is only trusted for the text it
+///   was measured with (`trustsFix`): output that arrives later moves the cursor.
 ///
 /// The tracker owns one value per text area (reset when focus moves to another one) and feeds it the
 /// clock, the text length and the time since the last key press. A pure value so these rules are
@@ -40,6 +42,8 @@ nonisolated struct TerminalCursorCapturePacing: Equatable {
     private var lastFixAt: TimeInterval?
     /// The text length when the last capture started, to tell a changed terminal from a repeat poll.
     private var capturedTextLength: Int?
+    /// The text length the latest fix was measured with.
+    private var fixTextLength: Int?
 
     /// Whether a poll at `now` should start a measurement.
     func shouldCapture(at now: TimeInterval, textLength: Int, secondsSinceKeyDown: TimeInterval) -> Bool {
@@ -64,10 +68,19 @@ nonisolated struct TerminalCursorCapturePacing: Equatable {
     mutating func noteCaptureSucceeded(at now: TimeInterval) {
         consecutiveFailures = 0
         lastFixAt = now
+        fixTextLength = capturedTextLength
     }
 
     mutating func noteCaptureFailed() {
         consecutiveFailures += 1
+    }
+
+    /// Whether the latest fix may still be used for a text of `textLength`. While the user types, a
+    /// changed text has a new measurement coming within a moment. Otherwise none is coming (an agent
+    /// printed output, the user returned to a tab that moved on, the last captures failed), and an
+    /// old row and column would name some other place in the new text: no caret is the honest answer.
+    func trustsFix(textLength: Int, secondsSinceKeyDown: TimeInterval) -> Bool {
+        secondsSinceKeyDown < Self.typingWindow || textLength == fixTextLength
     }
 
     /// The wait after a capture starts before the next may: the minimum interval, or the failure

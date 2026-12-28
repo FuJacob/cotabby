@@ -74,8 +74,11 @@ final class TerminalCursorTracker: TerminalCursorProviding {
             pacing = TerminalCursorCapturePacing()
         }
         let time = now()
-        if !captureInFlight,
-           pacing.shouldCapture(at: time, textLength: textLength, secondsSinceKeyDown: secondsSinceKeyDown()) {
+        let keyAge = secondsSinceKeyDown()
+        if !pacing.trustsFix(textLength: textLength, secondsSinceKeyDown: keyAge) {
+            fix = nil
+        }
+        if !captureInFlight, pacing.shouldCapture(at: time, textLength: textLength, secondsSinceKeyDown: keyAge) {
             pacing.noteCaptureStarted(at: time, textLength: textLength)
             startCapture(of: textArea)
         }

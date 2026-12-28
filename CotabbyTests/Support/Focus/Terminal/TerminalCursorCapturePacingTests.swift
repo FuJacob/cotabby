@@ -78,6 +78,19 @@ final class TerminalCursorCapturePacingTests: XCTestCase {
         XCTAssertFalse(pacing.shouldCapture(at: 120, textLength: 12, secondsSinceKeyDown: 19.3))
     }
 
+    func test_aFixIsDroppedWhenTheTextMovesOnWithoutTyping() {
+        let pacing = measured(at: 100, textLength: 10)
+        XCTAssertTrue(pacing.trustsFix(textLength: 10, secondsSinceKeyDown: idle))
+        XCTAssertFalse(
+            pacing.trustsFix(textLength: 60, secondsSinceKeyDown: idle),
+            "Output nobody typed moves the cursor, and nothing will measure it again"
+        )
+        XCTAssertTrue(
+            pacing.trustsFix(textLength: 11, secondsSinceKeyDown: typing),
+            "While typing, the next measurement is already on its way"
+        )
+    }
+
     private func measured(at time: TimeInterval, textLength: Int) -> TerminalCursorCapturePacing {
         var pacing = TerminalCursorCapturePacing()
         pacing.noteCaptureStarted(at: time, textLength: textLength)

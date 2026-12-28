@@ -60,4 +60,16 @@ final class TerminalCursorTrackerTests: XCTestCase {
         XCTAssertEqual(second?.column, 2)
         XCTAssertEqual(world.measuredAreas.map(\.elementIdentity), ["tab-1", "tab-2"])
     }
+
+    func test_outputNobodyTypedDropsTheCursorWithoutACapture() async {
+        let world = World()
+        let tracker = makeTracker(world)
+        let fix = await measuredFix(tracker, area("tab-1"), textLength: 10)
+        XCTAssertNotNil(fix)
+
+        world.now += 60
+        XCTAssertNotNil(tracker.cursorFix(for: area("tab-1"), textLength: 10), "the same text keeps its cursor")
+        XCTAssertNil(tracker.cursorFix(for: area("tab-1"), textLength: 500), "an agent printed output")
+        XCTAssertEqual(world.measuredAreas.count, 1, "output alone is no reason to capture")
+    }
 }
