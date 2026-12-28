@@ -441,6 +441,12 @@ the host's pixels (Screen Recording) and are asynchronous:
 - Accessibility: required for focus, text, capability, geometry, and insertion validation, and for
   the global keyboard event taps (observation and acceptance interception). An Accessibility-trusted
   process may create both listen-only and active taps, so Cotabby does not request Input Monitoring.
+  macOS 27.3 moved this grant to System & App Protection Override, where the user can limit it to
+  chosen apps. `AXIsProcessTrusted()` is still true then, but the taps receive no keys, so
+  [AccessibilityTrustReader.swift](Cotabby/Services/Permission/AccessibilityTrustReader.swift) also asks
+  about all apps and a partial grant counts as missing.
+  [AccessibilitySettingsPane.swift](Cotabby/Models/Permissions/AccessibilitySettingsPane.swift) names the
+  pane per macOS release; user-facing text should read the name from there.
 - Screen Recording: optional, used only for screenshot-derived context.
 
 Context sources are independently enabled and bounded: recent AX prefix/trailing text, surface
