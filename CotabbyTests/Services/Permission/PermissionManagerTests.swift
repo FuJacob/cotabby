@@ -3,19 +3,47 @@ import Combine
 import XCTest
 @testable import Cotabby
 
+/// Stands in for macOS: answers the managers a test creates, and counts what they ask for.
+///
+/// Those managers are kept until the process exits (see `TestLifetime`) and read the grant again on
+/// every poll and app activation. They hold this object instead of the test case, so they never call
+/// into a test that is gone.
+@MainActor
+private final class FakePermissions {
+    var grant = AccessibilityGrant.notGranted
+    private(set) var listingRequests = 0
+    private var managers: [PermissionManager] = []
+
+    func makeManager() -> PermissionManager {
+        let manager = TestLifetime.retain(PermissionManager(
+            readAccessibilityGrant: { self.grant },
+            requestPostEventAccess: { self.listingRequests += 1 }
+        ))
+        managers.append(manager)
+        return manager
+    }
+
+    /// Ends the managers' polling, which goes on for as long as the grant is missing.
+    func stop() {
+        grant = .full
+        managers.forEach { $0.refresh() }
+    }
+}
+
 /// Tests for how a partial Accessibility grant is published. The grant is injected because a test
 /// process cannot change its own macOS permissions.
 @MainActor
 final class PermissionManagerTests: XCTestCase {
-    private var grant = AccessibilityGrant.notGranted
+    private let permissions = FakePermissions()
 
-    private func makeManager() -> PermissionManager {
-        PermissionManager(readAccessibilityGrant: { [unowned self] in self.grant })
+    override func tearDown() {
+        permissions.stop()
+        super.tearDown()
     }
 
     func test_chosenAppsOnly_doesNotCountAsGranted() {
-        grant = .chosenAppsOnly
-        let manager = makeManager()
+        permissions.grant = .chosenAppsOnly
+        let manager = permissions.makeManager()
 
         XCTAssertFalse(manager.accessibilityGranted)
         XCTAssertFalse(manager.isGranted(.accessibility))
@@ -25,10 +53,10 @@ final class PermissionManagerTests: XCTestCase {
     }
 
     func test_wideningAPartialGrant_isPickedUpOnRefresh() {
-        grant = .chosenAppsOnly
-        let manager = makeManager()
+        permissions.grant = .chosenAppsOnly
+        let manager = permissions.makeManager()
 
-        grant = .full
+        permissions.grant = .full
         manager.refresh()
 
         XCTAssertTrue(manager.requiredPermissionsGranted)
@@ -36,7 +64,7 @@ final class PermissionManagerTests: XCTestCase {
     }
 
     func test_grantedPublisher_onlyEmitsWhenTheAnswerForSubscribersChanges() {
-        let manager = makeManager()
+        let manager = permissions.makeManager()
         var received: [Bool] = []
         let gotFullGrant = expectation(description: "full grant delivered")
         let subscription = manager.accessibilityGrantedPublisher.sink { value in
@@ -48,10 +76,10 @@ final class PermissionManagerTests: XCTestCase {
         // Deliver the initial value before changing anything.
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
 
-        grant = .chosenAppsOnly
+        permissions.grant = .chosenAppsOnly
         manager.refresh()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        grant = .full
+        permissions.grant = .full
         manager.refresh()
 
         wait(for: [gotFullGrant], timeout: 2)
@@ -65,8 +93,7 @@ final class PermissionManagerTests: XCTestCase {
 /// is called directly instead of waiting for the timer.
 @MainActor
 final class PermissionGuidanceControllerTests: XCTestCase {
-    private var grant = AccessibilityGrant.notGranted
-    private var listingRequests = 0
+    private let permissions = FakePermissions()
     private var controller: PermissionGuidanceController!
     private let hostApp = PermissionHostApp(
         displayName: "Cotabby",
@@ -77,6 +104,7 @@ final class PermissionGuidanceControllerTests: XCTestCase {
     override func tearDown() {
         controller?.dismiss()
         controller = nil
+        permissions.stop()
         super.tearDown()
     }
 
@@ -85,19 +113,32 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         grant initialGrant: AccessibilityGrant,
         pane: AccessibilitySettingsPane = .systemAndAppProtectionOverride
     ) {
-        grant = initialGrant
-        listingRequests = 0
-        let manager = PermissionManager(
-            readAccessibilityGrant: { [unowned self] in self.grant },
-            requestPostEventAccess: { [unowned self] in self.listingRequests += 1 }
-        )
-        controller = PermissionGuidanceController(permissionManager: manager, hostApp: hostApp, pane: pane)
-        controller.beginSession(for: permission)
+        permissions.grant = initialGrant
+        beginSession(for: permission, hostApp: hostApp, pane: pane)
         controller.refreshOverlay()
     }
 
+    private func beginSession(
+        for permission: CotabbyPermissionKind,
+        hostApp: PermissionHostApp,
+        pane: AccessibilitySettingsPane
+    ) {
+        controller = TestLifetime.retain(PermissionGuidanceController(
+            permissionManager: permissions.makeManager(),
+            hostApp: hostApp,
+            pane: pane
+        ))
+        let earlierWindows = NSApp.windows
+        controller.beginSession(for: permission)
+
+        // The controller lets go of its helper on `dismiss`, so retain that too. Its window leads to it.
+        let helper = NSApp.windows.first { !earlierWindows.contains($0) }?.windowController
+        XCTAssertTrue(helper is PermissionOverlayWindowController)
+        TestLifetime.retain(helper)
+    }
+
     private func changeGrant(to newGrant: AccessibilityGrant) {
-        grant = newGrant
+        permissions.grant = newGrant
         controller.refreshOverlay()
     }
 
@@ -114,15 +155,7 @@ final class PermissionGuidanceControllerTests: XCTestCase {
             bundleURL: URL(fileURLWithPath: "/Users/sam/cotabby/build/DerivedData/Build/Products/Debug/Cotabby Dev.app"),
             icon: NSImage()
         )
-        controller = PermissionGuidanceController(
-            permissionManager: PermissionManager(
-                readAccessibilityGrant: { .notGranted },
-                requestPostEventAccess: {}
-            ),
-            hostApp: devBuild,
-            pane: .systemAndAppProtectionOverride
-        )
-        controller.beginSession(for: .accessibility)
+        beginSession(for: .accessibility, hostApp: devBuild, pane: .systemAndAppProtectionOverride)
 
         XCTAssertEqual(
             controller.shownInstructions,
@@ -161,13 +194,13 @@ final class PermissionGuidanceControllerTests: XCTestCase {
     func test_removingAPartialGrant_asksOnceToBeOfferedInTheAddMenu() {
         showHelper(grant: .chosenAppsOnly)
         controller.refreshOverlay()
-        XCTAssertEqual(listingRequests, 0, "Asking while Cotabby is still listed could use up the request")
+        XCTAssertEqual(permissions.listingRequests, 0, "Asking while Cotabby is still listed could use up the request")
 
         changeGrant(to: .notGranted)
         controller.refreshOverlay()
         controller.refreshOverlay()
 
-        XCTAssertEqual(listingRequests, 1)
+        XCTAssertEqual(permissions.listingRequests, 1)
     }
 
     func test_onlyTheAccessibilityStepsOnMacOS27Point3AskToBeOfferedInTheAddMenu() {
@@ -180,7 +213,7 @@ final class PermissionGuidanceControllerTests: XCTestCase {
             showHelper(for: permission, grant: .chosenAppsOnly, pane: pane)
             changeGrant(to: .notGranted)
 
-            XCTAssertEqual(listingRequests, 0, "\(permission) on \(pane)")
+            XCTAssertEqual(permissions.listingRequests, 0, "\(permission) on \(pane)")
             controller.dismiss()
         }
     }
@@ -205,11 +238,11 @@ final class PermissionGuidanceControllerTests: XCTestCase {
     }
 
     func test_newStepsReplaceTheTextWithoutMovingOrShowingTheWindow() throws {
-        let overlay = PermissionOverlayWindowController(
+        let overlay = TestLifetime.retain(PermissionOverlayWindowController(
             hostApp: hostApp,
             instructions: steps(grant: .notGranted),
             onDismiss: {}
-        )
+        ))
         let window = try XCTUnwrap(overlay.window)
         // Where the user dragged the helper to.
         window.setFrameOrigin(CGPoint(x: 120, y: 90))
@@ -246,7 +279,9 @@ final class PermissionGuidanceControllerTests: XCTestCase {
     }
 
     private func assertNothingIsCutOff(in instructions: PermissionGuidanceInstructions) throws {
-        let overlay = PermissionOverlayWindowController(hostApp: hostApp, instructions: instructions, onDismiss: {})
+        let overlay = TestLifetime.retain(
+            PermissionOverlayWindowController(hostApp: hostApp, instructions: instructions, onDismiss: {})
+        )
         let content = try XCTUnwrap(overlay.window?.contentView)
         content.layoutSubtreeIfNeeded()
 
@@ -287,13 +322,13 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         displays: (() -> [PermissionOverlayPlacement.Display])? = nil,
         isMouseButtonDown: @escaping () -> Bool = { false }
     ) throws -> (overlay: PermissionOverlayWindowController, window: NSWindow) {
-        let overlay = PermissionOverlayWindowController(
+        let overlay = TestLifetime.retain(PermissionOverlayWindowController(
             hostApp: hostApp,
             instructions: steps(grant: .notGranted, pane: pane),
             displays: displays ?? { [screen = display(screen)] in [screen] },
             isMouseButtonDown: isMouseButtonDown,
             onDismiss: {}
-        )
+        ))
         addTeardownBlock { @MainActor in overlay.close() }
         overlay.present(from: source, settingsFrame: settingsFrame, visibleFrame: screen)
         return (overlay, try XCTUnwrap(overlay.window))
