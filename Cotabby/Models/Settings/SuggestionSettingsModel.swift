@@ -302,13 +302,6 @@ final class SuggestionSettingsModel: ObservableObject {
     /// (onboarding, the lifetime accepted-word count, emoji history, the login-item flag) is left
     /// untouched, and so is menu bar icon visibility, whose key is not in that list.
     func resetToDefaults() {
-        // If deleting the keys below fails, a legacy key left behind must not be filed under whichever
-        // provider the reset address belongs to.
-        do {
-            try rememberLegacyAPIKeyOwner()
-        } catch {
-            CotabbyLogger.app.error("Failed to record the old endpoint API key's owner: \(error.localizedDescription)")
-        }
         let data = store.resetToDefaults(configuration: configuration)
 
         isGloballyEnabled = data.isGloballyEnabled
@@ -381,15 +374,7 @@ final class SuggestionSettingsModel: ObservableObject {
         pluggedInEngine = data.pluggedInEngine
         pluggedInModelFilename = data.pluggedInModelFilename
         pluggedInEndpointModelName = data.pluggedInEndpointModelName
-        do {
-            for provider in OpenAICompatibleProvider.allCases {
-                try endpointCredentialStore.deleteAPIKey(for: provider)
-            }
-            try endpointCredentialStore.deleteLegacyAPIKey()
-            endpointCredentialRevision &+= 1
-        } catch {
-            CotabbyLogger.app.error("Failed to clear endpoint API key during settings reset: \(error.localizedDescription)")
-        }
+        deleteEveryEndpointAPIKey()
         // Withdraw the approval in memory even if the Keychain write fails, so the reset never
         // leaves a server approved. The sentinel (not a delete) keeps the upgrade adoption one-shot.
         openAICompatibleOriginApproval = .nothingApproved
@@ -641,11 +626,7 @@ final class SuggestionSettingsModel: ObservableObject {
         baseURLString: String,
         provider: OpenAICompatibleProvider? = nil
     ) throws -> OpenAICompatibleEndpointConfiguration {
-        let configuration = try OpenAICompatibleEndpointConfiguration(
-            baseURLString: baseURLString,
-            modelName: openAICompatibleModelName,
-            apiMode: openAICompatibleAPIMode
-        )
+        let configuration = try endpointConfiguration(baseURLString: baseURLString)
         guard let origin = OpenAICompatibleEndpointOrigin(url: configuration.baseURL) else {
             throw OpenAICompatibleEndpointError.invalidBaseURL
         }
@@ -653,33 +634,59 @@ final class SuggestionSettingsModel: ObservableObject {
         let approval = OpenAICompatibleOriginApproval.approved(origin: origin.serialized, provider: resolvedProvider)
         try rememberLegacyAPIKeyOwner()
         try endpointCredentialStore.saveApprovedOriginRecord(approval.record)
+        // Another server or provider means another key goes out with the next request.
+        let changesCredential = openAICompatibleOriginApproval != approval || openAICompatibleProvider != resolvedProvider
         openAICompatibleOriginApproval = approval
         // Saved even when unchanged: the current value may only have been derived from the old address,
         // and a different derivation at the next launch would no longer match the approval.
         store.saveOpenAICompatibleProvider(resolvedProvider)
         if openAICompatibleProvider != resolvedProvider {
             openAICompatibleProvider = resolvedProvider
-            // A different provider means a different key goes out with the next request.
-            endpointCredentialRevision &+= 1
         }
+        if changesCredential { endpointCredentialRevision &+= 1 }
         setOpenAICompatibleBaseURL(baseURLString)
         return configuration
     }
 
-    /// Connect with the key field's content: approves the address, then saves the key the user typed
-    /// for its provider. `typedAPIKey` is nil when the user typed nothing, and the provider's own saved
-    /// key is used; "" removes it. Returns the configuration and the key to connect with, so the
-    /// caller never handles a key that belongs to another provider.
+    private func endpointConfiguration(baseURLString: String) throws -> OpenAICompatibleEndpointConfiguration {
+        try OpenAICompatibleEndpointConfiguration(
+            baseURLString: baseURLString,
+            modelName: openAICompatibleModelName,
+            apiMode: openAICompatibleAPIMode
+        )
+    }
+
+    /// Connect with the key field's content. `typedAPIKey` is nil when the user typed nothing, and the
+    /// key saved for this very server is used; "" removes it. Returns the configuration and the key to
+    /// connect with, so the caller never handles a key that belongs to another server.
+    ///
+    /// Everything about the key happens before the switch, so a Keychain that fails leaves the
+    /// previous endpoint in use. If the switch itself then fails, the key it replaced is put back: the
+    /// provider has one key, and it may be the one the previous endpoint is using.
     func connectOpenAICompatibleEndpoint(
         baseURLString: String,
         provider: OpenAICompatibleProvider,
         typedAPIKey: String?
     ) throws -> (configuration: OpenAICompatibleEndpointConfiguration, apiKey: String?) {
-        let configuration = try approveOpenAICompatibleEndpoint(baseURLString: baseURLString, provider: provider)
+        _ = try endpointConfiguration(baseURLString: baseURLString)
+        let owner = Self.apiKeyOwner(provider: provider, baseURLString: baseURLString)
+        let previousKey = try endpointCredentialStore.readAPIKey(for: provider)
+        var apiKey = previousKey?.key(for: owner.origin)
         if let typedAPIKey {
-            try saveOpenAICompatibleAPIKey(typedAPIKey, for: provider)
+            apiKey = try saveOpenAICompatibleAPIKey(typedAPIKey, for: owner)
         }
-        return (configuration, try openAICompatibleAPIKey())
+        do {
+            return (try approveOpenAICompatibleEndpoint(baseURLString: baseURLString, provider: provider), apiKey)
+        } catch {
+            if typedAPIKey != nil {
+                do {
+                    try replaceAPIKey(with: previousKey, for: provider)
+                } catch {
+                    CotabbyLogger.app.error("Failed to restore the endpoint API key: \(error.localizedDescription)")
+                }
+            }
+            throw error
+        }
     }
 
     /// Loads the approval record once at launch. The first launch of a build that knows about
@@ -701,11 +708,20 @@ final class SuggestionSettingsModel: ObservableObject {
                 )
             )
             if let record = restoration.recordToPersist {
-                try endpointCredentialStore.saveApprovedOriginRecord(record)
-                CotabbyLogger.app.info(
-                    "Recorded the endpoint server approval",
-                    metadata: ["adopted_configured_server": .stringConvertible(restoration.approval != .nothingApproved)]
-                )
+                do {
+                    // While there is no record, the configured address is still what the old key was
+                    // saved for. Once a record exists that can no longer be told, so this goes first.
+                    if storedRecord == nil { try rememberLegacyAPIKeyOwner() }
+                    try endpointCredentialStore.saveApprovedOriginRecord(record)
+                    CotabbyLogger.app.info(
+                        "Recorded the endpoint server approval",
+                        metadata: ["adopted_configured_server": .stringConvertible(restoration.approval != .nothingApproved)]
+                    )
+                } catch where storedRecord != nil {
+                    // The record that was read already proves the approval; only its format is old, and
+                    // the next launch rewrites it. An adoption has no such proof, so it fails closed.
+                    CotabbyLogger.app.error("Failed to update the endpoint approval record: \(error.localizedDescription)")
+                }
             }
             openAICompatibleOriginApproval = restoration.approval
             migrateLegacyEndpointAPIKey()
@@ -720,49 +736,107 @@ final class SuggestionSettingsModel: ObservableObject {
     /// a key for a provider that was only named in the defaults.
     func openAICompatibleAPIKey() throws -> String? {
         _ = try openAICompatibleApprovedConfiguration
-        return try endpointCredentialStore.readAPIKey(for: openAICompatibleProvider)
+        let origin = OpenAICompatibleOriginApprovalPolicy.origin(forBaseURL: openAICompatibleBaseURL)
+        return try endpointCredentialStore.readAPIKey(for: openAICompatibleProvider)?.key(for: origin)
     }
 
-    /// A provider's saved key, for the key field of a provider the user is looking at but has not
-    /// connected to yet.
-    func openAICompatibleAPIKey(for provider: OpenAICompatibleProvider) throws -> String? {
+    /// A provider's saved key with the server it belongs to, for the key field of an address the user
+    /// is looking at but has not connected to yet.
+    func savedOpenAICompatibleAPIKey(for provider: OpenAICompatibleProvider) throws -> OpenAICompatibleSavedAPIKey? {
         try endpointCredentialStore.readAPIKey(for: provider)
     }
 
-    func saveOpenAICompatibleAPIKey(_ apiKey: String?) throws {
-        try saveOpenAICompatibleAPIKey(apiKey, for: openAICompatibleProvider)
+    /// The server a key for this address belongs to.
+    static func apiKeyOwner(provider: OpenAICompatibleProvider, baseURLString: String) -> OpenAICompatibleAPIKeyOwner {
+        OpenAICompatibleAPIKeyOwner(
+            provider: provider,
+            origin: OpenAICompatibleOriginApprovalPolicy.origin(forBaseURL: baseURLString)
+        )
     }
 
-    func saveOpenAICompatibleAPIKey(_ apiKey: String?, for provider: OpenAICompatibleProvider) throws {
-        try endpointCredentialStore.saveAPIKey(apiKey, for: provider)
+    /// Saves a key for exactly the server in `owner`; nil or blank clears that server's key and leaves
+    /// a key saved for another one alone. Returns the key as saved.
+    @discardableResult
+    func saveOpenAICompatibleAPIKey(_ apiKey: String?, for owner: OpenAICompatibleAPIKeyOwner) throws -> String? {
+        let key = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !key.isEmpty else {
+            // The old key goes first: if either step fails the error is accurate, because the saved key
+            // is still there, and a success means nothing is left to bring it back at the next launch.
+            try retireLegacyAPIKey(ownedBy: owner)
+            if let origin = owner.origin, try endpointCredentialStore.readAPIKey(for: owner.provider)?.origin == origin {
+                try replaceAPIKey(with: nil, for: owner.provider)
+            }
+            return nil
+        }
+        guard let origin = owner.origin else { throw OpenAICompatibleEndpointError.invalidBaseURL }
+        try replaceAPIKey(with: OpenAICompatibleSavedAPIKey(origin: origin, key: key), for: owner.provider)
+        return key
+    }
+
+    /// The only place that writes a provider's key. It signals a credential change only when the
+    /// approved endpoint's own key is involved: the signal drops that connection's model list, health
+    /// and refusal pause, which another server's key has no bearing on.
+    private func replaceAPIKey(with newKey: OpenAICompatibleSavedAPIKey?, for provider: OpenAICompatibleProvider) throws {
+        let oldKey = try endpointCredentialStore.readAPIKey(for: provider)
+        guard oldKey != newKey else { return }
+        if let newKey {
+            try endpointCredentialStore.saveAPIKey(newKey, for: provider)
+        } else {
+            try endpointCredentialStore.deleteAPIKey(for: provider)
+        }
+        if case .approved(let origin, provider) = openAICompatibleOriginApproval,
+           oldKey?.key(for: origin) != newKey?.key(for: origin) {
+            endpointCredentialRevision &+= 1
+        }
+    }
+
+    /// Reset: one key that cannot be deleted must not keep the others.
+    private func deleteEveryEndpointAPIKey() {
+        for provider in OpenAICompatibleProvider.allCases {
+            do {
+                try endpointCredentialStore.deleteAPIKey(for: provider)
+            } catch {
+                CotabbyLogger.app.error(
+                    "Failed to delete an endpoint API key during settings reset: \(error.localizedDescription)",
+                    metadata: ["provider": .string(provider.rawValue)]
+                )
+            }
+        }
+        do {
+            try endpointCredentialStore.deleteLegacyAPIKey()
+        } catch {
+            CotabbyLogger.app.error("Failed to delete the old endpoint API key during settings reset: \(error.localizedDescription)")
+            do {
+                // The user asked for it to be gone, so if it cannot be deleted, give it no owner: no
+                // later launch may bring it back.
+                try endpointCredentialStore.saveLegacyAPIKeyOwnerRecord(OpenAICompatibleOriginApproval.nothingApproved.record)
+            } catch {
+                CotabbyLogger.app.error("Failed to disown the old endpoint API key: \(error.localizedDescription)")
+            }
+        }
         endpointCredentialRevision &+= 1
     }
 
-    /// Moves the single key saved before keys were per provider to the provider it was saved for, at
-    /// launch. A provider that already has its own key keeps it. Any Keychain failure leaves the
-    /// legacy key in place to retry next launch, still bound to its recorded owner.
+    /// Moves the single key saved before keys were per provider to the server it was saved for, at
+    /// launch. A key already saved for that server wins. Any Keychain failure leaves the legacy key in
+    /// place to retry next launch, still bound to its recorded owner.
     func migrateLegacyEndpointAPIKey() {
         do {
             guard let legacyKey = try endpointCredentialStore.readLegacyAPIKey() else {
                 try endpointCredentialStore.deleteLegacyAPIKey()
                 return
             }
-            guard case .approved(let ownerOrigin, let owner) = try legacyAPIKeyOwner() else { return }
-            if try endpointCredentialStore.readAPIKey(for: owner) == nil {
-                // A delayed retry can find the owner's provider now approved for another server (two
-                // Custom servers share one key). Moving the key would send it there without the user
-                // ever seeing it, so it waits until that is no longer the case.
-                if case .approved(let approvedOrigin, owner) = openAICompatibleOriginApproval,
-                   approvedOrigin != ownerOrigin {
-                    return
-                }
-                try endpointCredentialStore.saveAPIKey(legacyKey, for: owner)
+            guard case .approved(let origin, let provider) = try legacyAPIKeyOwner() else { return }
+            if let savedKey = try endpointCredentialStore.readAPIKey(for: provider) {
+                // Another Custom server's key holds the place; it must not be overwritten.
+                guard savedKey.origin == origin else { return }
+            } else {
+                try replaceAPIKey(with: OpenAICompatibleSavedAPIKey(origin: origin, key: legacyKey), for: provider)
             }
             try endpointCredentialStore.deleteLegacyAPIKey()
-            endpointCredentialRevision &+= 1
             CotabbyLogger.app.info(
                 "Moved the endpoint API key to its provider",
-                metadata: ["provider": .string(owner.rawValue)]
+                metadata: ["provider": .string(provider.rawValue)]
             )
         } catch {
             CotabbyLogger.app.error("Failed to migrate the endpoint API key: \(error.localizedDescription)")
@@ -771,19 +845,24 @@ final class SuggestionSettingsModel: ObservableObject {
 
     /// The server the legacy key was saved for, recorded in the Keychain the first time it is asked.
     /// That has to happen before anything changes the approval or the address, because afterwards
-    /// nothing says where the key belonged. The approved server comes first: it is the only one the
-    /// key was sent to, and the address in the defaults can be rewritten by another process.
+    /// nothing says where the key belonged.
+    ///
+    /// The approval record is read here rather than taken from memory, where "could not be read" looks
+    /// like "nothing approved": a read that fails throws, and no guess is recorded. The approved server
+    /// is the only one the key was sent to. With no record at all, this is the first launch that knows
+    /// about approvals, and the configured address is what the key was saved with. With a record that
+    /// approves nothing, the owner cannot be told, so the key is given none and is never used.
     private func legacyAPIKeyOwner() throws -> OpenAICompatibleOriginApproval {
         if let record = try endpointCredentialStore.readLegacyAPIKeyOwnerRecord() {
             return OpenAICompatibleOriginApproval(record: record)
         }
-        var owner = openAICompatibleOriginApproval
-        if owner == .nothingApproved {
-            owner = .approved(
-                // An address Cotabby refuses to call has no origin; the placeholder matches no server.
-                origin: OpenAICompatibleOriginApprovalPolicy.origin(forBaseURL: openAICompatibleBaseURL) ?? "unknown",
-                provider: .detect(baseURLString: openAICompatibleBaseURL)
-            )
+        let owner: OpenAICompatibleOriginApproval
+        if let record = try endpointCredentialStore.readApprovedOriginRecord() {
+            owner = OpenAICompatibleOriginApproval(record: record)
+        } else if let origin = OpenAICompatibleOriginApprovalPolicy.origin(forBaseURL: openAICompatibleBaseURL) {
+            owner = .approved(origin: origin, provider: .detect(baseURLString: openAICompatibleBaseURL))
+        } else {
+            owner = .nothingApproved
         }
         try endpointCredentialStore.saveLegacyAPIKeyOwnerRecord(owner.record)
         return owner
@@ -799,6 +878,14 @@ final class SuggestionSettingsModel: ObservableObject {
             CotabbyLogger.app.error("Could not read the old endpoint API key: \(error.localizedDescription)")
         }
         if mayExist { _ = try legacyAPIKeyOwner() }
+    }
+
+    /// Deletes a not yet migrated legacy key if it belongs to `owner`; one owned by another server stays.
+    private func retireLegacyAPIKey(ownedBy owner: OpenAICompatibleAPIKeyOwner) throws {
+        guard let origin = owner.origin,
+              try endpointCredentialStore.readLegacyAPIKey() != nil,
+              try legacyAPIKeyOwner() == .approved(origin: origin, provider: owner.provider) else { return }
+        try endpointCredentialStore.deleteLegacyAPIKey()
     }
 
     func setAppleLanguageFallbackEnabled(_ enabled: Bool) {

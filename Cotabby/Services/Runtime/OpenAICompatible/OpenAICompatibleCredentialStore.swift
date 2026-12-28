@@ -1,7 +1,8 @@
 import Foundation
 import Security
 
-/// Stores the optional endpoint bearer tokens (one per provider), and the server the user approved,
+/// Stores the optional endpoint bearer tokens (one per provider,
+/// each with the server it was saved for), and the server the user approved,
 /// in the Keychain.
 ///
 /// The settings model owns this service for the app lifetime. The service name includes the bundle
@@ -25,17 +26,13 @@ final class KeychainOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
     // invalid isolated deinitializer when this class is retained through the credential protocol.
     deinit {}
 
-    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> String? {
+    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> OpenAICompatibleSavedAPIKey? {
         try readString(account: Self.apiKeyAccount(for: provider), subject: .apiKey)
+            .flatMap(OpenAICompatibleSavedAPIKey.init(record:))
     }
 
-    func saveAPIKey(_ apiKey: String?, for provider: OpenAICompatibleProvider) throws {
-        let normalized = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !normalized.isEmpty else {
-            try deleteAPIKey(for: provider)
-            return
-        }
-        try saveString(normalized, account: Self.apiKeyAccount(for: provider), subject: .apiKey)
+    func saveAPIKey(_ apiKey: OpenAICompatibleSavedAPIKey, for provider: OpenAICompatibleProvider) throws {
+        try saveString(apiKey.record, account: Self.apiKeyAccount(for: provider), subject: .apiKey)
     }
 
     func deleteAPIKey(for provider: OpenAICompatibleProvider) throws {

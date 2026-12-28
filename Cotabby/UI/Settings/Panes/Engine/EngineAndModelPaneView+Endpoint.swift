@@ -80,7 +80,7 @@ extension EngineAndModelPaneView {
             if let warning = endpointPrivacyWarning {
                 SettingsCalloutView(callout: SettingsPaneCallout(tone: .warning, message: warning))
             }
-            if let endpointCredentialError {
+            if let endpointCredentialError = endpointAPIKeyDrafts.error(for: endpointFieldOwner) {
                 SettingsCalloutView(
                     callout: SettingsPaneCallout(tone: .warning, message: endpointCredentialError)
                 )

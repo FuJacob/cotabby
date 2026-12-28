@@ -124,7 +124,7 @@ individually published UI-facing source of app behavior. Its
 the same values by product domain without replacing the existing API. The immutable snapshot used by
 the pipeline is derived from those domains. [SuggestionSettingsStore.swift](Cotabby/Support/Settings/SuggestionSettingsStore.swift)
 keeps the established flat UserDefaults keys stable; endpoint credentials live in Keychain, one API
-key per `OpenAICompatibleProvider` (the provider changes only with the address, on Connect).
+key per `OpenAICompatibleProvider`, bound to its server (both change only on Connect).
 
 ## Suggestion State Machine
 
@@ -254,6 +254,10 @@ FocusTracker uses timer polling as the authoritative source because AX notificat
 across AppKit, browsers, Electron, and custom editors. Activity resets the cadence; idle unchanged
 state backs it off. Input and acceptance paths may request an explicit fresh capture, but do not trust
 event payloads as complete field state.
+
+[ExternalApplicationMonitor.swift](Cotabby/Services/Focus/ExternalApplicationMonitor.swift) separately
+remembers the last frontmost app other than Cotabby, from `NSWorkspace` activation notifications, for
+per-app controls in Cotabby's own UI. It never decides where suggestions run.
 
 FocusSnapshotResolver finds a usable editable candidate, blocks secure/unsupported surfaces (and
 Mail's compose header rows, [MailHeaderFieldDetector.swift](Cotabby/Support/Accessibility/MailHeaderFieldDetector.swift):
@@ -506,20 +510,24 @@ Pressing Connect records the server's origin (scheme, host, port) and its provid
 Keychain service as the API keys. Generation, Ollama warmup, and model discovery read
 `SuggestionSettingsModel.openAICompatibleApprovedConfiguration`, which refuses any other origin or
 provider before an API key is even read; Settings then asks the user to confirm the server.
-Typing in the Server URL field only edits a draft, and the key field follows it: it shows and sends
-only the key of the provider that address belongs to (`OpenAICompatibleAPIKeyDrafts`).
+Each provider has one saved API key, stored as one value with the origin it was saved for
+(`OpenAICompatibleSavedAPIKey`); for any other origin it counts as absent, so two Custom servers never
+share a key. Typing in the Server URL field only edits a draft, and the key field follows it: it shows
+and sends only the key saved or typed for that server (`OpenAICompatibleAPIKeyDrafts`).
 
 Upgrades (`OpenAICompatibleOriginApprovalPolicy`):
 
 - No approval record: an existing endpoint user adopts the server already configured, once, with the
   provider its address belongs to.
 - A record holding only an origin (written before providers existed): the provider is derived from
-  that recorded origin, never from UserDefaults, and the record is rewritten. If the provider in the
-  defaults disagrees, nothing is sent until the user presses Connect.
-- The single API key saved before keys were per provider moves to the provider of the server it was
-  saved for. That owner is recorded in the Keychain first and kept until the old item is gone, so a
-  retry after a failure cannot file the key under a provider connected to in between. If the owner's
-  provider is by then approved for a different server, the old key stays where it is, unsent.
+  that recorded origin, never from UserDefaults, and the record is rewritten (a failed rewrite is
+  retried next launch). If the provider in the defaults disagrees, nothing is sent until the user
+  presses Connect.
+- The single API key saved before keys were per provider moves to the server it was saved for: the
+  approved one, or the configured one when no approval record exists yet. That owner is recorded in
+  the Keychain first and kept until the old item is gone, so a retry after a failure cannot file the
+  key under a server connected to in between. An owner that cannot be read is never guessed, and one
+  that cannot be told leaves the key unused.
 
 Typing history (Settings → Context → Typing History) is the one store of the user's writing that
 outlives its field. Both of its switches are off by default. When recording is on,

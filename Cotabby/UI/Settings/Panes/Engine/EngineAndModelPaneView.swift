@@ -21,7 +21,6 @@ struct EngineAndModelPaneView: View {
     /// Cotabby sends text; only Connect commits this draft (see `connectEndpoint()`).
     @State var endpointBaseURLDraft: String?
     @State var endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
-    @State var endpointCredentialError: String?
     /// The LM Studio models directory if it exists, probed once in `onAppear` so the filesystem
     /// `fileExists` check never runs on the SwiftUI render path. Nil disables the LM Studio toggle.
     @State var lmStudioModelsURL: URL?
