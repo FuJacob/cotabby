@@ -74,6 +74,7 @@ nonisolated enum AppSurfaceClassifier {
         "com.apple.mobilesms",
         "ru.keepcoder.telegram",
         "net.whatsapp.whatsapp",
-        "org.whispersystems.signal-desktop"
+        "org.whispersystems.signal-desktop",
+        "com.automattic.beeper.desktop"
     ]
 }

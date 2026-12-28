@@ -129,6 +129,12 @@ nonisolated struct OpenAICompatibleEndpointConfiguration: Equatable, Sendable {
         case .loopback:
             return nil
         case .localNetwork:
+            // Plain HTTP is only allowed on the LAN, so this is the one place a bearer token can
+            // travel in cleartext. Say so before the user presses Connect, which is their approval.
+            if baseURL.scheme == "http" {
+                return "Cotabby will send typed text, any enabled context, and your API key, if you " +
+                    "entered one, to this server on your local network without encryption."
+            }
             return "Cotabby will send typed text and any enabled context to this server on your local network."
         case .publicInternet:
             return "This server is outside your Mac. Typed text and any enabled context will leave your device."
@@ -163,13 +169,36 @@ nonisolated struct OpenAICompatibleEndpointConfiguration: Equatable, Sendable {
             return .publicInternet
         }
 
+        if let bytes = ipv6Bytes(host) {
+            if bytes == ipv6LoopbackBytes { return .loopback }
+            // fc00::/7 (unique local) and fe80::/10 (link local). Matching the parsed address rather
+            // than the text keeps DNS names such as `fdic.gov` or `fe80.example.com` public.
+            if (bytes[0] & 0xFE) == 0xFC || (bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80) {
+                return .localNetwork
+            }
+            return .publicInternet
+        }
+
         // A single-label DNS name is not proof of LAN scope: DNS may resolve it publicly.
-        if host.hasSuffix(".local") || host.hasPrefix("fc") || host.hasPrefix("fd")
-            || (host.hasPrefix("fe") && (host.dropFirst(2).first.map { "89ab".contains($0) } ?? false)) {
+        if host.hasSuffix(".local") {
             return .localNetwork
         }
 
         return .publicInternet
+    }
+
+    private static let ipv6LoopbackBytes: [UInt8] = Array(repeating: 0, count: 15) + [1]
+
+    /// The 16 address bytes when `host` is an IPv6 literal, nil for DNS names and IPv4. A zone
+    /// suffix (`fe80::1%en0`) names an interface, not part of the address, so it is dropped first.
+    private static func ipv6Bytes(_ host: String) -> [UInt8]? {
+        guard host.contains(":") else { return nil }
+        let address = host.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)
+            .first.map(String.init) ?? host
+        var storage = in6_addr()
+        let parsed = address.withCString { inet_pton(AF_INET6, $0, &storage) }
+        guard parsed == 1 else { return nil }
+        return withUnsafeBytes(of: storage) { Array($0) }
     }
 
     private static func ipv4Octets(_ host: String) -> [Int]? {
@@ -185,6 +214,9 @@ nonisolated enum OpenAICompatibleEndpointError: LocalizedError, Equatable {
     case invalidBaseURL
     case insecurePublicHTTP
     case emptyModelName
+    /// The configured server is not the one the user approved with Connect. The payload is the
+    /// configured base URL, shown so the user can recognize (or reject) the server before approving.
+    case unapprovedServer(String)
 
     var errorDescription: String? {
         switch self {
@@ -194,6 +226,8 @@ nonisolated enum OpenAICompatibleEndpointError: LocalizedError, Equatable {
             return "Public endpoints must use HTTPS. HTTP is limited to this Mac or the local network."
         case .emptyModelName:
             return "Choose or enter a model before generating suggestions."
+        case .unapprovedServer(let baseURL):
+            return "Press Connect to confirm \(baseURL) before Cotabby sends it any text."
         }
     }
 }
@@ -220,22 +254,83 @@ enum OpenAICompatibleConnectionState: Equatable {
     }
 }
 
+/// The server an API key belongs to: a provider and the origin of an address.
+///
+/// The provider alone is not enough. Every server without a profile is Custom, so two unrelated
+/// servers would share a key. Built on demand from an address and compared; owned by nothing.
+nonisolated struct OpenAICompatibleAPIKeyOwner: Hashable, Sendable {
+    let provider: OpenAICompatibleProvider
+    /// A serialized `OpenAICompatibleEndpointOrigin`, or nil while the address is not one Cotabby would
+    /// call. No key belongs to a nil origin.
+    let origin: String?
+}
+
+/// An API key together with the origin it was saved for. The two are stored as one value, so a
+/// failed or interrupted write can never leave a key beside another server's origin.
+nonisolated struct OpenAICompatibleSavedAPIKey: Equatable, Sendable {
+    let origin: String
+    let key: String
+
+    init(origin: String, key: String) {
+        self.origin = origin
+        self.key = key
+    }
+
+    /// Reads `<origin> <key>`. Anything else names no server, so it is nobody's key.
+    init?(record: String) {
+        let parts = record.split(separator: " ", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        self.init(origin: parts[0], key: parts[1])
+    }
+
+    var record: String { "\(origin) \(key)" }
+
+    /// The key, only for the server it was saved for.
+    func key(for origin: String?) -> String? {
+        origin == self.origin ? key : nil
+    }
+}
+
 /// Narrow credential boundary so production uses Keychain while tests use an in-memory fake.
+///
+/// Each provider has one saved key, bound to the origin it was saved for, so switching from one
+/// service or server to another can never send the first one's key to the second. The single pre-provider key ("legacy") is read only to migrate
+/// it once to the provider the saved address belonged to.
+///
+/// The approved-server record lives here too, beside the keys, rather than in UserDefaults: any
+/// process running as the same user can rewrite the defaults, so a record there could not tell
+/// Cotabby which server the user actually approved.
 @MainActor
 protocol OpenAICompatibleCredentialStoring: AnyObject {
-    func readAPIKey() throws -> String?
-    func saveAPIKey(_ apiKey: String?) throws
-    func deleteAPIKey() throws
+    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> OpenAICompatibleSavedAPIKey?
+    func saveAPIKey(_ apiKey: OpenAICompatibleSavedAPIKey, for provider: OpenAICompatibleProvider) throws
+    func deleteAPIKey(for provider: OpenAICompatibleProvider) throws
+    /// The one key saved before keys were per provider, or nil once migrated (or never saved).
+    func readLegacyAPIKey() throws -> String?
+    /// Also forgets the legacy key's owner record, which means nothing without the key.
+    func deleteLegacyAPIKey() throws
+    /// Which server the legacy key was saved for, in `OpenAICompatibleOriginApproval.record` form, or
+    /// nil when not recorded. Kept until the legacy key is gone so a retried migration still knows.
+    func readLegacyAPIKeyOwnerRecord() throws -> String?
+    func saveLegacyAPIKeyOwnerRecord(_ record: String) throws
+    /// The `OpenAICompatibleOriginApproval.record` last saved, or nil when no record exists yet.
+    func readApprovedOriginRecord() throws -> String?
+    func saveApprovedOriginRecord(_ record: String) throws
 }
 
 /// Process-local credential store used by isolated settings tests and previews.
 /// The app composition root explicitly injects the Keychain implementation.
 @MainActor
 final class InMemoryOpenAICompatibleCredentialStore: OpenAICompatibleCredentialStoring {
-    private var apiKey: String?
+    private var apiKeys: [OpenAICompatibleProvider: OpenAICompatibleSavedAPIKey] = [:]
+    private var legacyAPIKey: String?
+    private var legacyAPIKeyOwnerRecord: String?
+    private var approvedOriginRecord: String?
 
-    init(apiKey: String? = nil) {
-        self.apiKey = apiKey
+    /// `legacyAPIKey` stands for a key saved by a build that predates per-provider keys.
+    init(legacyAPIKey: String? = nil, approvedOriginRecord: String? = nil) {
+        self.legacyAPIKey = legacyAPIKey
+        self.approvedOriginRecord = approvedOriginRecord
     }
 
     // Xcode 26.0–26.3 can generate an invalid isolated deinitializer for a class stored behind a
@@ -243,14 +338,79 @@ final class InMemoryOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
     // Swift runtime bug; this can be removed once CI no longer supports those toolchains.
     deinit {}
 
-    func readAPIKey() throws -> String? { apiKey }
-
-    func saveAPIKey(_ apiKey: String?) throws {
-        let value = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.apiKey = value?.isEmpty == false ? value : nil
+    func readAPIKey(for provider: OpenAICompatibleProvider) throws -> OpenAICompatibleSavedAPIKey? {
+        apiKeys[provider]
     }
 
-    func deleteAPIKey() throws {
-        apiKey = nil
+    func saveAPIKey(_ apiKey: OpenAICompatibleSavedAPIKey, for provider: OpenAICompatibleProvider) throws {
+        apiKeys[provider] = apiKey
+    }
+
+    func deleteAPIKey(for provider: OpenAICompatibleProvider) throws {
+        apiKeys[provider] = nil
+    }
+
+    func readLegacyAPIKey() throws -> String? { legacyAPIKey }
+
+    func deleteLegacyAPIKey() throws {
+        legacyAPIKey = nil
+        legacyAPIKeyOwnerRecord = nil
+    }
+
+    func readLegacyAPIKeyOwnerRecord() throws -> String? { legacyAPIKeyOwnerRecord }
+
+    func saveLegacyAPIKeyOwnerRecord(_ record: String) throws {
+        legacyAPIKeyOwnerRecord = record
+    }
+
+    func readApprovedOriginRecord() throws -> String? { approvedOriginRecord }
+
+    func saveApprovedOriginRecord(_ record: String) throws {
+        approvedOriginRecord = record
+    }
+}
+
+/// Why the endpoint is not producing suggestions, as the user should hear it.
+nonisolated struct OpenAICompatibleEndpointFailure: Equatable, Sendable {
+    nonisolated enum Kind: Equatable, Sendable {
+        /// The server answered and refused the request (a 4xx other than a timeout or rate limit).
+        case rejected
+        /// The server could not be reached, timed out, rate-limited, or failed on its side.
+        case unavailable
+        /// The test request, or several real ones in a row, succeeded but the model wrote nothing
+        /// visible, which almost always means it spent the whole token budget reasoning.
+        case noVisibleText
+        /// Cotabby stopped sending after the same refusal repeated (`OpenAICompatibleFailureStreak`).
+        case paused
+    }
+
+    let kind: Kind
+    let message: String
+}
+
+/// Whether the endpoint actually produces suggestions, as opposed to whether it lists models.
+///
+/// `OpenAICompatibleConnectionState` only says `GET /models` worked, which was the root of #983:
+/// Settings read "Connected · 12 models" while every suggestion request failed. Health is fed by
+/// real generations and by the test request Connect sends, so the status users see is the one that
+/// matters. Owned by `OpenAICompatibleConnectionModel`, which publishes it to Settings and Home.
+nonisolated enum OpenAICompatibleEndpointHealth: Equatable, Sendable {
+    case unknown
+    case testing
+    case working(model: String, latencyMilliseconds: Int)
+    case failing(OpenAICompatibleEndpointFailure)
+
+    var summary: String? {
+        switch self {
+        case .unknown: return nil
+        case .testing: return "Testing…"
+        case .working(let model, let latency): return "Working · \(model) · \(latency) ms"
+        case .failing(let failure): return failure.message
+        }
+    }
+
+    var failure: OpenAICompatibleEndpointFailure? {
+        guard case .failing(let failure) = self else { return nil }
+        return failure
     }
 }
