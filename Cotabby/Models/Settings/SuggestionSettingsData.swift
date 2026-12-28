@@ -24,6 +24,9 @@ struct SuggestionEngineSettings: Equatable {
     var openAICompatibleBaseURL: String
     var openAICompatibleModelName: String
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode
+    /// Validated extra request JSON per provider raw value (#820). Per provider so a field one
+    /// service needs (DeepSeek's `thinking`) is never sent to another.
+    var endpointExtraParametersByProvider: [String: String]
     var isPowerBasedModelSwitchingEnabled: Bool
     var batteryEngine: SuggestionEngineKind
     var batteryModelFilename: String
@@ -172,6 +175,9 @@ extension SuggestionSettingsData {
     var openAICompatibleModelName: String { engine.openAICompatibleModelName }
 
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode { engine.openAICompatibleAPIMode }
+    var endpointExtraParametersByProvider: [String: String] {
+        engine.endpointExtraParametersByProvider
+    }
 
     var isPowerBasedModelSwitchingEnabled: Bool { engine.isPowerBasedModelSwitchingEnabled }
 

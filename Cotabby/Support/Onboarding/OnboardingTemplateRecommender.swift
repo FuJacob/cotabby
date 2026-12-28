@@ -22,16 +22,18 @@ enum OnboardingTemplateRecommender {
     /// Resolves the model and behavior flags for a template under an explicitly chosen engine.
     ///
     /// The user picks the engine at the top of the onboarding step, independently of the tier, so a
-    /// tier only contributes its behavior flags. Apple Intelligence downloads nothing; Open Source
-    /// maps each tier to its local GGUF.
+    /// tier only contributes its behavior flags. Only Open Source maps a tier to a local GGUF:
+    /// Apple Intelligence uses the system model and "Server or API" uses whatever the connected
+    /// server serves, so neither downloads anything. Gating on Open Source (rather than "not Apple")
+    /// matters: picking a tier for a server must never start a multi-gigabyte download.
     static func resolvePlan(
         for template: OnboardingTemplate,
         engine: SuggestionEngineKind
     ) -> ResolvedTemplatePlan {
         let model: DownloadableRuntimeModel? =
-            engine == .appleIntelligence
-            ? nil
-            : downloadableModel(filename: template.openSourceModelFilename)
+            engine == .llamaOpenSource
+            ? downloadableModel(filename: template.openSourceModelFilename)
+            : nil
 
         return ResolvedTemplatePlan(
             engine: engine,
@@ -79,19 +81,24 @@ enum OnboardingTemplateRecommender {
 
     /// Whether the template step's primary button is enabled. With no tier chosen (`selectedPlan`
     /// is nil) it always is: the button reads "Set up later" and applies the neutral Custom path.
-    /// With a tier chosen, engines that download nothing are immediately ready, while Open Source
-    /// waits until that tier's model download is at least underway (it finishes in the background),
-    /// so the user cannot reach the end of onboarding with no model on the way.
+    /// With a tier chosen, Apple Intelligence is immediately ready; Open Source waits until that
+    /// tier's model download is at least underway (it finishes in the background); and "Server or
+    /// API" waits until a provider is connected with a model chosen (`endpointIsReady`, from
+    /// `OnboardingEndpointSetupRules.isEndpointReady`). Either way the user cannot reach the end of
+    /// onboarding with an engine that has nothing to generate with.
     static func canContinueFromTemplateStep(
         selectedPlan: ResolvedTemplatePlan?,
-        modelDownloadState: ModelDownloadState?
+        modelDownloadState: ModelDownloadState?,
+        endpointIsReady: Bool
     ) -> Bool {
         guard let selectedPlan else {
             return true
         }
         switch selectedPlan.engine {
-        case .appleIntelligence, .openAICompatible:
+        case .appleIntelligence:
             return true
+        case .openAICompatible:
+            return endpointIsReady
         case .llamaOpenSource:
             guard let modelDownloadState else {
                 return false
@@ -100,11 +107,22 @@ enum OnboardingTemplateRecommender {
         }
     }
 
+    /// Why the template step's Continue is disabled, shown under the button. Only reachable with a
+    /// tier chosen whose engine is not ready yet, so the copy names the one thing left to do.
+    static func templateStepBlockedHint(engine: SuggestionEngineKind) -> String {
+        switch engine {
+        case .openAICompatible:
+            return "Connect a provider to continue."
+        case .appleIntelligence, .llamaOpenSource:
+            return "Hang on while your model starts downloading."
+        }
+    }
+
     /// Whether a template should be recommended, disabled, or warned about under the chosen engine.
     ///
-    /// Apple Intelligence has no per-tier download, so every tier is available there. The hardware
-    /// disable/warn rules only apply to the Open Source engine, where each tier is a local model of
-    /// a specific size.
+    /// Apple Intelligence and "Server or API" have no per-tier download, so every tier is available
+    /// there. The hardware disable/warn rules only apply to the Open Source engine, where each tier
+    /// is a local model of a specific size.
     static func availability(
         for template: OnboardingTemplate,
         hardware: HardwareCapability,
@@ -142,14 +160,15 @@ enum OnboardingTemplateRecommender {
     }
 
     /// The single tier to highlight as the safe default under the chosen engine. Apple Intelligence
-    /// has no size cost, so Everyday is the obvious balance; on Open Source we keep low-memory Macs
-    /// on Quick and everyone else on Everyday. Powerful is never the default — it is an opt-in for
-    /// users who deliberately want the big model.
+    /// and "Server or API" have no local size cost (the model runs in the OS or on the server), so
+    /// Everyday is the obvious balance; on Open Source we keep low-memory Macs on Quick and everyone
+    /// else on Everyday. Powerful is never the default — it is an opt-in for users who deliberately
+    /// want the big model.
     static func recommendedTemplate(
         hardware: HardwareCapability,
         engine: SuggestionEngineKind
     ) -> OnboardingTemplate {
-        if engine == .appleIntelligence {
+        if engine != .llamaOpenSource {
             return .everyday
         }
         if hardware.physicalMemoryGigabytes < everydayWarnBelowGigabytes {

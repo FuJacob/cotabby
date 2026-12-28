@@ -67,10 +67,14 @@ nonisolated struct OpenAICompatibleRequestDialect: Hashable, Sendable {
     /// The request to retry with after `rejection`, or nil when the rejection is not about a field
     /// this dialect controls (a bad key, an unknown model, an overloaded server) or the field was
     /// already adjusted. A nil answer means "show the error", never "retry the same request".
-    func adjusted(after rejection: OpenAICompatibleServerError) -> Self? {
+    ///
+    /// `userFields` are the fields the user's extra parameters set. They are merged over whatever this
+    /// dialect writes, so dropping Cotabby's own copy would send the refused value again.
+    func adjusted(after rejection: OpenAICompatibleServerError, userFields: [String] = []) -> Self? {
         guard Self.rejectionStatusCodes.contains(rejection.statusCode),
               Self.looksLikeFieldRejection(rejection),
               let field = Self.rejectedField(in: rejection, sentBy: self),
+              !userFields.contains(field),
               !(field == tokenLimitField.rawValue && Self.blamesValue(rejection)) else {
             return nil
         }
