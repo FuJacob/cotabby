@@ -297,6 +297,80 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         XCTAssertEqual(layout.panelFrame.height, 29)
     }
 
+    // MARK: - Keeping clear of an input method's candidate list
+
+    /// Nothing in the card's spot leaves the card alone: no windows, a list on another display, an
+    /// input method's status bar at the screen's edge, or a list that opened above the line.
+    func test_panelFrameClearOf_staysPutUnlessAWindowIsInItsSpot() {
+        let layout = makeLayout()
+        let elsewhere = [
+            CGRect(x: -900, y: 440, width: 400, height: 60),
+            CGRect(x: 1200, y: 0, width: 240, height: 40),
+            CGRect(x: 718, y: 520, width: 400, height: 60)
+        ]
+
+        XCTAssertEqual(layout.panelFrame(clearOf: []), layout.panelFrame)
+        XCTAssertEqual(layout.panelFrame(clearOf: elsewhere), layout.panelFrame)
+    }
+
+    /// The reported bug: the list opens under the line, where the card is. The card goes above the
+    /// line (caret top 518, 1pt gap) and keeps its size and x.
+    func test_panelFrameClearOf_goesAboveTheLineWhenTheListOpensUnderIt() {
+        let layout = makeLayout()
+        let list = CGRect(x: 718, y: 434, width: 400, height: 60)
+
+        XCTAssertTrue(layout.panelFrame.intersects(list), "the case under test")
+        XCTAssertEqual(
+            layout.panelFrame(clearOf: [list]),
+            CGRect(x: layout.panelFrame.minX, y: 519, width: layout.panelFrame.width, height: 29)
+        )
+    }
+
+    /// On the screen's top line there is no room above, so the card goes under the list. A display
+    /// above the primary has its own top edge.
+    func test_panelFrameClearOf_goesUnderTheListAtTheTopOfTheScreen() {
+        for screenBottom in [CGFloat(0), 900] {
+            let layout = makeLayout(
+                caret: CGRect(x: 720, y: screenBottom + 870, width: 2, height: 18), inputFrame: nil,
+                visibleFrame: CGRect(x: 0, y: screenBottom, width: 1440, height: 900)
+            )
+            let list = CGRect(x: 718, y: screenBottom + 804, width: 400, height: 60)
+
+            XCTAssertEqual(layout.panelFrame(clearOf: [list]).maxY, screenBottom + 803)
+        }
+    }
+
+    /// At the screen's bottom the list opens above the line and the card is clamped up over it. Above
+    /// the line is taken and below is off screen, so the card goes over the list.
+    func test_panelFrameClearOf_goesOverAListThatOpenedAboveTheLine() {
+        let layout = makeLayout(caret: CGRect(x: 720, y: 20, width: 2, height: 18))
+        let list = CGRect(x: 718, y: 39, width: 400, height: 60)
+
+        XCTAssertEqual(layout.panelFrame.minY, 12)
+        XCTAssertTrue(layout.panelFrame.intersects(list), "the case under test")
+        XCTAssertEqual(layout.panelFrame(clearOf: [list]).minY, 100)
+    }
+
+    /// A card placed under the field, because the caret's line is only a guess, never moves back
+    /// over the field's text.
+    func test_panelFrameClearOf_keepsOutsideAFieldWhoseLineIsAGuess() {
+        let field = CGRect(x: 400, y: 400, width: 640, height: 200)
+        let layout = makeLayout(
+            caret: CGRect(x: 720, y: 584, width: 2, height: 16), inputFrame: field,
+            caretQuality: .layoutEstimated, isCaretLineVerticallyUncalibrated: true, reason: .caretLayoutEstimated
+        )
+
+        XCTAssertEqual(layout.panelFrame(clearOf: [CGRect(x: 700, y: 340, width: 400, height: 50)]).minY, 601)
+    }
+
+    /// Some input methods cover the screen with a transparent window. Nowhere is clear of it, so the
+    /// card stays where it would have been.
+    func test_panelFrameClearOf_staysPutWhenNothingFits() {
+        let layout = makeLayout()
+
+        XCTAssertEqual(layout.panelFrame(clearOf: [screen]), layout.panelFrame)
+    }
+
     // MARK: - Card sizing
 
     func test_make_acceptanceHintAddsExactlyTheKeycapReservation() {

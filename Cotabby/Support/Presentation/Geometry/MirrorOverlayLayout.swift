@@ -40,6 +40,12 @@ struct MirrorOverlayLayout: Equatable {
     let isBold: Bool
     let isItalic: Bool
 
+    /// What the card sits beneath: the caret's line, or the whole field when that line cannot be
+    /// trusted. Kept, with the screen, so `panelFrame(clearOf:)` can move the card later without
+    /// covering the text it was placed against.
+    private let anchorFrame: CGRect
+    private let visibleFrame: CGRect
+
     private enum Metrics {
         /// Fixed font size for the suggestion in the card. Sized for legibility at typical viewing
         /// distance, not to match the host editor (mirror is explicitly a preview, not a forgery).
@@ -160,8 +166,43 @@ struct MirrorOverlayLayout: Equatable {
             highlightedPrefix: highlightedPrefix,
             isRightToLeft: geometry.isRightToLeft,
             isBold: isBold,
-            isItalic: isItalic
+            isItalic: isItalic,
+            anchorFrame: fieldToStayOutsideOf ?? anchorRect(for: geometry),
+            visibleFrame: visibleFrame
         )
+    }
+
+    /// Where the card goes while an input method has windows on screen (AppKit coordinates).
+    ///
+    /// An input method opens its candidate list right under the line being composed, which is this
+    /// card's own spot, and above the line when the screen ends below it. Most native fields never
+    /// show both, because the card is held back while text is marked (`HostMarkedTextPolicy`). Word
+    /// and Electron apps such as Feishu publish no marked range, so there the card has to give way.
+    ///
+    /// It moves only when a window is really in its spot, so a card nothing covers stays exactly
+    /// where `make` put it. The other side of the anchor comes first, as the nearest free place that
+    /// still reads as belonging to the line; next to the list itself comes after that, for a caret
+    /// at the top of the screen or a list that opened above. If nothing fits, the card stays put:
+    /// partly covered is what it would have been anyway, and off screen is worse.
+    func panelFrame(clearOf inputMethodWindows: [CGRect]) -> CGRect {
+        guard inputMethodWindows.contains(where: panelFrame.intersects) else { return panelFrame }
+
+        // Whole points, rounded away from what each spot must clear, like the `.integral` frame.
+        let aboveAnchor = (anchorFrame.maxY + Metrics.anchorGap).rounded(.up)
+        let belowWindows = inputMethodWindows.map { ($0.minY - Metrics.anchorGap - panelFrame.height).rounded(.down) }
+        let aboveWindows = inputMethodWindows.map { ($0.maxY + Metrics.anchorGap).rounded(.up) }
+
+        return ([aboveAnchor] + belowWindows + aboveWindows)
+            .map { CGRect(x: panelFrame.minX, y: $0, width: panelFrame.width, height: panelFrame.height) }
+            .first { spot in
+                // Compared by height alone: the anchor may be a caret two points wide, but the text
+                // to keep clear of runs along its whole line.
+                let clearsAnchor = spot.minY >= anchorFrame.maxY || spot.maxY <= anchorFrame.minY
+                return clearsAnchor
+                    && spot.minY >= visibleFrame.minY + Metrics.screenMargin
+                    && spot.maxY <= visibleFrame.maxY - Metrics.screenMargin
+                    && !inputMethodWindows.contains(where: spot.intersects)
+            } ?? panelFrame
     }
 
     /// The Y coordinate the card sits *under*. In AppKit's bottom-up coordinate system this is the
