@@ -294,6 +294,13 @@ character, child static-text runs, and field-frame estimation. Geometry is label
 estimated, or layoutEstimated; presentation uses that quality rather than pretending every rectangle
 is equally trustworthy.
 
+Chromium rounds every text box outwards, so a caret read from one edge is up to a point off. When
+every display is 2x, the resolver asks for the second edge, only of elements that advertise
+`ChromeAXNodeId`, and
+[ChromiumCaretRounding.swift](Cotabby/Support/Presentation/Geometry/ChromiumCaretRounding.swift)
+takes the x between the two. It changes nothing but x, by under a point, and declines at wraps, beside
+text of another size or direction, and whenever a box is missing.
+
 AX is synchronous cross-process IPC on MainActor. Deep walks are gated, cached, bounded, and
 throttled. Calendar has a narrow capture guard because enumerating its transient editor can dismiss
 the editor. Async consumers carry focus/content signatures instead of relying on AX element identity
@@ -490,7 +497,8 @@ produces an explicit unavailable state without disabling text-only autocomplete.
 artifacts exist only under the explicit debug launch mode.
 
 Local engines refresh context three seconds after the previous capture finishes, while generation
-continues using the last ready excerpt. Every refresh rechecks focus, permissions and eligibility;
+continues using the last ready excerpt. VisualContextRefreshPacing stops the refresh once the field has
+gone a minute without an edit, resumes it on the next one, and spaces failing captures out. Every refresh rechecks focus, permissions and eligibility;
 unchanged pixels reuse OCR and unchanged excerpts do not trigger generation. The focused field's own
 pixels and OCR lines do not count, so typing alone keeps the excerpt and the llama prompt head
 unchanged, and VisualContextExcerptStability keeps the excerpt in use when a refresh differs only by

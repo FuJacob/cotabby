@@ -381,7 +381,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// leaves most of the text in place between two observations; sending or switching replaces it.
     ///
     /// A long document is different: focus capture cuts the text before the caret to its window
-    /// (`FocusedInputSnapshot.textWindowUTF16`), whose start slides with every keystroke, and a
+    /// (`FocusedInputSnapshot.textWindowUTF16`), whose start moves as the user types, and a
     /// caret jump shows another part of the same document, so comparing the two ends says nothing.
     /// There, only a new window title together with nothing of the old window left in the new one
     /// marks another document (a different note or file shown in the same view).
@@ -464,8 +464,9 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         return (prefix + suffix) * 2 >= oldCount
     }
 
-    /// Whether `new` still contains a piece from inside `old`. Typing in a long document slides the
-    /// capture window a few characters at a time, so pieces from the middle of the old window are
+    /// Whether `new` still contains a piece from inside `old`. Typing in a long document moves the
+    /// capture window's front by a small part of its size at a time
+    /// (`FocusedInputSnapshot.textWindowStepUTF16`), so pieces from the middle of the old window are
     /// still in the new one; another document contains none of them. Only asked for long text, and
     /// only when the window title changed.
     static func sharesContent(_ old: String, with new: String) -> Bool {

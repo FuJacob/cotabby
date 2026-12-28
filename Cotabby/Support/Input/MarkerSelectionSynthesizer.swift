@@ -20,7 +20,8 @@ struct MarkerSelection: Equatable {
 /// This is split out from the AX I/O so the windowing and offset arithmetic can be unit-tested
 /// without a live Accessibility tree.
 enum MarkerSelectionSynthesizer {
-    /// Default half-window, in UTF-16 units, kept on each side of the caret.
+    /// Default half-window, in UTF-16 units, kept on each side of the caret (at least this many
+    /// before it once the text is longer; see `suffix(of:limit:)`).
     static let defaultWindow = 4096
 
     /// Builds a caret-windowed selection from the document text on either side of the caret.
@@ -54,12 +55,16 @@ enum MarkerSelectionSynthesizer {
     }
 
     /// Trailing window measured in UTF-16 units so the kept slice lines up with `NSString` lengths.
-    /// Trimming on a UTF-16 boundary could split a surrogate pair, so we widen to the nearest
-    /// `Character` boundary that keeps the slice within the limit.
+    /// `beforeCaret` runs from the document start, so its length is the caret's document offset and
+    /// the window's front follows the same stepped rule as the other capture paths
+    /// (`FocusedInputSnapshot.capturedTextStart`): typing does not move it, which keeps the prompt's
+    /// head and the runtime's KV cache intact. Trimming on a UTF-16 boundary could split a surrogate
+    /// pair, so the slice widens to whole composed characters.
     private static func suffix(of string: String, limit: Int) -> String {
         let ns = string as NSString
-        guard ns.length > limit else { return string }
-        let range = ns.rangeOfComposedCharacterSequences(for: NSRange(location: ns.length - limit, length: limit))
+        let start = FocusedInputSnapshot.capturedTextStart(caretOffset: ns.length, window: limit)
+        guard start > 0 else { return string }
+        let range = ns.rangeOfComposedCharacterSequences(for: NSRange(location: start, length: ns.length - start))
         return ns.substring(with: range)
     }
 

@@ -23,6 +23,14 @@ enum CaretGeometrySelector {
         let observedContentEdges: ObservedContentEdges?
         /// How the chosen source placed the caret (e.g. the caret-to-run mapping mode), when it said.
         var sourceDetail: CaretSourceDetail?
+        /// See `CaretGeometryResult.roundingCorrection`.
+        var roundingCorrection: CGFloat = 0
+
+        /// The caret's x exactly as the host's own answer gave it. Only some polls of a field are
+        /// corrected, so a consumer that subtracts one poll's caret from another's
+        /// (`CaretAdvanceSampler`) has to compare these: up to 0.75pt of the difference between two
+        /// published carets can be the correction coming or going rather than text.
+        var hostCaretX: CGFloat { rect.minX - roundingCorrection }
     }
 
     /// Whether the primary (focused-input) caret geometry is too weak to trust, so the resolver
@@ -65,6 +73,7 @@ enum CaretGeometrySelector {
         primaryObservedCharWidth: CGFloat?,
         primaryObservedContentEdges: ObservedContentEdges? = nil,
         primarySourceDetail: CaretSourceDetail? = nil,
+        primaryRoundingCorrection: CGFloat = 0,
         deepResult: CaretGeometryResult?
     ) -> Selected? {
         if let primary = primaryRect, primaryQuality == .exact {
@@ -74,7 +83,8 @@ enum CaretGeometrySelector {
                 quality: .exact,
                 observedCharWidth: primaryObservedCharWidth,
                 observedContentEdges: primaryObservedContentEdges,
-                sourceDetail: primarySourceDetail
+                sourceDetail: primarySourceDetail,
+                roundingCorrection: primaryRoundingCorrection
             )
         }
         if let primary = primaryRect, primaryQuality == .derived {
