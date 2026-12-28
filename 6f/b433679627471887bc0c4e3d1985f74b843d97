@@ -1,0 +1,37 @@
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_473c0a288ba360::t_dd25fbba9186c6 83
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_473c0a288ba360::t_dd25fbba9186c6 89-90,98-103,106-107,218-219,221-222,224-227,229,234,236-238,240,245-247,251-252,257,261-262,269
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_473c0a288ba360::t_dd25fbba9186c6 257-293,296-297,305-306,325,341-343,345-346
+Cotabby/Support/Settings/OpenAICompatibleAPIKeyDrafts.swift
+  s_473c0a288ba360::t_dd25fbba9186c6 3,7-9,14-18,20-22,25,28-29,32-41,43,46-50,54-56,61-64
+  s_473c0a288ba360::t_097e70356e8fda 59-60,65
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleCredentialStore.swift
+  s_473c0a288ba360::t_dd25fbba9186c6 4-5,29,31,34-35
+CotabbyTests/Support/Settings/OpenAICompatibleAPIKeyDraftsTests.swift
+  s_473c0a288ba360::t_097e70356e8fda 4,6-12,15-16,18,20-23,26,28-31,33-36,41-52,54-62,64-67
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_473c0a288ba360::t_dd25fbba9186c6 377,629,637-638,646,651-665,671-674,676-688,711-724,739-740,743-745,749-790,793-816,820-822,829-834,839,848-854,859-865,883-889
+  s_473c0a288ba360::t_39a308e6502663 890
+ARCHITECTURE.md
+  s_473c0a288ba360::t_097e70356e8fda 127,508-511,518-525
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_473c0a288ba360::t_097e70356e8fda 350-352,356-357,361,376,381,386,395,407,414,418,425-426,432,436,440,445,453,461,471,498,517,520,525,533,540,543,547,553-724,1067,1728,1730-1732,1734-1735,1737-1740,1746-1747,1750-1755,1758-1761,1763,1766-1769,1771-1782,1793-1794
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6fb433679627471887bc0c4e3d1985f74b843d97",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
