@@ -11,6 +11,7 @@ import Foundation
 final class PermissionGuidanceController {
     private let permissionManager: PermissionManager
     private let hostApp: PermissionHostApp
+    private let pane: AccessibilitySettingsPane
 
     /// Everything one guided flow owns. Held as a single optional (`nil` means no guidance is
     /// showing) so the overlay window, its tracking timer and observer, and the overlay phase are
@@ -27,12 +28,21 @@ final class PermissionGuidanceController {
 
     private var session: GuidanceSession?
 
+    /// The steps the helper is showing, or `nil` when no guidance is up.
+    var shownInstructions: PermissionGuidanceInstructions? {
+        session?.overlay.instructions
+    }
+
+    /// - Parameter pane: the System Settings list of the macOS release to guide for. Tests replace it
+    ///   to cover releases the test Mac does not run.
     init(
         permissionManager: PermissionManager,
-        hostApp: PermissionHostApp? = nil
+        hostApp: PermissionHostApp? = nil,
+        pane: AccessibilitySettingsPane = .current
     ) {
         self.permissionManager = permissionManager
         self.hostApp = hostApp ?? PermissionHostApp.current()
+        self.pane = pane
     }
 
     deinit {
@@ -83,25 +93,34 @@ final class PermissionGuidanceController {
             return
         }
 
+        beginSession(for: permission, sourceFrameInScreen: sourceFrameInScreen)
+        permissionManager.openSettings(for: permission)
+        startTracking()
+    }
+
+    /// Creates the helper without opening System Settings or starting the timer, so tests can run the
+    /// ticks themselves. Everything else goes through `requestAccess`.
+    func beginSession(for permission: CotabbyPermissionKind, sourceFrameInScreen: CGRect? = nil) {
         session = GuidanceSession(
             permission: permission,
             sourceFrameInScreen: sourceFrameInScreen,
             overlay: PermissionOverlayWindowController(
                 hostApp: hostApp,
-                instructions: .make(
-                    for: permission,
-                    grant: permissionManager.accessibilityGrant,
-                    pane: .current,
-                    appName: hostApp.displayName
-                ),
+                instructions: currentInstructions(for: permission),
                 onDismiss: { [weak self] in
                     self?.dismiss()
                 }
             )
         )
+    }
 
-        permissionManager.openSettings(for: permission)
-        startTracking()
+    private func currentInstructions(for permission: CotabbyPermissionKind) -> PermissionGuidanceInstructions {
+        .make(
+            for: permission,
+            grant: permissionManager.accessibilityGrant,
+            pane: pane,
+            appName: hostApp.displayName
+        )
     }
 
     private func startTracking() {
@@ -110,7 +129,7 @@ final class PermissionGuidanceController {
                 return
             }
             MainActor.assumeIsolated {
-                self.refreshPosition()
+                self.refreshOverlay()
             }
         }
 
@@ -123,14 +142,15 @@ final class PermissionGuidanceController {
                 return
             }
             MainActor.assumeIsolated {
-                self.refreshPosition()
+                self.refreshOverlay()
             }
         }
 
-        refreshPosition()
+        refreshOverlay()
     }
 
-    private func refreshPosition() {
+    /// One tick: re-reads the permission, then brings the helper's steps and position up to date.
+    func refreshOverlay() {
         guard let session else {
             return
         }
@@ -140,6 +160,12 @@ final class PermissionGuidanceController {
             dismiss()
             return
         }
+
+        // The user can change the grant without finishing, and that changes what to do next. Picking
+        // "Choose Apps" makes "click +" a dead end, because macOS only offers the full override while
+        // an app is being added; removing Cotabby afterwards makes "click +" right again. So the
+        // steps always follow the current grant, and match what a newly opened helper would say.
+        session.overlay.updateInstructions(currentInstructions(for: session.permission))
 
         // The tracker fires on a timer *and* on every app activation. Route the decision through a
         // pure rule and only touch the window when the action actually changes — re-ordering or

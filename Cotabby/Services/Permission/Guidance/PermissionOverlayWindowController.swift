@@ -14,7 +14,8 @@ final class PermissionOverlayWindowController: NSWindowController {
     /// Shared with the content view so the panel and its content cannot disagree on size.
     fileprivate static let windowSize = NSSize(width: 540, height: 112)
 
-    private let instructions: PermissionGuidanceInstructions
+    private(set) var instructions: PermissionGuidanceInstructions
+    private let overlayContent: PermissionOverlayContentView
 
     /// The fly-in in progress and the display link driving it, or `nil` when the overlay is at
     /// rest. One optional for both, so a running link always has an animation to step and a
@@ -27,6 +28,11 @@ final class PermissionOverlayWindowController: NSWindowController {
         onDismiss: @escaping () -> Void
     ) {
         self.instructions = instructions
+        overlayContent = PermissionOverlayContentView(
+            hostApp: hostApp,
+            instructions: instructions,
+            onDismiss: onDismiss
+        )
         let window = PermissionOverlayPanel(
             contentRect: NSRect(origin: .zero, size: PermissionOverlayWindowController.windowSize),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -35,11 +41,7 @@ final class PermissionOverlayWindowController: NSWindowController {
         )
         super.init(window: window)
         configureWindow(window)
-        window.contentView = PermissionOverlayContentView(
-            hostApp: hostApp,
-            instructions: instructions,
-            onDismiss: onDismiss
-        )
+        window.contentView = overlayContent
     }
 
     @available(*, unavailable)
@@ -100,6 +102,19 @@ final class PermissionOverlayWindowController: NSWindowController {
 
         window.setFrameOrigin(origin)
         window.orderFrontRegardless()
+    }
+
+    /// Rewords the steps in place. Safe to call on every tick: nothing is touched unless they changed.
+    ///
+    /// Only the text changes, never the window's frame, order, or visibility. The helper therefore
+    /// stays where the user dragged it, a fly-in carries on, and a hidden helper stays hidden. Whether
+    /// the steps are a drag or a + button depends on the macOS release, so that cannot change here.
+    func updateInstructions(_ newInstructions: PermissionGuidanceInstructions) {
+        guard newInstructions != instructions else {
+            return
+        }
+        instructions = newInstructions
+        overlayContent.setText(from: newInstructions)
     }
 
     func hide() {
@@ -177,6 +192,9 @@ private final class PermissionOverlayPanel: NSPanel {
 
 private final class PermissionOverlayContentView: NSView {
     private let onDismiss: () -> Void
+    private let titleLabel = NSTextField(labelWithAttributedString: NSAttributedString())
+    /// Only in the view tree for the + button steps; the drag helper has the app's icon there.
+    private let detailLabel = NSTextField(wrappingLabelWithString: "")
 
     init(
         hostApp: PermissionHostApp,
@@ -192,6 +210,16 @@ private final class PermissionOverlayContentView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func setText(from instructions: PermissionGuidanceInstructions) {
+        switch instructions {
+        case .dragIntoList(let title):
+            titleLabel.attributedStringValue = attributedTitle(title)
+        case .addWithButton(let title, let detail):
+            titleLabel.attributedStringValue = attributedTitle(title)
+            detailLabel.stringValue = detail
+        }
     }
 
     private func setup(hostApp: PermissionHostApp, instructions: PermissionGuidanceInstructions) {
@@ -232,20 +260,19 @@ private final class PermissionOverlayContentView: NSView {
         }
         dismissChrome.addSubview(dismissButton)
 
-        let title: String
         let symbolName: String
         let body: NSView
         switch instructions {
-        case .dragIntoList(let text):
-            title = text
+        case .dragIntoList:
             symbolName = "arrow.up"
             body = PermissionDragSourceView(hostApp: hostApp)
-        case .addWithButton(let text, let detail):
-            title = text
+        case .addWithButton:
             // Not an arrow: this helper can sit above or below the window, so it has no direction.
             symbolName = "plus.app"
-            body = detailLabel(detail)
+            configureDetailLabel()
+            body = detailLabel
         }
+        setText(from: instructions)
 
         let arrowView = NSImageView()
         arrowView.translatesAutoresizingMaskIntoConstraints = false
@@ -254,7 +281,6 @@ private final class PermissionOverlayContentView: NSView {
         arrowView.contentTintColor = NSColor(calibratedRed: 0.15, green: 0.54, blue: 0.98, alpha: 1)
         materialView.addSubview(arrowView)
 
-        let titleLabel = NSTextField(labelWithAttributedString: attributedTitle(title))
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.maximumNumberOfLines = 1
         titleLabel.lineBreakMode = .byTruncatingTail
@@ -302,15 +328,13 @@ private final class PermissionOverlayContentView: NSView {
         ])
     }
 
-    private func detailLabel(_ text: String) -> NSTextField {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.translatesAutoresizingMaskIntoConstraints = false
+    private func configureDetailLabel() {
+        detailLabel.translatesAutoresizingMaskIntoConstraints = false
         // A wrapping label is selectable by default, which would swallow the drag that moves the panel.
-        label.isSelectable = false
-        label.font = .systemFont(ofSize: 12)
-        label.textColor = NSColor.labelColor.withAlphaComponent(0.7)
-        label.maximumNumberOfLines = 3
-        return label
+        detailLabel.isSelectable = false
+        detailLabel.font = .systemFont(ofSize: 12)
+        detailLabel.textColor = NSColor.labelColor.withAlphaComponent(0.7)
+        detailLabel.maximumNumberOfLines = 3
     }
 
     private func attributedTitle(_ title: String) -> NSAttributedString {
