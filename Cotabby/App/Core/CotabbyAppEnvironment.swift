@@ -134,7 +134,10 @@ final class CotabbyAppEnvironment {
             ) {
                 return false
             }
-            if TerminalAppDetector.isTerminal(bundleIdentifier: snapshot.bundleIdentifier) { return false }
+            if TerminalAppDetector.isTerminal(bundleIdentifier: snapshot.bundleIdentifier)
+                || SystemAuthenticationDialogDetector.isAuthenticationDialog(bundleIdentifier: snapshot.bundleIdentifier) {
+                return false
+            }
             if let bundleID = snapshot.bundleIdentifier,
                suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleID) {
                 return false

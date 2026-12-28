@@ -349,18 +349,8 @@ final class FocusTracker {
             )
         }
 
-        // The lock-screen process is never a text-input target, and we must not read the
-        // password field. If session notifications missed the lock, this is the safety net:
-        // flip the pause policy and return without resolving.
-        if LoginSessionSurface.shouldSkipFocusCapture(
-            bundleIdentifier: application.bundleIdentifier,
-            applicationName: application.localizedName
-        ) {
-            sessionPauseMonitor.noteSkippedFocusSurface(
-                bundleIdentifier: application.bundleIdentifier,
-                applicationName: application.localizedName
-            )
-            return pausedSessionCapture()
+        if let unread = captureWithoutReadingSystemSurface(ownedBy: application) {
+            return unread
         }
 
         // Cotabby never completes inside its own UI, with one sanctioned exception: the Context pane's
@@ -436,6 +426,35 @@ final class FocusTracker {
             focusChangeSequence: focusChangeSequence
         )
         return FocusCaptureResult(snapshot: finalSnapshot, didChangeFocusedInput: true)
+    }
+
+    /// The capture for a macOS surface whose fields must not be read, or nil for any other app.
+    private func captureWithoutReadingSystemSurface(ownedBy application: NSRunningApplication) -> FocusCaptureResult? {
+        // The lock-screen process is never a text-input target, and we must not read the
+        // password field. If session notifications missed the lock, this is the safety net:
+        // flip the pause policy and return without resolving.
+        if LoginSessionSurface.shouldSkipFocusCapture(
+            bundleIdentifier: application.bundleIdentifier,
+            applicationName: application.localizedName
+        ) {
+            sessionPauseMonitor.noteSkippedFocusSurface(
+                bundleIdentifier: application.bundleIdentifier,
+                applicationName: application.localizedName
+            )
+            return pausedSessionCapture()
+        }
+
+        // A password dialog comes and goes while the user keeps working, so nothing is paused:
+        // the next poll after it closes reads the field behind it as usual.
+        if SystemAuthenticationDialogDetector.isAuthenticationDialog(bundleIdentifier: application.bundleIdentifier) {
+            return inactiveCapture(
+                applicationName: application.localizedName ?? "macOS",
+                bundleIdentifier: application.bundleIdentifier,
+                capability: .blocked(SystemAuthenticationDialogDetector.blockedReason)
+            )
+        }
+
+        return nil
     }
 
     /// Picks the Accessibility element to snapshot: a Codex field, the system-wide focus (or the
