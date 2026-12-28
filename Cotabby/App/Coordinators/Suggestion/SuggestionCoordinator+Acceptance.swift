@@ -829,8 +829,7 @@ extension SuggestionCoordinator {
             lineTextBeforeCaret: GhostCaretRefinement.paragraphTextBeforeCaret(in: context.precedingText),
             wrappedRun: context.observedContentEdges?.wrappedRun,
             observedContentEdges: context.observedContentEdges,
-            isCaretLineVerticallyUncalibrated: anchor.isCaretLineVerticallyUncalibrated,
-            isCaretRoundingCorrected: context.isCaretRoundingCorrected
+            isCaretLineVerticallyUncalibrated: anchor.isCaretLineVerticallyUncalibrated
         )
         // An identical text/geometry update is a no-op: an old visible panel must not satisfy a
         // new input's timing measurement. Inline advances record through the same helper below.

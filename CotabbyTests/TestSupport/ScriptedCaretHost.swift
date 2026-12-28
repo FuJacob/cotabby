@@ -11,30 +11,18 @@ final class ScriptedCaretHost {
     private(set) var calls: [String] = []
     /// `AXBoundsForRange` answers by range; a missing range is a query the host declines.
     var bounds: [NSRange: CGRect] = [:]
-    /// The line every offset is reported on, when the host answers line queries.
-    var line: (index: Int, range: NSRange)?
     var markerCaretBox: CGRect?
     var characterBoxBeforeMarker: CGRect?
-    var lineTextBeforeMarker: String?
-    var displayScale: CGFloat? = 2
 
     var queries: AXTextGeometryResolver.CaretQueries {
         // Markers are opaque to the code under test, so any CF object can stand in for one.
         let marker = "marker" as CFString
         return AXTextGeometryResolver.CaretQueries(
-            line: AXTextGeometryResolver.LineGeometryQueries(
-                lineForIndex: { _ in self.record("line", self.line?.index) },
-                rangeForLine: { _ in self.record("line range", self.line?.range) },
-                boundsForRange: { self.record("bounds \($0.location)+\($0.length)", self.bounds[$0]) }
-            ),
-            stringForRange: { _ in self.record("string", nil) },
+            boundsForRange: { self.record("bounds \($0.location)+\($0.length)", self.bounds[$0]) },
             markerCaret: {
                 self.record("marker caret", self.markerCaretBox.map { AXHelper.TextMarkerCaret(range: marker, box: $0) })
             },
-            selectedMarkerRange: { self.record("marker", marker) },
-            characterBoxBeforeMarker: { _ in self.record("character", self.characterBoxBeforeMarker) },
-            lineTextBeforeMarker: { _ in self.record("line text", self.lineTextBeforeMarker) },
-            displayScale: { _ in self.displayScale }
+            characterBoxBeforeMarker: { _ in self.record("character", self.characterBoxBeforeMarker) }
         )
     }
 

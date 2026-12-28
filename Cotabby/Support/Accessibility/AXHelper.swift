@@ -441,24 +441,12 @@ enum AXHelper {
     }
 
     static func textMarkerCaret(on element: AXUIElement) -> TextMarkerCaret? {
-        guard let range = selectedTextMarkerRange(on: element),
+        guard let range = copyOpaqueAttribute(selectedTextMarkerRangeAttribute, on: element),
               let box = cgRect(from: copyOpaqueParameterized(boundsForMarkerRangeAttribute, parameter: range, on: element))
         else {
             return nil
         }
         return TextMarkerCaret(range: range, box: box)
-    }
-
-    static func selectedTextMarkerRange(on element: AXUIElement) -> CFTypeRef? {
-        copyOpaqueAttribute(selectedTextMarkerRangeAttribute, on: element)
-    }
-
-    /// Whether the element advertises every query `characterBox(beforeCaret:on:)` and
-    /// `lineText(beforeCaret:on:)` send. (`AXBoundsForTextMarkerRange` is left out: some Chromium
-    /// versions answer it without listing it.)
-    static func readsTextAroundMarkerCaret(parameterizedAttributes: Set<String>) -> Bool {
-        [previousMarkerAttribute, markerRangeForMarkersAttribute, lineRangeForMarkerAttribute, stringForMarkerRangeAttribute]
-            .allSatisfy { parameterizedAttributes.contains($0 as String) }
     }
 
     /// The box of the character before a caret's marker range, in Accessibility coordinates: two round
@@ -470,21 +458,7 @@ enum AXHelper {
         else {
             return nil
         }
-        return markerRangeRect(character, on: element, requiresWidth: false)
-    }
-
-    /// The text from the start of the caret marker's *own* visual line up to the caret, empty when
-    /// the caret starts that line: two round trips. A caret at a soft wrap has one text offset for
-    /// two places; its marker is the only thing that tells them apart.
-    static func lineText(beforeCaret range: CFTypeRef, on element: AXUIElement) -> String? {
-        guard let caret = textMarkerEndpoints(from: range)?.start,
-              let line = copyOpaqueParameterized(lineRangeForMarkerAttribute, parameter: caret, on: element),
-              let lineStart = textMarkerEndpoints(from: line)?.start,
-              let beforeCaret = orderedMarkerRange(from: lineStart, to: caret, on: element)
-        else {
-            return nil
-        }
-        return stringForMarkerRange(beforeCaret, on: element)
+        return markerRangeRect(character, on: element, requiresWidth: true)
     }
 
     // MARK: - Text Markers (Chromium / WebKit contenteditable selection)
@@ -1347,9 +1321,9 @@ enum AXHelper {
         cachedDisplayGeometries = nil
     }
 
-    /// Pixels per point of the display holding `cocoaRect`'s middle, or nil when none does.
-    static func displayScale(at cocoaRect: CGRect) -> CGFloat? {
-        DisplayCoordinateConverter.backingScaleFactor(atAppKitRect: cocoaRect, displays: displayGeometries())
+    /// Whether every attached display has `scale` pixels per point. Read from the display cache.
+    static func everyDisplay(hasScale scale: CGFloat) -> Bool {
+        DisplayCoordinateConverter.every(displayGeometries(), hasScale: scale)
     }
 
     private static func displayGeometries() -> [DisplayGeometry] {

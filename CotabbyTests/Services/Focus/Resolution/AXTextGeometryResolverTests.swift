@@ -375,134 +375,130 @@ final class AXTextGeometryResolverTests: XCTestCase {
         XCTAssertEqual(noRange.calls, ["lineForIndex", "rangeForLine"])
     }
 
-    // MARK: - Chromium's caret boxes, against an injected host
+    // MARK: - Chromium's caret rounding, against an injected host
 
-    /// The caret after "hello" in a text field: the previous character ends at 101, the caret box is at 100.
-    private func typedFieldHost() -> ScriptedCaretHost {
-        let host = ScriptedCaretHost()
-        host.bounds = [
-            NSRange(location: 4, length: 1): CGRect(x: 92, y: 500, width: 9, height: 18),
-            NSRange(location: 5, length: 0): CGRect(x: 100, y: 500, width: 0, height: 18)
-        ]
+    private let previousRange = NSRange(location: 4, length: 1)
+    private let caretRange = NSRange(location: 5, length: 0)
+
+    /// A text field with the caret at offset 5: `previous` is the character before it, `caret` its own box.
+    private func fieldHost(previous: CGRect?, caret: CGRect?) -> ScriptedCaretHost {
+        let host = TestLifetime.retain(ScriptedCaretHost())
+        host.bounds[previousRange] = previous
+        host.bounds[caretRange] = caret
         return host
     }
 
+    /// A contenteditable, which answers no index query, only its text markers.
+    private func editableHost(previous: CGRect?, caret: CGRect?) -> ScriptedCaretHost {
+        let host = TestLifetime.retain(ScriptedCaretHost())
+        host.characterBoxBeforeMarker = previous
+        host.markerCaretBox = caret
+        return host
+    }
+
+    private func box(_ x: CGFloat, width: CGFloat = 0, line: Int = 0) -> CGRect {
+        CGRect(x: x, y: 500 + CGFloat(line) * 24, width: width, height: 18)
+    }
+
     private func resolve(
-        _ host: ScriptedCaretHost, text: String = "hello", caret: Int = 5, isChromium: Bool
+        _ host: ScriptedCaretHost, text: String = "hello", selection: NSRange? = nil, undoingRounding: Bool
     ) -> CaretGeometryResult? {
         resolver.resolveCaretRect(
             for: AXUIElementCreateSystemWide(),
-            selection: NSRange(location: caret, length: 0),
+            selection: selection ?? caretRange,
             supportsBoundsForRange: true,
             supportsFrame: false,
             cocoaAnchorFrame: nil,
             textValue: text,
-            supportsLineQueries: true,
-            chromiumSupport: isChromium ? ChromiumCaretReader.Support(readsTextMarkers: true, isSingleLineField: false) : nil,
+            undoesChromiumRounding: undoingRounding,
             queries: host.queries
         )
     }
 
-    func test_previousCharacterBranch_correctsOnlyChromium() throws {
-        let chromium = typedFieldHost()
-        let corrected = try XCTUnwrap(resolve(chromium, isChromium: true))
-        XCTAssertEqual(corrected.rect.minX, 100.25)
-        XCTAssertEqual(corrected.rect.width, 2)
-        XCTAssertTrue(corrected.isRoundingCorrected)
+    func test_chromiumRounding_movesOnlyTheXOfATextFieldsCaret() throws {
+        let host = fieldHost(previous: box(92, width: 9), caret: box(100))
+        let today = try XCTUnwrap(resolve(host, undoingRounding: false))
+        XCTAssertEqual(today.rect.minX, 101)
+        XCTAssertEqual(today.roundingCorrection, 0)
+        XCTAssertEqual(host.calls, ["bounds 4+1"], "a field that is not corrected is asked nothing more")
+
+        let corrected = try XCTUnwrap(resolve(host, undoingRounding: true))
+        XCTAssertEqual(corrected.rect, today.rect.offsetBy(dx: -0.75, dy: 0))
+        XCTAssertEqual(corrected.roundingCorrection, -0.75)
+        XCTAssertEqual(corrected.quality, .exact)
         XCTAssertEqual(corrected.sourceDetail, .previousCharacter)
-        XCTAssertEqual(chromium.calls, ["bounds 4+1", "bounds 5+0"])
-
-        let other = typedFieldHost()
-        let untouched = try XCTUnwrap(resolve(other, isChromium: false))
-        XCTAssertEqual(untouched.rect.minX, 101)
-        XCTAssertFalse(untouched.isRoundingCorrected)
-        XCTAssertEqual(other.calls, ["bounds 4+1"])
+        XCTAssertEqual(host.calls, ["bounds 4+1", "bounds 4+1", "bounds 5+0"], "one question more")
     }
 
-    func test_previousCharacterBranch_fallsBackToTheHostsCaretWhenNothingIsCorrected() throws {
-        let declined = typedFieldHost()
-        declined.bounds[NSRange(location: 5, length: 0)] = nil
-        // "hello" before a right-to-left word: the caret's own box is at the far side of that word.
-        let farBox = typedFieldHost()
-        farBox.bounds[NSRange(location: 5, length: 0)] = CGRect(x: 140, y: 500, width: 0, height: 18)
-        for host in [declined, farBox] {
-            let result = try XCTUnwrap(resolve(host, isChromium: true))
-            XCTAssertEqual(result.rect.minX, 101)
-            XCTAssertFalse(result.isRoundingCorrected)
-            XCTAssertEqual(host.calls, ["bounds 4+1", "bounds 5+0"])
-        }
-    }
-
-    func test_aCharacterWithoutWidthIsCorrectedInChromiumAndLeftToTheZeroLengthQueryElsewhere() throws {
-        func ligatureHost() -> ScriptedCaretHost {
-            let host = typedFieldHost()
-            host.bounds[NSRange(location: 4, length: 1)] = CGRect(x: 100, y: 500, width: 0, height: 18)
-            return host
-        }
-        let chromium = try XCTUnwrap(resolve(ligatureHost(), isChromium: true))
-        XCTAssertEqual(chromium.rect.minX, 100)
-        XCTAssertTrue(chromium.isRoundingCorrected)
-
-        let other = try XCTUnwrap(resolve(ligatureHost(), isChromium: false))
-        XCTAssertEqual(other.rect.minX, 100)
-        XCTAssertEqual(other.sourceDetail, .zeroLength)
-        XCTAssertFalse(other.isRoundingCorrected)
-    }
-
-    /// The reader and the zero-length branch share one answer. A host that gave none may have timed
-    /// out, and a second identical question would hold the main thread for a second timeout.
-    func test_aMissingZeroLengthAnswerIsNotAskedForTwice() {
-        let host = typedFieldHost()
-        host.bounds = [NSRange(location: 4, length: 1): CGRect(x: 100, y: 500, width: 0, height: 18)]
-        _ = resolve(host, isChromium: true)
+    func test_chromiumRounding_movesOnlyTheXOfAContenteditablesCaret() throws {
+        let host = editableHost(previous: box(92, width: 9), caret: box(100))
+        let today = try XCTUnwrap(resolve(host, undoingRounding: false))
+        XCTAssertEqual(today.rect.minX, 100)
+        XCTAssertEqual(today.roundingCorrection, 0)
         XCTAssertEqual(host.calls, ["bounds 4+1", "bounds 5+0", "marker caret"])
-    }
 
-    func test_zeroLengthBranch_asksChromiumNoLineQueries() throws {
-        // The caret starts the second line; the host numbers it as the first one, 24pt higher.
-        func lineStartHost() -> ScriptedCaretHost {
-            let host = ScriptedCaretHost()
-            host.bounds = [
-                NSRange(location: 6, length: 0): CGRect(x: 20, y: 524, width: 0, height: 18),
-                NSRange(location: 0, length: 6): CGRect(x: 20, y: 500, width: 81, height: 18)
-            ]
-            host.line = (index: 0, range: NSRange(location: 0, length: 6))
-            return host
-        }
-        let chromium = lineStartHost(), other = lineStartHost()
-        let own = try XCTUnwrap(resolve(chromium, text: "hello\nthere", caret: 6, isChromium: true))
-        let lineBox = try XCTUnwrap(resolve(other, text: "hello\nthere", caret: 6, isChromium: false))
-
-        XCTAssertEqual(own.sourceDetail, .zeroLength)
-        XCTAssertEqual(chromium.calls, ["bounds 6+0"])
-        XCTAssertEqual(lineBox.sourceDetail, .zeroLengthWithLine)
-        XCTAssertEqual(other.calls, ["bounds 6+0", "line", "line range", "bounds 0+6", "string"])
-        XCTAssertEqual(lineBox.rect.minY - own.rect.minY, 24)
-    }
-
-    func test_textMarkerBranch_correctsOnlyChromiumAndOnlyBesideACharacter() throws {
-        func editableHost() -> ScriptedCaretHost {
-            let host = ScriptedCaretHost()
-            host.markerCaretBox = CGRect(x: 100, y: 500, width: 0, height: 18)
-            host.characterBoxBeforeMarker = CGRect(x: 92, y: 500, width: 9, height: 18)
-            return host
-        }
-        let chromium = editableHost()
-        let corrected = try XCTUnwrap(resolve(chromium, isChromium: true))
-        XCTAssertEqual(corrected.rect.minX, 100.25)
-        XCTAssertTrue(corrected.isRoundingCorrected)
+        let corrected = try XCTUnwrap(resolve(host, undoingRounding: true))
+        XCTAssertEqual(corrected.rect, today.rect.offsetBy(dx: 0.25, dy: 0))
+        XCTAssertEqual(corrected.roundingCorrection, 0.25)
+        XCTAssertEqual(corrected.quality, .exact)
         XCTAssertEqual(corrected.sourceDetail, .textMarker)
-        XCTAssertEqual(chromium.calls, ["bounds 4+1", "bounds 5+0", "marker caret", "character"])
+        XCTAssertEqual(host.calls.suffix(4), ["bounds 4+1", "bounds 5+0", "marker caret", "character"])
+    }
 
-        let other = editableHost()
-        let untouched = try XCTUnwrap(resolve(other, isChromium: false))
-        XCTAssertEqual(untouched.rect.minX, 100)
-        XCTAssertFalse(untouched.isRoundingCorrected)
-        XCTAssertEqual(other.calls, ["bounds 4+1", "bounds 5+0", "marker caret"])
+    /// Whatever leaves the two edges in doubt leaves the caret exactly where it is without the rule.
+    func test_chromiumRounding_doubtfulBoxesChangeNothing() throws {
+        let previous = box(92, width: 9)
+        let doubtful: [(name: String, previous: CGRect?, caret: CGRect?, text: String)] = [
+            ("the second edge is missing", previous, nil, "hello"),
+            ("the caret starts the next row of a soft wrap", previous, box(20, line: 1), "hello"),
+            ("the caret box is across a right-to-left word", previous, box(140), "hello"),
+            ("the field ends in right-to-left text", previous, box(100), "helloשלום"),
+            // Between the two "i"s the first one touches the caret on both sides, and the Hebrew after
+            // them decides which edge the host's own answer is read from.
+            ("a sliver before right-to-left text", box(100, width: 1), box(101), "  iii שלום"),
+            ("a sliver", box(100, width: 1), box(101), "  iiii")
+        ]
+        for (name, previous, caret, text) in doubtful {
+            let host = fieldHost(previous: previous, caret: caret)
+            let today = try XCTUnwrap(resolve(host, text: text, undoingRounding: false), name)
+            let result = try XCTUnwrap(resolve(host, text: text, undoingRounding: true), name)
+            XCTAssertEqual(result.rect, today.rect, name)
+            XCTAssertEqual(result.roundingCorrection, 0, name)
+            XCTAssertEqual(result.sourceDetail, today.sourceDetail, name)
+        }
+        let doubtfulNeighbours: [(name: String, box: CGRect?)] = [
+            ("missing", nil), ("on the row above", box(380, width: 8, line: -1))
+        ]
+        for (name, previous) in doubtfulNeighbours {
+            let host = editableHost(previous: previous, caret: box(100))
+            let result = try XCTUnwrap(resolve(host, undoingRounding: true), name)
+            XCTAssertEqual(result.rect.minX, 100, name)
+            XCTAssertEqual(result.roundingCorrection, 0, name)
+        }
+    }
 
-        let afterReturn = editableHost()
-        let lineStart = try XCTUnwrap(resolve(afterReturn, text: "hello\n", caret: 6, isChromium: true))
-        XCTAssertFalse(lineStart.isRoundingCorrected)
-        XCTAssertEqual(afterReturn.calls, ["bounds 6+0", "marker caret"])
+    /// The "i" of a joined "fi" has no box to take an edge from; the zero-length answer places it, still
+    /// rounded and saying so, which leaves it to the overlay's own refinement.
+    func test_chromiumRounding_aCharacterWithoutWidthStillGoesToTheZeroLengthAnswer() throws {
+        let host = fieldHost(previous: box(100), caret: box(100))
+        let result = try XCTUnwrap(resolve(host, undoingRounding: true))
+        XCTAssertEqual(result.rect.minX, 100)
+        XCTAssertEqual(result.sourceDetail, .zeroLength)
+        XCTAssertEqual(result.roundingCorrection, 0)
+        XCTAssertEqual(host.calls, ["bounds 4+1", "bounds 5+0"])
+    }
+
+    func test_chromiumRounding_asksNothingWhereNoCharacterTouchesTheCaret() throws {
+        let afterReturn = editableHost(previous: box(92, width: 9), caret: box(100))
+        XCTAssertEqual(try XCTUnwrap(resolve(afterReturn, text: "hell\n", undoingRounding: true)).rect.minX, 100)
+        XCTAssertEqual(afterReturn.calls, ["bounds 5+0", "marker caret"])
+
+        let selected = editableHost(previous: box(92, width: 9), caret: box(100))
+        _ = resolve(selected, text: "hello world", selection: NSRange(location: 5, length: 2), undoingRounding: true)
+        XCTAssertFalse(selected.calls.contains("character"), "a selection is not a caret")
+
+        let emptyLine = editableHost(previous: box(92, width: 9), caret: box(100, width: 400))
+        XCTAssertEqual(try XCTUnwrap(resolve(emptyLine, undoingRounding: true)).rect.minX, 100)
+        XCTAssertFalse(emptyLine.calls.contains("character"), "a box as wide as the line is not a caret")
     }
 }

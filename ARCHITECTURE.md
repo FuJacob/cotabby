@@ -294,12 +294,12 @@ character, child static-text runs, and field-frame estimation. Geometry is label
 estimated, or layoutEstimated; presentation uses that quality rather than pretending every rectangle
 is equally trustworthy.
 
-Chromium rounds every text box outwards, so a caret read from one edge is up to a point off.
-[ChromiumCaretReader.swift](Cotabby/Services/Focus/Resolution/ChromiumCaretReader.swift) reads the
-second edge, only from elements that advertise `ChromeAXNodeId`, and
+Chromium rounds every text box outwards, so a caret read from one edge is up to a point off. When
+every display is 2x, the resolver asks for the second edge, only of elements that advertise
+`ChromeAXNodeId`, and
 [ChromiumCaretRounding.swift](Cotabby/Support/Presentation/Geometry/ChromiumCaretRounding.swift)
-decides the caret from both. A corrected caret says so (`isCaretRoundingCorrected`), and the overlay's
-typographic refinement leaves it alone.
+takes the x between the two. It changes nothing but x, by under a point, and declines at wraps, beside
+text of another size or direction, and whenever a box is missing.
 
 AX is synchronous cross-process IPC on MainActor. Deep walks are gated, cached, bounded, and
 throttled. Calendar has a narrow capture guard because enumerating its transient editor can dismiss

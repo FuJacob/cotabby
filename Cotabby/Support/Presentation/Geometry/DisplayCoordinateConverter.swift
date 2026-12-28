@@ -73,10 +73,13 @@ enum DisplayCoordinateConverter {
         }
     }
 
-    /// The scale of the display an AppKit rect's middle is on, or nil when it is on none. Never the
-    /// main display's as a stand-in: a caret on a second display is drawn at that display's scale.
-    static func backingScaleFactor(atAppKitRect rect: CGRect, displays: [DisplayGeometry]) -> CGFloat? {
-        displays.first { $0.appKitFrame.contains(CGPoint(x: rect.midX, y: rect.midY)) }?.backingScaleFactor
+    /// Whether every display has `scale` pixels per point; false when none is known.
+    ///
+    /// All of them rather than the one a caret is on, because Chromium rounds a window's text boxes at
+    /// one scale, the window's, and a window across two displays shows text on both. Only when no two
+    /// scales are attached is a caret's own scale beyond doubt without asking the host for its window.
+    static func every(_ displays: [DisplayGeometry], hasScale scale: CGFloat) -> Bool {
+        !displays.isEmpty && displays.allSatisfy { $0.backingScaleFactor == scale }
     }
 
     private static func appKitRect(

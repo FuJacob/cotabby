@@ -183,20 +183,16 @@ final class DisplayCoordinateConverterTests: XCTestCase {
         XCTAssertEqual(roundTrip, rect)
     }
 
-    // MARK: - backingScaleFactor(atAppKitRect:displays:)
+    // MARK: - every(_:hasScale:)
 
-    func test_backingScaleFactor_isTheOneOfTheDisplayTheRectIsOn() {
-        let external = display(appKit: CGRect(x: 1440, y: 0, width: 1920, height: 1080), scale: 1)
-        let displays = [primary, external]
+    func test_every_isTrueOnlyWhenNoOtherScaleIsAttached() {
+        let retina = display(appKit: CGRect(x: 1440, y: 0, width: 1920, height: 1080), scale: 2)
+        let standard = display(appKit: CGRect(x: 1440, y: 0, width: 1920, height: 1080), scale: 1)
 
-        func scale(atX x: CGFloat) -> CGFloat? {
-            DisplayCoordinateConverter.backingScaleFactor(
-                atAppKitRect: CGRect(x: x, y: 300, width: 0, height: 18), displays: displays
-            )
-        }
-
-        XCTAssertEqual(scale(atX: 400), 2)
-        XCTAssertEqual(scale(atX: 2000), 1)
-        XCTAssertNil(scale(atX: -50), "off every display there is no scale, not the main display's")
+        XCTAssertTrue(DisplayCoordinateConverter.every([primary], hasScale: 2))
+        XCTAssertTrue(DisplayCoordinateConverter.every([primary, retina], hasScale: 2))
+        XCTAssertFalse(DisplayCoordinateConverter.every([primary, standard], hasScale: 2))
+        XCTAssertFalse(DisplayCoordinateConverter.every([standard], hasScale: 2))
+        XCTAssertFalse(DisplayCoordinateConverter.every([], hasScale: 2), "no known display is no evidence")
     }
 }

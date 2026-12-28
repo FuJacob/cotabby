@@ -72,7 +72,6 @@ nonisolated enum SpeculativeAcceptanceContext {
             inputFrameRect: snapshot.inputFrameRect,
             caretSource: snapshot.caretSource,
             caretQuality: snapshot.caretQuality,
-            isCaretRoundingCorrected: snapshot.isCaretRoundingCorrected,
             observedCharWidth: snapshot.observedCharWidth,
             observedContentEdges: snapshot.observedContentEdges,
             precedingText: precedingText,
