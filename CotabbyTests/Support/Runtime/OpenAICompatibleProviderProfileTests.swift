@@ -70,19 +70,19 @@ final class OpenAICompatibleProviderProfileTests: XCTestCase {
     func test_automaticAPIMode_leavesTextCompletionsBehindOnlyWhenSwitchingToAServiceWithoutThem() {
         func mode(
             _ provider: OpenAICompatibleProvider,
-            from saved: OpenAICompatibleProvider,
+            changesServer: Bool = true,
             at address: String? = nil
         ) -> OpenAICompatibleAPIMode {
             provider.profile.automaticAPIMode(
                 saved: .completions,
-                savedProvider: saved,
+                changesServer: changesServer,
                 address: address ?? provider.profile.defaultBaseURL ?? ""
             )
         }
-        XCTAssertEqual(mode(.deepSeek, from: .ollama), .chatCompletions)
-        XCTAssertEqual(mode(.lmStudio, from: .ollama), .completions)
-        XCTAssertEqual(mode(.deepSeek, from: .ollama, at: "http://127.0.0.1:4000/v1"), .completions)
-        XCTAssertEqual(mode(.deepSeek, from: .deepSeek), .completions, "Set on this provider, so deliberate")
+        XCTAssertEqual(mode(.deepSeek), .chatCompletions)
+        XCTAssertEqual(mode(.lmStudio), .completions)
+        XCTAssertEqual(mode(.deepSeek, at: "http://127.0.0.1:4000/v1"), .completions)
+        XCTAssertEqual(mode(.deepSeek, changesServer: false), .completions, "Set on this server, so deliberate")
     }
 
     func test_modelGuidance_keepsModelsThatHearAudioButWriteText() {

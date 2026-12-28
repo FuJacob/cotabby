@@ -64,4 +64,18 @@ final class OpenAICompatibleServerErrorTests: XCTestCase {
         XCTAssertLessThanOrEqual(error.message.count, OpenAICompatibleServerError.maximumMessageLength + 1)
         XCTAssertTrue(error.message.hasSuffix("…"))
     }
+
+    func test_validationErrorKeepsTheWholeFieldPath() {
+        func param(_ location: String) -> String? {
+            OpenAICompatibleServerError(
+                statusCode: 422,
+                body: Data(#"{"detail":[{"type":"extra_forbidden","loc":\#(location),"msg":"Not permitted"}]}"#.utf8)
+            ).param
+        }
+
+        XCTAssertEqual(param(#"["body","generation_config","temperature"]"#), "generation_config.temperature")
+        XCTAssertEqual(param(#"["body","messages",0,"role"]"#), "messages.0.role")
+        XCTAssertEqual(param(#"["body"]"#), "body")
+        XCTAssertNil(param("[]"))
+    }
 }

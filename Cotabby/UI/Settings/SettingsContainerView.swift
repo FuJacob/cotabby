@@ -142,7 +142,8 @@ struct SettingsContainerView: View {
                 runtimeModel: runtimeModel,
                 modelDownloadManager: modelDownloadManager,
                 huggingFaceSearchService: huggingFaceSearchService,
-                searchedItem: navigation.highlightedItem
+                searchedItem: navigation.highlightedItem,
+                onRevealItem: navigation.reveal
             )
         case .writing:
             WritingPaneView(suggestionSettings: suggestionSettings)

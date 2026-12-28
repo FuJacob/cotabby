@@ -24,14 +24,21 @@ struct OpenAICompatibleEndpointConnector {
     let settings: SuggestionSettingsModel
     let connection: OpenAICompatibleConnectionModel
 
-    /// The server that receives typed text right now: the approved one, and only while this engine is
-    /// the one generating. Onboarding can approve a server before the user switches to the engine.
+    /// The server that receives typed text, now or once a power profile switches to it: the approved
+    /// one, by the same rule that decides whether an upgrade keeps it. Power switching sets
+    /// `selectedEngine` when it applies a profile, so that alone says who receives text now. Onboarding
+    /// can approve a server before any engine choice uses it.
     var serverInUse: OpenAICompatibleServerInUse? {
-        guard settings.selectedEngine == .openAICompatible,
-              (try? settings.openAICompatibleApprovedConfiguration) != nil else { return nil }
+        guard OpenAICompatibleOriginApprovalPolicy.endpointInUse(
+            selectedEngine: settings.selectedEngine,
+            isPowerBasedModelSwitchingEnabled: settings.isPowerBasedModelSwitchingEnabled,
+            batteryEngine: settings.batteryEngine,
+            pluggedInEngine: settings.pluggedInEngine
+        ), (try? settings.openAICompatibleApprovedConfiguration) != nil else { return nil }
         return OpenAICompatibleServerInUse(
             baseURLString: settings.openAICompatibleBaseURL,
-            provider: settings.openAICompatibleProvider
+            provider: settings.openAICompatibleProvider,
+            receivesTextNow: settings.selectedEngine == .openAICompatible
         )
     }
 
@@ -54,16 +61,20 @@ struct OpenAICompatibleEndpointConnector {
         choice: OpenAICompatibleConnectChoice = .automatic,
         onCommitted: () -> Void = {}
     ) async throws {
-        let previousProvider = settings.openAICompatibleProvider
+        let previousServer = settings.openAICompatibleServerOwner
         let committed = try settings.connectOpenAICompatibleEndpoint(
             baseURLString: baseURLString,
             provider: provider,
             typedAPIKey: typedAPIKey
         )
-        // Listing models ignores both; the test below re-reads the settings, so it uses them.
+        // Everything from here to the first request runs without suspending, so nothing can see the new
+        // server with the old one's model. Listing models ignores model and format; the test below
+        // re-reads the settings, so it uses them.
+        let changesServer = settings.openAICompatibleServerOwner != previousServer
+        if changesServer { settings.forgetOpenAICompatibleModelNames() }
         settings.setOpenAICompatibleAPIMode(choice.apiMode ?? provider.profile.automaticAPIMode(
             saved: settings.openAICompatibleAPIMode,
-            savedProvider: previousProvider,
+            changesServer: changesServer,
             address: baseURLString
         ))
         if let modelName = choice.modelName { settings.setOpenAICompatibleModelName(modelName) }
@@ -77,19 +88,18 @@ struct OpenAICompatibleEndpointConnector {
             apiKey: committed.apiKey,
             isConnect: true
         ) else { return }
-        if choice.modelName == nil { adoptPreferredModel() }
+        adoptPreferredModel()
         await runTest()
     }
 
     /// Lists models from the server the user already approved, without approving anything new.
     /// Used when a view appears; an unapproved server gets no request, and the recorded failure
-    /// tells the user to press Connect instead. The user did not ask for this, so it only fills in a
-    /// missing model: one the server does not list may still be one they typed and use.
+    /// tells the user to press Connect instead.
     func refreshApproved() async {
         do {
             let configuration = try settings.openAICompatibleApprovedConfiguration
             let apiKey = try settings.openAICompatibleAPIKey()
-            if await connection.refresh(configuration: configuration, apiKey: apiKey), configuration.modelName.isEmpty {
+            if await connection.refresh(configuration: configuration, apiKey: apiKey) {
                 adoptPreferredModel()
             }
         } catch {
@@ -109,15 +119,18 @@ struct OpenAICompatibleEndpointConnector {
         await connection.runTest(configuration: configuration, apiKey: try settings.openAICompatibleAPIKey())
     }
 
-    /// Keeps a model that is still served, otherwise picks the connected provider's recommended
-    /// model, then a plausible one (`OpenAICompatibleModelSelectionResolver`). Without the profile a
+    /// Fills in a missing model: the connected provider's recommended one, then a plausible one
+    /// (`OpenAICompatibleModelSelectionResolver`). A saved name is always the user's for this server
+    /// (`forgetOpenAICompatibleModelNames`) and is never replaced, listed or not. It reads the setting as
+    /// it is now, because the user can type a model while the listing is still running. Without the profile a
     /// fresh OpenAI connection would choose whatever sorts first, often an embedding model.
     func adoptPreferredModel() {
+        guard settings.openAICompatibleModelName.isEmpty else { return }
         if let preferredModel = OpenAICompatibleModelSelectionResolver.preferredSelection(
             currentSelection: settings.openAICompatibleModelName,
             discoveredModels: connection.models,
             profile: settings.openAICompatibleProvider.profile
-        ), preferredModel != settings.openAICompatibleModelName {
+        ) {
             settings.setOpenAICompatibleModelName(preferredModel)
         }
     }

@@ -6,11 +6,15 @@ import Foundation
 /// means the two surfaces cannot describe the same server differently, and every case is tested
 /// without rendering a view. Neither type imports SwiftUI: views map `tone` to a color themselves.
 
-/// The server suggestions are sent to right now. Built on demand by
+/// The server suggestions are sent to. Built on demand by
 /// `OpenAICompatibleEndpointConnector.serverInUse`; nil there means no typed text goes to any server.
 nonisolated struct OpenAICompatibleServerInUse: Equatable, Sendable {
     let baseURLString: String
     let provider: OpenAICompatibleProvider
+    /// False while another engine generates and only a power profile leads here. Plugging in or
+    /// unplugging then starts sending text without another click, so notes must mention it, but must
+    /// not say it is happening now.
+    let receivesTextNow: Bool
 }
 
 /// Where typed text goes for the address on screen, said before the user presses Connect.
@@ -52,7 +56,7 @@ struct OpenAICompatiblePrivacyNote: Equatable {
                 : "Runs on this Mac, so nothing you type will leave your device once you connect."
         case .publicInternet:
             let destination = Self.destinationName(host: shown?.baseURL.host, provider: provider)
-            note = isInUse
+            note = isInUse && serverInUse?.receivesTextNow == true
                 ? "What you type, and any context you've turned on, is sent to \(destination)."
                 : "When you use this server, what you type, and any context you've turned on, is sent to \(destination)."
         case .localNetwork:
@@ -60,7 +64,11 @@ struct OpenAICompatiblePrivacyNote: Equatable {
         case nil:
             note = "Enter a server address to see where your text would go."
         }
-        text = stillReceiving.map { "\(note) Until then, what you type still goes to \($0)." } ?? note
+        text = stillReceiving.map { server in
+            serverInUse?.receivesTextNow == true
+                ? "\(note) Until then, what you type still goes to \(server)."
+                : "\(note) Until then, what you type goes to \(server) whenever a power profile switches to it."
+        } ?? note
     }
 
     /// Model and route do not affect where a request goes, so placeholders keep this a pure question

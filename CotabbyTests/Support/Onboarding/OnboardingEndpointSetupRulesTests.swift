@@ -104,6 +104,17 @@ final class OnboardingEndpointSetupRulesTests: XCTestCase {
         XCTAssertEqual(onScreen.address, new)
     }
 
+    /// Two tiles can share one proxy address, so Settings can change the provider alone.
+    func test_target_followsAProviderOnlyChange() {
+        let proxy = "http://127.0.0.1:4000/v1"
+        var target = OnboardingEndpointTarget(savedProvider: .openAI, savedBaseURL: proxy)
+        target.select(.deepSeek, savedProvider: .openAI, savedBaseURL: proxy)
+        XCTAssertEqual(target.address, "https://api.deepseek.com/v1")
+
+        target.savedEndpointChanged(savedProvider: .deepSeek, savedBaseURL: proxy)
+        XCTAssertEqual(target.address, proxy)
+    }
+
     /// A returning user's saved Ollama address can point at a port the server left; onboarding shows
     /// that address as text, so it must offer the way back to the default.
     func test_defaultAddressOffer_onlyWhenAKnownProviderShowsAnotherAddress() {

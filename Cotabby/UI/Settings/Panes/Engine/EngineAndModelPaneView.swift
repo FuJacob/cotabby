@@ -19,6 +19,8 @@ struct EngineAndModelPaneView: View {
     /// The setting search was asked for, which may belong to an engine that is not selected. The
     /// highlighted item below is the row that is on screen instead.
     let searchedItem: SettingsItem?
+    /// Scrolls to and highlights a row, as search does.
+    let onRevealItem: (SettingsItem) -> Void
 
     @Environment(\.settingsHighlightedItem) private var highlightedItem
     /// Outlives the brief search highlight, so the explanation can be read.
@@ -126,21 +128,20 @@ struct EngineAndModelPaneView: View {
             let isHidden = item.hiddenExplanation(selectedEngine: suggestionSettings.selectedEngine) != nil
             hiddenSearchItem = isHidden ? item : nil
         }
-        // Extra parameters belong to the server the pane shows, provider and origin. It can change
-        // without a tap here: onboarding's Connect commits another one while this window is open. A
-        // draft typed for the previous server must not then be saved, and sent, as the new one's.
+        // Extra parameters, a model, and a format belong to the server the pane shows, provider and
+        // origin. It can change without a tap here: onboarding's Connect commits another one while this
+        // window is open. A draft for the previous server must not be saved, and sent, as the new one's.
         .onChange(of: endpointFieldOwner) {
             endpointExtraParametersDraft = nil
             endpointExtraParametersError = nil
-        }
-        .onChange(of: endpointProvider) {
             endpointModelDrafts = OpenAICompatibleModelDrafts()
         }
         .onChange(of: suggestionSettings.selectedEngine) { _, engine in
-            // The user followed the explanation: show the row they were looking for.
+            // The user followed the explanation: show the row they were looking for. Asking for it again
+            // opens Advanced and scrolls the same way search does, even after the highlight has faded.
             if let item = hiddenSearchItem, item.hiddenExplanation(selectedEngine: engine) == nil {
-                openAdvancedIfNeeded(for: item)
                 hiddenSearchItem = nil
+                onRevealItem(item)
             }
             if engine == .openAICompatible, openAICompatibleConnectionModel.state == .idle {
                 refreshApprovedEndpointModels()

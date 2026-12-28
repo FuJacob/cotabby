@@ -106,18 +106,13 @@ extension EngineAndModelPaneView {
         )
     }
 
-    /// The saved server answered and is the one on screen.
-    private var endpointIsConnected: Bool {
-        guard !endpointHasUncommittedChanges, case .ready = openAICompatibleConnectionModel.state else {
-            return false
-        }
-        return true
-    }
-
     /// Once connected and unchanged, the main action re-runs the check instead of reconnecting. An
     /// edited key is a change: pressing the button saves it.
     var endpointShowsTestAgain: Bool {
-        endpointIsConnected && !endpointAPIKeyDrafts.hasUnsavedEdit(for: endpointFieldOwner)
+        guard !endpointHasUncommittedChanges, case .ready = openAICompatibleConnectionModel.state else {
+            return false
+        }
+        return !endpointAPIKeyDrafts.hasUnsavedEdit(for: endpointFieldOwner)
     }
 
     var endpointIsBusy: Bool {
@@ -138,7 +133,7 @@ extension EngineAndModelPaneView {
     var endpointModelName: String {
         endpointModelDrafts.shownModel(
             saved: suggestionSettings.openAICompatibleModelName,
-            isSavedProvider: endpointProvider == suggestionSettings.openAICompatibleProvider
+            isSavedServer: endpointFieldOwner == suggestionSettings.openAICompatibleServerOwner
         )
     }
 
@@ -166,7 +161,7 @@ extension EngineAndModelPaneView {
             get: {
                 endpointModelDrafts.shownAPIMode(automatic: endpointProfile.automaticAPIMode(
                     saved: suggestionSettings.openAICompatibleAPIMode,
-                    savedProvider: suggestionSettings.openAICompatibleProvider,
+                    changesServer: endpointFieldOwner != suggestionSettings.openAICompatibleServerOwner,
                     address: endpointBaseURLText
                 ))
             },
@@ -369,11 +364,7 @@ extension EngineAndModelPaneView {
             return
         }
         let typedAPIKey = endpointAPIKeyDrafts.typedKey(for: owner)
-        let choice = endpointModelDrafts.choice(
-            savedModel: suggestionSettings.openAICompatibleModelName,
-            isDrafting: endpointHasUncommittedChanges,
-            isConnected: endpointIsConnected
-        )
+        let choice = endpointModelDrafts.choice
         Task {
             do {
                 try await endpointConnector.connect(
@@ -414,7 +405,6 @@ extension EngineAndModelPaneView {
         }
         endpointExtraParametersDraft = nil
         endpointExtraParametersError = nil
-        endpointModelDrafts = OpenAICompatibleModelDrafts()
         endpointAPIKeyDrafts.discardUnaddressedEdits()
         loadEndpointAPIKey()
     }

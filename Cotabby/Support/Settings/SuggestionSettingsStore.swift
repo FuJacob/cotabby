@@ -360,13 +360,9 @@ struct SuggestionSettingsStore {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolvedOpenAICompatibleAPIMode =
             rawValue(forKey: Self.openAICompatibleAPIModeDefaultsKey, default: OpenAICompatibleAPIMode.chatCompletions)
-        // Revalidated on load, and entries saved per provider are bound to the connected server.
+        // Revalidated on load: text edited outside Settings that no longer validates is never sent.
         let resolvedOpenAICompatibleExtraParameters = OpenAICompatibleExtraParameters.restoredEntries(
-            from: userDefaults.dictionary(forKey: Self.endpointExtraParametersDefaultsKey) as? [String: String] ?? [:],
-            connected: OpenAICompatibleAPIKeyOwner(
-                provider: resolvedOpenAICompatibleProvider,
-                origin: OpenAICompatibleOriginApprovalPolicy.origin(forBaseURL: resolvedOpenAICompatibleBaseURL)
-            )
+            from: userDefaults.dictionary(forKey: Self.endpointExtraParametersDefaultsKey) as? [String: String] ?? [:]
         )
         let resolvedWordCountPreset: SuggestionWordCountPreset = {
             let storedRaw = userDefaults.string(forKey: Self.selectedWordCountPresetDefaultsKey)

@@ -94,14 +94,15 @@ nonisolated struct OpenAICompatibleProviderProfile: Equatable, Sendable {
 
     /// The request format to connect with when the user picked none for this server. Text completions
     /// chosen for the previous provider would make every request to a service without that route fail,
-    /// so switching to one starts with chat. A format set while already on the provider is kept: the
-    /// user may know a model that still takes it.
+    /// so switching to one starts with chat. That includes the same tile moving from a proxy to the
+    /// service itself. A format set while already on the server is kept: the user may know a model that
+    /// still takes it.
     func automaticAPIMode(
         saved: OpenAICompatibleAPIMode,
-        savedProvider: OpenAICompatibleProvider,
+        changesServer: Bool,
         address: String
     ) -> OpenAICompatibleAPIMode {
-        guard savedProvider != provider, !supportsTextCompletions(at: address) else { return saved }
+        guard changesServer, !supportsTextCompletions(at: address) else { return saved }
         return .chatCompletions
     }
 

@@ -14,13 +14,14 @@ final class OpenAICompatibleConnectionPresentationTests: XCTestCase {
     private func note(
         _ address: String,
         _ provider: OpenAICompatibleProvider,
-        inUse: (String, OpenAICompatibleProvider)? = nil
+        inUse: (String, OpenAICompatibleProvider)? = nil,
+        receivesTextNow: Bool = true
     ) -> OpenAICompatiblePrivacyNote {
         let server = inUse ?? (address, provider)
         return OpenAICompatiblePrivacyNote(
             baseURLString: address,
             provider: provider,
-            serverInUse: OpenAICompatibleServerInUse(baseURLString: server.0, provider: server.1)
+            serverInUse: OpenAICompatibleServerInUse(baseURLString: server.0, provider: server.1, receivesTextNow: receivesTextNow)
         )
     }
 
@@ -57,6 +58,17 @@ final class OpenAICompatibleConnectionPresentationTests: XCTestCase {
         XCTAssertTrue(note(localAddress, .ollama, inUse: ("http://127.0.0.1:1234/v1", .lmStudio)).isLocal)
         let unused = OpenAICompatiblePrivacyNote(baseURLString: localAddress, provider: .ollama, serverInUse: nil)
         XCTAssertEqual(unused.text, "Runs on this Mac. Nothing you type leaves your device.")
+    }
+
+    /// On battery with a local engine, but plugging in switches to the cloud server.
+    func test_privacyNote_mentionsAServerOnlyAPowerProfileUsesWithoutSayingItReceivesTextNow() {
+        let drafted = note(localAddress, .ollama, inUse: (openAIAddress, .openAI), receivesTextNow: false)
+        XCTAssertFalse(drafted.isLocal)
+        XCTAssertTrue(
+            drafted.text.hasSuffix("Until then, what you type goes to OpenAI whenever a power profile switches to it."),
+            drafted.text
+        )
+        XCTAssertTrue(note(openAIAddress, .openAI, receivesTextNow: false).text.hasPrefix("When you use this server"))
     }
 
     func test_privacyNote_doesNotSayAServerReceivesTextBeforeItDoes() {

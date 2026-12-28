@@ -103,7 +103,7 @@ enum OnboardingEndpointSetupRules {
     /// Only a server nobody approved is certain to get nothing until Connect. An approved one starts
     /// receiving text as soon as a tier card switches the engine on, and may be answering a Connect
     /// right now, so for it the hint makes no such promise. `savedServerInUse` is stricter
-    /// (`OpenAICompatibleEndpointConnector.serverInUse`): typed text goes to it now, not to another
+    /// (`OpenAICompatibleServerInUse.receivesTextNow`): typed text goes to it now, not to another
     /// engine, so the hint can say which server Cotabby keeps using.
     static func idleHint(
         target: OnboardingEndpointTarget,

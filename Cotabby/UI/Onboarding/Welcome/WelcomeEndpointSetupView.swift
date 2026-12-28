@@ -101,12 +101,9 @@ struct WelcomeEndpointSetupView: View {
             keyDrafts.discardUnaddressedEdits()
             loadKey()
         }
-        .onChange(of: suggestionSettings.openAICompatibleBaseURL) {
-            target.savedEndpointChanged(
-                savedProvider: suggestionSettings.openAICompatibleProvider,
-                savedBaseURL: suggestionSettings.openAICompatibleBaseURL
-            )
-        }
+        // Either can change alone in Settings: two tiles can share one proxy address.
+        .onChange(of: suggestionSettings.openAICompatibleBaseURL) { followSavedEndpoint() }
+        .onChange(of: suggestionSettings.openAICompatibleProvider) { followSavedEndpoint() }
     }
 
     // MARK: - Fields
@@ -199,7 +196,7 @@ struct WelcomeEndpointSetupView: View {
             savedProvider: suggestionSettings.openAICompatibleProvider,
             savedBaseURL: suggestionSettings.openAICompatibleBaseURL,
             savedServerIsApproved: savedServerIsApproved,
-            savedServerInUse: connector.serverInUse != nil
+            savedServerInUse: connector.serverInUse?.receivesTextNow == true
         )
     }
 
@@ -234,11 +231,7 @@ struct WelcomeEndpointSetupView: View {
     /// again, for a server that had none loaded the first time, and with an edited key too, because
     /// pressing it saves that key.
     private var showsTestAgain: Bool {
-        showsLiveStatus && isEndpointReady && !keyDrafts.hasUnsavedEdit(for: keyOwner)
-    }
-
-    private var isEndpointReady: Bool {
-        OnboardingEndpointSetupRules.isEndpointReady(
+        showsLiveStatus && !keyDrafts.hasUnsavedEdit(for: keyOwner) && OnboardingEndpointSetupRules.isEndpointReady(
             state: connectionModel.state,
             catalog: catalog,
             modelName: suggestionSettings.openAICompatibleModelName,
@@ -299,6 +292,13 @@ struct WelcomeEndpointSetupView: View {
 
     // MARK: - Actions
 
+    private func followSavedEndpoint() {
+        target.savedEndpointChanged(
+            savedProvider: suggestionSettings.openAICompatibleProvider,
+            savedBaseURL: suggestionSettings.openAICompatibleBaseURL
+        )
+    }
+
     /// Looks at another provider without committing it: the address last shown for it (or its
     /// starting address) and its saved key. Reading the Keychain is local; nothing is sent.
     private func select(_ newProvider: OpenAICompatibleProvider) {
@@ -358,17 +358,12 @@ struct WelcomeEndpointSetupView: View {
             return
         }
         let typedAPIKey = keyDrafts.typedKey(for: owner)
-        // A model that already works on this server is the user's; testing again must not replace it.
-        let choice = isEndpointReady && !hasUncommittedChanges
-            ? OpenAICompatibleConnectChoice(modelName: suggestionSettings.openAICompatibleModelName)
-            : .automatic
         Task {
             do {
                 try await connector.connect(
                     baseURLString: baseURL,
                     provider: owner.provider,
-                    typedAPIKey: typedAPIKey,
-                    choice: choice
+                    typedAPIKey: typedAPIKey
                 ) {
                     hasPressedConnect = true
                     target.finishConnect(provider: owner.provider, address: baseURL)

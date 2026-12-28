@@ -9,15 +9,15 @@ final class OpenAICompatibleModelDraftsTests: XCTestCase {
         XCTAssertNil(drafts.pickModel("gpt-6-luna", isDrafting: true), "The server in use must not get it")
         XCTAssertNil(drafts.pickAPIMode(.completions, isDrafting: true))
 
-        XCTAssertEqual(drafts.shownModel(saved: "qwen3.5:2b", isSavedProvider: false), "gpt-6-luna")
+        XCTAssertEqual(drafts.shownModel(saved: "qwen3.5:2b", isSavedServer: false), "gpt-6-luna")
         XCTAssertEqual(drafts.shownAPIMode(automatic: .chatCompletions), .completions)
         XCTAssertEqual(
-            drafts.choice(savedModel: "qwen3.5:2b", isDrafting: true, isConnected: false),
+            drafts.choice,
             OpenAICompatibleConnectChoice(modelName: "gpt-6-luna", apiMode: .completions)
         )
 
         drafts.finishConnect()
-        XCTAssertEqual(drafts.shownModel(saved: "saved", isSavedProvider: true), "saved")
+        XCTAssertEqual(drafts.shownModel(saved: "saved", isSavedServer: true), "saved")
         XCTAssertEqual(drafts.shownAPIMode(automatic: .chatCompletions), .chatCompletions)
     }
 
@@ -26,24 +26,22 @@ final class OpenAICompatibleModelDraftsTests: XCTestCase {
         XCTAssertEqual(drafts.pickModel("llama3", isDrafting: false), "llama3")
         XCTAssertEqual(drafts.typeModel("llama4", isDrafting: false), "llama4")
         XCTAssertEqual(drafts.pickAPIMode(.completions, isDrafting: false), .completions)
-        XCTAssertEqual(drafts.shownModel(saved: "saved", isSavedProvider: true), "saved")
+        XCTAssertEqual(drafts.shownModel(saved: "saved", isSavedServer: true), "saved")
     }
 
-    func test_savedModelIsNotShownForAnotherProvider() {
+    func test_savedModelIsNotShownForAnotherServer() {
         let drafts = OpenAICompatibleModelDrafts()
-        XCTAssertEqual(drafts.shownModel(saved: "qwen3.5:2b", isSavedProvider: false), "")
-        XCTAssertEqual(drafts.shownModel(saved: "qwen3.5:2b", isSavedProvider: true), "qwen3.5:2b")
+        XCTAssertEqual(drafts.shownModel(saved: "qwen3.5:2b", isSavedServer: false), "")
+        XCTAssertEqual(drafts.shownModel(saved: "qwen3.5:2b", isSavedServer: true), "qwen3.5:2b")
     }
 
-    func test_connectKeepsAModelTheUserChoseAndReplacesALeftover() {
+    func test_choiceHoldsOnlyWhatWaitsForConnect() {
         var drafts = OpenAICompatibleModelDrafts()
-        XCTAssertEqual(drafts.choice(savedModel: "mine", isDrafting: false, isConnected: true).modelName, "mine")
-        XCTAssertNil(drafts.choice(savedModel: "left-over", isDrafting: false, isConnected: false).modelName)
-        XCTAssertNil(drafts.choice(savedModel: "left-over", isDrafting: true, isConnected: false).modelName)
-
-        _ = drafts.typeModel("mine", isDrafting: false)
-        XCTAssertEqual(drafts.choice(savedModel: "mine", isDrafting: false, isConnected: false).modelName, "mine")
-        XCTAssertNil(drafts.choice(savedModel: "  ", isDrafting: false, isConnected: true).modelName)
+        XCTAssertEqual(drafts.choice, .automatic)
+        _ = drafts.typeModel("saved-at-once", isDrafting: false)
+        XCTAssertEqual(drafts.choice, .automatic, "Already saved, so Connect has nothing to add")
+        _ = drafts.typeModel("  ", isDrafting: true)
+        XCTAssertEqual(drafts.choice.modelName, "", "An emptied field asks Cotabby to choose")
     }
 
     func test_clearingTheModelKeepsItsFieldOpen() {
