@@ -182,4 +182,17 @@ final class DisplayCoordinateConverterTests: XCTestCase {
 
         XCTAssertEqual(roundTrip, rect)
     }
+
+    // MARK: - every(_:hasScale:)
+
+    func test_every_isTrueOnlyWhenNoOtherScaleIsAttached() {
+        let retina = display(appKit: CGRect(x: 1440, y: 0, width: 1920, height: 1080), scale: 2)
+        let standard = display(appKit: CGRect(x: 1440, y: 0, width: 1920, height: 1080), scale: 1)
+
+        XCTAssertTrue(DisplayCoordinateConverter.every([primary], hasScale: 2))
+        XCTAssertTrue(DisplayCoordinateConverter.every([primary, retina], hasScale: 2))
+        XCTAssertFalse(DisplayCoordinateConverter.every([primary, standard], hasScale: 2))
+        XCTAssertFalse(DisplayCoordinateConverter.every([standard], hasScale: 2))
+        XCTAssertFalse(DisplayCoordinateConverter.every([], hasScale: 2), "no known display is no evidence")
+    }
 }

@@ -73,6 +73,15 @@ enum DisplayCoordinateConverter {
         }
     }
 
+    /// Whether every display has `scale` pixels per point; false when none is known.
+    ///
+    /// All of them rather than the one a caret is on, because Chromium rounds a window's text boxes at
+    /// one scale, the window's, and a window across two displays shows text on both. Only when no two
+    /// scales are attached is a caret's own scale beyond doubt without asking the host for its window.
+    static func every(_ displays: [DisplayGeometry], hasScale scale: CGFloat) -> Bool {
+        !displays.isEmpty && displays.allSatisfy { $0.backingScaleFactor == scale }
+    }
+
     private static func appKitRect(
         fromCoreGraphicsRect rect: CGRect,
         on display: DisplayGeometry
