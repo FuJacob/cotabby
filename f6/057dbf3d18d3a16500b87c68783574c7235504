@@ -1,0 +1,20 @@
+Cotabby/Services/Permission/Guidance/PermissionGuidanceController.swift
+  h_016505e5d8597d 167-169
+Cotabby/Support/Accessibility/PermissionGuidanceInstructions.swift
+  h_016505e5d8597d 35-37,40-41
+CotabbyTests/Services/Permission/PermissionManagerTests.swift
+  h_016505e5d8597d 122-123
+CotabbyTests/Support/Accessibility/PermissionGuidanceInstructionsTests.swift
+  h_016505e5d8597d 69,71,74,76-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f6057dbf3d18d3a16500b87c68783574c7235504",
+  "prompts": {},
+  "humans": {
+    "h_016505e5d8597d": {
+      "author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
