@@ -348,14 +348,14 @@ extension EngineAndModelPaneView {
         loadEndpointAPIKey()
     }
 
-    /// Extra parameters belong to the provider being looked at, so the field follows the tiles.
+    /// Extra parameters belong to the server being looked at, so the field follows the tiles and address.
     var endpointExtraParametersBinding: Binding<String> {
         Binding(
             get: {
-                endpointExtraParametersDraft ?? suggestionSettings.openAICompatibleExtraParameters(for: endpointProvider)
+                endpointExtraParametersDraft ?? suggestionSettings.openAICompatibleExtraParameters(for: endpointFieldOwner)
             },
             set: { value in
-                let saved = suggestionSettings.openAICompatibleExtraParameters(for: endpointProvider)
+                let saved = suggestionSettings.openAICompatibleExtraParameters(for: endpointFieldOwner)
                 endpointExtraParametersDraft = value == saved ? nil : value
                 endpointExtraParametersError = nil
             }
@@ -365,7 +365,7 @@ extension EngineAndModelPaneView {
     func saveEndpointExtraParameters() {
         guard let draft = endpointExtraParametersDraft else { return }
         do {
-            try suggestionSettings.setOpenAICompatibleExtraParameters(draft, for: endpointProvider)
+            try suggestionSettings.setOpenAICompatibleExtraParameters(draft, for: endpointFieldOwner)
             endpointExtraParametersDraft = nil
             endpointExtraParametersError = nil
         } catch {

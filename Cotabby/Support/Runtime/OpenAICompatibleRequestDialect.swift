@@ -73,7 +73,7 @@ nonisolated struct OpenAICompatibleRequestDialect: Hashable, Sendable {
     func adjusted(after rejection: OpenAICompatibleServerError, userFields: [String] = []) -> Self? {
         guard Self.rejectionStatusCodes.contains(rejection.statusCode),
               Self.looksLikeFieldRejection(rejection),
-              let field = Self.rejectedField(in: rejection, sentBy: self),
+              let field = Self.rejectedField(in: rejection, sentBy: self, userFields: userFields),
               !userFields.contains(field),
               !(field == tokenLimitField.rawValue && Self.blamesValue(rejection)) else {
             return nil
@@ -151,13 +151,22 @@ nonisolated struct OpenAICompatibleRequestDialect: Hashable, Sendable {
     /// parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens'
     /// instead.", which names both cap fields. `max_tokens` is not a substring of
     /// `max_completion_tokens`, so a plain search cannot confuse the two.
+    ///
+    /// A `param` naming one of the user's own fields (`thinking`, or inside it, `thinking.type`) settles
+    /// it as well: the message may recommend one of ours as the replacement, and dropping that one
+    /// would send the refused field again.
     private static func rejectedField(
         in rejection: OpenAICompatibleServerError,
-        sentBy dialect: OpenAICompatibleRequestDialect
+        sentBy dialect: OpenAICompatibleRequestDialect,
+        userFields: [String]
     ) -> String? {
         let candidates = dialect.sentFieldNames(mode: .chatCompletions)
         if let param = rejection.param, candidates.contains(param) {
             return param
+        }
+        if let param = rejection.param,
+           let userField = userFields.first(where: { param == $0 || param.hasPrefix("\($0).") || param.hasPrefix("\($0)[") }) {
+            return userField
         }
         let message = rejection.message
         return candidates

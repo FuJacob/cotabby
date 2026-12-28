@@ -15,11 +15,14 @@ import Foundation
 ///
 /// A plain `Sendable` value carried by `OpenAICompatibleEndpointConfiguration`; it holds the
 /// canonical JSON bytes rather than `Any` so it can cross concurrency boundaries and compare equal.
-nonisolated struct OpenAICompatibleExtraParameters: Equatable, Sendable {
+/// Two values are equal exactly when they add the same bytes to a request, whatever the user's spacing
+/// or key order was; `true` and `1` stay different because they are sent differently.
+nonisolated struct OpenAICompatibleExtraParameters: Hashable, Sendable {
     nonisolated enum ValidationError: LocalizedError, Equatable {
         case notAnObject
         case tooLong
         case reservedField(String)
+        case echoesPrompt
 
         var errorDescription: String? {
             switch self {
@@ -29,6 +32,8 @@ nonisolated struct OpenAICompatibleExtraParameters: Equatable, Sendable {
                 return "Keep extra parameters under \(OpenAICompatibleExtraParameters.maximumBytes / 1_024) KB."
             case .reservedField(let field):
                 return "Cotabby sets \"\(field)\" itself, so it can't be overridden here."
+            case .echoesPrompt:
+                return "Remove \"echo\" or set it to false. With it on, the server repeats your text instead of continuing it."
             }
         }
     }
@@ -67,6 +72,7 @@ nonisolated struct OpenAICompatibleExtraParameters: Equatable, Sendable {
         if let reserved = object.keys.sorted().first(where: { Self.reservedFields.contains($0) }) {
             throw ValidationError.reservedField(reserved)
         }
+        guard !Self.echoesPrompt(object) else { throw ValidationError.echoesPrompt }
         guard !object.isEmpty else {
             self = .none
             return
@@ -85,8 +91,48 @@ nonisolated struct OpenAICompatibleExtraParameters: Equatable, Sendable {
         return try JSONSerialization.data(withJSONObject: request, options: [.sortedKeys])
     }
 
+    /// Legacy completions servers answer `echo: true` with the prompt first, which spends the output
+    /// budget and makes a connection test look successful on text the model never wrote. Switched off
+    /// explicitly it only restates the default, so `false` and `null` are accepted.
+    private static func echoesPrompt(_ object: [String: Any]) -> Bool {
+        guard let echo = object["echo"], !(echo is NSNull) else { return false }
+        return (echo as? Bool) != false
+    }
+
     private var decodedObject: [String: Any]? {
         guard !canonicalJSON.isEmpty else { return nil }
         return try? JSONSerialization.jsonObject(with: canonicalJSON) as? [String: Any]
+    }
+}
+
+/// Which server each saved extra-parameters text belongs to.
+///
+/// The text can carry a secret a server expects in its body, so it follows the rule for API keys: it
+/// belongs to a provider at one origin (`OpenAICompatibleAPIKeyOwner`), never to the provider alone,
+/// because every server without a profile is Custom and a known provider's address can be overridden.
+/// Unlike a key, each server keeps its own entry, so returning to one brings its fields back.
+nonisolated extension OpenAICompatibleExtraParameters {
+    /// The dictionary key for a server's entry, or nil while the address is not one Cotabby would call.
+    /// Neither part can contain a space, so it can never equal an old provider-only key.
+    static func storageKey(for owner: OpenAICompatibleAPIKeyOwner) -> String? {
+        owner.origin.map { "\(owner.provider.rawValue) \($0)" }
+    }
+
+    /// The usable saved entries, keyed by server. Text that no longer validates is dropped rather than
+    /// sent.
+    ///
+    /// Entries saved before they were bound to a server name only a provider. The connected provider's
+    /// was being sent to the connected server, so it stays there. For any other provider nothing says
+    /// which address it was meant for, so it is dropped instead of guessing where a secret may go.
+    static func restoredEntries(
+        from saved: [String: String],
+        connected: OpenAICompatibleAPIKeyOwner
+    ) -> [String: String] {
+        let valid = saved.filter { (try? OpenAICompatibleExtraParameters(text: $0.value)) != nil }
+        var entries = valid.filter { $0.key.contains(" ") }
+        if let key = storageKey(for: connected), entries[key] == nil {
+            entries[key] = valid[connected.provider.rawValue]
+        }
+        return entries
     }
 }
