@@ -24,10 +24,17 @@ struct SystemKeyboardSettingsLabels: Equatable {
     let edit: String
     let showInlinePredictiveText: String
 
-    /// The sentence both the onboarding callout and the week-later reminder use.
+    /// The sentence the onboarding callout uses, where there is room to explain.
     var turnOffInstruction: String {
         "In Keyboard settings, choose \(textInput) \u{203A} \(edit) and turn off "
             + "\u{201C}\(showInlinePredictiveText)\u{201D} so only Cotabby suggests."
+    }
+
+    /// The same directions as one short clause, for the menu bar popover, where the reminder
+    /// card shares a narrow column with the rest of the popover and a four-line paragraph reads
+    /// as noise next to the "Open Keyboard Settings" button that already names the destination.
+    var briefTurnOffInstruction: String {
+        "In \(textInput) \u{203A} \(edit), turn off \u{201C}\(showInlinePredictiveText)\u{201D}."
     }
 
     /// Resolves each English label through `lookup`; a nil or empty result keeps the English one.

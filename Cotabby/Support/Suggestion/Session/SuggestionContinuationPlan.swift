@@ -51,10 +51,11 @@ nonisolated struct SuggestionContinuationPlan: Equatable, Sendable {
             && (Self.matches(snapshot, expected: requestSnapshot) || matchesShiftedWindow(snapshot, expected: requestSnapshot))
     }
 
-    /// Long fields expose only a fixed window of text before the caret, so an edit that changes
-    /// length slides that window: a longer word pushes text out of its front, a shorter one pulls
-    /// earlier text in. Accept that shape without the exact signature only when both the source
-    /// and the live window were cut to that fixed size, one ends with the other, and everything
+    /// Long fields expose only a window of text before the caret whose front moves in steps
+    /// (`FocusedInputSnapshot.capturedTextStart`), so an edit that changes length can move that
+    /// front: a longer word pushes a step of text out of it, a shorter one pulls a step back in.
+    /// Accept that shape without the exact signature only when both the source and the live window
+    /// are long enough to have been cut, one ends with the other, and everything
     /// after the caret is unchanged. Any other difference then lies before both windows, in text
     /// the prepared request never saw. A field that fits in the window keeps the exact check, so
     /// an earlier edit there still invalidates the plan. The location is not compared because a

@@ -52,10 +52,10 @@ These rules explain most of the structure:
   reconciliation, layout, and low-level bridging helpers.
 - [CotabbyTests](CotabbyTests): unit tests and microbenchmarks, with emphasis on pure Support and
   Models behavior.
-- CotabbyInference: the llama.cpp Swift wrapper consumed from an external SwiftPM package; native
-  code is not vendored here. The mid-word anchoring needs a required-prefix constraint that is not in
-  `FuJacob/cotabbyinference` main yet, so the package resolves from the `feat/required-prefix` branch
-  of the `Mason363/cotabbyinference` fork that adds it; the pin returns to main once it lands there.
+- CotabbyInference: the llama.cpp Swift wrapper consumed from an external SwiftPM package
+  (`FuJacob/cotabbyinference`), pinned to an exact revision in `project.yml` and in
+  `scripts/prepare_cotabby_workspace.sh`; native code is not vendored here. Native API changes land
+  upstream first, then both pins move together.
 
 [SOURCE_LAYOUT.md](SOURCE_LAYOUT.md) expands this map into the canonical nested source and test
 layout. Child folders name stable responsibilities inside a subsystem; they do not create Swift
@@ -123,7 +123,8 @@ individually published UI-facing source of app behavior. Its
 [SuggestionSettingsData.swift](Cotabby/Models/Settings/SuggestionSettingsData.swift) projection groups
 the same values by product domain without replacing the existing API. The immutable snapshot used by
 the pipeline is derived from those domains. [SuggestionSettingsStore.swift](Cotabby/Support/Settings/SuggestionSettingsStore.swift)
-keeps the established flat UserDefaults keys stable; endpoint credentials live in Keychain.
+keeps the established flat UserDefaults keys stable; endpoint credentials live in Keychain, one API
+key per `OpenAICompatibleProvider`, bound to its server (both change only on Connect).
 
 ## Suggestion State Machine
 
@@ -176,9 +177,68 @@ remains authoritative and can replace or suppress provisional text.
 Normal sessions support exact type-through, word or phrase acceptance, full-tail acceptance, CJK-aware
 segmentation, punctuation handling, optional trailing space, and speculative generation after final
 acceptance. When rapid Tab presses cross the exhausted-tail regeneration gap,
-PostExhaustionAcceptanceState can queue at most one unseen accept and has a generation-keyed backstop
-that returns Tab ownership to the host. Corrections commit atomically rather than exposing partial
-acceptance.
+PostExhaustionAcceptanceState swallows them (so focus stays in the field) without ever replaying one
+as an accept of the continuation it predates, and has a generation-keyed backstop that returns Tab
+ownership to the host. One press never inserts past the head of the suggestion the overlay actually
+painted (`SuggestionOverlayControlling.truncatedDisplayText`). Corrections commit atomically rather
+than exposing partial acceptance.
+
+### Unfinished-Word Interaction
+
+- `Support/Suggestion/Request/CaretWordContext.swift` distinguishes a still-typed token from a
+  delimiter-committed word. `TypoGate` and the correction replacement planner consume this value;
+  pausing alone never makes correction eligible.
+- `Support/Suggestion/Output/CompletionSeamGuard.swift` returns the same presentation decision for
+  streamed and final output: wait for the first word, reject a malformed join, show a word ending,
+  or show a phrase. A recognized completed word keeps its following phrase even from a one-letter
+  prefix; unknown names and jargon can still show a conservative word ending.
+- `Support/Suggestion/Request/SuggestionRequestFactory.swift` applies the optional
+  `suggestWithinWords` preference to new ordinary and speculative requests. The completion settings
+  domain persists the choice, while active sessions remain free to follow matching typing.
+- `Services/Suggestion/State/SuggestionInteractionState.swift` holds a narrow range of typed
+  characters awaiting Accessibility publication. `SuggestionSessionReconciler` tolerates only an
+  older matching prefix during this handoff, so a typed space preserves the following words without
+  treating unrelated edits as acceptance. Correction sessions never participate in type-through.
+- `Models/Suggestion/Session/ActiveSuggestionSession.swift` separates the full prediction from
+  the visible acceptance boundary. An uncertain word ending can retain following words without
+  offering them early. The `showFollowingWords` completion preference uses the same boundary to
+  show one word at a time; even full acceptance inserts only the current visible offer. Matching
+  typing consumes the buffered prediction, while streaming may extend it without revising it.
+- `Support/Suggestion/Session/SuggestionContinuationPlan.swift` constructs hypothetical completed
+  or corrected text and its exact publication target. A virtual separating space asks for the
+  next words rather than another ending; it never edits the host field. The coordinator's
+  `+Continuation.swift` owns one cancellable lookahead and attaches it to a terminal word ending,
+  or holds it behind a correction until the editor publishes that correction. The live context
+  buffer remains anchored to observed text throughout this work.
+  Additional preaccept lookahead is limited to on-device engines; configured endpoints retain
+  already-generated phrases but do not receive the new hypothetical-edit requests.
+- `Support/Spelling/WordPrefixIndex.swift` supplies immutable exact-prefix candidates and bounded
+  document/glossary vocabulary. `SymSpellCorrector` builds its index on the existing background
+  dictionary queue; fallback never uses spelling edit distance or changes typed letters.
+- `Support/Suggestion/Streaming/TypingCadence.swift` measures recent inter-letter intervals and
+  controls presentation timing independently of generation debounce. `SuggestionStreamingState`
+  memoizes exact-word checks and closes the stream when a final result arrives.
+- `Support/Suggestion/Streaming/TypingPredictionCandidate.swift` tracks matching typed characters
+  against one on-device request and validates their exact Accessibility publication before rebasing
+  the remaining text. `SuggestionCoordinator+TypingPrediction.swift` owns that candidate and its
+  expiry timer. The default-on `predictAheadWhileTyping` setting controls retention independently
+  of streaming display; disabling it cancels retained work through the settings snapshot lifecycle.
+- `Support/Suggestion/Session/SuggestionDismissalMemory.swift` remembers explicit dismissal for at
+  most 15 seconds in the same field and text context. It is bounded and never persisted.
+- `App/Coordinators/Suggestion/SuggestionCoordinator+WordCompletion.swift` adapts these pure values
+  to the existing spell checker, dictionaries, settings, and cancellable presentation work.
+
+Direct tests mirror those folders. `SuggestionCoordinatorWordCompletionTests` replays pauses after
+individual letters, malformed streams, fallback acceptance, dismissal/cache behavior, and cancellation
+against the actual coordinator with synthetic OS and engine boundaries. The phrase accuracy replay
+uses the committed typo gate and final display policy, but deliberately excludes local fallback so
+its score remains attributable to the model. Timing replay and coordinator interaction tests cover
+presentation and acceptance separately; model-only scores do not represent the complete experience.
+`SuggestionCoordinatorContinuityTests` covers buffered acceptance, hidden streaming growth, cached
+word restoration, correction publication, and late cancellation. `TypingExperienceEvalTests` drives
+the production coordinator with the real local engine and a synthetic editor, recording visible
+and buffered text plus actual requests in `build/eval/typing-experience.json`. It does not measure
+third-party editor AX behavior or visual placement.
 
 ## Focus and Accessibility
 
@@ -195,6 +255,10 @@ across AppKit, browsers, Electron, and custom editors. Activity resets the caden
 state backs it off. Input and acceptance paths may request an explicit fresh capture, but do not trust
 event payloads as complete field state.
 
+[ExternalApplicationMonitor.swift](Cotabby/Services/Focus/ExternalApplicationMonitor.swift) separately
+remembers the last frontmost app other than Cotabby, from `NSWorkspace` activation notifications, for
+per-app controls in Cotabby's own UI. It never decides where suggestions run.
+
 FocusSnapshotResolver finds a usable editable candidate, blocks secure/unsupported surfaces (and
 Mail's compose header rows, [MailHeaderFieldDetector.swift](Cotabby/Support/Accessibility/MailHeaderFieldDetector.swift):
 Tab is the way from To to Subject to body there, not an accept; and single-line sign-in and
@@ -209,10 +273,33 @@ secrets such as API keys and recovery phrases
 Chromium/Electron require accessibility priming, cursor hit-test recovery, and out-of-process iframe
 handling. All fallbacks are revalidated and yield to a valid system-focused element.
 
+Priming reaches further than the rest. The hit test, the deeper element walk and the Tab exceptions
+apply only to the browsers and Electron editors named in
+[BrowserAppDetector.swift](Cotabby/Support/Focus/Applications/BrowserAppDetector.swift). Priming also
+covers any app whose own bundle shows it is built on Electron
+([ElectronBundleDetector.swift](Cotabby/Support/Focus/Applications/ElectronBundleDetector.swift)),
+because a tree that was never woken means no suggestions at all, and a name list always trailed the
+apps people use. An app found that way gets `AXManualAccessibility` only, never
+`AXEnhancedUserInterface`, which makes window managers misplace windows. Known password managers and
+wallets, terminals, and apps where Cotabby is off are left asleep, since a woken tree is readable by
+every assistive client; one missing from that list is woken like any other app. A successful write does not prove the tree woke, and a VS Code family editor only
+learns of it from a second one, so an Electron app gets one more write three seconds after each
+activation ([ChromiumPrimingPolicy.swift](Cotabby/Support/Focus/ChromiumPrimingPolicy.swift)); no
+detected app is written to on every poll. That second write is also what can make such an editor ask
+whether to turn on its screen reader mode, and answering No makes it ignore wake-ups.
+`defaults write <bundle> cotabbyElectronDetectionDisabled -bool YES` falls back to the named list.
+
 AXTextGeometryResolver tries direct range bounds, browser text-marker bounds, a nearby measured
 character, child static-text runs, and field-frame estimation. Geometry is labeled exact, derived,
 estimated, or layoutEstimated; presentation uses that quality rather than pretending every rectangle
 is equally trustworthy.
+
+Chromium rounds every text box outwards, so a caret read from one edge is up to a point off. When
+every display is 2x, the resolver asks for the second edge, only of elements that advertise
+`ChromeAXNodeId`, and
+[ChromiumCaretRounding.swift](Cotabby/Support/Presentation/Geometry/ChromiumCaretRounding.swift)
+takes the x between the two. It changes nothing but x, by under a point, and declines at wraps, beside
+text of another size or direction, and whenever a box is missing.
 
 AX is synchronous cross-process IPC on MainActor. Deep walks are gated, cached, bounded, and
 throttled. Calendar has a narrow capture guard because enumerating its transient editor can dismiss
@@ -258,7 +345,19 @@ text. Posting events is not treated as proof of success; the later AX snapshot i
 - [OpenAICompatibleSuggestionEngine.swift](Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngine.swift)
   for completion/chat APIs and SSE streams. The default is loopback Ollama at
   http://127.0.0.1:11434/v1; LAN and public HTTPS endpoints are supported, while insecure public HTTP
-  is rejected.
+  is rejected. `OpenAICompatibleAPIClient` uses its own ephemeral session (no cookies, cache, or stored
+  credentials), follows redirects only on the same server, and bounds every stream's line size, total
+  bytes, text, and duration (`OpenAICompatibleTransportPolicy`). Servers disagree about optional
+  fields, so each request is written in an `OpenAICompatibleRequestDialect`: `max_tokens` by default,
+  `max_completion_tokens` on OpenAI and Azure chat, and when a server refuses a field by name
+  (`OpenAICompatibleServerError`) the client retries with it renamed or dropped and remembers what worked.
+  `OpenAICompatibleConnectionModel` holds the model catalog and separately the endpoint's health: Connect
+  sends a fixed test prompt, every real generation reports its outcome, and after three identical
+  refusals (`OpenAICompatibleFailureStreak`) automatic requests pause until the server, key, or model changes.
+  Outcomes carry the health generation they were sent under, so a request from before such a change is
+  ignored. An empty answer never counts as working. An empty test counts as failing, and so do five
+  empty answers with no text between them that the server says ran out of tokens (or, if it gives no
+  reason, from a model that has not written any text yet).
 
 LlamaRuntimeCore is a nonisolated lock/condition-protected native boundary, not a Swift actor. Its
 autocomplete lock serializes cache/decode state, and its lifecycle condition prevents shutdown from
@@ -357,6 +456,12 @@ the host's pixels (Screen Recording) and are asynchronous:
 - Accessibility: required for focus, text, capability, geometry, and insertion validation, and for
   the global keyboard event taps (observation and acceptance interception). An Accessibility-trusted
   process may create both listen-only and active taps, so Cotabby does not request Input Monitoring.
+  macOS 27.3 moved this grant to System & App Protection Override, where the user can limit it to
+  chosen apps. `AXIsProcessTrusted()` is still true then, but the taps receive no keys, so
+  [AccessibilityTrustReader.swift](Cotabby/Services/Permission/AccessibilityTrustReader.swift) also asks
+  about all apps and a partial grant counts as missing.
+  [AccessibilitySettingsPane.swift](Cotabby/Models/Permissions/AccessibilitySettingsPane.swift) names the
+  pane per macOS release; user-facing text should read the name from there.
 - Screen Recording: optional, used only for screenshot-derived context.
 
 Context sources are independently enabled and bounded: recent AX prefix/trailing text, surface
@@ -392,7 +497,8 @@ produces an explicit unavailable state without disabling text-only autocomplete.
 artifacts exist only under the explicit debug launch mode.
 
 Local engines refresh context three seconds after the previous capture finishes, while generation
-continues using the last ready excerpt. Every refresh rechecks focus, permissions and eligibility;
+continues using the last ready excerpt. VisualContextRefreshPacing stops the refresh once the field has
+gone a minute without an edit, resumes it on the next one, and spaces failing captures out. Every refresh rechecks focus, permissions and eligibility;
 unchanged pixels reuse OCR and unchanged excerpts do not trigger generation. The focused field's own
 pixels and OCR lines do not count, so typing alone keeps the excerpt and the llama prompt head
 unchanged, and VisualContextExcerptStability keeps the excerpt in use when a refresh differs only by
@@ -404,28 +510,74 @@ Local excerpts use confidence/line hygiene without the legacy English token whit
 recognized names, ordinary words, dates and amounts instead of silently stripping them.
 
 Secure fields cannot schedule generation, show a suggestion, accept text, or open an inline command,
-so their context cannot flow into an engine request. VisualContextCoordinator also rejects secure
-fields before starting screenshot/OCR work. FocusSnapshotResolver still creates a bounded AX context
-before marking a secure field blocked; that lower-level acquisition remains separate privacy debt.
+so their context cannot flow into an engine request. Screenshot/OCR never starts in a secure field,
+a sign-in or verification field, a Mail header row, or a search box, and entering one drops the
+previous field's excerpt (`SuggestionAvailabilityEvaluator.excludesFieldFromVisualContext`);
+VisualContextCoordinator also rejects secure fields itself. FocusSnapshotResolver still creates a
+bounded AX context before marking a secure field blocked; that lower-level acquisition remains
+separate privacy debt.
 
 Endpoint credentials are stored in Keychain. A remote endpoint receives its bounded, legacy-scope
 request; its privacy scope must remain visible in settings and documentation.
 
+The server URL and engine choice are UserDefaults keys, which any same-user process can rewrite, so
+they do not decide on their own where text goes. Neither does the provider, which picks the API key.
+Pressing Connect records the server's origin (scheme, host, port) and its provider in the same
+Keychain service as the API keys. Generation, Ollama warmup, and model discovery read
+`SuggestionSettingsModel.openAICompatibleApprovedConfiguration`, which refuses any other origin or
+provider before an API key is even read; Settings then asks the user to confirm the server.
+Each provider has one saved API key, stored as one value with the origin it was saved for
+(`OpenAICompatibleSavedAPIKey`); for any other origin it counts as absent, so two Custom servers never
+share a key. Typing in the Server URL field only edits a draft, and the key field follows it: it shows
+and sends only the key saved or typed for that server (`OpenAICompatibleAPIKeyDrafts`).
+
+Upgrades (`OpenAICompatibleOriginApprovalPolicy`):
+
+- No approval record: an existing endpoint user adopts the server already configured, once, with the
+  provider its address belongs to.
+- A record holding only an origin (written before providers existed): the provider is derived from
+  that recorded origin, never from UserDefaults, and the record is rewritten (a failed rewrite is
+  retried next launch). If the provider in the defaults disagrees, nothing is sent until the user
+  presses Connect.
+- The single API key saved before keys were per provider moves to the server it was saved for: the
+  approved one, or the configured one when no approval record exists yet. That owner is recorded in
+  the Keychain first and kept until the old item is gone, so a retry after a failure cannot file the
+  key under a server connected to in between. An owner that cannot be read is never guessed, and one
+  that cannot be told leaves the key unused.
+
 Typing history (Settings → Context → Typing History) is the one store of the user's writing that
 outlives its field. Both of its switches are off by default. When recording is on,
 `TypingHistoryStore` keeps the text of fields where Cotabby is active (the same
-`SuggestionAvailabilityEvaluator` rule as suggestions; never secure fields, terminals, or excluded
-apps), one record per piece of writing (a chat composer that clears after sending yields one record
-per message), scrubs secret-like tokens and card numbers (`TypingHistoryScrubber`), and seals the
+`SuggestionAvailabilityEvaluator` rule as suggestions; never secure fields, terminals, password
+managers (`TypingHistoryDefaultExclusions`), or excluded apps), one record per piece of writing (a
+chat composer that clears after sending yields one record per message), scrubs secret-like tokens,
+labelled secrets and one-time codes, SSNs, and card numbers (`TypingHistoryScrubber`), and seals the
 archive with AES-GCM under a Keychain key that never syncs (`TypingHistoryVault`). Nothing is
 written until something is recorded or imported. Delete All removes the file and the key. A Cotypist
-`user_inputs.json` export can be imported. Only text that was before the caret is learned from,
-because the rest of a field is often a quoted thread. History shapes suggestions in two ways:
+`user_inputs.json` export of up to 50 MB and 250,000 rows can be imported. Only text that was
+before the caret is learned from, because the rest of a field is often a quoted thread. History shapes suggestions in two ways:
 `TypingHistoryIndex` adds two short passages of similar past writing to the prompt, and
 `TypingHistoryPhraseEngine` answers from `TypingHistoryPhrasePredictor` when history confidently
 knows how a phrase ends. Both are on-device only: the provider returns nothing
 for the endpoint, the request factory drops examples for it, and the router refuses to send any
 request that still carries them.
+
+### Conversation Context Freshness
+
+- `Support/Focus/FocusedInputPollingSignature.swift` distinguishes navigation using live URL, title,
+  placeholder and field geometry, while ignoring typing and volatile AX wrapper tokens. The focus
+  resolver reads these facts before comparing sessions; surface metadata is not frozen in a cache.
+- `FocusedInputSessionIdentity` in `Models/Focus/FocusModels.swift` carries that boundary through
+  generation, acceptance and speculative work. Prediction memory has a session key separate from
+  the geometry/style key so another conversation cannot restore an old suggestion.
+- `VisualContextCoordinator` refreshes both backend profiles using their existing capture limits.
+  Excerpts expire six seconds after capture starts, even while OCR is pending. Navigation clears
+  the published excerpt immediately, and invalidation retires predictions conditioned on it.
+- `Support/Context/FocusedFieldScreenRegion.swift` keeps the focused field out of that signal: its
+  OCR lines never enter the excerpt and its pixels never miss the OCR cache, so typing is not
+  mistaken for a changed screen while a different conversation still is.
+  `Support/Context/VisualContextExcerptStability.swift` does the same for OCR jitter on unchanged
+  pixels: a near-identical refresh keeps the excerpt in use byte-identical.
 
 ## Presentation and Sibling Features
 
@@ -550,12 +702,16 @@ SuggestionCoordinator just because that is where its symptom becomes visible.
 ## Debugging and Validation
 
 Development schemes launch with -cotabby-debug. That enables local privacy-sensitive diagnostics in
-addition to unified logging:
+addition to unified logging, all in one owner-only directory (`~/Library/Logs/Cotabby Dev/` for the
+dev identity) that CotabbyDebugArtifacts owns:
 
 - ~/Library/Logs/Cotabby/cotabby.jsonl: structured event stream.
 - ~/Library/Logs/Cotabby/llm-io.jsonl: full prompt/completion records.
-- ~/Desktop/cotabby-ax-dump.txt: most recent Chrome focus AX tree.
-- ~/Desktop/cotabby-debug-screenshots/: retained visual-context capture/OCR pairs.
+- ~/Library/Logs/Cotabby/ax-dump.txt: most recent Chrome focus AX tree, secure values redacted.
+- ~/Library/Logs/Cotabby/screenshots/: retained visual-context capture/OCR pairs.
+
+The flag works in release builds too, for user bug reports, and a release build shows "Debug logging
+is on" in the menu bar panel while it is set. Typing history's Delete All removes these artifacts.
 
 Every prediction carries a request_id through coordinator, router, engine, and LLM-I/O records. Start
 with category focus for field/geometry failures, suggestion for state/acceptance failures, runtime for

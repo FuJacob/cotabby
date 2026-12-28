@@ -4,8 +4,8 @@ import SwiftUI
 /// Single pane that hosts everything engine-and-model related. The dropdown at the top is both
 /// the active-engine selector and the in-pane switcher: picking Apple Intelligence shows the
 /// availability section; picking Open Source shows the local-runtime stack (model picker,
-/// downloads, Hugging Face browser, folder controls, installed models); picking Local Endpoint
-/// shows the server connection and model controls. The Power section applies to every engine. One
+/// downloads, Hugging Face browser, folder controls, installed models); picking Server or API
+/// shows the provider, connection, and model controls. The Power section applies to every engine. One
 /// pane keeps the settings sidebar flat and gives users a single place to manage everything
 /// model-related.
 struct EngineAndModelPaneView: View {
@@ -16,9 +16,21 @@ struct EngineAndModelPaneView: View {
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var huggingFaceSearchService: HuggingFaceSearchService
 
+    @Environment(\.settingsHighlightedItem) private var highlightedItem
     @State var pendingDeletionModel: RuntimeModelOption?
-    @State var endpointAPIKeyDraft = ""
-    @State var endpointCredentialError: String?
+    /// The Server URL as typed, nil while it matches the saved address. Typing never changes where
+    /// Cotabby sends text; only Connect commits this draft (see `connectEndpoint()`).
+    @State var endpointBaseURLDraft: String?
+    @State var endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
+    /// The provider being looked at, nil while it is the saved one. Like the address and key drafts,
+    /// it changes nothing until Connect commits all three together.
+    @State var endpointProviderDraft: OpenAICompatibleProvider?
+    @State var endpointShowsAdvanced = false
+    /// The extra-parameters text as typed, nil while it matches the saved value for the provider.
+    @State var endpointExtraParametersDraft: String?
+    @State var endpointExtraParametersError: String?
+    /// Shows the free-text model field after "Enter a Model ID…", for servers that cannot list models.
+    @State var endpointEntersModelManually = false
     /// The LM Studio models directory if it exists, probed once in `onAppear` so the filesystem
     /// `fileExists` check never runs on the SwiftUI render path. Nil disables the LM Studio toggle.
     @State var lmStudioModelsURL: URL?
@@ -49,7 +61,7 @@ struct EngineAndModelPaneView: View {
                         title: "Engine",
                         description: "Apple Intelligence runs on-device using macOS's built-in model " +
                             "(newer Apple Silicon Macs only). Open Source runs a downloaded model file. " +
-                            "Local Endpoint connects to an OpenAI-compatible server you manage.",
+                            "Server or API uses Ollama, LM Studio, OpenAI, or another service you choose.",
                         systemImage: "cpu"
                     )
                 }
@@ -86,15 +98,26 @@ struct EngineAndModelPaneView: View {
                 lmStudioSourceEnabled = false
             }
 
+            endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
             loadEndpointAPIKey()
             if suggestionSettings.selectedEngine == .openAICompatible,
                openAICompatibleConnectionModel.state == .idle {
-                refreshEndpointModels()
+                refreshApprovedEndpointModels()
             }
+        }
+        .onChange(of: highlightedItem, initial: true) { _, item in
+            openAdvancedIfNeeded(for: item)
+        }
+        // Extra parameters belong to the provider the pane shows. That provider can change without a
+        // tile tap here: onboarding's Connect commits another one while this window is open. A draft
+        // typed for the previous provider must not then be saved, and sent, as the new one's.
+        .onChange(of: endpointProvider) {
+            endpointExtraParametersDraft = nil
+            endpointExtraParametersError = nil
         }
         .onChange(of: suggestionSettings.selectedEngine) { _, engine in
             if engine == .openAICompatible, openAICompatibleConnectionModel.state == .idle {
-                refreshEndpointModels()
+                refreshApprovedEndpointModels()
             }
         }
         .alert(

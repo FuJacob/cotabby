@@ -18,6 +18,8 @@ final class CotabbyAppEnvironment {
     let runtimeModel: RuntimeBootstrapModel
     let modelDownloadManager: ModelDownloadManager
     let focusModel: FocusTrackingModel
+    /// Remembers the app in front before Cotabby, for per-app controls in Cotabby's own UI.
+    let externalApplicationMonitor: ExternalApplicationMonitor
     let inputMonitor: InputMonitor
     /// Temporarily pauses Calendar AX traversal only while its date/time editor is active.
     private let calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
@@ -169,7 +171,8 @@ final class CotabbyAppEnvironment {
             runtimeModel: runtimeModel,
             modelDownloadManager: modelDownloadManager,
             suggestionSettings: suggestionSettings,
-            foundationModelAvailabilityService: foundationModelAvailabilityService
+            foundationModelAvailabilityService: foundationModelAvailabilityService,
+            openAICompatibleConnectionModel: openAICompatibleConnectionModel
         )
         let huggingFaceSearchService = HuggingFaceSearchService()
         let performanceMetricsStore = PerformanceMetricsStore()
@@ -230,15 +233,18 @@ final class CotabbyAppEnvironment {
             },
             openAICompatibleEngine: OpenAICompatibleSuggestionEngine(
                 client: openAICompatibleClient,
+                // Only the approved server: the configuration is checked before the API key is
+                // read, so an unapproved server never receives either the text or the key.
                 configurationProvider: { [weak suggestionSettings] in
                     guard let suggestionSettings else {
                         throw OpenAICompatibleClientError.invalidResponse
                     }
-                    return try suggestionSettings.openAICompatibleConfiguration
+                    return try suggestionSettings.openAICompatibleApprovedConfiguration
                 },
                 apiKeyProvider: { [weak suggestionSettings] in
                     try suggestionSettings?.openAICompatibleAPIKey()
-                }
+                },
+                healthReporter: openAICompatibleConnectionModel
             ),
             endpointModelNameProvider: { [weak suggestionSettings] in
                 suggestionSettings?.openAICompatibleModelName.nonEmpty
@@ -246,7 +252,12 @@ final class CotabbyAppEnvironment {
         )
         // Typing history owns its own encrypted archive. Inside the XCTest host it starts empty and
         // never opens the real archive or Keychain item, so tests cannot read or overwrite it.
-        let typingHistoryStore = TypingHistoryStore(loadsArchive: !Self.isRunningUnderXCTest)
+        // Delete All also clears the debug artifacts that can hold typed text, except in the test
+        // host, where it must never reach the developer's own logs.
+        let typingHistoryStore = TypingHistoryStore(
+            loadsArchive: !Self.isRunningUnderXCTest,
+            deletesDebugArtifacts: Self.isRunningUnderXCTest ? {} : { CotabbyDebugArtifacts.deleteUserTextArtifacts() }
+        )
         // Phrase shortcuts answer from history before the router runs. The live engine kind is
         // read per request so a power-source switch to the endpoint stops shortcuts immediately.
         let historyAwareEngine = TypingHistoryPhraseEngine(
@@ -367,6 +378,7 @@ final class CotabbyAppEnvironment {
         self.runtimeModel = runtimeModel
         self.modelDownloadManager = modelDownloadManager
         self.focusModel = focusModel
+        externalApplicationMonitor = ExternalApplicationMonitor(ownBundleIdentifier: Bundle.main.bundleIdentifier)
         self.inputMonitor = inputMonitor
         self.calendarAccessibilityCaptureGuard = calendarAccessibilityCaptureGuard
         self.appUpdateManager = appUpdateManager
@@ -442,8 +454,18 @@ final class CotabbyAppEnvironment {
             }
             .store(in: &cancellables)
 
+        restoreEndpointServerApproval()
         observePowerSourceProfileSwitching()
         observeOpenAICompatibleSelection()
+    }
+
+    /// Loads the approved endpoint server from the Keychain before anything can route to the
+    /// endpoint. The XCTest host skips it for the same reason it skips the typing-history archive:
+    /// tests must not read or write the real Keychain record, so under XCTest nothing is approved
+    /// and no endpoint request is sent.
+    private func restoreEndpointServerApproval() {
+        guard !Self.isRunningUnderXCTest else { return }
+        suggestionSettings.restoreOpenAICompatibleOriginApproval()
     }
 
     /// Applies the user's per-power-source profile (engine + model) whenever anything that could
@@ -525,7 +547,9 @@ final class CotabbyAppEnvironment {
         }
     }
 
-    /// Connect once when the endpoint engine becomes active. Only server identity and credentials
+    /// Connect once when the endpoint engine becomes active, but only to the server the user
+    /// already approved; an unapproved server gets no request and the connection shows why, so
+    /// Settings and Home ask the user to confirm it. Only server identity and credentials
     /// invalidate discovery: the selected model and generation route do not affect `GET /models`,
     /// so changing either must keep the catalog and connected status alive. Settings still owns
     /// explicit Connect/Return refreshes and avoids network traffic per keystroke.
@@ -536,13 +560,24 @@ final class CotabbyAppEnvironment {
                 guard engine == .openAICompatible, let self else { return }
                 Task { [weak self] in
                     guard let self else { return }
+                    // A refresh already running is for the current server (any server change
+                    // invalidates first), usually a Connect from Settings or onboarding. Starting
+                    // another would supersede it, and the Connect would then skip choosing a model
+                    // and the test, leaving "Connected" with nothing to suggest with.
+                    guard self.openAICompatibleConnectionModel.state != .connecting else { return }
                     do {
-                        let configuration = try self.suggestionSettings.openAICompatibleConfiguration
+                        let configuration = try self.suggestionSettings.openAICompatibleApprovedConfiguration
                         let apiKey = try self.suggestionSettings.openAICompatibleAPIKey()
                         await self.openAICompatibleConnectionModel.refresh(
                             configuration: configuration,
                             apiKey: apiKey
                         )
+                    } catch let error as OpenAICompatibleEndpointError {
+                        if case .unapprovedServer = error {
+                            self.openAICompatibleConnectionModel.setFailure(error.localizedDescription)
+                        } else {
+                            self.openAICompatibleConnectionModel.invalidate()
+                        }
                     } catch {
                         self.openAICompatibleConnectionModel.invalidate()
                     }
@@ -557,10 +592,25 @@ final class CotabbyAppEnvironment {
 
         Publishers.MergeMany(configurationChanges)
             .sink { [weak self] _ in
-                guard let self, self.suggestionSettings.selectedEngine == .openAICompatible else { return }
-                self.openAICompatibleConnectionModel.invalidate()
+                // Also while another engine is selected (Reset to Defaults switches it first):
+                // otherwise the old server's status would come back with the endpoint.
+                self?.openAICompatibleConnectionModel.invalidate()
             }
             .store(in: &cancellables)
+
+        // A different model or route is a different request: what health said about the old one no
+        // longer holds, and a pause after repeated refusals must lift so the new choice gets a try.
+        Publishers.Merge(
+            suggestionSettings.$openAICompatibleModelName.dropFirst().removeDuplicates().map { _ in () },
+            Publishers.Merge(
+                suggestionSettings.$openAICompatibleAPIMode.dropFirst().removeDuplicates().map { _ in () },
+                suggestionSettings.connectedExtraParametersChanges
+            )
+        )
+        .sink { [weak self] _ in
+            self?.openAICompatibleConnectionModel.resetHealth()
+        }
+        .store(in: &cancellables)
     }
 }
 

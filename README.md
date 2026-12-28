@@ -129,8 +129,11 @@ For the full suggestion pipeline, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```sh
 brew tap FuJacob/cotabby
+brew trust --cask fujacob/cotabby/cotabby
 brew install --cask cotabby
 ```
+
+Homebrew 6 requires explicit trust for third-party casks when installing by short name. The trust command above allows only Cotabby's cask, not the entire tap. See [Homebrew Tap Trust](https://docs.brew.sh/Tap-Trust) for details. If your older Homebrew version does not support `brew trust`, skip that line.
 
 Upgrade later with `brew upgrade --cask cotabby`. The tap lives at [FuJacob/homebrew-cotabby](https://github.com/FuJacob/homebrew-cotabby).
 
@@ -152,7 +155,7 @@ Every shortcut is rebindable under Settings → Shortcuts.
 
 Cotabby works inside other apps, so macOS asks for a few permissions. Each one maps to a specific feature, and Cotabby walks you through them on first launch:
 
-- **Accessibility** — read the text and cursor position in the field you're typing in, notice your typing so it knows when to suggest, detect the accept keys, and insert what you accept.
+- **Accessibility** — read the text and cursor position in the field you're typing in, notice your typing so it knows when to suggest, detect the accept keys, and insert what you accept. macOS 27.3 and later calls this **System & App Protection Override**; when you add Cotabby there, choose **Override System Protections**. With **Choose Apps**, macOS doesn't let Cotabby see your typing, so suggestions never appear.
 - **Screen Recording** *(optional)* — capture the area around your cursor for visual context, and to match the ghost text's font, size, and position to the app's own text where the app doesn't report them. Leave it off and everything else still works.
 
 Cotabby blocks generation, presentation, and insertion in password and other secure fields.

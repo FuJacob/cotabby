@@ -11,6 +11,7 @@ import Foundation
 final class PermissionGuidanceController {
     private let permissionManager: PermissionManager
     private let hostApp: PermissionHostApp
+    private let pane: AccessibilitySettingsPane
 
     /// Everything one guided flow owns. Held as a single optional (`nil` means no guidance is
     /// showing) so the overlay window, its tracking timer and observer, and the overlay phase are
@@ -27,12 +28,21 @@ final class PermissionGuidanceController {
 
     private var session: GuidanceSession?
 
+    /// The steps the helper is showing, or `nil` when no guidance is up.
+    var shownInstructions: PermissionGuidanceInstructions? {
+        session?.overlay.instructions
+    }
+
+    /// - Parameter pane: the System Settings list of the macOS release to guide for. Tests replace it
+    ///   to cover releases the test Mac does not run.
     init(
         permissionManager: PermissionManager,
-        hostApp: PermissionHostApp? = nil
+        hostApp: PermissionHostApp? = nil,
+        pane: AccessibilitySettingsPane = .current
     ) {
         self.permissionManager = permissionManager
         self.hostApp = hostApp ?? PermissionHostApp.current()
+        self.pane = pane
     }
 
     deinit {
@@ -46,6 +56,7 @@ final class PermissionGuidanceController {
     ///
     /// Callers only ask for help with a permission. The system prompt is tried first, and the
     /// guided System Settings overlay is the fallback when macOS will not grant from the prompt.
+    /// From macOS 27.3 there is no Accessibility prompt, so the overlay is the whole flow.
     func requestAccess(for permission: CotabbyPermissionKind, sourceFrameInScreen: CGRect? = nil) {
         permissionManager.refresh()
         guard !permissionManager.isGranted(permission) else {
@@ -82,20 +93,38 @@ final class PermissionGuidanceController {
             return
         }
 
+        beginSession(for: permission, sourceFrameInScreen: sourceFrameInScreen)
+        permissionManager.openSettings(for: permission)
+        startTracking()
+    }
+
+    /// Creates the helper without opening System Settings or starting the timer, so tests can run the
+    /// ticks themselves. Everything else goes through `requestAccess`.
+    func beginSession(for permission: CotabbyPermissionKind, sourceFrameInScreen: CGRect? = nil) {
         session = GuidanceSession(
             permission: permission,
             sourceFrameInScreen: sourceFrameInScreen,
             overlay: PermissionOverlayWindowController(
                 hostApp: hostApp,
-                permission: permission,
+                instructions: currentInstructions(for: permission),
                 onDismiss: { [weak self] in
                     self?.dismiss()
                 }
             )
         )
+    }
 
-        permissionManager.openSettings(for: permission)
-        startTracking()
+    private func currentInstructions(for permission: CotabbyPermissionKind) -> PermissionGuidanceInstructions {
+        .make(
+            for: permission,
+            grant: permissionManager.accessibilityGrant,
+            pane: pane,
+            appName: hostApp.displayName,
+            isInApplications: PermissionGuidanceInstructions.isInApplications(
+                hostApp.bundleURL,
+                homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+            )
+        )
     }
 
     private func startTracking() {
@@ -104,7 +133,7 @@ final class PermissionGuidanceController {
                 return
             }
             MainActor.assumeIsolated {
-                self.refreshPosition()
+                self.refreshOverlay()
             }
         }
 
@@ -117,14 +146,15 @@ final class PermissionGuidanceController {
                 return
             }
             MainActor.assumeIsolated {
-                self.refreshPosition()
+                self.refreshOverlay()
             }
         }
 
-        refreshPosition()
+        refreshOverlay()
     }
 
-    private func refreshPosition() {
+    /// One tick: re-reads the permission, then brings the helper's steps and position up to date.
+    func refreshOverlay() {
         guard let session else {
             return
         }
@@ -133,6 +163,23 @@ final class PermissionGuidanceController {
         guard !permissionManager.isGranted(session.permission) else {
             dismiss()
             return
+        }
+
+        // The user can change the grant without finishing, and that changes what to do next. Picking
+        // "Choose Apps" makes "click +" a dead end, because macOS only offers the full override while
+        // an app is being added; removing Cotabby afterwards makes "click +" right again. So the
+        // steps always follow the current grant, and match what a newly opened helper would say. A
+        // partial grant may also stop being reported while Cotabby is still listed, so the "click +"
+        // steps say to remove it first in that case.
+        let instructions = currentInstructions(for: session.permission)
+        if instructions != session.overlay.instructions {
+            session.overlay.updateInstructions(instructions)
+            // New steps for a missing grant mean a partial one just ended, most likely because the user
+            // removed Cotabby to add it again. This runs once per change, not on every tick.
+            if pane.addsAppsWithButtonOnly, session.permission == .accessibility,
+               permissionManager.accessibilityGrant == .notGranted {
+                permissionManager.requestListingInAddMenu()
+            }
         }
 
         // The tracker fires on a timer *and* on every app activation. Route the decision through a
@@ -164,7 +211,13 @@ final class PermissionGuidanceController {
         case (.hide, _):
             session.overlay.hide()
 
-        case (.none, _), (.present, nil), (.reposition, nil):
+        case (.none, let snapshot?):
+            session.overlay.updatePositionIfNeeded(
+                with: snapshot.frame,
+                visibleFrame: snapshot.visibleFrame
+            )
+
+        case (.none, nil), (.present, nil), (.reposition, nil):
             break
         }
     }
