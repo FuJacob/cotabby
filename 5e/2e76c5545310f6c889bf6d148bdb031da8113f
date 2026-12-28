@@ -1,0 +1,21 @@
+CotabbyTests/Services/Permission/PermissionManagerTests.swift
+  s_7e9c23c5ca70ec::t_9b5a9bd51392bd 6-32,37,39-41,45-46,56-57,59,67,79,82,96,107,116-117,121-130,132-133,138,141,158,197,203,216,241,245,282-284,325,331
+  s_7e9c23c5ca70ec::t_61d2310d92a05d 131,134-137
+  s_7e9c23c5ca70ec::t_a28c4dd869ad23 139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5e2e76c5545310f6c889bf6d148bdb031da8113f",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
