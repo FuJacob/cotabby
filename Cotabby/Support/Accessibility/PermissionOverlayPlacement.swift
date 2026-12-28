@@ -49,6 +49,51 @@ nonisolated enum PermissionOverlayPlacement {
             ?? clamped(above, visibleFrame: visibleFrame, overlaySize: overlaySize)
     }
 
+    /// Everything the spot of a helper outside the window depends on.
+    struct Surroundings: Equatable {
+        let settingsFrame: CGRect
+        /// The usable part of the screen System Settings is on.
+        let visibleFrame: CGRect
+        /// The usable part of every display.
+        let displays: [CGRect]
+    }
+
+    /// Where a helper that is already showing outside the window goes when its surroundings may have
+    /// changed.
+    ///
+    /// The user can drag this helper off something it covers, so its spot is theirs to keep. With
+    /// nothing changed it stays exactly where it is, even partly over a screen edge. When the window
+    /// moved, a dragged helper moves along with it and so stays clear of the same controls. It only
+    /// goes back to the automatic spot when following would not leave it wholly on a display, for
+    /// example after the window went to another display or a display was unplugged.
+    static func outsideWindow(
+        from old: Surroundings,
+        to new: Surroundings,
+        currentOrigin: CGPoint,
+        overlaySize: CGSize
+    ) -> CGPoint {
+        guard new != old else {
+            return currentOrigin
+        }
+
+        // Not being where the old surroundings put it means the user dragged it. AppKit may round a
+        // window's origin, so a difference of up to a point does not count.
+        let oldSpot = outsideWindow(
+            settingsFrame: old.settingsFrame, visibleFrame: old.visibleFrame, overlaySize: overlaySize
+        )
+        let wasDragged = abs(currentOrigin.x - oldSpot.x) > 1 || abs(currentOrigin.y - oldSpot.y) > 1
+        let followed = CGRect(origin: currentOrigin, size: overlaySize).offsetBy(
+            dx: new.settingsFrame.minX - old.settingsFrame.minX,
+            dy: new.settingsFrame.minY - old.settingsFrame.minY
+        )
+        if wasDragged, new.displays.contains(where: { $0.contains(followed) }) {
+            return followed.origin
+        }
+        return outsideWindow(
+            settingsFrame: new.settingsFrame, visibleFrame: new.visibleFrame, overlaySize: overlaySize
+        )
+    }
+
     private static func clamped(_ origin: CGPoint, visibleFrame: CGRect, overlaySize: CGSize) -> CGPoint {
         let minX = visibleFrame.minX + screenMargin
         let maxX = visibleFrame.maxX - overlaySize.width - screenMargin

@@ -17,17 +17,26 @@ final class PermissionOverlayWindowController: NSWindowController {
     private(set) var instructions: PermissionGuidanceInstructions
     private let overlayContent: PermissionOverlayContentView
 
+    /// What the + button helper was last placed for. `nil` when it is not at a spot worth keeping:
+    /// before it is first shown and after a fly-in was cut short. Always `nil` for the drag helper,
+    /// which the user cannot move.
+    private var surroundings: PermissionOverlayPlacement.Surroundings?
+    private let displays: () -> [CGRect]
+
     /// The fly-in in progress and the display link driving it, or `nil` when the overlay is at
     /// rest. One optional for both, so a running link always has an animation to step and a
     /// finished animation never leaves a link behind.
     private var launch: (animation: PermissionOverlayLaunchAnimation, displayLink: CADisplayLink)?
 
+    /// - Parameter displays: the usable part of every display. Tests replace it to unplug one.
     init(
         hostApp: PermissionHostApp,
         instructions: PermissionGuidanceInstructions,
+        displays: @escaping () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) },
         onDismiss: @escaping () -> Void
     ) {
         self.instructions = instructions
+        self.displays = displays
         overlayContent = PermissionOverlayContentView(
             hostApp: hostApp,
             instructions: instructions,
@@ -61,7 +70,7 @@ final class PermissionOverlayWindowController: NSWindowController {
             return
         }
 
-        let targetOrigin = anchoredOrigin(for: settingsFrame, visibleFrame: visibleFrame)
+        let targetOrigin = nextOrigin(from: nil, settingsFrame: settingsFrame, visibleFrame: visibleFrame)
         let targetFrame = NSRect(origin: targetOrigin, size: Self.windowSize)
 
         guard let sourceFrameInScreen, !sourceFrameInScreen.isEmpty else {
@@ -93,7 +102,12 @@ final class PermissionOverlayWindowController: NSWindowController {
             return
         }
 
-        let origin = anchoredOrigin(for: settingsFrame, visibleFrame: visibleFrame)
+        // Mid-flight the window is not at a spot anyone chose, so there is none to keep.
+        let origin = nextOrigin(
+            from: launch == nil ? window.frame.origin : nil,
+            settingsFrame: settingsFrame,
+            visibleFrame: visibleFrame
+        )
         // Mid-flight the animation owns the window's frame; retarget it and let it land there.
         if launch != nil {
             launch?.animation.toFrame.origin = origin
@@ -102,6 +116,15 @@ final class PermissionOverlayWindowController: NSWindowController {
 
         window.setFrameOrigin(origin)
         window.orderFrontRegardless()
+    }
+
+    /// Places the + button helper again when a display was added, removed, or resized while the System
+    /// Settings window stayed put, which the tracker does not notice. Safe to call on every tick.
+    func updatePositionIfDisplaysChanged(with settingsFrame: CGRect, visibleFrame: CGRect) {
+        guard let surroundings, surroundings.displays != displays() else {
+            return
+        }
+        updatePosition(with: settingsFrame, visibleFrame: visibleFrame)
     }
 
     /// Rewords the steps in place. Safe to call on every tick: nothing is touched unless they changed.
@@ -118,6 +141,9 @@ final class PermissionOverlayWindowController: NSWindowController {
     }
 
     func hide() {
+        if launch != nil {
+            surroundings = nil
+        }
         endLaunch()
         window?.orderOut(nil)
     }
@@ -131,7 +157,8 @@ final class PermissionOverlayWindowController: NSWindowController {
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         window.animationBehavior = .none
         // The drag helper must stay under the list it points at. The step-by-step one can end up over
-        // System Settings on a small screen, so let the user move it out of the way.
+        // System Settings on a small screen, so let the user move it out of the way. `nextOrigin` then
+        // respects where they put it.
         if case .addWithButton = instructions {
             window.isMovableByWindowBackground = true
         }
@@ -167,18 +194,36 @@ final class PermissionOverlayWindowController: NSWindowController {
         launch = nil
     }
 
-    private func anchoredOrigin(for settingsFrame: CGRect, visibleFrame: CGRect) -> NSPoint {
+    /// The spot for these surroundings, which are remembered for the next call.
+    ///
+    /// - Parameter currentOrigin: where the helper is resting, or `nil` to place it afresh.
+    private func nextOrigin(from currentOrigin: CGPoint?, settingsFrame: CGRect, visibleFrame: CGRect) -> CGPoint {
         switch instructions {
         case .dragIntoList:
-            PermissionOverlayPlacement.insideWindow(
+            return PermissionOverlayPlacement.insideWindow(
                 settingsFrame: settingsFrame,
                 visibleFrame: visibleFrame,
                 overlaySize: Self.windowSize
             )
         case .addWithButton:
-            PermissionOverlayPlacement.outsideWindow(
+            let previous = surroundings
+            let current = PermissionOverlayPlacement.Surroundings(
                 settingsFrame: settingsFrame,
                 visibleFrame: visibleFrame,
+                displays: displays()
+            )
+            surroundings = current
+            guard let previous, let currentOrigin else {
+                return PermissionOverlayPlacement.outsideWindow(
+                    settingsFrame: settingsFrame,
+                    visibleFrame: visibleFrame,
+                    overlaySize: Self.windowSize
+                )
+            }
+            return PermissionOverlayPlacement.outsideWindow(
+                from: previous,
+                to: current,
+                currentOrigin: currentOrigin,
                 overlaySize: Self.windowSize
             )
         }

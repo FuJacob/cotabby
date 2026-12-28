@@ -162,6 +162,94 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         XCTAssertFalse(window.isVisible, "New steps must not bring back a hidden helper")
     }
 
+    // MARK: - Where the helper goes
+
+    // Far from any real display, so the panel never shows up on the Mac running the tests.
+    private let screen = CGRect(x: 40_000, y: 0, width: 1728, height: 1079)
+    private let settingsFrame = CGRect(x: 40_500, y: 300, width: 720, height: 600)
+
+    private func presentedHelper(
+        pane: AccessibilitySettingsPane = .systemAndAppProtectionOverride,
+        displays: @escaping () -> [CGRect]
+    ) throws -> (overlay: PermissionOverlayWindowController, window: NSWindow) {
+        let overlay = PermissionOverlayWindowController(
+            hostApp: hostApp,
+            instructions: steps(grant: .notGranted, pane: pane),
+            displays: displays,
+            onDismiss: {}
+        )
+        addTeardownBlock { @MainActor in overlay.close() }
+        overlay.present(from: nil, settingsFrame: settingsFrame, visibleFrame: screen)
+        return (overlay, try XCTUnwrap(overlay.window))
+    }
+
+    func test_aHelperTheUserMovedComesBackWhereTheyLeftIt() throws {
+        let (overlay, window) = try presentedHelper(displays: { [screen] in [screen] })
+        let dragged = CGPoint(x: 40_040, y: 700)
+        window.setFrameOrigin(dragged)
+
+        // Another app, such as the password dialog, comes to the front and goes away again.
+        overlay.hide()
+        overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
+
+        XCTAssertEqual(window.frame.origin, dragged)
+        XCTAssertTrue(window.isVisible)
+    }
+
+    func test_aHelperTheUserMovedFollowsTheSettingsWindow() throws {
+        let (overlay, window) = try presentedHelper(displays: { [screen] in [screen] })
+        window.setFrameOrigin(CGPoint(x: 40_040, y: 700))
+
+        for step in 1...3 {
+            let distance = CGFloat(step * 20)
+            overlay.updatePosition(with: settingsFrame.offsetBy(dx: distance, dy: 0), visibleFrame: screen)
+            XCTAssertEqual(window.frame.origin, CGPoint(x: 40_040 + distance, y: 700))
+        }
+    }
+
+    func test_aHelperOnAnUnpluggedDisplayComesBack() throws {
+        let external = CGRect(x: 41_728, y: 0, width: 1920, height: 1055)
+        var displays = [screen, external]
+        let (overlay, window) = try presentedHelper(displays: { displays })
+        let automatic = window.frame.origin
+        let dragged = CGPoint(x: 42_400, y: 500)
+        window.setFrameOrigin(dragged)
+
+        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, dragged, "Nothing changed yet")
+
+        displays = [screen]
+        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, automatic)
+    }
+
+    func test_aFlyInCutShortDoesNotCountAsAMoveByTheUser() throws {
+        let (overlay, window) = try presentedHelper(displays: { [screen] in [screen] })
+        let automatic = window.frame.origin
+        let button = CGRect(x: 40_040, y: 900, width: 200, height: 44)
+
+        overlay.present(from: button, settingsFrame: settingsFrame, visibleFrame: screen)
+        overlay.hide()
+        overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
+
+        XCTAssertEqual(window.frame.origin, automatic)
+    }
+
+    func test_beforeMacOS27Point3_theDragHelperAlwaysReturnsToTheList() throws {
+        var displays = [screen]
+        let (overlay, window) = try presentedHelper(pane: .accessibility, displays: { displays })
+        let overTheList = window.frame.origin
+        let elsewhere = CGPoint(x: 40_040, y: 700)
+        window.setFrameOrigin(elsewhere)
+
+        displays = []
+        overlay.updatePositionIfDisplaysChanged(with: settingsFrame, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, elsewhere, "Only the tracker moves the drag helper")
+
+        overlay.updatePosition(with: settingsFrame, visibleFrame: screen)
+        XCTAssertEqual(window.frame.origin, overTheList)
+    }
+
     private func visibleText(in view: NSView) -> Set<String> {
         let own = (view as? NSTextField).map { [$0.stringValue] } ?? []
         return view.subviews.reduce(into: Set(own)) { $0.formUnion(visibleText(in: $1)) }
