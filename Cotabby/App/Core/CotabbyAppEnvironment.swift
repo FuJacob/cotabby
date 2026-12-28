@@ -18,6 +18,8 @@ final class CotabbyAppEnvironment {
     let runtimeModel: RuntimeBootstrapModel
     let modelDownloadManager: ModelDownloadManager
     let focusModel: FocusTrackingModel
+    /// Remembers the app in front before Cotabby, for per-app controls in Cotabby's own UI.
+    let externalApplicationMonitor: ExternalApplicationMonitor
     let inputMonitor: InputMonitor
     /// Temporarily pauses Calendar AX traversal only while its date/time editor is active.
     private let calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
@@ -365,6 +367,7 @@ final class CotabbyAppEnvironment {
         self.runtimeModel = runtimeModel
         self.modelDownloadManager = modelDownloadManager
         self.focusModel = focusModel
+        externalApplicationMonitor = ExternalApplicationMonitor(ownBundleIdentifier: Bundle.main.bundleIdentifier)
         self.inputMonitor = inputMonitor
         self.calendarAccessibilityCaptureGuard = calendarAccessibilityCaptureGuard
         self.appUpdateManager = appUpdateManager

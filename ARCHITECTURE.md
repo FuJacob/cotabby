@@ -255,6 +255,10 @@ across AppKit, browsers, Electron, and custom editors. Activity resets the caden
 state backs it off. Input and acceptance paths may request an explicit fresh capture, but do not trust
 event payloads as complete field state.
 
+[ExternalApplicationMonitor.swift](Cotabby/Services/Focus/ExternalApplicationMonitor.swift) separately
+remembers the last frontmost app other than Cotabby, from `NSWorkspace` activation notifications, for
+per-app controls in Cotabby's own UI. It never decides where suggestions run.
+
 FocusSnapshotResolver finds a usable editable candidate, blocks secure/unsupported surfaces (and
 Mail's compose header rows, [MailHeaderFieldDetector.swift](Cotabby/Support/Accessibility/MailHeaderFieldDetector.swift):
 Tab is the way from To to Subject to body there, not an accept; and single-line sign-in and
