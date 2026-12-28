@@ -104,6 +104,7 @@ final class SuggestionCoordinator: ObservableObject {
     /// delayed stream presentation. Work IDs and cancellation protect it when typing resumes.
     var typingCadence = TypingCadence()
     var dismissalMemory = SuggestionDismissalMemory()
+    var automaticCorrectionMemory = AutomaticCorrectionMemory()
     var delayedStreamPresentation: Task<Void, Never>?
 
     /// One ordinary on-device request may survive matching keys before it becomes visible.
