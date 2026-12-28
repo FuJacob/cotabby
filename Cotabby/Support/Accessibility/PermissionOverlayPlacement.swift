@@ -27,19 +27,26 @@ nonisolated enum PermissionOverlayPlacement {
         )
     }
 
-    /// Clear of the window: below it when there is room, otherwise above it.
+    /// Clear of the window: below it when there is room, otherwise above it, otherwise beside it.
     ///
-    /// When neither side has room the helper goes to the top of the screen. Some overlap is then
+    /// When it fits on no side the helper goes to the top of the screen. Some overlap is then
     /// unavoidable, and the title bar is the part of the window the steps never use.
     static func outsideWindow(settingsFrame: CGRect, visibleFrame: CGRect, overlaySize: CGSize) -> CGPoint {
-        let below = settingsFrame.minY - windowGap - overlaySize.height
-        let above = settingsFrame.maxY + windowGap
-        let fitsBelow = below >= visibleFrame.minY + screenMargin
-        return clamped(
-            CGPoint(x: settingsFrame.midX - overlaySize.width / 2, y: fitsBelow ? below : above),
-            visibleFrame: visibleFrame,
-            overlaySize: overlaySize
+        let centered = CGPoint(
+            x: settingsFrame.midX - overlaySize.width / 2,
+            y: settingsFrame.midY - overlaySize.height / 2
         )
+        let below = CGPoint(x: centered.x, y: settingsFrame.minY - windowGap - overlaySize.height)
+        let above = CGPoint(x: centered.x, y: settingsFrame.maxY + windowGap)
+        let right = CGPoint(x: settingsFrame.maxX + windowGap, y: centered.y)
+        let left = CGPoint(x: settingsFrame.minX - windowGap - overlaySize.width, y: centered.y)
+
+        // On a side without room, keeping the spot on screen pushes it back over the window.
+        let spots = [below, above, right, left].map {
+            clamped($0, visibleFrame: visibleFrame, overlaySize: overlaySize)
+        }
+        return spots.first { !CGRect(origin: $0, size: overlaySize).intersects(settingsFrame) }
+            ?? clamped(above, visibleFrame: visibleFrame, overlaySize: overlaySize)
     }
 
     private static func clamped(_ origin: CGPoint, visibleFrame: CGRect, overlaySize: CGSize) -> CGPoint {

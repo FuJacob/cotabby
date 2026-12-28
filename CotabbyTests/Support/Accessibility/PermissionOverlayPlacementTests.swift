@@ -31,7 +31,21 @@ final class PermissionOverlayPlacementTests: XCTestCase {
         XCTAssertGreaterThan(outside(settings).minY, settings.maxY)
     }
 
-    func test_outside_withNoRoomEitherSide_staysOnScreenAtTheTop() {
+    func test_outside_movesBesideATallWindowWithRoomOnOneSide() {
+        let visible = CGRect(x: 0, y: 0, width: 1920, height: 900)
+
+        let nearTheRight = CGRect(x: 1100, y: 40, width: 720, height: 820)
+        let onTheLeft = outside(nearTheRight, visibleFrame: visible)
+        XCTAssertLessThan(onTheLeft.maxX, nearTheRight.minX)
+        XCTAssertTrue(visible.contains(onTheLeft))
+
+        let nearTheLeft = CGRect(x: 100, y: 40, width: 720, height: 820)
+        let onTheRight = outside(nearTheLeft, visibleFrame: visible)
+        XCTAssertGreaterThan(onTheRight.minX, nearTheLeft.maxX)
+        XCTAssertTrue(visible.contains(onTheRight))
+    }
+
+    func test_outside_withNoRoomOnAnySide_staysOnScreenAtTheTop() {
         // A 1280x800 display: the helper cannot clear the window, so it covers the title bar and
         // leaves the lower part, where + and the choices are, alone.
         let visible = CGRect(x: 0, y: 0, width: 1280, height: 775)

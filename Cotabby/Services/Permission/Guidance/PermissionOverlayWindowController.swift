@@ -267,7 +267,7 @@ private final class PermissionOverlayContentView: NSView {
             symbolName = "arrow.up"
             body = PermissionDragSourceView(hostApp: hostApp)
         case .addWithButton:
-            // Not an arrow: this helper can sit above or below the window, so it has no direction.
+            // Not an arrow: this helper can sit on any side of the window, so it has no direction.
             symbolName = "plus.app"
             configureDetailLabel()
             body = detailLabel
