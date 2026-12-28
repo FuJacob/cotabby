@@ -19,7 +19,7 @@ final class TypingHistoryPatchTests: XCTestCase {
     /// across documents and IDF weights matter, and carries a unique marker so texts never collide.
     private func corpus(count: Int, seed: UInt64) -> [TypingHistoryRecord] {
         let words = """
-        imperum sentinel pilot soc connector rollout invoice budget quarter offsite lisbon review \
+        contoso sentinel pilot soc connector rollout invoice budget quarter offsite lisbon review \
         deadline contract renewal onboarding dashboard alert playbook incident customer partner \
         meeting agenda summary roadmap migration cluster latency release
         """.split(separator: " ").map(String.init)
@@ -58,7 +58,7 @@ final class TypingHistoryPatchTests: XCTestCase {
 
         // Edit every 10th record, remove every 15th, and add 30 new ones.
         for index in stride(from: 0, to: records.count, by: 10) {
-            records[index].text = "edited lisbon offsite review for the imperum pilot rollout, marker-edit\(index)."
+            records[index].text = "edited lisbon offsite review for the contoso pilot rollout, marker-edit\(index)."
         }
         let removedIDs = Set(stride(from: 0, to: records.count, by: 15).map { records[$0].id })
         records.removeAll { removedIDs.contains($0.id) }
@@ -74,7 +74,7 @@ final class TypingHistoryPatchTests: XCTestCase {
 
         XCTAssertEqual(patched.documentCount, full.documentCount)
         assertSameRanking(patched, full, queries: [
-            "lisbon offsite review imperum pilot",
+            "lisbon offsite review contoso pilot",
             "sentinel soc connector rollout",
             "invoice budget quarter contract renewal",
             "cluster latency release migration roadmap"
@@ -84,13 +84,13 @@ final class TypingHistoryPatchTests: XCTestCase {
     func test_aSecondPatchReplacesTheFirstInsteadOfStacking() {
         let records = corpus(count: 50, seed: 3)
         let base = TypingHistoryIndex(records: records)
-        let extra = record("A brand new note about the Lisbon offsite agenda and the Imperum pilot review.")
+        let extra = record("A brand new note about the Lisbon offsite agenda and the Contoso pilot review.")
 
         let first = base.patched(adding: [extra], removing: [extra.id])
         let second = base.patched(adding: [extra], removing: [extra.id])
         XCTAssertEqual(first.documentCount, records.count + 1)
         XCTAssertEqual(second.documentCount, records.count + 1, "Patching again from the same base counts the record once")
-        assertSameRanking(second, TypingHistoryIndex(records: records + [extra]), queries: ["lisbon offsite agenda imperum"])
+        assertSameRanking(second, TypingHistoryIndex(records: records + [extra]), queries: ["lisbon offsite agenda contoso"])
     }
 
     // MARK: - Phrase predictor
@@ -135,21 +135,21 @@ final class TypingHistoryPatchTests: XCTestCase {
 
     func test_patchedPredictorMatchesAFullBuildAcrossAChangedCorpus() {
         let signOffs = [
-            "Best regards, Senad", "Kind regards,\nMarta Kowalczyk", "Talk soon and thanks for the quick reply."
+            "Best regards, Robin", "Kind regards,\nAlex Morgan", "Talk soon and thanks for the quick reply."
         ]
         var records = (0..<40).map { index in
-            record("Update \(index) on the Imperum pilot. \(signOffs[index % signOffs.count])")
+            record("Update \(index) on the Contoso pilot. \(signOffs[index % signOffs.count])")
         }
         let base = TypingHistoryPhrasePredictor(records: records)
         let original = records
 
         // Every fourth record edited to a different sign-off, every seventh removed, ten added.
         for index in stride(from: 0, to: records.count, by: 4) {
-            records[index].text = "Update \(index) on the Imperum pilot. Speak tomorrow at the standup, cheers."
+            records[index].text = "Update \(index) on the Contoso pilot. Speak tomorrow at the standup, cheers."
         }
         let removedIDs = Set(stride(from: 0, to: records.count, by: 7).map { records[$0].id })
         records.removeAll { removedIDs.contains($0.id) }
-        let added = (0..<10).map { record("Follow-up \($0) on the Imperum pilot. Speak tomorrow at the standup, cheers.") }
+        let added = (0..<10).map { record("Follow-up \($0) on the Contoso pilot. Speak tomorrow at the standup, cheers.") }
         records.append(contentsOf: added)
 
         let changedIDs = Set(stride(from: 0, to: original.count, by: 4).map { original[$0].id }).union(removedIDs)
@@ -160,7 +160,7 @@ final class TypingHistoryPatchTests: XCTestCase {
         let full = TypingHistoryPhrasePredictor(records: records)
 
         for prompt in [
-            "Thanks. Best ", "Thanks. Kind regards,\n", "Talk soon and ", "on the Imperum ",
+            "Thanks. Best ", "Thanks. Kind regards,\n", "Talk soon and ", "on the Contoso ",
             "Speak tomorrow at the ", "Thanks. Speak tomorrow ", "Update 9 on the "
         ] {
             XCTAssertEqual(
