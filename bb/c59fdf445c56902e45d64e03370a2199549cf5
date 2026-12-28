@@ -1,0 +1,49 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_9049870e24541f::t_1a6f65d925c39f 69,564,791,1335,2087,3502,4330,4880,5302,5684
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_9049870e24541f::t_204c005f91897b 590-593
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_9049870e24541f::t_ada8db2bfec0ad 82-83,88-89,122
+Cotabby/Models/Settings/SuggestionSettingsData.swift
+  s_9049870e24541f::t_8243c0c1039332 27-29,178-180
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_9049870e24541f::t_4d9443b7c95212 69-70,241,327,416,571-575,580-608
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_9049870e24541f::t_acd4fed4438acc 197-200,243,250
+Cotabby/Support/Runtime/OpenAICompatibleExtraParameters.swift
+  s_9049870e24541f::t_a9529bedb66f9f 1-92
+Cotabby/Support/Runtime/OpenAICompatibleRequestDialect.swift
+  s_9049870e24541f::t_8d6015349c2f9c 70-73,77
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_9049870e24541f::t_731387af09b2c4 136,240,363-367,572,682,900-903
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_9049870e24541f::t_4bc29ecf0a25f3 199,439-440,445-469
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_9049870e24541f::t_66a72865c4c14e 74-75,261-291
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_9049870e24541f::t_3fefdd03e6d511 29-31
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_9049870e24541f::t_819332614f002e 85,182,283,333-334,420,638-640
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_9049870e24541f::t_91c51ea8bc063c 399-460
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_9049870e24541f::t_be7619a64d99bf 597-645
+CotabbyTests/Support/Runtime/OpenAICompatibleExtraParametersTests.swift
+  s_9049870e24541f::t_9d18786df66ba1 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bbc59fdf445c56902e45d64e03370a2199549cf5",
+  "prompts": {},
+  "sessions": {
+    "s_9049870e24541f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88a46bf8-caed-429a-aed8-e405c7edf84e",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
