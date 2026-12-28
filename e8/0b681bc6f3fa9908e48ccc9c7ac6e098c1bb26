@@ -1,0 +1,48 @@
+Cotabby/App/Core/AppDelegate.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 21,54
+Cotabby/Models/Focus/FocusModels.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 640-648
+CotabbyTests/Support/Settings/OpenAICompatibleAPIKeyDraftsTests.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 4,6-12,15-16,18,20-23,26,28-31,33-36,41-52,54-62,64-67
+CotabbyTests/Services/Focus/ExternalApplicationMonitorTests.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 1-123
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 89-90,98-103,106-107,239-240,242-243,245-248,250,255,257-259,261,266-268,272-273,278,282-283,294
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleCredentialStore.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 4-5,29,31,34-35
+Cotabby/Services/Focus/ExternalApplicationMonitor.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 1-102
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 83
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 257-293,296-297,305-306,325,341-343,345-346
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 350-352,356-357,361,376,381,386,395,407,414,418,425-426,432,436,440,445,453,461,471,498,517,520,525,533,540,543,547,553-724,1067,1150-1166,1728,1730-1732,1734-1735,1737-1740,1746-1747,1750-1755,1758-1761,1763,1766-1769,1771-1782,1793-1794
+ARCHITECTURE.md
+  s_473c0a288ba360::t_9512d9ac70c5b5 127,258-261,513-516,523-530
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_9512d9ac70c5b5 336,824,828,1933,2015,2802,4045,4707,5123,5514
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 377,629,637-638,646,651-665,671-674,676-688,711-724,739-740,743-745,749-790,793-816,820-822,829-834,839,848-854,859-865,883-889
+  s_473c0a288ba360::t_4277b184787816 890
+Cotabby/Support/Settings/OpenAICompatibleAPIKeyDrafts.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 3,7-9,14-18,20-22,25,28-29,32-41,43,46-50,54-56,59-65
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_473c0a288ba360::t_9512d9ac70c5b5 21-22,371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e80b681bc6f3fa9908e48ccc9c7ac6e098c1bb26",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
