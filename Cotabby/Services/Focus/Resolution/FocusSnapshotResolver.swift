@@ -73,11 +73,14 @@ struct FocusSnapshotResolver {
     /// answers no width query (Chromium contenteditables, Electron composers); see
     /// `CaretAdvanceSampler`. One sampler follows the focused field; a new field starts a new one.
     private let caretAdvanceSamples = CaretAdvanceSampleStore()
+    /// Whether each native field's zero-length caret box is a line too high, as its characters showed.
+    private let zeroLengthVerdicts: ZeroLengthCaretVerdictStore
     /// Seconds since boot, for the credential label refresh. Injected so tests can step time.
     private let uptime: () -> TimeInterval
 
     init(uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.uptime = uptime
+        zeroLengthVerdicts = ZeroLengthCaretVerdictStore(uptime: uptime)
     }
 
     /// Drops the cached static-text-run walk so the next capture pays a fresh one. Called through
@@ -1105,6 +1108,15 @@ struct FocusSnapshotResolver {
                 supportsLineQueries: markerSelection == nil
                     && supportedParameterizedAttributes.contains(kAXLineForIndexParameterizedAttribute as String)
                     && supportedParameterizedAttributes.contains(kAXRangeForLineParameterizedAttribute as String),
+                // Native fields only, and not the first time a focus session meets one: `FocusTracker`
+                // resolves a newly focused field twice in a row (see `hasMet`).
+                zeroLengthVerdicts: !WebContentFieldDetector.showsWebEngine(
+                    bundleIdentifier: bundleIdentifier,
+                    attributes: supportedAttributes,
+                    parameterizedAttributes: supportedParameterizedAttributes
+                ) && zeroLengthVerdicts.hasMet(
+                    elementKey: AXHelper.elementIdentity(for: element), focusChangeSequence: focusChangeSequence
+                ) ? zeroLengthVerdicts : nil,
                 // Judged from the attribute list already read for this element and the display cache:
                 // no extra round trip.
                 undoesChromiumRounding: WebContentFieldDetector.isChromiumElement(supportedAttributes)
