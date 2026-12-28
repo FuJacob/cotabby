@@ -168,10 +168,14 @@ final class OpenAICompatibleAPIClient {
                 )
                 if attempt > 1 { dialectMemory.remember(dialect, for: configuration) }
                 return output
-            } catch OpenAICompatibleClientError.server(let rejection)
-                where attempt < Self.maximumAttempts {
-                guard let adjusted = dialect.adjusted(after: rejection),
+            } catch OpenAICompatibleClientError.server(let rejection) {
+                guard attempt < Self.maximumAttempts,
+                      let adjusted = dialect.adjusted(after: rejection),
                       triedDialects.insert(adjusted).inserted else {
+                    // The backend behind this address may have changed since the format was learned,
+                    // and may refuse it in words Cotabby does not recognize. Starting the next
+                    // request from the initial format keeps that from failing until relaunch.
+                    if [400, 422].contains(rejection.statusCode) { dialectMemory.forget(configuration) }
                     throw OpenAICompatibleClientError.server(rejection)
                 }
                 // Only the status and Cotabby's own field names reach the log: anything the server
@@ -653,6 +657,11 @@ final class OpenAICompatibleDialectMemory {
         guard let key = key(for: configuration) else { return }
         if dialects.count >= capacity, dialects[key] == nil { dialects.removeAll() }
         dialects[key] = dialect
+    }
+
+    func forget(_ configuration: OpenAICompatibleEndpointConfiguration) {
+        guard let key = key(for: configuration) else { return }
+        dialects[key] = nil
     }
 
     private func key(for configuration: OpenAICompatibleEndpointConfiguration) -> Key? {

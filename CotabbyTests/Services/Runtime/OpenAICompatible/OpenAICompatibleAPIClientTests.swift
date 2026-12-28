@@ -471,6 +471,45 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         }
     }
 
+    func test_generation_returnsToTheInitialFormatWhenTheRememberedOneStopsWorking() async throws {
+        let client = makeClient()
+        var refusedField = "max_tokens"
+        var fields: [String] = []
+        EndpointStubURLProtocol.handler = { request in
+            let json = try Self.jsonBody(request)
+            let field = json["max_tokens"] != nil ? "max_tokens" : "max_completion_tokens"
+            fields.append(field)
+            guard field != refusedField else {
+                // The replacement backend refuses the learned format without naming the field.
+                return refusedField == "max_tokens"
+                    ? Self.unsupportedField(field, request: request)
+                    : Self.response(request: request, statusCode: 400, body: #"{"error":"bad request"}"#)
+            }
+            return Self.response(
+                request: request,
+                contentType: "text/event-stream",
+                body: "data: {\"choices\":[{\"delta\":{\"content\":\" ok\"}}]}\n\ndata: [DONE]\n\n"
+            )
+        }
+        let endpoint = try configuration(baseURL: "https://proxy.example.com/v1")
+        func generate() async throws -> String {
+            try await client.generate(
+                configuration: endpoint, apiKey: nil, prompt: "text", options: Self.options, onPartialRawText: nil
+            )
+        }
+
+        _ = try await generate()
+        refusedField = "max_completion_tokens"
+        do {
+            _ = try await generate()
+            XCTFail("Expected the unrecognized rejection")
+        } catch is OpenAICompatibleClientError {}
+        let recovered = try await generate()
+
+        XCTAssertEqual(recovered, " ok")
+        XCTAssertEqual(fields, ["max_tokens", "max_completion_tokens", "max_completion_tokens", "max_tokens"])
+    }
+
     func test_dialectMemory_keepsBackendsBehindOneHostApart() throws {
         let memory = TestLifetime.retain(OpenAICompatibleDialectMemory())
         let openAI = try configuration(baseURL: "https://gateway.example.com/openai/v1")

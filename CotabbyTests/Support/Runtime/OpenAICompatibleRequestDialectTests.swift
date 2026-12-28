@@ -123,6 +123,11 @@ final class OpenAICompatibleRequestDialectTests: XCTestCase {
             XCTAssertNil(OpenAICompatibleRequestDialect.standard.adjusted(after: rejection), code ?? "no code")
         }
 
+        let range = OpenAICompatibleServerError(
+            statusCode: 400, message: "Invalid parameter: 'max_tokens' must be between 1 and 4096"
+        )
+        XCTAssertNil(OpenAICompatibleRequestDialect.standard.adjusted(after: range))
+
         // Dropping a sampling field does fix a refused value, so that fallback stays.
         let temperature = OpenAICompatibleServerError(
             statusCode: 400, message: "Invalid parameter: temperature must be at least 1", param: "temperature"

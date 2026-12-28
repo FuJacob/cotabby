@@ -135,8 +135,11 @@ nonisolated struct OpenAICompatibleRequestDialect: Hashable, Sendable {
         default: break
         }
         let message = rejection.message.lowercased()
-        return ["less than", "greater than", "at most", "at least", "exceed", "too large", "too small"]
-            .contains { message.contains($0) }
+        let boundPhrases = [
+            "less than", "greater than", "at most", "at least", "no more than", "between", "out of range",
+            "exceed", "minimum", "too large", "too small"
+        ]
+        return boundPhrases.contains { message.contains($0) }
     }
 
     /// The field the server blamed: its `param` when it names one of ours, otherwise the earliest of
