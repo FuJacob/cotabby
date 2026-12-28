@@ -58,6 +58,65 @@ final class NativeTextWindowTests: XCTestCase {
         XCTAssertEqual(window.selection, NSRange(location: 3, length: 2))
     }
 
+    func testWindowFrontHoldsWhileTypingInALongDocument() throws {
+        // Distinct words, so two different fronts cannot render the same text.
+        let document = (0..<2_000).map { "w\($0)" }.joined(separator: " ") as NSString
+        var fronts = Set<String>()
+        for caret in 1_000..<1_040 {
+            let window = try XCTUnwrap(FocusSnapshotResolver.windowedTextSelection(
+                selection: NSRange(location: caret, length: 0),
+                documentLength: document.length,
+                contextWindow: 400,
+                readRange: { document.substring(with: $0) }
+            ))
+            XCTAssertGreaterThanOrEqual(window.selection.location, 400)
+            XCTAssertLessThan(window.selection.location, 450)
+            fronts.insert(String(window.text.prefix(32)))
+        }
+        XCTAssertEqual(fronts.count, 1, "typing at the caret must not move the captured window's front")
+    }
+
+    func testDeletingBackOverAStepRestoresTheEarlierFront() throws {
+        let document = (0..<400).map { "w\($0)" }.joined(separator: " ") as NSString
+        func front(caret: Int) throws -> Int {
+            let window = try XCTUnwrap(FocusSnapshotResolver.windowedTextSelection(
+                selection: NSRange(location: caret, length: 0),
+                documentLength: document.length,
+                contextWindow: 400,
+                readRange: { document.substring(with: $0) }
+            ))
+            let start = caret - window.selection.location
+            // The text and the caret must describe the same place in the document on both sides.
+            XCTAssertEqual(
+                (window.text as NSString).substring(to: window.selection.location),
+                document.substring(with: NSRange(location: start, length: caret - start))
+            )
+            return start
+        }
+        // A 400-unit window steps by 50, so its front first moves when the caret reaches 450.
+        for (caret, expected) in [(448, 0), (449, 0), (450, 50), (451, 50), (450, 50), (449, 0), (448, 0)] {
+            XCTAssertEqual(try front(caret: caret), expected, "caret \(caret)")
+        }
+    }
+
+    func testFrontInsideAnEmojiKeepsTheCaretOnTheSameText() throws {
+        // The front lands on the emoji's second UTF-16 unit. Hosts answer such a range with half a
+        // character; what matters is that the caret still sits right after the text typed before it.
+        let document = (String(repeating: "a", count: 49) + "😀" + String(repeating: "b", count: 399) + "typed|rest") as NSString
+        let caret = document.range(of: "|").location
+        let window = try XCTUnwrap(FocusSnapshotResolver.windowedTextSelection(
+            selection: NSRange(location: caret, length: 0),
+            documentLength: document.length,
+            contextWindow: 400,
+            readRange: { document.substring(with: $0) }
+        ))
+
+        XCTAssertEqual(window.selection.location, caret - 50)
+        let text = window.text as NSString
+        XCTAssertTrue(text.substring(to: window.selection.location).hasSuffix("btyped"))
+        XCTAssertEqual(text.substring(from: window.selection.location), "|rest")
+    }
+
     func testFailedReadBeforeTheCaretFallsBackToTheFullValue() {
         XCTAssertNil(FocusSnapshotResolver.windowedTextSelection(
             selection: NSRange(location: 3, length: 0),
