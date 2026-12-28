@@ -327,6 +327,12 @@ struct HomePaneView: View {
             if openAICompatibleConnectionModel.state.failureDetail != nil {
                 return "Connection failed"
             }
+            // Listing models is not the same as producing suggestions: say so when they fail.
+            switch openAICompatibleConnectionModel.health.failure?.kind {
+            case .paused: return "Paused after errors"
+            case .rejected, .unavailable, .noVisibleText: return "Suggestions failing"
+            case nil: break
+            }
             return suggestionSettings.openAICompatibleModelName.isEmpty
                 ? "No model selected"
                 : suggestionSettings.openAICompatibleModelName

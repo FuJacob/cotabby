@@ -14,7 +14,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
     private static let terminalApp = "Cotabby is not available in terminal apps."
     private static let integratedTerminal = "Cotabby is not available in the integrated terminal."
     private static let accessibility =
-        "Accessibility permission is required before Cotabby can react to typing."
+        "\(AccessibilitySettingsPane.current.title) permission is required before Cotabby can react to typing."
 
     /// A focus snapshot for one gate axis. Context is nil unless a test needs field-level facts
     /// (URL, integrated-terminal flag, identity, preceding text).

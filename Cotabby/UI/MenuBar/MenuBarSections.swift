@@ -37,6 +37,8 @@ struct MenuBarPickerRow<Content: View>: View {
 struct PermissionRow: View {
     let title: String
     let granted: Bool
+    /// Shown under the title when access was granted, but only to some apps.
+    let limitedAccessNotice: String?
     let action: (CGRect?) -> Void
 
     @State private var actionButtonFrame = CGRect.zero
@@ -47,8 +49,17 @@ struct PermissionRow: View {
                 .font(.caption)
                 .foregroundStyle(granted ? .green : .orange)
 
-            Text(title)
-                .font(.caption)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.caption)
+
+                if let limitedAccessNotice {
+                    Text(limitedAccessNotice)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
 
             Spacer(minLength: 0)
 

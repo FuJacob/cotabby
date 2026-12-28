@@ -308,6 +308,7 @@ struct MenuBarView: View {
                     PermissionRow(
                         title: permission.compactRowTitle,
                         granted: permissionManager.isGranted(permission),
+                        limitedAccessNotice: permissionManager.limitedAccessNotice(for: permission),
                         action: { sourceFrameInScreen in
                             permissionGuidanceController.requestAccess(
                                 for: permission,
