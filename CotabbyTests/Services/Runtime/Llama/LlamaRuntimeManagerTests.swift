@@ -170,6 +170,31 @@ final class LlamaRuntimeManagerTests: XCTestCase {
         XCTAssertEqual(manager.state, .idle)
     }
 
+    /// A model switch abandons a load that is still running natively. A stop after that has to wait
+    /// for both loads, not only the one the manager was tracking.
+    func test_stopAfterModelSwitchWaitsForTheLoadTheSwitchAbandoned() async throws {
+        let loader = GatedModelLoader()
+        loader.holdLoads()
+        let manager = try makeManager(loader)
+
+        let first = Task { try await manager.prepare() }
+        try await loader.waitForStartedLoads(1)
+        let second = Task { try await manager.selectModel(filename: "beta.gguf") }
+        try await loader.waitForStartedLoads(2)
+        manager.stop()
+
+        loader.release(call: 1)
+        await assertCancelled(second)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(loader.events.contains("unload"), "The switched-away load is still running")
+
+        loader.release(call: 0)
+        await assertCancelled(first)
+        try await loader.waitForEvent("unloaded")
+        XCTAssertEqual(loader.events.suffix(2), ["unload", "unloaded"])
+        XCTAssertEqual(manager.state, .idle)
+    }
+
     /// Two stops in a row unload twice, one after the other, and a load waits for both.
     func test_loadAfterTwoStopsWaitsForBothUnloads() async throws {
         let loader = GatedModelLoader()
