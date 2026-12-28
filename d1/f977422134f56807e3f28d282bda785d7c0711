@@ -1,0 +1,104 @@
+ARCHITECTURE.md
+  s_473c0a288ba360::t_12afc4cd9687f4 272-287
+Cotabby/Services/Runtime/Llama/LlamaRuntimeManager.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 21,23-33,39-41,81-82,91-93,148,190-192,211,218-230,235-236,240-246,266-278,284-288,315,317-319,322-324,358
+Cotabby/Support/Focus/Applications/ElectronBundleDetector.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 1-60
+CotabbyTests/Support/Focus/Applications/ElectronBundleDetectorTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 1-79
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngineTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 53-54,57,59,64
+scripts/dmgbuild-requirements.txt
+  s_473c0a288ba360::t_12afc4cd9687f4 1-51
+Cotabby/Services/Runtime/Llama/LlamaRuntimeCore.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 264
+Cotabby/Services/Focus/Chromium/ElectronBundleInspector.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 1-85
+Cotabby/Support/Runtime/OpenAICompatibleServerError.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 42,100-110
+scripts/build_test_dmg.sh
+  s_473c0a288ba360::t_12afc4cd9687f4 14-16,26-30
+.github/workflows/build.yml
+  s_473c0a288ba360::t_12afc4cd9687f4 27-31,35-38,46-47,51,61-64,71,120
+.github/workflows/lint.yml
+  s_473c0a288ba360::t_12afc4cd9687f4 23-26
+CONTRIBUTING.md
+  s_473c0a288ba360::t_12afc4cd9687f4 187-189,364-375
+Cotabby/Services/Focus/FocusTracker.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 86,98,285-286
+CotabbyTests/Services/Focus/Chromium/ChromiumAccessibilityEnablerTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 1-249
+.github/workflows/tests.yml
+  s_473c0a288ba360::t_12afc4cd9687f4 27-30,43-46,50,74
+CotabbyTests/Services/Runtime/Llama/LlamaRuntimeManagerTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 15-18,129-281
+Cotabby/Services/Presentation/HostZoomLadderResolver.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 9
+CotabbyTests/Support/Focus/Applications/AppSurfaceClassifierTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 26
+CotabbyTests/Models/Runtime/RuntimeBootstrapModelActivityTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 74-75,94
+.github/workflows/republish-pages.yml
+  s_473c0a288ba360::t_12afc4cd9687f4 3-12,28-30,38-47,53-58,61-84,86-92,94-95,105,121,127-129
+Cotabby/Support/Runtime/OpenAICompatibleRequestDialect.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 15,73-74,126-142
+CotabbyTests/Support/Runtime/OpenAICompatibleServerErrorTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 51-60
+scripts/clean_local.sh
+  s_473c0a288ba360::t_12afc4cd9687f4 14-23
+scripts/kickstart.sh
+  s_473c0a288ba360::t_12afc4cd9687f4 45-47,233-235,237-238
+Cotabby/Support/Focus/ChromiumPrimingPolicy.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 4-6,11-13,28-76,83-89,94,100-124
+  s_473c0a288ba360::t_8a8d4f60d9f2d3 125
+CotabbyTests/TestSupport/GatedModelLoader.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 5-7,14-16,23-53,72,114-116,132-142
+.github/workflows/xcodegen.yml
+  s_473c0a288ba360::t_12afc4cd9687f4 38-41
+AGENTS.md
+  s_473c0a288ba360::t_12afc4cd9687f4 125-129
+.github/workflows/release.yml
+  s_473c0a288ba360::t_12afc4cd9687f4 5,7-8,11-23,64-106,115,118-120,129,135-137,141,156-160,167,170-173,178-181,206-208,279-291,298-305,327,332,338-340,343,347,349-352,354,373,479-490,517-522,525,529-531,536-540,728-731,733,740,758-760,766,769,785-808,810,834,852-946,965-967,970,982,984-988,998,1002,1012,1016,1023,1047-1048
+CotabbyTests/Support/Runtime/OpenAICompatibleRequestDialectTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 117-137
+CotabbyTests/Services/Focus/Chromium/ElectronBundleInspectorTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 1-124
+Cotabby/Services/Focus/Chromium/ChromiumAccessibilityEnabler.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 6-13,25-27,31-37,40,46-83,89-91,93,96-103,105-110,114-119,121,123-124,126-127,129-136,139-143,147-202
+  s_473c0a288ba360::t_ac18443422131d 203
+Cotabby/Support/Focus/Applications/AppSurfaceClassifier.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 77-78
+scripts/dmgbuild-requirements.in
+  s_473c0a288ba360::t_12afc4cd9687f4 1-6
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleSuggestionEngine.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 124-128,156
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_12afc4cd9687f4 221,383,390,455,853,961,1164,1297,1323,1415,1446,2037,3209-3217,3392,3404,3898,4009,4645-4646,5055-5056,5412,5449-5450
+Cotabby/Models/Runtime/LlamaRuntimeModels.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 290-292,300-301
+Cotabby/Support/Focus/Applications/BrowserAppDetector.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 16-18,42-54
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 37-38,428-568,1003-1011,1036-1038,1056-1059
+CotabbyTests/Support/Focus/ChromiumPrimingPolicyTests.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 8,11,19-20,25-26,30,33,39-105
+  s_473c0a288ba360::t_dadaa7fa1fefde 106
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_473c0a288ba360::t_12afc4cd9687f4 32-42,135-136,149-151,171-178,181-182,197-199,236-240,633-634,643,662-666,669-675
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d1f977422134f56807e3f28d282bda785d7c0711",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
