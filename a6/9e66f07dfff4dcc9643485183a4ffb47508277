@@ -1,0 +1,51 @@
+ARCHITECTURE.md
+  s_7e9c23c5ca70ec::t_3be20757c67d9e 297-303
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_4d8557abc5e189 253,455,498,832,987,1006,1517,1565,1676,1894,2367,3336,3413,3845,4761,4766,5195,5200,5622,5836
+Cotabby/Services/Focus/Resolution/AXTextGeometryResolver.swift
+  s_7e9c23c5ca70ec::t_b0efac9f166226 35-37,45-46,54,86-88,100-102,104,119-123,127-128,135,140-143,152-153,187-188,190,194,199-205,252-278
+Cotabby/Services/Focus/Resolution/CaretQueries.swift
+  s_7e9c23c5ca70ec::t_3977753f37d949 1-35
+Cotabby/Services/Focus/Resolution/FocusSnapshotResolver.swift
+  s_7e9c23c5ca70ec::t_b732f59571460c 240,578,1118-1122,1200,1725-1726
+Cotabby/Support/Accessibility/AXHelper.swift
+  s_7e9c23c5ca70ec::t_963f96f5e0b4c6 432-446,449-461,809-821,1324-1328
+Cotabby/Support/Accessibility/WebContentFieldDetector.swift
+  s_7e9c23c5ca70ec::t_171050f60fb616 46-56
+Cotabby/Support/Presentation/Geometry/CaretGeometrySelector.swift
+  s_7e9c23c5ca70ec::t_8741b825ad334c 26-33,76,86-87
+Cotabby/Support/Presentation/Geometry/ChromiumCaretRounding.swift
+  s_7e9c23c5ca70ec::t_9c624a0d833e66 1-55
+Cotabby/Support/Presentation/Geometry/DisplayCoordinateConverter.swift
+  s_7e9c23c5ca70ec::t_3aa6884faddefa 76-84
+CotabbyTests/Services/Focus/Resolution/AXTextGeometryResolverTests.swift
+  s_7e9c23c5ca70ec::t_c2e79ae441cf46 377-503
+CotabbyTests/Support/Accessibility/AXHelperTests.swift
+  s_7e9c23c5ca70ec::t_dc4e1419e6a10f 555-572
+CotabbyTests/Support/Accessibility/WebContentFieldDetectorTests.swift
+  s_7e9c23c5ca70ec::t_534b0f90634eac 177-183
+CotabbyTests/Support/Presentation/Geometry/CaretGeometrySelectorTests.swift
+  s_7e9c23c5ca70ec::t_a2fe8775d3ce05 124-145
+CotabbyTests/Support/Presentation/Geometry/ChromiumCaretRoundingTests.swift
+  s_7e9c23c5ca70ec::t_bfcbc47639627b 1-101
+CotabbyTests/Support/Presentation/Geometry/DisplayCoordinateConverterTests.swift
+  s_7e9c23c5ca70ec::t_35ced57aea131c 185-197
+CotabbyTests/TestSupport/ScriptedCaretHost.swift
+  s_7e9c23c5ca70ec::t_c65cd8eea8314e 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a69e66f07dfff4dcc9643485183a4ffb47508277",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
