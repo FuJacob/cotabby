@@ -23,6 +23,24 @@ final class OpenAICompatibleAPIKeyDraftsTests: XCTestCase {
         XCTAssertNil(drafts.typedKey(for: openAI), "The field writing its own text back changes nothing")
     }
 
+    /// Connect forgets what was read so a key saved elsewhere since (Settings, while onboarding is
+    /// open) is seen, but the user's own edit survives.
+    func test_forgettingTheSavedKeyRereadsItAndKeepsEdits() {
+        var drafts = OpenAICompatibleAPIKeyDrafts()
+        drafts.setSavedKey(nil, for: .openAI)
+        drafts.type("typed-groq", for: groq)
+        XCTAssertEqual(drafts.knownKey(for: openAI), "")
+
+        drafts.forgetSavedKey(for: .openAI)
+        XCTAssertTrue(drafts.needsSavedKey(for: .openAI))
+        XCTAssertNil(drafts.knownKey(for: openAI), "Unknown until read again")
+        drafts.setSavedKey(openAIKey, for: .openAI)
+        XCTAssertEqual(drafts.knownKey(for: openAI), "openai-key")
+
+        drafts.forgetSavedKey(for: .groq)
+        XCTAssertEqual(drafts.typedKey(for: groq), "typed-groq")
+    }
+
     func test_customServersDoNotShareSavedOrTypedKeys() {
         var drafts = OpenAICompatibleAPIKeyDrafts()
         drafts.setSavedKey(OpenAICompatibleSavedAPIKey(origin: "https://first.example.com:443", key: "first-key"), for: .custom)

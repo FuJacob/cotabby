@@ -26,6 +26,29 @@ enum OnboardingEndpointSetupRules {
         return provider.profile.defaultBaseURL ?? ""
     }
 
+    /// The address a tile shows when the user comes back to it: what they typed there earlier in
+    /// this visit, so browsing another provider never throws away a half-entered Custom address, or
+    /// else the tile's starting address.
+    static func address(
+        for provider: OpenAICompatibleProvider,
+        drafts: [OpenAICompatibleProvider: String],
+        savedProvider: OpenAICompatibleProvider,
+        savedBaseURL: String
+    ) -> String {
+        drafts[provider] ?? initialAddress(for: provider, savedProvider: savedProvider, savedBaseURL: savedBaseURL)
+    }
+
+    /// The provider's default address when the tile shows another one, else nil. Onboarding shows a
+    /// known provider's address as text, so this is the only way back to the default for a returning
+    /// user whose saved Ollama or LM Studio address points at a port the server no longer uses.
+    static func defaultAddressOffer(for provider: OpenAICompatibleProvider, address: String) -> String? {
+        guard let defaultURL = provider.profile.defaultBaseURL,
+              address.trimmingCharacters(in: .whitespacesAndNewlines) != defaultURL else {
+            return nil
+        }
+        return defaultURL
+    }
+
     /// Hosted services need a key; Custom may or may not, so it offers an optional one. Local
     /// servers rarely use keys, and Settings' Advanced section covers the few that do.
     static func showsAPIKeyField(for provider: OpenAICompatibleProvider) -> Bool {
@@ -66,28 +89,83 @@ enum OnboardingEndpointSetupRules {
                 != savedBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Whether Cotabby may already be talking to the saved server: the user approved it with an
+    /// earlier Connect and the connection has done something since launch. A returning user's tier
+    /// choice switches the engine on, and the engine then contacts that server on its own, so the
+    /// view must not claim that nothing is sent. A server nobody approved never gets a request.
+    static func savedServerInUse(savedServerIsApproved: Bool, state: OpenAICompatibleConnectionState) -> Bool {
+        savedServerIsApproved && state != .idle
+    }
+
     /// Whether the shared connection status describes what the user sees. It describes the saved
     /// server, so it is hidden while another provider is being looked at. Before the user presses
-    /// Connect it is shown only once connected (a returning user's working server): otherwise the
+    /// Connect it is shown only while the saved server is in use (`savedServerInUse`): otherwise the
     /// first thing a new user would read is the "press Connect to confirm" refusal the engine
     /// records for a server nobody approved yet.
     static func showsLiveStatus(
         hasUncommittedChanges: Bool,
         hasPressedConnect: Bool,
-        state: OpenAICompatibleConnectionState
+        savedServerInUse: Bool
     ) -> Bool {
         guard !hasUncommittedChanges else { return false }
-        if hasPressedConnect { return true }
-        if case .ready = state { return true }
-        return false
+        return hasPressedConnect || savedServerInUse
+    }
+
+    /// What the status area says while it does not show the live connection. When the saved server
+    /// is in use the text names it, so the user knows where their text goes until Connect.
+    static func idleHint(
+        provider: OpenAICompatibleProvider,
+        savedProvider: OpenAICompatibleProvider,
+        hasUncommittedChanges: Bool,
+        savedServerInUse: Bool
+    ) -> String {
+        guard hasUncommittedChanges, savedServerInUse else {
+            return "Cotabby sends nothing until you press Connect."
+        }
+        return "Press Connect to use \(provider.profile.displayName). " +
+            "Until then Cotabby keeps using \(savedProvider.profile.displayName)."
+    }
+
+    /// Whether a model name can serve suggestions from this catalog: the server lists it and it
+    /// generates text. A name left over from another server, or an embeddings model picked because
+    /// nothing else was listed, is not one.
+    static func isUsableModel(
+        _ modelName: String,
+        catalog: [String],
+        profile: OpenAICompatibleProviderProfile
+    ) -> Bool {
+        let model = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !model.isEmpty, catalog.contains(model) else { return false }
+        return profile.guidance(forModel: model) != .notTextGeneration
     }
 
     /// Whether the endpoint can serve suggestions well enough to leave the template step: the saved
-    /// server listed its models and a model is chosen. A failing test request does not block, since
-    /// the user may know better (a model still loading can time out once) and Settings can fix it.
-    static func isEndpointReady(state: OpenAICompatibleConnectionState, modelName: String) -> Bool {
+    /// server listed its models and the chosen one is usable (`isUsableModel`). A failing test
+    /// request does not block, since the user may know better (a model still loading can time out
+    /// once) and Settings can fix it.
+    static func isEndpointReady(
+        state: OpenAICompatibleConnectionState,
+        catalog: [String],
+        modelName: String,
+        profile: OpenAICompatibleProviderProfile
+    ) -> Bool {
         guard case .ready = state else { return false }
-        return !modelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return isUsableModel(modelName, catalog: catalog, profile: profile)
+    }
+
+    /// Why a connected server is not ready yet, shown under the model row, or nil when it is ready.
+    static func modelProblem(
+        catalog: [String],
+        modelName: String,
+        profile: OpenAICompatibleProviderProfile
+    ) -> String? {
+        if isUsableModel(modelName, catalog: catalog, profile: profile) {
+            return nil
+        }
+        if !catalog.contains(where: { profile.guidance(forModel: $0) != .notTextGeneration }) {
+            return "This server lists no text models. Load one on the server, then press Connect again."
+        }
+        return "Choose a model to continue."
     }
 
     /// The engine line at the bottom of each tier card when "Server or API" is chosen.

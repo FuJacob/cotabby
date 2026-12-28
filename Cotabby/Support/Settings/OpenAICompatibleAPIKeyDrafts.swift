@@ -56,6 +56,14 @@ nonisolated struct OpenAICompatibleAPIKeyDrafts: Equatable {
         errors = errors.filter { $0.key.provider != provider }
     }
 
+    /// Forgets what was read for a provider without touching the user's edits, so the next read sees
+    /// the Keychain as it is now. Connect calls this first: the key may have been saved elsewhere (in
+    /// Settings, while onboarding is open) after the field first read nothing.
+    mutating func forgetSavedKey(for provider: OpenAICompatibleProvider) {
+        readProviders.remove(provider)
+        saved[provider] = nil
+    }
+
     /// Records an edit. SwiftUI may write a field's unchanged text back on focus; that is not one.
     mutating func type(_ text: String, for owner: OpenAICompatibleAPIKeyOwner) {
         guard text != self.text(for: owner) else { return }

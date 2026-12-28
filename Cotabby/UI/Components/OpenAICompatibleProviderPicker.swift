@@ -104,6 +104,8 @@ struct OpenAICompatibleProviderTile: View {
 /// failing, or busy is decided once, in that pure value.
 struct OpenAICompatibleConnectionStatusLabel: View {
     let status: OpenAICompatibleConnectionStatus
+    /// Extra words for VoiceOver after the summary, such as the server address in Settings.
+    var accessibilityDetail: String?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -123,10 +125,17 @@ struct OpenAICompatibleConnectionStatusLabel: View {
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        // One VoiceOver element: "Server status, Working · gpt-6-luna · 240 ms". Callers may add an
-        // `accessibilityValue` with more detail, such as the server address.
+        // One VoiceOver element: "Server status, Working · gpt-6-luna · 240 ms". The explicit label
+        // replaces what `.combine` gathered from the children, so the summary has to come back as the
+        // value; without it VoiceOver would read only "Server status".
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Server status")
+        .accessibilityValue(accessibilityValue)
+    }
+
+    private var accessibilityValue: String {
+        guard let accessibilityDetail else { return status.summary }
+        return "\(status.summary), \(accessibilityDetail)"
     }
 
     private var color: Color {

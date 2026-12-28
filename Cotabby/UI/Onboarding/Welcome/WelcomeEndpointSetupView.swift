@@ -23,6 +23,8 @@ struct WelcomeEndpointSetupView: View {
 
     @State private var provider: OpenAICompatibleProvider
     @State private var address: String
+    /// Addresses typed for other tiles during this visit, so switching tiles and back restores them.
+    @State private var addressDrafts: [OpenAICompatibleProvider: String] = [:]
     /// The key field's content and problems, kept per server, so a key typed or saved for one address
     /// never shows beside, or is sent to, another. A problem here is why Connect did not go ahead or
     /// failed before the switch (a bad address, a Keychain error); server answers appear in the shared
@@ -53,10 +55,7 @@ struct WelcomeEndpointSetupView: View {
             if OnboardingEndpointSetupRules.showsAddressField(for: provider) {
                 addressField
             } else {
-                Text("Connects to \(address). You can change the address later in Settings.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                knownAddressRow
             }
 
             if OnboardingEndpointSetupRules.showsAPIKeyField(for: provider) {
@@ -79,6 +78,12 @@ struct WelcomeEndpointSetupView: View {
 
             if showsLiveStatus, case .ready = connectionModel.state {
                 modelRow
+                if let modelProblem {
+                    Text(modelProblem)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(16)
@@ -93,11 +98,31 @@ struct WelcomeEndpointSetupView: View {
 
     // MARK: - Fields
 
+    /// A known provider's address, shown as text, with a way back to the default when a saved
+    /// address points somewhere else (a port the server no longer uses, say).
+    private var knownAddressRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Connects to \(address). You can change the address later in Settings.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let defaultURL = OnboardingEndpointSetupRules.defaultAddressOffer(for: provider, address: address) {
+                Spacer(minLength: 4)
+                Button("Use Default") { address = defaultURL }
+                    .controlSize(.small)
+                    .help(defaultURL)
+            }
+        }
+    }
+
     private var addressField: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Server address")
                 .font(.system(size: 12, weight: .medium))
-            TextField("", text: $address, prompt: Text("https://models.example.com/v1"))
+                .accessibilityHidden(true)
+            // The title stays the field's accessibility label while `labelsHidden` keeps it off screen;
+            // the visible caption above is hidden from VoiceOver so it is not read twice.
+            TextField("Server address", text: $address, prompt: Text("https://models.example.com/v1"))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(connect)
@@ -107,9 +132,10 @@ struct WelcomeEndpointSetupView: View {
     private var apiKeyField: some View {
         let profile = provider.profile
         return VStack(alignment: .leading, spacing: 4) {
-            Text(profile.requiresAPIKey ? "API key" : "API key (optional)")
+            Text(keyFieldTitle)
                 .font(.system(size: 12, weight: .medium))
-            SecureField("", text: keyBinding, prompt: Text(provider == .openAI ? "sk-…" : "Paste API key"))
+                .accessibilityHidden(true)
+            SecureField(keyFieldTitle, text: keyBinding, prompt: Text(provider == .openAI ? "sk-…" : "Paste API key"))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(connect)
@@ -122,6 +148,10 @@ struct WelcomeEndpointSetupView: View {
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
         }
+    }
+
+    private var keyFieldTitle: String {
+        provider.profile.requiresAPIKey ? "\(provider.profile.displayName) API key" : "API key (optional)"
     }
 
     // MARK: - Connect
@@ -151,11 +181,20 @@ struct WelcomeEndpointSetupView: View {
 
     /// What the status area says while it does not show the live connection.
     private var idleHint: String {
-        if hasUncommittedChanges, case .ready = connectionModel.state {
-            return "Press Connect to use \(provider.profile.displayName). " +
-                "Until then Cotabby keeps using \(suggestionSettings.openAICompatibleProvider.profile.displayName)."
-        }
-        return "Cotabby sends nothing until you press Connect."
+        OnboardingEndpointSetupRules.idleHint(
+            provider: provider,
+            savedProvider: suggestionSettings.openAICompatibleProvider,
+            hasUncommittedChanges: hasUncommittedChanges,
+            savedServerInUse: savedServerInUse
+        )
+    }
+
+    /// Whether Cotabby may already be talking to the saved server (a returning user's approved one).
+    private var savedServerInUse: Bool {
+        OnboardingEndpointSetupRules.savedServerInUse(
+            savedServerIsApproved: (try? suggestionSettings.openAICompatibleApprovedConfiguration) != nil,
+            state: connectionModel.state
+        )
     }
 
     private var hasUncommittedChanges: Bool {
@@ -171,15 +210,30 @@ struct WelcomeEndpointSetupView: View {
         OnboardingEndpointSetupRules.showsLiveStatus(
             hasUncommittedChanges: hasUncommittedChanges,
             hasPressedConnect: hasPressedConnect,
-            state: connectionModel.state
+            savedServerInUse: savedServerInUse
         )
     }
 
-    /// Once connected and unchanged, the button re-runs the check (for example after picking
-    /// another model) instead of reconnecting.
+    private var catalog: [String] { connectionModel.models.map(\.id) }
+
+    /// Once connected with a usable model, the button re-runs the check (for example after picking
+    /// another model) instead of reconnecting. Without one it stays Connect, which lists the models
+    /// again, for a server that had none loaded the first time.
     private var showsTestAgain: Bool {
-        guard showsLiveStatus, case .ready = connectionModel.state else { return false }
-        return true
+        showsLiveStatus && OnboardingEndpointSetupRules.isEndpointReady(
+            state: connectionModel.state,
+            catalog: catalog,
+            modelName: suggestionSettings.openAICompatibleModelName,
+            profile: suggestionSettings.openAICompatibleProvider.profile
+        )
+    }
+
+    private var modelProblem: String? {
+        OnboardingEndpointSetupRules.modelProblem(
+            catalog: catalog,
+            modelName: suggestionSettings.openAICompatibleModelName,
+            profile: suggestionSettings.openAICompatibleProvider.profile
+        )
     }
 
     // MARK: - Model
@@ -189,7 +243,7 @@ struct WelcomeEndpointSetupView: View {
     /// resets health whenever the model changes.
     private var modelRow: some View {
         let choices = OpenAICompatibleModelChoices(
-            catalog: connectionModel.models.map(\.id),
+            catalog: catalog,
             profile: suggestionSettings.openAICompatibleProvider.profile
         )
         let current = suggestionSettings.openAICompatibleModelName
@@ -225,13 +279,15 @@ struct WelcomeEndpointSetupView: View {
 
     // MARK: - Actions
 
-    /// Looks at another provider without committing it: its starting address and its saved key.
-    /// Reading the Keychain is local; nothing is sent.
+    /// Looks at another provider without committing it: the address last shown for it (or its
+    /// starting address) and its saved key. Reading the Keychain is local; nothing is sent.
     private func select(_ newProvider: OpenAICompatibleProvider) {
         guard newProvider != provider else { return }
+        addressDrafts[provider] = address
         provider = newProvider
-        address = OnboardingEndpointSetupRules.initialAddress(
+        address = OnboardingEndpointSetupRules.address(
             for: newProvider,
+            drafts: addressDrafts,
             savedProvider: suggestionSettings.openAICompatibleProvider,
             savedBaseURL: suggestionSettings.openAICompatibleBaseURL
         )
@@ -265,10 +321,16 @@ struct WelcomeEndpointSetupView: View {
     /// it, commits the provider and address, lists models, picks one with the provider's guidance, and
     /// runs the test generation; the shared status line then shows the result.
     private func connect() {
+        // Return in a field reaches here even while the button is disabled; a second Connect would
+        // restart model listing or cut off the test the first one is running.
+        guard !OpenAICompatibleConnectionStatus(state: connectionModel.state, health: connectionModel.health).isBusy
+        else { return }
         address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let baseURL = address
         let owner = keyOwner
-        // Retries a key that could not be read before.
+        // Read the key again: it may have been saved in Settings since this field first read nothing,
+        // and a key that could not be read before gets another try.
+        keyDrafts.forgetSavedKey(for: owner.provider)
         loadKey()
         if let blocker = OnboardingEndpointSetupRules.connectProblem(
             provider: provider,

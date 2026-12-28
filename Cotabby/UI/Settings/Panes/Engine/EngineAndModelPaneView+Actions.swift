@@ -218,9 +218,8 @@ extension EngineAndModelPaneView {
     /// card. This view has no independent lifetime; the endpoint connection model drives every state.
     var endpointConnectionStatus: some View {
         let status = endpointConnectionStatusValue
-        return OpenAICompatibleConnectionStatusLabel(status: status)
+        return OpenAICompatibleConnectionStatusLabel(status: status, accessibilityDetail: endpointDisplayURL)
             .font(.caption.weight(.medium))
-            .accessibilityValue("\(status.summary), \(endpointDisplayURL)")
     }
 
     var endpointDisplayURL: String {
@@ -293,9 +292,14 @@ extension EngineAndModelPaneView {
     /// one, and send a test generation. Pressing it is the user's confirmation, including for a
     /// plain-HTTP LAN server whose warning says the key is unencrypted.
     func connectEndpoint() {
+        // Return in a field reaches here even while the button is disabled; a second Connect would
+        // restart model listing or cut off the test the first one is running.
+        guard !endpointIsBusy else { return }
         let baseURL = endpointBaseURLText
         let owner = endpointFieldOwner
-        // Retries a key that could not be read before.
+        // Read the key again: it may have been saved elsewhere since the field first read it, and a
+        // key that could not be read before gets another try.
+        endpointAPIKeyDrafts.forgetSavedKey(for: owner.provider)
         loadEndpointAPIKey()
         if let problem = endpointProfile.apiKeyProblem(endpointAPIKeyDrafts.knownKey(for: owner)) {
             endpointAPIKeyDrafts.setError(problem, for: owner)

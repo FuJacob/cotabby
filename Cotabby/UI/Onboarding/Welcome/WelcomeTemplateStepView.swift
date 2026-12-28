@@ -128,7 +128,9 @@ struct WelcomeTemplateStepView: View {
                 modelName: modelName,
                 isReady: OnboardingEndpointSetupRules.isEndpointReady(
                     state: openAICompatibleConnectionModel.state,
-                    modelName: modelName
+                    catalog: openAICompatibleConnectionModel.models.map(\.id),
+                    modelName: modelName,
+                    profile: suggestionSettings.openAICompatibleProvider.profile
                 )
             )
         }

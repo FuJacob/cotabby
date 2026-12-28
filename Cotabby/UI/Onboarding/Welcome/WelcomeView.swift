@@ -539,7 +539,9 @@ extension WelcomeView {
             modelDownloadState: selectedModelDownloadState,
             endpointIsReady: OnboardingEndpointSetupRules.isEndpointReady(
                 state: openAICompatibleConnectionModel.state,
-                modelName: suggestionSettings.openAICompatibleModelName
+                catalog: openAICompatibleConnectionModel.models.map(\.id),
+                modelName: suggestionSettings.openAICompatibleModelName,
+                profile: suggestionSettings.openAICompatibleProvider.profile
             )
         )
     }
