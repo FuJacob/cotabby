@@ -66,6 +66,7 @@ final class PermissionManagerTests: XCTestCase {
 @MainActor
 final class PermissionGuidanceControllerTests: XCTestCase {
     private var grant = AccessibilityGrant.notGranted
+    private var listingRequests = 0
     private var controller: PermissionGuidanceController!
     private let hostApp = PermissionHostApp(displayName: "Cotabby", bundleURL: Bundle.main.bundleURL, icon: NSImage())
 
@@ -81,7 +82,11 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         pane: AccessibilitySettingsPane = .systemAndAppProtectionOverride
     ) {
         grant = initialGrant
-        let manager = PermissionManager(readAccessibilityGrant: { [unowned self] in self.grant })
+        listingRequests = 0
+        let manager = PermissionManager(
+            readAccessibilityGrant: { [unowned self] in self.grant },
+            requestPostEventAccess: { [unowned self] in self.listingRequests += 1 }
+        )
         controller = PermissionGuidanceController(permissionManager: manager, hostApp: hostApp, pane: pane)
         controller.beginSession(for: permission)
         controller.refreshOverlay()
@@ -118,6 +123,33 @@ final class PermissionGuidanceControllerTests: XCTestCase {
         changeGrant(to: .notGranted)
 
         XCTAssertEqual(controller.shownInstructions, steps(grant: .notGranted))
+    }
+
+    func test_removingAPartialGrant_asksOnceToBeOfferedInTheAddMenu() {
+        showHelper(grant: .chosenAppsOnly)
+        controller.refreshOverlay()
+        XCTAssertEqual(listingRequests, 0, "Asking while Cotabby is still listed could use up the request")
+
+        changeGrant(to: .notGranted)
+        controller.refreshOverlay()
+        controller.refreshOverlay()
+
+        XCTAssertEqual(listingRequests, 1)
+    }
+
+    func test_onlyTheAccessibilityStepsOnMacOS27Point3AskToBeOfferedInTheAddMenu() {
+        for (permission, pane) in [
+            (CotabbyPermissionKind.screenRecording, AccessibilitySettingsPane.systemAndAppProtectionOverride),
+            (.accessibility, .deviceControlAndDataAccess),
+            (.accessibility, .accessibility)
+        ] {
+            // Screen Recording can already be granted on the Mac running the tests, which ends the flow.
+            showHelper(for: permission, grant: .chosenAppsOnly, pane: pane)
+            changeGrant(to: .notGranted)
+
+            XCTAssertEqual(listingRequests, 0, "\(permission) on \(pane)")
+            controller.dismiss()
+        }
     }
 
     func test_aDismissedHelperStaysGoneWhenTheGrantChanges() {

@@ -32,8 +32,9 @@ nonisolated enum PermissionGuidanceInstructions: Equatable, Sendable {
                     "Apps, macOS hides your typing from \(appName), so no suggestions appear."
             )
         case .accessibility:
+            // The + menu may not offer the app, so the title also says where else it is.
             return .addWithButton(
-                title: "Click + and choose \(appName)",
+                title: "Click + and choose \(appName), or find it in Applications",
                 detail: "Do this in \(pane.title). Choose Override System Protections, not Choose Apps, then " +
                     "click OK on each item and Allow."
             )

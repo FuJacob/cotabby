@@ -66,6 +66,14 @@ final class PermissionGuidanceInstructionsTests: XCTestCase {
         }
     }
 
+    func test_newGrant_saysWhereToFindCotabbyWhenTheMenuDoesNotOfferIt() {
+        let steps = instructions(.accessibility, pane: .systemAndAppProtectionOverride)
+        guard case .addWithButton(let title, _) = steps else {
+            return XCTFail("Expected + button steps")
+        }
+        XCTAssertTrue(title.contains("find it in Applications"), title)
+    }
+
     func test_partialAccessibilityGrant_doesNotChangeScreenRecordingSteps() {
         let pane = AccessibilitySettingsPane.systemAndAppProtectionOverride
         XCTAssertEqual(

@@ -165,7 +165,16 @@ final class PermissionGuidanceController {
         // "Choose Apps" makes "click +" a dead end, because macOS only offers the full override while
         // an app is being added; removing Cotabby afterwards makes "click +" right again. So the
         // steps always follow the current grant, and match what a newly opened helper would say.
-        session.overlay.updateInstructions(currentInstructions(for: session.permission))
+        let instructions = currentInstructions(for: session.permission)
+        if instructions != session.overlay.instructions {
+            session.overlay.updateInstructions(instructions)
+            // New steps for a missing grant mean a partial one just ended, most likely because the user
+            // removed Cotabby to add it again. This runs once per change, not on every tick.
+            if pane.addsAppsWithButtonOnly, session.permission == .accessibility,
+               permissionManager.accessibilityGrant == .notGranted {
+                permissionManager.requestListingInAddMenu()
+            }
+        }
 
         // The tracker fires on a timer *and* on every app activation. Route the decision through a
         // pure rule and only touch the window when the action actually changes — re-ordering or

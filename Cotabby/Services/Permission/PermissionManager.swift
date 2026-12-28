@@ -32,6 +32,7 @@ final class PermissionManager: ObservableObject {
     }
 
     private let readAccessibilityGrant: @MainActor () -> AccessibilityGrant
+    private let requestPostEventAccess: @MainActor () -> Void
     private var pollTimer: Timer?
     private var activationObserver: NSObjectProtocol?
 
@@ -45,12 +46,17 @@ final class PermissionManager: ObservableObject {
     /// is still missing — the onboarding window where snappy feedback matters. Once the required set
     /// is granted the timer is torn down, so an established user pays zero idle wakeups here.
     ///
-    /// - Parameter readAccessibilityGrant: reads the live grant. Tests replace it, because a test
-    ///   process cannot change its own macOS permissions.
+    /// - Parameters:
+    ///   - readAccessibilityGrant: reads the live grant. Tests replace it, because a test process
+    ///     cannot change its own macOS permissions.
+    ///   - requestPostEventAccess: asks macOS for event posting. Tests replace it, because before
+    ///     macOS 27.3 the real call shows a prompt.
     init(
-        readAccessibilityGrant: @escaping @MainActor () -> AccessibilityGrant = AccessibilityTrustReader.currentGrant
+        readAccessibilityGrant: @escaping @MainActor () -> AccessibilityGrant = AccessibilityTrustReader.currentGrant,
+        requestPostEventAccess: @escaping @MainActor () -> Void = { _ = CGRequestPostEventAccess() }
     ) {
         self.readAccessibilityGrant = readAccessibilityGrant
+        self.requestPostEventAccess = requestPostEventAccess
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
@@ -139,12 +145,11 @@ final class PermissionManager: ObservableObject {
     func requestSystemAccess(for permission: CotabbyPermissionKind) {
         switch permission {
         case .accessibility where AccessibilitySettingsPane.current.addsAppsWithButtonOnly:
-            // The Accessibility request below shows nothing on macOS 27.3 and does not list the app
-            // either. Asking for event posting, which the same grant covers, shows nothing but puts
-            // Cotabby under "Recently Requested" in the list's + menu, so the user can pick it there
-            // instead of finding it in Applications. An app that is already listed needs no entry.
+            // The Accessibility request below shows no prompt on macOS 27.3, so there is nothing to
+            // wait for. A partly allowed app is still listed and needs no entry in the + menu until the
+            // user removes it. Asking before that could use up the request (see below).
             if accessibilityGrant == .notGranted {
-                _ = CGRequestPostEventAccess()
+                requestListingInAddMenu()
             }
 
         case .accessibility:
@@ -158,6 +163,16 @@ final class PermissionManager: ObservableObject {
         }
 
         refresh()
+    }
+
+    /// Asks macOS 27.3 and later to offer Cotabby under "Recently Requested" in the + menu of System &
+    /// App Protection Override, so the user need not look for it in Applications.
+    ///
+    /// Event posting is covered by the same grant, and asking for it shows nothing on those releases.
+    /// It is best effort: another app's authors measured that macOS acts on it once per launch, so a
+    /// second call may do nothing. The helper's steps therefore also say where else to find Cotabby.
+    func requestListingInAddMenu() {
+        requestPostEventAccess()
     }
 
     /// Returns the latest cached grant state for a specific permission kind.
