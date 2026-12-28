@@ -40,6 +40,9 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
             let apiKey = try apiKeyProvider()
             let partialHandler: (@MainActor (String) -> Void)?
             if let onPartial {
+                // Each call normalizes the whole answer so far on the main actor. The client paces
+                // these calls (`OpenAICompatiblePartialThrottle`) so tiny server chunks cannot
+                // multiply that work; the final result below is always normalized in full.
                 partialHandler = { @MainActor cumulativeRaw in
                     let normalized = SuggestionTextNormalizer.normalizeDetailed(cumulativeRaw, for: request).text
                     guard !normalized.isEmpty else { return }
@@ -154,6 +157,10 @@ final class OpenAICompatibleSuggestionEngine: SuggestionGenerating {
                     )
                 }
             }
+        } catch OpenAICompatibleEndpointError.unapprovedServer(_) {
+            // Expected until the user presses Connect, and this runs on every focus change; Settings
+            // already shows the state, so a warning here would only flood the log.
+            CotabbyLogger.runtime.debug("Skipped Ollama preload for an unapproved endpoint server")
         } catch {
             CotabbyLogger.runtime.warning(
                 "Default Ollama preload configuration failed: \(error.localizedDescription)"
