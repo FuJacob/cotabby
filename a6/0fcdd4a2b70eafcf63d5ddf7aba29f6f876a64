@@ -1,0 +1,21 @@
+Cotabby/Services/Runtime/Llama/LlamaRuntimeManager.swift
+  s_7e9c23c5ca70ec::t_7b979f3c56e025 311-313
+CotabbyTests/Services/Runtime/Llama/LlamaRuntimeManagerTests.swift
+  s_7e9c23c5ca70ec::t_026bb67f2aa372 194-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a60fcdd4a2b70eafcf63d5ddf7aba29f6f876a64",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
