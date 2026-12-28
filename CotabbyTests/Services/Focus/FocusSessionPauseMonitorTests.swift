@@ -91,40 +91,210 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
         monitor.stop()
     }
 
-    func test_refreshClearsAStaleScreensaverFlagWhenANormalAppIsFrontmost() {
+    /// A missed `didstop` is recovered from the engine process, not from the frontmost app:
+    /// once the engine has exited, a refresh clears the stale screensaver flag.
+    func test_refreshClearsAStaleScreensaverFlagOnceTheEngineExits() {
+        var engineRunning: Bool? = true
         let monitor = FocusSessionPauseMonitor(
             sessionInfo: { self.unlockedSession },
-            frontmostIdentity: { ("com.apple.Safari", "Safari") }
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            screensaverEngineRunning: { engineRunning }
         )
         monitor.start()
         monitor.handle(.screensaverStarted)
         XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
 
+        engineRunning = false
         monitor.refreshObservedState()
         XCTAssertFalse(monitor.policy.isScreensaverActive)
         XCTAssertFalse(monitor.policy.isPaused)
         monitor.stop()
     }
 
-    func test_refreshDoesNotClearScreensaverWhenFrontmostIdentityIsUnknown() {
-        var frontmost: (bundle: String?, name: String?) = ("com.apple.Safari", "Safari")
+    /// Regression: the screensaver can cover the desktop while the app underneath stays
+    /// frontmost. A watchdog or manual refresh must not read that app as "screensaver stopped".
+    func test_refreshKeepsScreensaverPauseWhileEngineRunsBehindFrontmostApp() {
         let monitor = FocusSessionPauseMonitor(
             sessionInfo: { self.unlockedSession },
-            frontmostIdentity: { frontmost }
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            screensaverEngineRunning: { true }
         )
         monitor.start()
         monitor.handle(.screensaverStarted)
-        frontmost = (nil, nil)
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+
         monitor.refreshObservedState()
         XCTAssertTrue(monitor.policy.isScreensaverActive)
         XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
         monitor.stop()
     }
 
+    func test_refreshDoesNotClearScreensaverWhenEngineStateIsUnknown() {
+        var frontmost: (bundle: String?, name: String?) = ("com.apple.Safari", "Safari")
+        var engineRunning: Bool? = true
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { frontmost },
+            screensaverEngineRunning: { engineRunning }
+        )
+        monitor.start()
+        monitor.handle(.screensaverStarted)
+        frontmost = (nil, nil)
+        engineRunning = nil
+        monitor.refreshObservedState()
+        XCTAssertTrue(monitor.policy.isScreensaverActive)
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+        monitor.stop()
+    }
+
+    /// Launching while the screensaver is already running missed `didstart`, and the app
+    /// underneath can still be frontmost. The running engine pauses polling at start.
+    func test_startPausesWhenScreensaverEngineIsAlreadyRunning() {
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { false },
+            screensaverEngineRunning: { true }
+        )
+        monitor.start()
+        XCTAssertTrue(monitor.policy.isScreensaverActive)
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+        monitor.stop()
+    }
+
+    /// Regression: a launch after the displays slept missed `screensDidSleep`. The first start
+    /// adopts the live asleep reading, and the watchdog can still clear it once they wake.
+    func test_startPausesWhenDisplaysAreAlreadyAsleep() {
+        var asleep: Bool? = true
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { asleep },
+            screensaverEngineRunning: { false }
+        )
+        monitor.start()
+        XCTAssertTrue(monitor.policy.areScreensAsleep)
+        XCTAssertEqual(monitor.policy.reason, "Displays are asleep.")
+
+        asleep = false
+        monitor.refreshObservedState()
+        XCTAssertFalse(monitor.policy.isPaused)
+        monitor.stop()
+    }
+
+    /// Regression: a launch after Fast User Switching missed `sessionDidResignActive`.
+    func test_startPausesWhenSessionIsAlreadyOffConsole() {
+        var session = unlockedSession
+        session[ScreenSessionProbe.onConsoleKey] = false
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { session },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { false },
+            screensaverEngineRunning: { false }
+        )
+        monitor.start()
+        XCTAssertTrue(monitor.policy.isSessionResigned)
+        XCTAssertEqual(monitor.policy.reason, "Login session is inactive.")
+        monitor.stop()
+    }
+
+    func test_laterRefreshStillDoesNotSetSleepOrResignedFromTheProbe() {
+        var asleep: Bool? = false
+        var session = unlockedSession
+        session[ScreenSessionProbe.onConsoleKey] = true
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { session },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { asleep },
+            screensaverEngineRunning: { false }
+        )
+        monitor.start()
+        XCTAssertFalse(monitor.policy.isPaused)
+
+        asleep = true
+        session[ScreenSessionProbe.onConsoleKey] = false
+        monitor.refreshObservedState()
+        XCTAssertFalse(monitor.policy.areScreensAsleep, "a later probe stays clear-only")
+        XCTAssertFalse(monitor.policy.isSessionResigned, "a later probe stays clear-only")
+        monitor.stop()
+    }
+
+    /// The tracker safety net must attribute a screensaver capture to the screensaver, and the
+    /// next refresh must not undo it just because another app is frontmost.
+    func test_screensaverCaptureNotesScreensaverNotLoginWindow() {
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            screensaverEngineRunning: { true }
+        )
+        monitor.start()
+        monitor.noteSkippedFocusSurface(
+            bundleIdentifier: "com.apple.ScreenSaver.Engine",
+            applicationName: "ScreenSaverEngine"
+        )
+        XCTAssertFalse(monitor.policy.isLoginSurfaceFrontmost)
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+
+        monitor.refreshObservedState()
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+        monitor.stop()
+    }
+
+    func test_loginWindowCaptureStillNotesLoginWindow() {
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.loginwindow", "loginwindow") },
+            screensaverEngineRunning: { false }
+        )
+        monitor.start()
+        monitor.noteSkippedFocusSurface(bundleIdentifier: "com.apple.loginwindow", applicationName: "loginwindow")
+        XCTAssertTrue(monitor.policy.isLoginSurfaceFrontmost)
+        XCTAssertEqual(monitor.policy.reason, "Login window is focused.")
+        monitor.stop()
+    }
+
+    /// macOS posts the screensaver notifications in lowercase, and distributed notification
+    /// names are case-sensitive. Drive the real observers rather than `handle`.
+    func test_lowercaseScreensaverNotificationsPauseAndResume() {
+        var engineRunning: Bool? = false
+        let monitor = FocusSessionPauseMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { false },
+            screensaverEngineRunning: { engineRunning }
+        )
+        monitor.start()
+        XCTAssertFalse(monitor.policy.isPaused)
+
+        let center = DistributedNotificationCenter.default()
+        engineRunning = true
+        center.postNotificationName(
+            Notification.Name("com.apple.screensaver.didstart"),
+            object: nil,
+            userInfo: nil,
+            deliverImmediately: true
+        )
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(monitor.policy.reason, "Screensaver is running.")
+
+        engineRunning = false
+        center.postNotificationName(
+            Notification.Name("com.apple.screensaver.didstop"),
+            object: nil,
+            userInfo: nil,
+            deliverImmediately: true
+        )
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertFalse(monitor.policy.isScreensaverActive)
+        XCTAssertFalse(monitor.policy.isPaused)
+        monitor.stop()
+    }
+
     func test_frontmostScreensaverReportsScreensaverNotLoginWindow() {
         let monitor = FocusSessionPauseMonitor(
             sessionInfo: { self.unlockedSession },
-            frontmostIdentity: { ("com.apple.ScreenSaver.Engine", "ScreenSaverEngine") }
+            frontmostIdentity: { ("com.apple.ScreenSaver.Engine", "ScreenSaverEngine") },
+            screensaverEngineRunning: { false }
         )
         monitor.start()
         XCTAssertFalse(monitor.policy.isLoginSurfaceFrontmost)

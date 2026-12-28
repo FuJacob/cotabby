@@ -638,6 +638,31 @@ struct FocusSnapshotResolver {
             if evaluation.hasFullCapabilities {
                 return .resolved(candidate)
             }
+            // A focused row or cell can wrap the field editor that owns the text, selection
+            // and caret. Look only inside the focused element: the nearby search would also
+            // visit ancestors and sibling rows, and could adopt an editor from another row.
+            if FocusTargetRolePolicy.shouldSearchDescendantEditor(role: focusedReading.role) {
+                var seen = Set<String>()
+                var descendants: [AXUIElement] = []
+                appendEditableDescendants(of: [focusedReading.element]) { element in
+                    guard !CFEqual(element, focusedReading.element),
+                          seen.insert(AXHelper.elementIdentity(for: element)).inserted else {
+                        return
+                    }
+                    descendants.append(element)
+                }
+                for element in descendants {
+                    let descendant = candidateSnapshot(
+                        for: element,
+                        bundleIdentifier: bundleIdentifier,
+                        focusChangeSequence: focusChangeSequence,
+                        focusedReading: focusedReading
+                    )
+                    if FocusCapabilityResolver.evaluate(descendant.resolverCandidate).hasFullCapabilities {
+                        return .resolved(descendant)
+                    }
+                }
+            }
             logFocusedElementLacksCapabilitiesIfNeeded(
                 applicationName: applicationName,
                 candidate: candidate,

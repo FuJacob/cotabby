@@ -45,6 +45,20 @@ enum FocusTargetRolePolicy {
         !nonTextRoles.contains(role)
     }
 
+    /// Roles that are chrome when merely selected, but can host the field editor while a row
+    /// or cell is being renamed or edited (Finder, Mail, outline and table views). The nearby
+    /// search stays off for them because it also walks ancestors and siblings, which can pick
+    /// up an editor in a different row. Only descendants of the focused row or cell qualify.
+    private static let descendantEditorRoles: Set<String> = [
+        "AXRow",
+        "AXCell"
+    ]
+
+    /// True when an excluded role may still contain the editor as a descendant.
+    static func shouldSearchDescendantEditor(role: String) -> Bool {
+        descendantEditorRoles.contains(role)
+    }
+
     static func nonTextInputReason(role: String) -> String {
         "Focused \(role) is not a text input."
     }

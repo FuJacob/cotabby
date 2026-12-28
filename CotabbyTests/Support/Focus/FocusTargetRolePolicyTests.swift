@@ -23,6 +23,16 @@ final class FocusTargetRolePolicyTests: XCTestCase {
         }
     }
 
+    func test_onlyRowsAndCellsSearchTheirOwnDescendantsForAnEditor() {
+        for role in ["AXRow", "AXCell"] {
+            XCTAssertTrue(FocusTargetRolePolicy.shouldSearchDescendantEditor(role: role), role)
+            XCTAssertFalse(FocusTargetRolePolicy.shouldSearchNearbyTextTarget(role: role), role)
+        }
+        for role in ["AXButton", "AXOutline", "AXWindow", "AXApplication", "AXStaticText", "AXGroup"] {
+            XCTAssertFalse(FocusTargetRolePolicy.shouldSearchDescendantEditor(role: role), role)
+        }
+    }
+
     func test_nonTextReasonNamesTheRole() {
         XCTAssertEqual(
             FocusTargetRolePolicy.nonTextInputReason(role: "AXButton"),

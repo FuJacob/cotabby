@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Identifies the macOS login window and screensaver engine, whose focused element is never a
@@ -32,5 +33,17 @@ enum LoginSessionSurface {
             return true
         }
         return applicationName?.lowercased() == "screensaverengine"
+    }
+
+    /// Whether the screensaver engine process is running.
+    ///
+    /// The engine is launched when the screensaver starts and exits when it stops, and it can
+    /// run without becoming `NSWorkspace.frontmostApplication`. Its presence is therefore a
+    /// better live reading than the frontmost app. `nil` is reserved for a probe that cannot
+    /// tell; this one always can.
+    static func isScreensaverEngineRunning() -> Bool? {
+        NSWorkspace.shared.runningApplications.contains { app in
+            isScreensaverEngine(bundleIdentifier: app.bundleIdentifier, applicationName: app.localizedName)
+        }
     }
 }

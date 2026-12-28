@@ -354,7 +354,10 @@ final class FocusTracker {
             bundleIdentifier: application.bundleIdentifier,
             applicationName: application.localizedName
         ) {
-            sessionPauseMonitor.noteLoginSurfaceFrontmost(true)
+            sessionPauseMonitor.noteSkippedFocusSurface(
+                bundleIdentifier: application.bundleIdentifier,
+                applicationName: application.localizedName
+            )
             return pausedSessionCapture()
         }
 

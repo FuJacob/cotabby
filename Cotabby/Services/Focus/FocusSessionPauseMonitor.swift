@@ -41,6 +41,7 @@ final class FocusSessionPauseMonitor {
     private let sessionInfo: () -> [String: Any]?
     private let frontmostIdentity: () -> (bundle: String?, name: String?)
     private let displayIsAsleep: () -> Bool?
+    private let screensaverEngineRunning: () -> Bool?
 
     init(
         sessionInfo: @escaping () -> [String: Any]? = {
@@ -52,11 +53,15 @@ final class FocusSessionPauseMonitor {
         },
         displayIsAsleep: @escaping () -> Bool? = {
             CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        },
+        screensaverEngineRunning: @escaping () -> Bool? = {
+            LoginSessionSurface.isScreensaverEngineRunning()
         }
     ) {
         self.sessionInfo = sessionInfo
         self.frontmostIdentity = frontmostIdentity
         self.displayIsAsleep = displayIsAsleep
+        self.screensaverEngineRunning = screensaverEngineRunning
     }
 
     deinit {
@@ -77,6 +82,10 @@ final class FocusSessionPauseMonitor {
     /// A second `start()` without `stop()` keeps the current policy and observers. Resetting
     /// here would drop notification-only flags such as display sleep, which the live probe
     /// cannot restore.
+    ///
+    /// The first start also adopts a display that is already asleep or a session that is
+    /// already off console. Those notifications fired before this process was listening, and
+    /// later refreshes only ever clear the two flags.
     func start() {
         if isStarted {
             refreshObservedState()
@@ -85,6 +94,11 @@ final class FocusSessionPauseMonitor {
         policy = FocusSessionPausePolicy()
         registerObservers()
         refreshObservedState()
+        policy.adoptStartupProbe(
+            screensAsleep: displayIsAsleep(),
+            sessionOnConsole: ScreenSessionProbe.isOnConsole(in: sessionInfo())
+        )
+        armOrCancelRecheck()
         isStarted = true
     }
 
@@ -106,6 +120,22 @@ final class FocusSessionPauseMonitor {
     /// even if a lock notification was missed.
     func noteLoginSurfaceFrontmost(_ presented: Bool) {
         apply(.observed(screenLocked: nil, loginSurfaceFrontmost: presented))
+    }
+
+    /// Safety net for a focused element owned by the login window or the screensaver engine
+    /// when the matching notification was missed. Each surface sets its own flag, so a
+    /// screensaver capture reports "Screensaver is running." rather than the login window.
+    /// The screensaver flag is set directly: the engine often is not
+    /// `NSWorkspace.frontmostApplication`, so a frontmost-app read cannot confirm it.
+    func noteSkippedFocusSurface(bundleIdentifier: String?, applicationName: String?) {
+        if LoginSessionSurface.isScreensaverEngine(
+            bundleIdentifier: bundleIdentifier,
+            applicationName: applicationName
+        ) {
+            apply(.observed(screenLocked: nil, loginSurfaceFrontmost: false, screensaverActive: true))
+            return
+        }
+        noteLoginSurfaceFrontmost(true)
     }
 
     /// Re-reads the current lock flag, frontmost app, and screensaver engine, then publishes
@@ -152,7 +182,6 @@ final class FocusSessionPauseMonitor {
 
     private func currentObservedEvent() -> FocusSessionPausePolicy.Event {
         let identity = frontmostIdentity()
-        let hasIdentity = identity.bundle != nil || identity.name != nil
         let session = sessionInfo()
         return .observed(
             screenLocked: ScreenSessionProbe.isScreenLocked(in: session),
@@ -160,15 +189,27 @@ final class FocusSessionPauseMonitor {
                 bundleIdentifier: identity.bundle,
                 applicationName: identity.name
             ),
-            screensaverActive: hasIdentity
-                ? LoginSessionSurface.isScreensaverEngine(
-                    bundleIdentifier: identity.bundle,
-                    applicationName: identity.name
-                )
-                : nil,
+            screensaverActive: observedScreensaverActive(frontmost: identity),
             screensAsleep: displayIsAsleep(),
             sessionOnConsole: ScreenSessionProbe.isOnConsole(in: session)
         )
+    }
+
+    /// Whether the screensaver is running, independent of which app is frontmost.
+    ///
+    /// The screensaver can cover the desktop while the app underneath stays
+    /// `NSWorkspace.frontmostApplication`, so "frontmost is not the engine" is not evidence
+    /// that the screensaver stopped. The engine process is: it exists while the screensaver
+    /// runs and exits when it stops. A frontmost engine still counts as running. `nil` when
+    /// neither source can tell, which leaves the notification-driven flag alone.
+    private func observedScreensaverActive(frontmost: (bundle: String?, name: String?)) -> Bool? {
+        if LoginSessionSurface.isScreensaverEngine(
+            bundleIdentifier: frontmost.bundle,
+            applicationName: frontmost.name
+        ) {
+            return true
+        }
+        return screensaverEngineRunning()
     }
 
     /// Frontmost-app identity is cheap and reliable; keep the login-surface flag current
@@ -250,8 +291,9 @@ final class FocusSessionPauseMonitor {
 
         observe(distributed, name: Notification.Name("com.apple.screenIsLocked"), event: .screenLocked)
         observe(distributed, name: Notification.Name("com.apple.screenIsUnlocked"), event: .screenUnlocked)
-        observe(distributed, name: Notification.Name("com.apple.screensaver.didStart"), event: .screensaverStarted)
-        observe(distributed, name: Notification.Name("com.apple.screensaver.didStop"), event: .screensaverStopped)
+        // Distributed notification names are case-sensitive, and macOS posts these in lowercase.
+        observe(distributed, name: Notification.Name("com.apple.screensaver.didstart"), event: .screensaverStarted)
+        observe(distributed, name: Notification.Name("com.apple.screensaver.didstop"), event: .screensaverStopped)
         observe(workspace, name: NSWorkspace.sessionDidResignActiveNotification, event: .sessionResigned)
         observe(workspace, name: NSWorkspace.sessionDidBecomeActiveNotification, event: .sessionBecameActive)
         observe(workspace, name: NSWorkspace.screensDidSleepNotification, event: .screensSlept)

@@ -389,3 +389,111 @@ private final class SubroleSwitchingTextField: NSTextField {
         Self.reportsSecureSubrole ? .secureTextField : super.accessibilitySubrole()
     }
 }
+/// A view-based `NSTableView` whose rows expose an editable text field, the shape Finder and
+/// Mail use while a name is being edited. The test reads the live AX tree of the test host, so
+/// it skips where self-process AX is unavailable.
+@MainActor
+final class FocusSnapshotResolverCellLiveTests: XCTestCase {
+    private var window: NSWindow?
+    private var table: NSTableView?
+    private let source = CellTableSource()
+
+    override func tearDown() {
+        window?.orderOut(nil)
+        window = nil
+        table = nil
+        super.tearDown()
+    }
+
+    private func makeTable() throws -> NSTableView {
+        let window = NSWindow(
+            contentRect: NSRect(x: 200, y: 200, width: 320, height: 160),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let table = NSTableView(frame: NSRect(x: 0, y: 0, width: 320, height: 160))
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
+        column.width = 300
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.dataSource = source
+        table.delegate = source
+        window.contentView?.addSubview(table)
+        window.orderFrontRegardless()
+        table.reloadData()
+        self.window = window
+        self.table = table
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        return table
+    }
+
+    private func descendants(of element: AXUIElement, depth: Int = 0) -> [(AXUIElement, String)] {
+        guard depth <= 8 else { return [] }
+        var result: [(AXUIElement, String)] = []
+        for child in AXHelper.childElements(of: element) {
+            let role = AXHelper.stringValue(for: kAXRoleAttribute as CFString, on: child) ?? "?"
+            result.append((child, role))
+            result.append(contentsOf: descendants(of: child, depth: depth + 1))
+        }
+        return result
+    }
+
+    private func tableElement() throws -> AXUIElement {
+        let appElement = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+            if let table = descendants(of: appElement).first(where: { $0.1 == "AXTable" || $0.1 == "AXOutline" }) {
+                return table.0
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        throw XCTSkip("Self-process AX is unavailable in this environment")
+    }
+
+    /// Focus reported on the row or cell that wraps an editable text field must still resolve
+    /// that field. Before the fix the excluded-role branch returned before looking inside.
+    func test_editorInsideFocusedRowOrCellResolves() throws {
+        let table = try makeTable()
+        window?.makeFirstResponder(table)
+        let tableAX = try tableElement()
+        let nodes = descendants(of: tableAX)
+        guard let wrapper = nodes.first(where: { node in
+            (node.1 == "AXRow" || node.1 == "AXCell")
+                && descendants(of: node.0).contains { $0.1 == (kAXTextFieldRole as String) }
+        }) else {
+            throw XCTSkip("Table rows did not expose a row or cell wrapping a text field: \(nodes.map(\.1))")
+        }
+
+        let field = descendants(of: wrapper.0).first { $0.1 == (kAXTextFieldRole as String) }!.0
+        // Give the field a selection so it can satisfy the capability check if it is editable.
+        var range = CFRange(location: 0, length: 0)
+        if let axRange = AXValueCreate(.cfRange, &range) {
+            AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, axRange)
+        }
+
+        let snapshot = FocusSnapshotResolver().resolveSnapshot(
+            focusedElement: wrapper.0,
+            application: NSRunningApplication.current
+        )
+        if case let .unsupported(reason) = snapshot.capability {
+            XCTFail("Expected the editor inside \(wrapper.1) to resolve, got unsupported: \(reason)")
+        }
+        XCTAssertNotNil(snapshot.context)
+    }
+}
+
+@MainActor
+private final class CellTableSource: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    func numberOfRows(in tableView: NSTableView) -> Int { 2 }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 22))
+        field.isEditable = true
+        field.isBordered = false
+        field.drawsBackground = false
+        field.stringValue = row == 0 ? "Quarterly plan" : "Meeting notes"
+        return field
+    }
+}

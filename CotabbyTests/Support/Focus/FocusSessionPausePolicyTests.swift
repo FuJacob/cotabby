@@ -101,6 +101,22 @@ final class FocusSessionPausePolicyTests: XCTestCase {
         XCTAssertFalse(policy.isPaused, "a probe never sets these flags")
     }
 
+    func test_startupProbeAdoptsAnAlreadyAsleepDisplayOrOffConsoleSession() {
+        var policy = FocusSessionPausePolicy()
+        policy.adoptStartupProbe(screensAsleep: true, sessionOnConsole: false)
+        XCTAssertTrue(policy.areScreensAsleep)
+        XCTAssertTrue(policy.isSessionResigned)
+        XCTAssertTrue(policy.isPaused)
+
+        var awake = FocusSessionPausePolicy()
+        awake.adoptStartupProbe(screensAsleep: false, sessionOnConsole: true)
+        XCTAssertFalse(awake.isPaused)
+
+        var unknown = FocusSessionPausePolicy()
+        unknown.adoptStartupProbe(screensAsleep: nil, sessionOnConsole: nil)
+        XCTAssertFalse(unknown.isPaused)
+    }
+
     func test_observedLoginSurfacePausesAndClears() {
         var policy = FocusSessionPausePolicy()
         policy.apply(.observed(screenLocked: false, loginSurfaceFrontmost: true))

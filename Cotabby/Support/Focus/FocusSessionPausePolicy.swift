@@ -95,6 +95,20 @@ struct FocusSessionPausePolicy: Equatable {
         }
     }
 
+    /// Adopts the live display and console state on the first start.
+    ///
+    /// Later refreshes are clear-only for these flags, so a launch that happens after the
+    /// displays slept or the session left the console would otherwise never pause: the
+    /// notifications that set the flags were posted before this process was listening.
+    mutating func adoptStartupProbe(screensAsleep: Bool?, sessionOnConsole: Bool?) {
+        if screensAsleep == true {
+            areScreensAsleep = true
+        }
+        if sessionOnConsole == false {
+            isSessionResigned = true
+        }
+    }
+
     private mutating func applyObserved(
         screenLocked: Bool?,
         loginSurfaceFrontmost: Bool,
