@@ -32,12 +32,15 @@ nonisolated struct OpenAICompatibleModelOption: Decodable, Equatable, Identifiab
 /// pane how to compare those two sources of truth and makes first-connection behavior testable.
 /// The resolver lives for only the duration of the static call; no object owns it.
 nonisolated enum OpenAICompatibleModelSelectionResolver {
-    /// Preserve a still-available choice; otherwise use the endpoint's first model. The API client
-    /// sorts its catalog before publishing it, so this fallback is stable rather than random.
+    /// Preserve a still-available choice. Otherwise prefer the provider's recommended model, then the
+    /// first model nothing is known against, and only then the first model at all. Without the
+    /// profile's guidance a fresh OpenAI connection would select whatever sorts first, often an
+    /// embedding or image model. The API client sorts its catalog, so every fallback is stable.
     /// An empty catalog returns nil so manual identifiers survive endpoints that cannot list models.
     static func preferredSelection(
         currentSelection: String,
-        discoveredModels: [OpenAICompatibleModelOption]
+        discoveredModels: [OpenAICompatibleModelOption],
+        profile: OpenAICompatibleProviderProfile? = nil
     ) -> String? {
         guard let firstModel = discoveredModels.first else { return nil }
 
@@ -45,7 +48,14 @@ nonisolated enum OpenAICompatibleModelSelectionResolver {
         if let matchingModel = discoveredModels.first(where: { $0.id == current }) {
             return matchingModel.id
         }
+        guard let profile else { return firstModel.id }
 
+        if let recommended = discoveredModels.first(where: { profile.guidance(forModel: $0.id) == .recommended }) {
+            return recommended.id
+        }
+        if let plausible = discoveredModels.first(where: { profile.guidance(forModel: $0.id) == .unknown }) {
+            return plausible.id
+        }
         return firstModel.id
     }
 }

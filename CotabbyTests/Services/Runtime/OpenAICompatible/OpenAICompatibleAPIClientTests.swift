@@ -31,6 +31,34 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         }
     }
 
+    func test_modelSelectionResolver_prefersRecommendedThenTextModelsForAProvider() {
+        let catalog = ["babbage-002", "dall-e-3", "gpt-4.1-mini", "gpt-6-luna", "gpt-6.3-astra", "text-embedding-3-small"]
+            .map(OpenAICompatibleModelOption.init(id:))
+        let openAI = OpenAICompatibleProvider.openAI.profile
+
+        XCTAssertEqual(
+            OpenAICompatibleModelSelectionResolver.preferredSelection(
+                currentSelection: "", discoveredModels: catalog, profile: openAI
+            ),
+            "gpt-6-luna"
+        )
+        XCTAssertEqual(
+            OpenAICompatibleModelSelectionResolver.preferredSelection(
+                currentSelection: "gpt-6.3-astra", discoveredModels: catalog, profile: openAI
+            ),
+            "gpt-6.3-astra",
+            "An available choice is kept even when the provider advises against it"
+        )
+        let withoutRecommended = catalog.filter { $0.id != "gpt-6-luna" }
+        XCTAssertEqual(
+            OpenAICompatibleModelSelectionResolver.preferredSelection(
+                currentSelection: "", discoveredModels: withoutRecommended, profile: openAI
+            ),
+            "babbage-002",
+            "Then the first model nothing is known against, never an image or embedding model"
+        )
+    }
+
     override func tearDown() {
         EndpointStubURLProtocol.handler = nil
         EndpointStubURLProtocol.holdRequests = false

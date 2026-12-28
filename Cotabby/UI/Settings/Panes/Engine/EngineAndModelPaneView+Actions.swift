@@ -23,11 +23,12 @@ extension EngineAndModelPaneView {
         case .openAICompatible:
             // Reports an unapproved server too, so the pane says why nothing is being sent instead of
             // failing silently.
-            if let configurationError = suggestionSettings.openAICompatibleConfigurationError {
-                return SettingsPaneCallout(tone: .warning, message: configurationError)
+            // Connection and suggestion failures are on the Connection status line, beside the
+            // button that retries them; repeating them here put the same sentence on screen twice.
+            guard let configurationError = suggestionSettings.openAICompatibleConfigurationError else {
+                return nil
             }
-            guard let detail = openAICompatibleConnectionModel.attentionDetail else { return nil }
-            return SettingsPaneCallout(tone: .warning, message: detail)
+            return SettingsPaneCallout(tone: .warning, message: configurationError)
         }
     }
 
@@ -72,8 +73,155 @@ extension EngineAndModelPaneView {
         endpointBaseURLDraft ?? suggestionSettings.openAICompatibleBaseURL
     }
 
-    var endpointHasUncommittedBaseURL: Bool {
-        endpointBaseURLDraft != nil
+    var endpointProvider: OpenAICompatibleProvider {
+        endpointProviderDraft ?? suggestionSettings.openAICompatibleProvider
+    }
+
+    var endpointProfile: OpenAICompatibleProviderProfile { endpointProvider.profile }
+
+    var endpointHasUncommittedChanges: Bool {
+        endpointBaseURLDraft != nil || endpointProviderDraft != nil
+    }
+
+    /// Where typed text goes for the address Connect would use. Read from the address's host scope
+    /// rather than the provider, so a local provider pointed at another machine is described as one.
+    var endpointPrivacyText: String {
+        let configuration = try? OpenAICompatibleEndpointConfiguration(
+            baseURLString: endpointBaseURLText,
+            modelName: suggestionSettings.openAICompatibleModelName,
+            apiMode: suggestionSettings.openAICompatibleAPIMode
+        )
+        switch configuration?.hostScope {
+        case .loopback:
+            return "Runs on this Mac. Nothing you type leaves your device."
+        case .publicInternet:
+            return "What you type, and any context you've turned on, is sent to \(endpointDestinationName)."
+        case .localNetwork:
+            return configuration?.privacyWarning ?? ""
+        case nil:
+            return "Enter a server address to see where your text would go."
+        }
+    }
+
+    /// Who receives the text. The provider's name only when the address is the provider's own host: a
+    /// provider pointed at another server must not be described as if the provider received it.
+    private var endpointDestinationName: String {
+        guard endpointProvider != .custom else { return "this server" }
+        let host = URLComponents(string: endpointBaseURLText.trimmingCharacters(in: .whitespacesAndNewlines))?.host
+        let providerHost = endpointProfile.defaultBaseURL.flatMap { URLComponents(string: $0)?.host }
+        if let host, host.lowercased() != providerHost?.lowercased() { return host }
+        return endpointProfile.displayName
+    }
+
+    var endpointPrivacyIsLocal: Bool {
+        (try? OpenAICompatibleEndpointConfiguration(
+            baseURLString: endpointBaseURLText,
+            modelName: "",
+            apiMode: .chatCompletions
+        ))?.hostScope == .loopback
+    }
+
+    /// Once connected and unchanged, the main action re-runs the check instead of reconnecting.
+    var endpointShowsTestAgain: Bool {
+        guard !endpointHasUncommittedChanges, case .ready = openAICompatibleConnectionModel.state else {
+            return false
+        }
+        return true
+    }
+
+    var endpointIsBusy: Bool {
+        openAICompatibleConnectionModel.state == .connecting || openAICompatibleConnectionModel.health == .testing
+    }
+
+    var endpointAPIKeyPrompt: String {
+        endpointProvider == .openAI ? "sk-…" : "Paste API key"
+    }
+
+    /// The connected server's models, or none while another provider or address is being drafted: the
+    /// catalog says nothing about a server that has not been asked yet.
+    private var endpointCatalog: [OpenAICompatibleModelOption] {
+        endpointHasUncommittedChanges ? [] : openAICompatibleConnectionModel.models
+    }
+
+    var endpointShowsManualModelField: Bool {
+        endpointEntersModelManually
+            || endpointCatalog.isEmpty
+            || !endpointCatalog.contains { $0.id == suggestionSettings.openAICompatibleModelName }
+                && !suggestionSettings.openAICompatibleModelName.isEmpty
+                && !endpointProfile.recommendedModels.contains(suggestionSettings.openAICompatibleModelName)
+    }
+
+    /// The model menu's sections. Before connecting it offers the provider's recommendations so a
+    /// new user can pick one; once connected it lists what the server actually serves, hides models
+    /// that do not generate text, and sets aside models that cannot turn reasoning off.
+    var endpointModelChoices: EndpointModelChoices {
+        let profile = endpointProfile
+        let catalog = endpointCatalog.map(\.id)
+        guard !catalog.isEmpty else {
+            return EndpointModelChoices(recommended: profile.recommendedModels, others: [], reasoningOnly: [])
+        }
+        var recommended: [String] = []
+        var others: [String] = []
+        var reasoningOnly: [String] = []
+        for model in catalog {
+            switch profile.guidance(forModel: model) {
+            case .recommended: recommended.append(model)
+            case .unknown: others.append(model)
+            case .cannotDisableReasoning: reasoningOnly.append(model)
+            case .notTextGeneration: continue
+            }
+        }
+        return EndpointModelChoices(recommended: recommended, others: others, reasoningOnly: reasoningOnly)
+    }
+
+    var endpointModelGuidanceText: (text: String, isWarning: Bool)? {
+        let model = suggestionSettings.openAICompatibleModelName
+        guard !model.isEmpty else { return nil }
+        switch endpointProfile.guidance(forModel: model) {
+        case .recommended:
+            return ("Fast, with reasoning turned off. A good fit for autocomplete.", false)
+        case .cannotDisableReasoning:
+            return (
+                "\(endpointProfile.displayName) documents that this model can't turn off reasoning, so it " +
+                    "spends the suggestion budget thinking and shows nothing. Choose a recommended model.",
+                true
+            )
+        case .notTextGeneration:
+            return ("This model doesn't generate text. Choose a chat model.", true)
+        case .unknown:
+            return nil
+        }
+    }
+
+    /// Search can land on a control inside the closed Advanced group, which would otherwise scroll to
+    /// nothing. The scaffold repeats its scroll after layout, so opening here is early enough.
+    func openAdvancedIfNeeded(for item: SettingsItem?) {
+        switch item {
+        case .endpointAPIMode:
+            endpointShowsAdvanced = true
+        case .endpointBaseURL where endpointProvider != .custom:
+            endpointShowsAdvanced = true
+        case .endpointAPIKey where !endpointShowsAPIKeyInConnection:
+            endpointShowsAdvanced = true
+        default:
+            break
+        }
+    }
+
+    /// Whether the key belongs beside Connect or, being optional for a local server, under Advanced.
+    var endpointShowsAPIKeyInConnection: Bool {
+        endpointProfile.requiresAPIKey || endpointProvider == .custom
+    }
+
+    var endpointAPIFormatIsUnsupported: Bool {
+        suggestionSettings.openAICompatibleAPIMode == .completions && !endpointProfile.supportsTextCompletions
+    }
+
+    var endpointAPIFormatCaption: String {
+        if endpointAPIFormatIsUnsupported {
+            return "\(endpointProfile.displayName)'s current models don't support text completions. Use Chat."
+        }
+        return "Chat works with almost every model. Text completions is for base models on your own server."
     }
 
     var endpointBaseURLBinding: Binding<String> {
@@ -87,19 +235,10 @@ extension EngineAndModelPaneView {
         )
     }
 
-    /// The provider of the address in the field. The saved address keeps the provider it was
-    /// connected with.
-    var endpointFieldProvider: OpenAICompatibleProvider {
-        if !endpointHasUncommittedBaseURL, !suggestionSettings.openAICompatibleServerNeedsApproval {
-            return suggestionSettings.openAICompatibleProvider
-        }
-        return OpenAICompatibleProvider.detect(baseURLString: endpointBaseURLText)
-    }
-
-    /// The server in the field, which is the one whose key the key field shows and Connect saves and
-    /// sends.
+    /// The server in the address field, which is the one whose key the key field shows and Connect
+    /// saves and sends.
     var endpointFieldOwner: OpenAICompatibleAPIKeyOwner {
-        SuggestionSettingsModel.apiKeyOwner(provider: endpointFieldProvider, baseURLString: endpointBaseURLText)
+        SuggestionSettingsModel.apiKeyOwner(provider: endpointProvider, baseURLString: endpointBaseURLText)
     }
 
     var endpointAPIKeyBinding: Binding<String> {
@@ -107,16 +246,6 @@ extension EngineAndModelPaneView {
             get: { endpointAPIKeyDrafts.text(for: endpointFieldOwner) },
             set: { endpointAPIKeyDrafts.type($0, for: endpointFieldOwner) }
         )
-    }
-
-    /// Describes the address in the field, not the saved one, so the disclosure is on screen before
-    /// the user presses Connect to approve that server.
-    var endpointPrivacyWarning: String? {
-        (try? OpenAICompatibleEndpointConfiguration(
-            baseURLString: endpointBaseURLText,
-            modelName: suggestionSettings.openAICompatibleModelName,
-            apiMode: suggestionSettings.openAICompatibleAPIMode
-        ))?.privacyWarning
     }
 
     /// Compact feedback stays beside the connection action instead of repeating the URL in a second
@@ -143,7 +272,6 @@ extension EngineAndModelPaneView {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Server status")
         .accessibilityValue("\(endpointStatusSummary), \(endpointDisplayURL)")
-        .settingsItem(.endpointStatus)
     }
 
     /// Whether suggestions work wins over whether models listed, once anything is known about it.
@@ -153,13 +281,6 @@ extension EngineAndModelPaneView {
             return health
         }
         return openAICompatibleConnectionModel.state.summary
-    }
-
-    var endpointConnectButtonTitle: String {
-        if !endpointHasUncommittedBaseURL, case .ready = openAICompatibleConnectionModel.state {
-            return "Refresh"
-        }
-        return "Connect"
     }
 
     var endpointConnectionSymbol: String {
@@ -199,13 +320,6 @@ extension EngineAndModelPaneView {
         return enteredURL.isEmpty ? "No endpoint configured" : enteredURL
     }
 
-    var endpointModelMenuHelp: String {
-        if openAICompatibleConnectionModel.models.isEmpty {
-            return "Connect to load models, or enter an identifier manually."
-        }
-        return "Choose from \(openAICompatibleConnectionModel.models.count) discovered models."
-    }
-
     var pendingDeletionAlertBinding: Binding<Bool> {
         Binding(
             get: { pendingDeletionModel != nil },
@@ -226,15 +340,6 @@ extension EngineAndModelPaneView {
     func refreshModels() {
         modelDownloadManager.refreshModelStates()
         runtimeModel.refreshAvailableModels()
-    }
-
-    /// Reset only fills the field with the default Ollama address. Like any other address it takes
-    /// effect on Connect, which is what approves that server. The selected model and Keychain
-    /// credential stay untouched because they may still be valid for the default Ollama server.
-    func resetEndpointBaseURL() {
-        let defaultURL = OpenAICompatibleEndpointConfiguration.defaultBaseURLString
-        endpointBaseURLDraft = suggestionSettings.openAICompatibleBaseURL == defaultURL ? nil : defaultURL
-        loadEndpointAPIKey()
     }
 
     /// Shows the key saved for the server in the field. Runs on every address edit, so it reads the
@@ -270,13 +375,23 @@ extension EngineAndModelPaneView {
     }
 
     /// Connect (button or Return) is the only action that changes which server receives text and
-    /// the API key. It saves the key typed for that server, approves the server in the Keychain,
-    /// commits the address, and only then sends the first request, with that server's key and never
-    /// the one shown for another server. Pressing it is the user's
-    /// confirmation, including for a plain-HTTP LAN server whose warning says the key is unencrypted.
+    /// which key goes with it. It saves the key typed for that server, approves the server in the
+    /// Keychain, commits the address and provider together, and only then sends the first request, with
+    /// that server's key and never the one shown for another server: list models, choose one, and send
+    /// a test generation. Pressing it is the user's confirmation, including for a plain-HTTP LAN server
+    /// whose warning says the key is unencrypted.
     func connectEndpoint() {
         let baseURL = endpointBaseURLText
         let owner = endpointFieldOwner
+        let profile = endpointProfile
+        // Retries a key that could not be read before. If it still cannot be, `needsSavedKey` stays true
+        // and Connect reports the Keychain's error instead of asking for a key that may already exist.
+        loadEndpointAPIKey()
+        let shownAPIKey = endpointAPIKeyDrafts.text(for: owner).trimmingCharacters(in: .whitespacesAndNewlines)
+        if profile.requiresAPIKey, shownAPIKey.isEmpty, !endpointAPIKeyDrafts.needsSavedKey(for: owner.provider) {
+            endpointAPIKeyDrafts.setError("Paste your \(profile.displayName) API key, then connect.", for: owner)
+            return
+        }
         let typedAPIKey = endpointAPIKeyDrafts.typedKey(for: owner)
         Task {
             do {
@@ -286,6 +401,7 @@ extension EngineAndModelPaneView {
                     typedAPIKey: typedAPIKey
                 )
                 endpointBaseURLDraft = nil
+                endpointProviderDraft = nil
                 endpointAPIKeyDrafts.finishEdit(for: owner)
                 loadEndpointAPIKey()
                 // Connecting again to the same server and key changes no setting, yet must still lift a
@@ -304,6 +420,25 @@ extension EngineAndModelPaneView {
                 endpointAPIKeyDrafts.setError(error.localizedDescription, for: owner)
             }
         }
+    }
+
+    /// Looks at another provider without committing it: fills the address with the provider's
+    /// default (Custom keeps whatever is typed) and shows that provider's saved key.
+    func selectEndpointProvider(_ provider: OpenAICompatibleProvider) {
+        guard provider != endpointProvider else { return }
+        let savedProvider = suggestionSettings.openAICompatibleProvider
+        let savedURL = suggestionSettings.openAICompatibleBaseURL
+        if provider == savedProvider {
+            endpointProviderDraft = nil
+            endpointBaseURLDraft = nil
+        } else {
+            endpointProviderDraft = provider
+            if let defaultURL = provider.profile.defaultBaseURL {
+                endpointBaseURLDraft = defaultURL == savedURL ? nil : defaultURL
+            }
+        }
+        endpointAPIKeyDrafts.discardUnaddressedEdits()
+        loadEndpointAPIKey()
     }
 
     /// Automatic discovery (the pane appears, or the engine is switched here) only talks to the
@@ -340,9 +475,17 @@ extension EngineAndModelPaneView {
     func adoptPreferredEndpointModel() {
         if let preferredModel = OpenAICompatibleModelSelectionResolver.preferredSelection(
             currentSelection: suggestionSettings.openAICompatibleModelName,
-            discoveredModels: openAICompatibleConnectionModel.models
+            discoveredModels: openAICompatibleConnectionModel.models,
+            profile: suggestionSettings.openAICompatibleProvider.profile
         ), preferredModel != suggestionSettings.openAICompatibleModelName {
             suggestionSettings.setOpenAICompatibleModelName(preferredModel)
         }
     }
+}
+
+/// The endpoint model menu's three sections, grouped by `OpenAICompatibleProviderProfile.guidance`.
+struct EndpointModelChoices {
+    let recommended: [String]
+    let others: [String]
+    let reasoningOnly: [String]
 }
