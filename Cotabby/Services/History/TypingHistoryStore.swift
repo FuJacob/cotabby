@@ -131,6 +131,10 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// Changes since the full build in flight took its snapshot; they become `changedSinceBase`
     /// when it lands. Nil while no full build runs.
     private var changedSinceRebuildStarted: Set<UUID>?
+    /// Whether a record changed since the latest build or patch read the records, so search still
+    /// answers from an older version of it. A background save commits the field being typed in
+    /// without refreshing search, so leaving that field has to, even though nothing changes then.
+    private var hasChangesNotInSearch = false
     /// The record left out of the latest build or patch because it was being typed in; once focus
     /// leaves it, it is patched back in even if it did not change.
     private var recordLeftOutOfSearch: UUID?
@@ -394,6 +398,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         let generation = rebuildGeneration
         let activeID = activeRecording?.recordID
         let snapshot = records.filter { $0.id != activeID }
+        hasChangesNotInSearch = false
         // The field left out has to come back in by a patch once focus leaves it.
         changedSinceRebuildStarted = activeID.map { [$0] } ?? []
         recordLeftOutOfSearch = activeID
@@ -467,6 +472,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     /// build read. Nil before the first full build.
     private func patchInputs() -> PatchInputs? {
         guard let base else { return nil }
+        hasChangesNotInSearch = false
         let activeID = activeRecording?.recordID
         recordLeftOutOfSearch = activeID
         var changed = changedSinceBase
@@ -490,6 +496,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
     private func markChanged(_ recordID: UUID) {
         changedSinceBase.insert(recordID)
         changedSinceRebuildStarted?.insert(recordID)
+        hasChangesNotInSearch = true
     }
 
     /// Makes the latest changes searchable: a patch over the last full build when that is small,
@@ -668,13 +675,12 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
             }
         }
         activeRecording = nil
-        if changed {
-            scheduleSave()
+        if changed { scheduleSave() }
+        // Also when nothing changed just now: a background save may have committed this field's
+        // edits already, or the latest build or patch left it out because it was being typed in.
+        if hasChangesNotInSearch || recordLeftOutOfSearch == finished.recordID {
             // Usually a patch of the few records changed since the last full build; a full build,
             // when one is due, is debounced so a burst of field switches pays for one.
-            refreshSearch(.debounced)
-        } else if recordLeftOutOfSearch == finished.recordID {
-            // Left out of the latest build or patch only because it was being typed in.
             refreshSearch(.debounced)
         }
     }
@@ -847,6 +853,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         searchVersion += 1
         changedSinceBase = []
         changedSinceRebuildStarted = nil
+        hasChangesNotInSearch = false
         recordLeftOutOfSearch = nil
         isPatchOwed = false
         invalidateExamples()

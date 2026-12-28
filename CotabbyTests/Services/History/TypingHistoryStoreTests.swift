@@ -392,6 +392,22 @@ final class TypingHistoryStoreTests: XCTestCase {
         XCTAssertFalse(noteExamples(store).contains { $0.contains("Note 0") })
     }
 
+    /// A background save commits the field being typed in, so nothing is left to commit when focus
+    /// leaves it. The edit still has to replace the older version search answers from.
+    func test_anEditSavedInTheBackgroundReachesSearchOnceTheFieldIsLeft() async throws {
+        let vault = makeVault()
+        let store = try await makeStoreOfferingThreeNotes(vault: vault, saveDelayNanoseconds: 50_000_000)
+
+        store.observe(focus("Note 0. Ping me before the Lisbon offsite starts.", element: "note-0")) { true }
+        store.observe(focus("Note 0. Ping me before the team offsite starts.", element: "note-0")) { true }
+        await waitUntil { (try? vault.load())?.contains { $0.text.contains("team offsite") } == true }
+        XCTAssertNotNil(phrase(store, after: "Sure. Ping me before the "), "Not left yet")
+
+        store.observe(focus("", element: "elsewhere")) { true }
+        await waitUntil { self.phrase(store, after: "Sure. Ping me before the ") == nil }
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+    }
+
     /// Delete All with a full build in flight over patched notes: nothing comes back when that build
     /// ends. The later import can only become searchable after it has.
     func test_deleteAllDiscardsTheBuildInFlight() async throws {
