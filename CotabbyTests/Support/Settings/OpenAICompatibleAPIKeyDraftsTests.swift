@@ -23,6 +23,24 @@ final class OpenAICompatibleAPIKeyDraftsTests: XCTestCase {
         XCTAssertNil(drafts.typedKey(for: openAI), "The field writing its own text back changes nothing")
     }
 
+    /// Connect forgets what was read so a key saved elsewhere since (Settings, while onboarding is
+    /// open) is seen, but the user's own edit survives.
+    func test_forgettingTheSavedKeyRereadsItAndKeepsEdits() {
+        var drafts = OpenAICompatibleAPIKeyDrafts()
+        drafts.setSavedKey(nil, for: .openAI)
+        drafts.type("typed-groq", for: groq)
+        XCTAssertEqual(drafts.knownKey(for: openAI), "")
+
+        drafts.forgetSavedKey(for: .openAI)
+        XCTAssertTrue(drafts.needsSavedKey(for: .openAI))
+        XCTAssertNil(drafts.knownKey(for: openAI), "Unknown until read again")
+        drafts.setSavedKey(openAIKey, for: .openAI)
+        XCTAssertEqual(drafts.knownKey(for: openAI), "openai-key")
+
+        drafts.forgetSavedKey(for: .groq)
+        XCTAssertEqual(drafts.typedKey(for: groq), "typed-groq")
+    }
+
     func test_customServersDoNotShareSavedOrTypedKeys() {
         var drafts = OpenAICompatibleAPIKeyDrafts()
         drafts.setSavedKey(OpenAICompatibleSavedAPIKey(origin: "https://first.example.com:443", key: "first-key"), for: .custom)
@@ -79,5 +97,19 @@ final class OpenAICompatibleAPIKeyDraftsTests: XCTestCase {
         XCTAssertEqual(OpenAICompatibleSavedAPIKey(record: openAIKey.record), openAIKey)
         XCTAssertNil(OpenAICompatibleSavedAPIKey(record: "openai-key"), "A key without a server belongs to none")
         XCTAssertNil(openAIKey.key(for: nil))
+    }
+
+    func test_knownKey_isNilOnlyWhileTheSavedKeyIsUnread() {
+        let owner = OpenAICompatibleAPIKeyOwner(provider: .openAI, origin: "https://api.openai.com")
+        var drafts = OpenAICompatibleAPIKeyDrafts()
+        XCTAssertNil(drafts.knownKey(for: owner), "Unread is not the same as missing")
+        XCTAssertNil(OpenAICompatibleProvider.openAI.profile.apiKeyProblem(drafts.knownKey(for: owner)))
+
+        drafts.setSavedKey(nil, for: .openAI)
+        XCTAssertEqual(drafts.knownKey(for: owner), "")
+        XCTAssertNotNil(OpenAICompatibleProvider.openAI.profile.apiKeyProblem(drafts.knownKey(for: owner)))
+
+        drafts.type("sk-new", for: owner)
+        XCTAssertEqual(drafts.knownKey(for: owner), "sk-new")
     }
 }

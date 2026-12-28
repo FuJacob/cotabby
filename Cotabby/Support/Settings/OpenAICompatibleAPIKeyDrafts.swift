@@ -22,6 +22,12 @@ nonisolated struct OpenAICompatibleAPIKeyDrafts: Equatable {
         typed[owner] ?? saved[owner.provider]?.key(for: owner.origin) ?? ""
     }
 
+    /// `text`, or nil when it is empty only because the saved key has not been read, or could not be.
+    func knownKey(for owner: OpenAICompatibleAPIKeyOwner) -> String? {
+        let text = text(for: owner)
+        return text.isEmpty && typed[owner] == nil && needsSavedKey(for: owner.provider) ? nil : text
+    }
+
     /// The user's edit for `owner`, or nil when they changed nothing. An emptied field is an edit
     /// ("" removes the key), which is why nil and "" must stay distinct: a saved key that could not
     /// be read also shows as empty, and Connect must not delete that one.
@@ -48,6 +54,14 @@ nonisolated struct OpenAICompatibleAPIKeyDrafts: Equatable {
         saved[provider] = key
         // Whatever failed before, the provider's key is readable now.
         errors = errors.filter { $0.key.provider != provider }
+    }
+
+    /// Forgets what was read for a provider without touching the user's edits, so the next read sees
+    /// the Keychain as it is now. Connect calls this first: the key may have been saved elsewhere (in
+    /// Settings, while onboarding is open) after the field first read nothing.
+    mutating func forgetSavedKey(for provider: OpenAICompatibleProvider) {
+        readProviders.remove(provider)
+        saved[provider] = nil
     }
 
     /// Records an edit. SwiftUI may write a field's unchanged text back on focus; that is not one.
