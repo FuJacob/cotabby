@@ -1,0 +1,19 @@
+CotabbyTests/Models/Focus/FocusTrackingModelTests.swift
+  s_514f78d2dd9284::t_7e3bb98a182c01 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "011a243232c93e3483f186ce0b4d634f3f5e34b3",
+  "prompts": {},
+  "sessions": {
+    "s_514f78d2dd9284": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a707ff26e2851a45c",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
