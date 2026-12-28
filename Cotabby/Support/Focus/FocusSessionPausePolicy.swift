@@ -51,12 +51,16 @@ struct FocusSessionPausePolicy: Equatable {
         /// session-active notification: an awake display clears `areScreensAsleep` and an
         /// on-console session clears `isSessionResigned`. They never set those flags, and an
         /// unlocked session says nothing about either.
+        ///
+        /// `keyPressedSincePause` says a key was pressed in this login session after the pause
+        /// began. Unless the screen is locked, that ends the pause whatever the other readings say.
         case observed(
             screenLocked: Bool?,
             loginSurfaceFrontmost: Bool,
             screensaverActive: Bool? = nil,
             screensAsleep: Bool? = nil,
-            sessionOnConsole: Bool? = nil
+            sessionOnConsole: Bool? = nil,
+            keyPressedSincePause: Bool = false
         )
     }
 
@@ -83,7 +87,8 @@ struct FocusSessionPausePolicy: Equatable {
             let loginSurfaceFrontmost,
             let screensaverActive,
             let screensAsleep,
-            let sessionOnConsole
+            let sessionOnConsole,
+            let keyPressedSincePause
         ):
             applyObserved(
                 screenLocked: screenLocked,
@@ -92,7 +97,25 @@ struct FocusSessionPausePolicy: Equatable {
                 screensAsleep: screensAsleep,
                 sessionOnConsole: sessionOnConsole
             )
+            if keyPressedSincePause {
+                resumeForTypingUser()
+            }
         }
+    }
+
+    /// Someone typing in an unlocked session needs suggestions, so no other flag may outlast them.
+    ///
+    /// The other readings can be wrong for as long as the session lasts: a Screen Sharing login never
+    /// owns the console, a Mac without a display can report its main display asleep for good, and a
+    /// screensaver host can leave a window behind. A pause resting on one of those would never end.
+    /// Resuming wrongly costs little, because the tracker still refuses to read an element owned by
+    /// the login window or a screensaver and pauses again. The lock flag stays: its reading comes
+    /// from the session itself, and the keys pressed there are the password.
+    private mutating func resumeForTypingUser() {
+        guard !isScreenLocked else {
+            return
+        }
+        self = FocusSessionPausePolicy()
     }
 
     /// Adopts the live display and console state on the first start.

@@ -14,13 +14,17 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
         sessionInfo: @escaping () -> [String: Any]?,
         frontmostIdentity: @escaping () -> (bundle: String?, name: String?),
         displayIsAsleep: @escaping () -> Bool? = { false },
-        screensaverEngineRunning: @escaping () -> Bool? = { false }
+        screensaverEngineRunning: @escaping () -> Bool? = { false },
+        secondsSinceKeyPress: @escaping () -> TimeInterval = { .infinity },
+        uptime: @escaping () -> TimeInterval = { 0 }
     ) -> FocusSessionPauseMonitor {
         TestLifetime.retain(FocusSessionPauseMonitor(
             sessionInfo: sessionInfo,
             frontmostIdentity: frontmostIdentity,
             displayIsAsleep: displayIsAsleep,
-            screensaverEngineRunning: screensaverEngineRunning
+            screensaverEngineRunning: screensaverEngineRunning,
+            secondsSinceKeyPress: secondsSinceKeyPress,
+            uptime: uptime
         ))
     }
 
@@ -395,6 +399,79 @@ final class FocusSessionPauseMonitorTests: XCTestCase {
         session[ScreenSessionProbe.onConsoleKey] = true
         monitor.refreshObservedState()
         XCTAssertFalse(monitor.policy.isPaused)
+        monitor.stop()
+    }
+
+    /// A Screen Sharing login never owns the console and a Mac without a display can read as asleep
+    /// for good, so those readings never clear by themselves. Typing there must still bring
+    /// suggestions back; a key pressed before the pause (the shortcut that caused it) must not.
+    func test_typingEndsAPauseWhoseReadingsNeverClear() {
+        var session = unlockedSession
+        session[ScreenSessionProbe.onConsoleKey] = false
+        var now: TimeInterval = 100
+        var lastKeyPress: TimeInterval = 99
+        let monitor = makeMonitor(
+            sessionInfo: { session },
+            frontmostIdentity: { ("com.apple.Safari", "Safari") },
+            displayIsAsleep: { true },
+            secondsSinceKeyPress: { now - lastKeyPress },
+            uptime: { now }
+        )
+        monitor.start()
+        XCTAssertEqual(monitor.policy.reason, "Login session is inactive.")
+
+        now = 105
+        monitor.refreshObservedState()
+        XCTAssertTrue(monitor.policy.isPaused, "the last key press came before the pause")
+
+        lastKeyPress = 107
+        now = 110
+        monitor.refreshObservedState()
+        XCTAssertFalse(monitor.policy.isPaused)
+
+        now = 115
+        monitor.refreshObservedState()
+        XCTAssertFalse(monitor.policy.isPaused, "the same readings must not pause it again")
+        monitor.stop()
+    }
+
+    func test_typingThePasswordDoesNotEndALock() {
+        var now: TimeInterval = 100
+        let monitor = makeMonitor(
+            sessionInfo: { self.lockedSession },
+            frontmostIdentity: { ("com.apple.loginwindow", "loginwindow") },
+            secondsSinceKeyPress: { 1 },
+            uptime: { now }
+        )
+        monitor.start()
+        now = 105
+        monitor.refreshObservedState()
+        XCTAssertEqual(monitor.policy.reason, "Screen is locked.")
+        monitor.stop()
+    }
+
+    /// Force Quit belongs to the login window but locks nothing, so no unlock notification follows
+    /// it. The app that comes back to the front is what ends that pause.
+    func test_leavingALoginWindowDialogResumesWhenAnotherAppComesForward() {
+        var frontmost: (bundle: String?, name: String?) = ("com.apple.loginwindow", "loginwindow")
+        var frontmostReads = 0
+        let monitor = makeMonitor(
+            sessionInfo: { self.unlockedSession },
+            frontmostIdentity: {
+                frontmostReads += 1
+                return frontmost
+            }
+        )
+        monitor.start()
+        XCTAssertEqual(monitor.policy.reason, "Login window is focused.")
+
+        frontmost = ("com.apple.Safari", "Safari")
+        monitor.frontmostApplicationChanged()
+        XCTAssertFalse(monitor.policy.isPaused)
+
+        let readsWhenResumed = frontmostReads
+        monitor.frontmostApplicationChanged()
+        XCTAssertEqual(frontmostReads, readsWhenResumed, "an app switch while polling reads nothing")
         monitor.stop()
     }
 

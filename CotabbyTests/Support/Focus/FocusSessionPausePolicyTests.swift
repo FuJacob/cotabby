@@ -117,6 +117,34 @@ final class FocusSessionPausePolicyTests: XCTestCase {
         XCTAssertFalse(unknown.isPaused)
     }
 
+    /// Each flag's own reading can stay wrong for as long as the session lasts, so typing must end
+    /// the pause even while every one of them still says "inactive".
+    func test_typingInAnUnlockedSessionEndsEveryPauseButTheLock() {
+        func readingsStillInactive(screenLocked: Bool?) -> FocusSessionPausePolicy.Event {
+            .observed(
+                screenLocked: screenLocked,
+                loginSurfaceFrontmost: true,
+                screensaverActive: true,
+                screensAsleep: true,
+                sessionOnConsole: false,
+                keyPressedSincePause: true
+            )
+        }
+        var policy = FocusSessionPausePolicy()
+        policy.adoptStartupProbe(screensAsleep: true, sessionOnConsole: false)
+        policy.apply(.screensaverStarted)
+        policy.apply(readingsStillInactive(screenLocked: false))
+        XCTAssertFalse(policy.isPaused)
+
+        // The keys pressed on the lock screen are the password.
+        policy.apply(readingsStillInactive(screenLocked: true))
+        XCTAssertEqual(policy.reason, "Screen is locked.")
+
+        // Nor may typing undo a lock notification the session cannot confirm.
+        policy.apply(readingsStillInactive(screenLocked: nil))
+        XCTAssertEqual(policy.reason, "Screen is locked.")
+    }
+
     func test_observedLoginSurfacePausesAndClears() {
         var policy = FocusSessionPausePolicy()
         policy.apply(.observed(screenLocked: false, loginSurfaceFrontmost: true))

@@ -46,6 +46,12 @@ final class FocusSessionPauseMonitor {
     private let frontmostIdentity: () -> (bundle: String?, name: String?)
     private let displayIsAsleep: () -> Bool?
     private let screensaverEngineRunning: () -> Bool?
+    private let secondsSinceKeyPress: () -> TimeInterval
+    private let uptime: () -> TimeInterval
+    /// When the current pause began, on the `uptime` clock; `nil` while polling is allowed. Only a
+    /// key pressed after this counts as someone typing, so the shortcut that locked the screen or
+    /// put the displays to sleep does not end the pause it caused.
+    private var pausedSince: TimeInterval?
 
     init(
         sessionInfo: @escaping () -> [String: Any]? = {
@@ -60,12 +66,20 @@ final class FocusSessionPauseMonitor {
         },
         screensaverEngineRunning: @escaping () -> Bool? = {
             LoginSessionSurface.isScreensaverEngineRunning()
-        }
+        },
+        // The combined state covers this login session only, including keys that arrive through
+        // Screen Sharing. It reports the age of the last press, never which key it was.
+        secondsSinceKeyPress: @escaping () -> TimeInterval = {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+        },
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.sessionInfo = sessionInfo
         self.frontmostIdentity = frontmostIdentity
         self.displayIsAsleep = displayIsAsleep
         self.screensaverEngineRunning = screensaverEngineRunning
+        self.secondsSinceKeyPress = secondsSinceKeyPress
+        self.uptime = uptime
     }
 
     deinit {
@@ -116,6 +130,7 @@ final class FocusSessionPauseMonitor {
         recheckTimer = nil
         settleTask?.cancel()
         settleTask = nil
+        pausedSince = nil
         isStarted = false
     }
 
@@ -150,6 +165,17 @@ final class FocusSessionPauseMonitor {
     /// a safety net when the tracker notices `loginwindow` itself.
     func refreshObservedState() {
         apply(currentObservedEvent())
+    }
+
+    /// Another app came to the front. The login window also owns dialogs in an unlocked session, such
+    /// as Force Quit, and closing one posts no unlock notification: without this, suggestions would
+    /// stay off until the next watchdog tick. The live read runs only while paused, so ordinary app
+    /// switches cost nothing. Internal so tests can call it without posting to the shared center.
+    func frontmostApplicationChanged() {
+        guard policy.isPaused else {
+            return
+        }
+        refreshObservedState()
     }
 
     /// Session and display notifications. Internal so tests can drive the same path without
@@ -198,8 +224,16 @@ final class FocusSessionPauseMonitor {
             ),
             screensaverActive: observedScreensaverActive(frontmost: identity),
             screensAsleep: displayIsAsleep(),
-            sessionOnConsole: ScreenSessionProbe.isOnConsole(in: session)
+            sessionOnConsole: ScreenSessionProbe.isOnConsole(in: session),
+            keyPressedSincePause: keyPressedSincePause()
         )
+    }
+
+    private func keyPressedSincePause() -> Bool {
+        guard let pausedSince else {
+            return false
+        }
+        return secondsSinceKeyPress() < uptime() - pausedSince
     }
 
     /// Whether the screensaver is running, independent of which app is frontmost.
@@ -262,7 +296,11 @@ final class FocusSessionPauseMonitor {
         recheckTimer?.invalidate()
         recheckTimer = nil
         guard policy.isPaused else {
+            pausedSince = nil
             return
+        }
+        if pausedSince == nil {
+            pausedSince = uptime()
         }
 
         let timer = Timer(timeInterval: Self.recheckInterval, repeats: true) { [weak self] _ in
@@ -308,5 +346,15 @@ final class FocusSessionPauseMonitor {
         // A machine wake can land on the lock screen; handle it like a display wake so
         // the follow-up probe can keep polling paused when the password UI is up.
         observe(workspace, name: NSWorkspace.didWakeNotification, event: .screensWoke)
+
+        observers.append(workspace.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.frontmostApplicationChanged()
+            }
+        })
     }
 }
