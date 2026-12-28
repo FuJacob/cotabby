@@ -26,6 +26,40 @@ final class SuggestionSettingsModelTests: XCTestCase {
         SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
     }
 
+    func test_wordCountDisplayFoldsVisibilityAndPeriodIntoOnePick() {
+        let model = makeModel()
+        XCTAssertEqual(model.menuBarWordCountDisplay, .period(.allTime))
+
+        model.setMenuBarWordCountDisplay(.period(.today))
+        XCTAssertTrue(model.isMenuBarWordCountVisible)
+        XCTAssertEqual(model.menuBarWordCountPeriod, .today)
+
+        model.setMenuBarWordCountDisplay(.hidden)
+        XCTAssertFalse(model.isMenuBarWordCountVisible)
+        XCTAssertEqual(model.menuBarWordCountPeriod, .today, "hiding keeps the period for next time")
+        XCTAssertEqual(model.menuBarWordCountDisplay, .hidden)
+
+        let reloaded = makeModel()
+        XCTAssertEqual(reloaded.menuBarWordCountDisplay, .hidden)
+        reloaded.setMenuBarWordCountDisplay(.period(.thisWeek))
+        XCTAssertEqual(makeModel().menuBarWordCountDisplay, .period(.thisWeek))
+    }
+
+    func test_iconChoicesPersistAndResetToDefaults() {
+        let model = makeModel()
+        model.setMenuBarGlyph(.pawHeart)
+        model.setAppIconChoice(.red)
+
+        let reloaded = makeModel()
+        XCTAssertEqual(reloaded.menuBarGlyph, .pawHeart)
+        XCTAssertEqual(reloaded.appIconChoice, .red)
+
+        reloaded.resetToDefaults()
+        XCTAssertEqual(reloaded.menuBarGlyph, .classic)
+        XCTAssertEqual(reloaded.appIconChoice, .blue)
+        XCTAssertEqual(reloaded.menuBarWordCountPeriod, .allTime)
+    }
+
     /// @Published sends before the facade setter returns. Observing the emitted snapshot catches
     /// accidentally reading the old property value instead of carrying the publisher's input.
     func test_predictAheadDefaultsOnAndPublishesPersistsAndResetsTheLiveChoice() {

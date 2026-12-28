@@ -221,8 +221,11 @@ extension SuggestionCoordinator {
             return false
         }
 
+        // Stamp the time now, not when the deferred work runs: an insert just before midnight can
+        // be booked after it, and the words belong to the day the user accepted them.
+        let acceptedAt = Date()
         deferAcceptanceBookkeeping { [weak self] in
-            self?.recordAcceptedWords(from: acceptedChunk)
+            self?.recordAcceptedWords(from: acceptedChunk, at: acceptedAt)
             self?.recordSuggestionAcceptedIfFirstChunk(of: sessionForAcceptance)
         }
 
@@ -494,8 +497,9 @@ extension SuggestionCoordinator {
             preservingContinuation: hasPreparedContinuation
         )
         let workID = currentWorkID
+        let acceptedAt = Date()
         deferAcceptanceBookkeeping { [weak self] in
-            self?.recordAcceptedWords(from: replacement.replacementText)
+            self?.recordAcceptedWords(from: replacement.replacementText, at: acceptedAt)
             self?.logStage(
                 "\(keyName)-accepted-correction",
                 workID: workID,
@@ -770,8 +774,9 @@ extension SuggestionCoordinator {
         qualityMetricsStore.recordAcceptedSuggestion()
     }
 
-    /// Updates the global productivity counter from text accepted via Tab.
-    func recordAcceptedWords(from acceptedChunk: String) {
+    /// Updates the global productivity counter from text accepted via Tab. `date` is when the text
+    /// was accepted, which decides the day and week the words count toward.
+    func recordAcceptedWords(from acceptedChunk: String, at date: Date = Date()) {
         let acceptedWordCount = SuggestionSessionReconciler.acceptedWordCount(in: acceptedChunk)
         guard acceptedWordCount > 0 else {
             return
@@ -779,6 +784,19 @@ extension SuggestionCoordinator {
 
         totalTabAcceptedWordCount += acceptedWordCount
         userDefaults.set(totalTabAcceptedWordCount, forKey: Self.totalTabAcceptedWordCountDefaultsKey)
+        acceptedWordTally.record(acceptedWordCount, at: date)
+        userDefaults.set(acceptedWordTally.dailyCounts, forKey: Self.acceptedWordCountsByDayDefaultsKey)
+    }
+
+    /// The number the menu bar shows for `period`. Today and this week read the per-day tally;
+    /// all time keeps reading the original total, which also covers words accepted before the
+    /// tally existed.
+    func acceptedWordCount(for period: MenuBarWordCountPeriod, at date: Date = Date()) -> Int {
+        switch period {
+        case .today: return acceptedWordTally.count(onDayOf: date)
+        case .thisWeek: return acceptedWordTally.count(inWeekOf: date)
+        case .allTime: return totalTabAcceptedWordCount
+        }
     }
 
     /// Gives the host app ~30ms to process the synthetic keystroke, then forces an AX snapshot

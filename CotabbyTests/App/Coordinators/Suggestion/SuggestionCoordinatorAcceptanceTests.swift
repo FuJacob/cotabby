@@ -678,6 +678,15 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
             2
         )
         XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.acceptedSuggestions, 1)
+        XCTAssertEqual(rig.coordinator.acceptedWordCount(for: .today), 2)
+        XCTAssertEqual(rig.coordinator.acceptedWordCount(for: .thisWeek), 2)
+        XCTAssertEqual(rig.coordinator.acceptedWordCount(for: .allTime), 2)
+        XCTAssertEqual(
+            rig.coordinator.userDefaults.dictionary(forKey: SuggestionCoordinator.acceptedWordCountsByDayDefaultsKey)?
+                .values.compactMap { $0 as? Int },
+            [2],
+            "the per-day tally is persisted next to the all-time total"
+        )
     }
 
     func test_walkingOneSuggestionWordByWordCountsASingleAcceptedSuggestion() async {

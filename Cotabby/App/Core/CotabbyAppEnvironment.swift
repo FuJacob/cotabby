@@ -45,6 +45,9 @@ final class CotabbyAppEnvironment {
     private let qualityMetricsStore: SuggestionQualityMetricsStore
     let typingHistoryStore: TypingHistoryStore
     let settingsCoordinator: SettingsCoordinator
+    /// Applies the app icon choice to the running process; the Appearance pane imports custom images
+    /// through it.
+    let appIconController: AppIconController
     let activationIndicatorController: ActivationIndicatorController
     let focusDebugOverlayController: FocusDebugOverlayController?
 
@@ -262,6 +265,11 @@ final class CotabbyAppEnvironment {
         // "Clear History" control can reach it, and before the picker which reads and writes it.
         let emojiUsageStore = EmojiUsageStore()
 
+        // Inside the XCTest host the controller never reads the user's imported picture.
+        let appIconController = AppIconController(
+            suggestionSettings: suggestionSettings,
+            loadsStoredIcon: !Self.isRunningUnderXCTest
+        )
         let settingsCoordinator = SettingsCoordinator(
             appUpdateManager: appUpdateManager,
             permissionManager: permissionManager,
@@ -279,7 +287,8 @@ final class CotabbyAppEnvironment {
                 welcomeCoordinator?.showWelcome()
             },
             clearEmojiHistory: { emojiUsageStore.clear() },
-            typingHistoryStore: typingHistoryStore
+            typingHistoryStore: typingHistoryStore,
+            appIconController: appIconController
         )
 
         let interactionState = SuggestionInteractionState()
@@ -387,6 +396,7 @@ final class CotabbyAppEnvironment {
         self.qualityMetricsStore = qualityMetricsStore
         self.typingHistoryStore = typingHistoryStore
         self.settingsCoordinator = settingsCoordinator
+        self.appIconController = appIconController
         self.activationIndicatorController = activationIndicatorController
         self.focusDebugOverlayController = CotabbyDebugOptions.areOverlaysAvailable
             ? FocusDebugOverlayController()

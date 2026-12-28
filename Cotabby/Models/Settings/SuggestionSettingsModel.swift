@@ -106,6 +106,12 @@ final class SuggestionSettingsModel: ObservableObject {
     /// Whether the accepted-word counter is drawn next to the menu bar icon. Off hides the badge
     /// entirely; the count itself keeps accruing so toggling it back on restores the running total.
     @Published private(set) var isMenuBarWordCountVisible: Bool
+    /// The period the menu bar word count covers while it is visible.
+    @Published private(set) var menuBarWordCountPeriod: MenuBarWordCountPeriod
+    /// The template glyph the status item draws.
+    @Published private(set) var menuBarGlyph: MenuBarGlyph
+    /// The picture `AppIconController` applies as the running app's icon.
+    @Published private(set) var appIconChoice: AppIconChoice
     /// How suggestions are presented (inline ghost text vs popup card vs auto).
     @Published private(set) var mirrorPreference: MirrorPreference
     @Published private(set) var userName: String
@@ -247,6 +253,9 @@ final class SuggestionSettingsModel: ObservableObject {
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
         isMenuBarWordCountVisible = data.isMenuBarWordCountVisible
+        menuBarWordCountPeriod = data.menuBarWordCountPeriod
+        menuBarGlyph = data.menuBarGlyph
+        appIconChoice = data.appIconChoice
         mirrorPreference = data.mirrorPreference
         userName = data.userName
         customRules = data.customRules
@@ -331,6 +340,9 @@ final class SuggestionSettingsModel: ObservableObject {
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
         isMenuBarWordCountVisible = data.isMenuBarWordCountVisible
+        menuBarWordCountPeriod = data.menuBarWordCountPeriod
+        menuBarGlyph = data.menuBarGlyph
+        appIconChoice = data.appIconChoice
         mirrorPreference = data.mirrorPreference
         userName = data.userName
         customRules = data.customRules
@@ -465,6 +477,9 @@ final class SuggestionSettingsModel: ObservableObject {
                 isGhostTextBold: isGhostTextBold,
                 isGhostTextItalic: isGhostTextItalic,
                 matchesHostTextSize: matchesHostTextSize,
+                menuBarWordCountPeriod: menuBarWordCountPeriod,
+                menuBarGlyph: menuBarGlyph,
+                appIconChoice: appIconChoice,
                 showDevelopmentDebugOverlays: showDevelopmentDebugOverlays
             ),
             inlineFeatures: SuggestionInlineFeatureSettings(
@@ -953,6 +968,49 @@ final class SuggestionSettingsModel: ObservableObject {
 
         isMenuBarWordCountVisible = visible
         store.saveMenuBarWordCountVisible(visible)
+    }
+
+    func setMenuBarWordCountPeriod(_ period: MenuBarWordCountPeriod) {
+        guard menuBarWordCountPeriod != period else {
+            return
+        }
+
+        menuBarWordCountPeriod = period
+        store.saveMenuBarWordCountPeriod(period)
+    }
+
+    /// The settings pane shows visibility and period as one picker; this applies a pick to both
+    /// stored values. Choosing hidden keeps the last period, so showing the count again restores it.
+    func setMenuBarWordCountDisplay(_ display: MenuBarWordCountDisplay) {
+        switch display {
+        case .hidden:
+            setMenuBarWordCountVisible(false)
+        case .period(let period):
+            setMenuBarWordCountPeriod(period)
+            setMenuBarWordCountVisible(true)
+        }
+    }
+
+    var menuBarWordCountDisplay: MenuBarWordCountDisplay {
+        isMenuBarWordCountVisible ? .period(menuBarWordCountPeriod) : .hidden
+    }
+
+    func setMenuBarGlyph(_ glyph: MenuBarGlyph) {
+        guard menuBarGlyph != glyph else {
+            return
+        }
+
+        menuBarGlyph = glyph
+        store.saveMenuBarGlyph(glyph)
+    }
+
+    func setAppIconChoice(_ choice: AppIconChoice) {
+        guard appIconChoice != choice else {
+            return
+        }
+
+        appIconChoice = choice
+        store.saveAppIconChoice(choice)
     }
 
     func setMirrorPreference(_ preference: MirrorPreference) {
