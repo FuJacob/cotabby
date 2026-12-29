@@ -95,6 +95,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     // Apps
     case disabledApps
     case suggestInIntegratedTerminals
+    case suggestInGhostty
     // Permissions
     case accessibility
     case screenRecording
@@ -190,6 +191,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "Toggle Cotabby"
         case .disabledApps: return "Disabled Apps"
         case .suggestInIntegratedTerminals: return "Suggest in Integrated Terminals"
+        case .suggestInGhostty: return "Suggest in Ghostty (Experimental)"
         case .accessibility: return CotabbyPermissionKind.accessibility.title
         case .screenRecording: return "Screen Recording"
         case .performanceTracking: return "Enable Performance Tracking"
@@ -291,6 +293,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "power.circle"
         case .disabledApps: return "nosign"
         case .suggestInIntegratedTerminals: return "terminal"
+        case .suggestInGhostty: return "terminal.fill"
         case .accessibility: return "accessibility"
         case .screenRecording: return "camera.viewfinder"
         case .performanceTracking: return "stopwatch"
@@ -335,7 +338,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return .engineAndModel
         case .acceptanceMode, .acceptWord, .acceptEntireSuggestion, .tabLeavesSingleLineFields, .toggleTabby:
             return .shortcuts
-        case .disabledApps, .suggestInIntegratedTerminals:
+        case .disabledApps, .suggestInIntegratedTerminals, .suggestInGhostty:
             return .apps
         case .accessibility, .screenRecording:
             return .permissions
@@ -453,6 +456,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "A global hotkey that turns Cotabby on or off."
         case .disabledApps: return "Apps where Cotabby never autocompletes."
         case .suggestInIntegratedTerminals: return "Ghost text in VS Code and Cursor terminals."
+        case .suggestInGhostty: return "Ghost text on the line you are typing in Ghostty."
         case .accessibility: return "Required to read the focused field, typing, and the accept key."
         case .screenRecording: return "Optional visual context from the focused window."
         case .performanceTracking: return "Record timing for every model request."
@@ -695,6 +699,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["terminal", "terminals", "integrated terminal", "vscode", "vs code",
                     "cursor", "shell", "xterm", "command line", "cli", "console",
                     "ghost text in terminal"]
+        case .suggestInGhostty:
+            return ["ghostty", "terminal", "shell", "command line", "cli", "console", "experimental",
+                    "screen recording", "ghost text in terminal"]
         case .accessibility:
             return ["accessibility", "system & app protection override",
                     "device control and data access", "ax", "permission", "access", "system settings",

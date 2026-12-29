@@ -48,6 +48,11 @@ final class SuggestionSettingsModel: ObservableObject {
     /// surfaces). Off by default: a terminal's own completion/history conflicts with ghost text and
     /// overlaps command output. Power users who want it can opt back in from the Apps settings pane.
     @Published private(set) var suggestInIntegratedTerminals: Bool
+    /// Whether Cotabby should suggest in Ghostty, which reports no cursor, by finding the cursor in a
+    /// picture of its window. Off by default for everyone, because it needs those pictures and a
+    /// suggestion on the wrong line would be typed into a live shell. `TerminalCursorTracker` reads it
+    /// live and does nothing while it is off.
+    @Published private(set) var suggestInGhostty: Bool
     @Published private(set) var customSuggestionTextColorHex: String?
     @Published private(set) var ghostTextOpacity: Double
     /// Multiplier the overlay applies on top of the caret-approximated ghost-text size. Read live by
@@ -228,6 +233,7 @@ final class SuggestionSettingsModel: ObservableObject {
         showDevelopmentDebugOverlays = data.presentation.showDevelopmentDebugOverlays
         disabledAppRules = data.disabledAppRules
         suggestInIntegratedTerminals = data.suggestInIntegratedTerminals
+        suggestInGhostty = data.suggestInGhostty
         customSuggestionTextColorHex = data.customSuggestionTextColorHex
         ghostTextOpacity = data.ghostTextOpacity
         ghostTextSizeMultiplier = data.ghostTextSizeMultiplier
@@ -314,6 +320,7 @@ final class SuggestionSettingsModel: ObservableObject {
         showDevelopmentDebugOverlays = data.presentation.showDevelopmentDebugOverlays
         disabledAppRules = data.disabledAppRules
         suggestInIntegratedTerminals = data.suggestInIntegratedTerminals
+        suggestInGhostty = data.suggestInGhostty
         customSuggestionTextColorHex = data.customSuggestionTextColorHex
         ghostTextOpacity = data.ghostTextOpacity
         ghostTextSizeMultiplier = data.ghostTextSizeMultiplier
@@ -404,6 +411,7 @@ final class SuggestionSettingsModel: ObservableObject {
                 pauseState: pauseState,
                 disabledAppRules: disabledAppRules,
                 suggestInIntegratedTerminals: suggestInIntegratedTerminals,
+                suggestInGhostty: suggestInGhostty,
                 isPerformanceTrackingEnabled: isPerformanceTrackingEnabled,
                 isLowPowerModeAutoDisableEnabled: isLowPowerModeAutoDisableEnabled
             ),
@@ -496,6 +504,7 @@ final class SuggestionSettingsModel: ObservableObject {
             isTemporarilyPaused: settings.general.pauseState?.isActive() == true,
             disabledAppBundleIdentifiers: Set(settings.general.disabledAppRules.map(\.bundleIdentifier)),
             suggestInIntegratedTerminals: settings.general.suggestInIntegratedTerminals,
+            suggestInGhostty: settings.general.suggestInGhostty,
             isLowPowerModeAutoDisableEnabled: settings.general.isLowPowerModeAutoDisableEnabled,
             selectedEngine: settings.engine.selectedEngine,
             selectedWordCountPreset: settings.completion.selectedWordCountPreset,
@@ -1599,6 +1608,15 @@ final class SuggestionSettingsModel: ObservableObject {
         store.saveSuggestInIntegratedTerminals(enabled)
     }
 
+    func setSuggestInGhostty(_ enabled: Bool) {
+        guard suggestInGhostty != enabled else {
+            return
+        }
+
+        suggestInGhostty = enabled
+        store.saveSuggestInGhostty(enabled)
+    }
+
     func disableApplication(
         bundleIdentifier: String,
         displayName: String
@@ -2175,7 +2193,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
             acceptance,
             Publishers.CombineLatest4(
                 $extendedContext,
-                $suggestInIntegratedTerminals,
+                Publishers.CombineLatest($suggestInIntegratedTerminals, $suggestInGhostty),
                 $isSurfaceContextEnabled,
                 $isLowPowerModeAutoDisableEnabled
             ),
@@ -2194,13 +2212,14 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (isCustomActive, customLow, customHigh) = customRangeTuple
                 let (granularity, doubleTapAcceptsEntireSuggestion, perAppOverrides, tabLeavesSingleLineFields) =
                     acceptanceTuple
-                let (extendedContext, suggestInIntegratedTerminals, surfaceContextEnabled, lowPowerModeAutoDisableEnabled) =
-                    extendedContextTuple
+                let (extendedContext, terminals, surfaceContextEnabled, lowPowerModeAutoDisableEnabled) = extendedContextTuple
+                let (suggestInIntegratedTerminals, suggestInGhostty) = terminals
                 return SuggestionSettingsSnapshot(
                     isGloballyEnabled: globallyEnabled,
                     isTemporarilyPaused: pauseState?.isActive() == true,
                     disabledAppBundleIdentifiers: Set(disabledAppRules.map(\.bundleIdentifier)),
                     suggestInIntegratedTerminals: suggestInIntegratedTerminals,
+                    suggestInGhostty: suggestInGhostty,
                     isLowPowerModeAutoDisableEnabled: lowPowerModeAutoDisableEnabled,
                     selectedEngine: engine,
                     selectedWordCountPreset: wordCountPreset,

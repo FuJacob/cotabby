@@ -76,6 +76,8 @@ final class SettingsIndexTests: XCTestCase {
             ("largest ghost text", .ghostTextSizeCeiling),
             ("terminal", .suggestInIntegratedTerminals),
             ("vscode", .suggestInIntegratedTerminals),
+            ("terminal", .suggestInGhostty),
+            ("ghostty", .suggestInGhostty),
             ("typo", .automaticallyFixTypos),
             ("model status", .modelStatus),
             ("battery", .batteryModel),

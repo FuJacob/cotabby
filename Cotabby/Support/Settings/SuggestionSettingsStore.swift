@@ -119,6 +119,7 @@ struct SuggestionSettingsStore {
     private static let doubleTapFullAcceptanceDefaultsKey = "cotabbyDoubleTapAcceptsEntireSuggestion"
     private static let tabLeavesSingleLineFieldsDefaultsKey = "cotabbyTabLeavesSingleLineFields"
     private static let suggestInIntegratedTerminalsDefaultsKey = "cotabbySuggestInIntegratedTerminals"
+    private static let suggestInGhosttyDefaultsKey = "cotabbySuggestInGhostty"
     private static let showCaretIndicatorDefaultsKey = "cotabbyShowCaretIndicator"
     private static let selectedIndicatorModeDefaultsKey = "cotabbySelectedIndicatorMode"
     private static let showDevelopmentDebugOverlaysDefaultsKey = "cotabbyShowDevelopmentDebugOverlays"
@@ -223,6 +224,7 @@ struct SuggestionSettingsStore {
         doubleTapFullAcceptanceDefaultsKey,
         tabLeavesSingleLineFieldsDefaultsKey,
         suggestInIntegratedTerminalsDefaultsKey,
+        suggestInGhosttyDefaultsKey,
         showCaretIndicatorDefaultsKey,
         selectedIndicatorModeDefaultsKey,
         showAcceptanceHintDefaultsKey,
@@ -330,6 +332,8 @@ struct SuggestionSettingsStore {
         // Defaults to false so ghost text stays out of terminals out of the box, matching how
         // standalone terminal apps are already skipped. Existing installs (no key) get the same.
         let resolvedSuggestInIntegratedTerminals = bool(forKey: Self.suggestInIntegratedTerminalsDefaultsKey, default: false)
+        // Opt-in for everyone: an existing install without the key starts with it off as well.
+        let resolvedSuggestInGhostty = bool(forKey: Self.suggestInGhosttyDefaultsKey, default: false)
         let resolvedCustomSuggestionTextColorHex = Self.normalizedHexString(
             userDefaults.string(forKey: Self.customSuggestionTextColorHexDefaultsKey)
         )
@@ -559,6 +563,7 @@ struct SuggestionSettingsStore {
                 pauseState: resolvedPauseState,
                 disabledAppRules: resolvedDisabledAppRules,
                 suggestInIntegratedTerminals: resolvedSuggestInIntegratedTerminals,
+                suggestInGhostty: resolvedSuggestInGhostty,
                 isPerformanceTrackingEnabled: resolvedPerformanceTrackingEnabled,
                 isLowPowerModeAutoDisableEnabled: resolvedLowPowerModeAutoDisableEnabled
             ),
@@ -665,6 +670,7 @@ struct SuggestionSettingsStore {
         savePauseState(data.pauseState)
         saveDisabledAppRules(data.disabledAppRules)
         saveSuggestInIntegratedTerminals(data.suggestInIntegratedTerminals)
+        saveSuggestInGhostty(data.suggestInGhostty)
         saveShowIndicator(data.showIndicator)
         saveShowAcceptanceHint(data.showAcceptanceHint)
         saveShowDevelopmentDebugOverlays(data.presentation.showDevelopmentDebugOverlays)
@@ -813,6 +819,10 @@ struct SuggestionSettingsStore {
 
     func saveSuggestInIntegratedTerminals(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.suggestInIntegratedTerminalsDefaultsKey)
+    }
+
+    func saveSuggestInGhostty(_ enabled: Bool) {
+        userDefaults.set(enabled, forKey: Self.suggestInGhosttyDefaultsKey)
     }
 
     func saveDisabledAppRules(_ rules: [DisabledApplicationRule]) {
