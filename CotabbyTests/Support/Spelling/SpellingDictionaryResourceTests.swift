@@ -147,6 +147,7 @@ final class UkrainianDictionaryTests: XCTestCase {
             ("Мы были дома. ", "приві", SpellingDictionaryLanguage.ukrainian),
             ("Мы были там. ", "Їхат", .ukrainian),
             ("Мы были там. ", "\u{0456}\u{0308}хат", .ukrainian),
+            ("Мы были там. ", "ґан", .ukrainian),
             ("Я їду додому. ", "объя", .russian),
             ("Мы были дома. ", "при", .russian),
             ("Я їду додому. ", "при", .ukrainian)
@@ -330,8 +331,15 @@ final class UkrainianDictionaryTests: XCTestCase {
 
         XCTAssertEqual(corrector.completionCandidates(for: "пам\u{02BC}", language: .ukrainian).map(\.word),
                        ["пам'ять", "пам'ятник"])
-        XCTAssertTrue(SpellingDictionaryLanguage.ukrainian.foldsApostrophes)
-        XCTAssertFalse(SpellingDictionaryLanguage.english.foldsApostrophes)
+    }
+
+    func test_otherLanguagesDoNotCompleteApostropheWords() {
+        for language in SpellingDictionaryLanguage.allCases where language != .ukrainian {
+            let corrector = SymSpellCorrector(preloadLanguage: nil)
+            corrector.loadForTesting(contents: "aujourd'hui 500\naujourdhier 10\n", language: language)
+            XCTAssertEqual(corrector.completionCandidates(for: "aujourd", language: language).map(\.word),
+                           ["aujourdhier"], language.rawValue)
+        }
     }
 
     func test_apostropheHelperFoldsAndRestoresEveryVariant() {

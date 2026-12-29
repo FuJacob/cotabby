@@ -75,7 +75,7 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
     /// ASCII ', typographic ’, and the modifier letter ʼ that the Ukrainian standard prefers. The
     /// bundled list stores only the ASCII form, so lookups fold the typed variant to it and the
     /// correction gets the user's variant back. Word completion likewise offers apostrophe words
-    /// (typing "пам" can finish "пам'ять"). Other languages keep their exact existing lookups.
+    /// (typing "прем" can finish "прем'єр"). Other languages keep their exact existing lookups.
     var foldsApostrophes: Bool {
         self == .ukrainian
     }

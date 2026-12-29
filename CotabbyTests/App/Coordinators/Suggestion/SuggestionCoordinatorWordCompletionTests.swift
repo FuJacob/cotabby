@@ -71,6 +71,18 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
         XCTAssertTrue(rig.inserter.replacements.isEmpty)
     }
 
+    /// A completion keeps the typed letters, so `приві` must finish from the Ukrainian list even
+    /// after a Russian sentence. Corrections pick Russian here, because their word may be a typo.
+    func testWordEndingComesFromADictionaryThatHasTheTypedLetters() {
+        let rig = retained(makeCoordinatorRig(
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(enabledSpellingDictionaryCodes: ["ru", "uk"])))
+        defer { rig.coordinator.stop() }
+        rig.coordinator.symSpellCorrector.loadForTesting(contents: "привет 100\n", language: .russian)
+        rig.coordinator.symSpellCorrector.loadForTesting(contents: "привіт 100\n", language: .ukrainian)
+        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Мы были дома. приві")
+        XCTAssertEqual(rig.coordinator.localWordCompletion(context: context), "т")
+    }
+
     func testDismissedSuggestionDoesNotReturnFromCacheOrRegeneration() async {
         let rig = retained(makeCoordinatorRig())
         rig.coordinator.schedulePrediction()
