@@ -305,6 +305,8 @@ final class OpenAICompatibleAPIClient {
                 sawEvent = true
                 return completion
             case .finished(let reason):
+                // A blocked answer can be this one event and then the end, without "[DONE]".
+                sawEvent = true
                 finishReason = reason
             case .text(let text, let reason):
                 sawEvent = true

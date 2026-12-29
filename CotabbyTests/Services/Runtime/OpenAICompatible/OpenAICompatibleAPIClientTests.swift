@@ -1219,11 +1219,14 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
             Self.response(
                 request: request,
                 contentType: "text/event-stream",
-                body: "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"content_filter\"}]}\n\ndata: [DONE]\n\n"
+                body: "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"content_filter\"}]}\n\n"
             )
         }
         await connection.runTest(configuration: try configuration(), apiKey: nil)
-        XCTAssertTrue(try XCTUnwrap(connection.health.failure).message.contains("content filter"))
+        XCTAssertTrue(
+            try XCTUnwrap(connection.health.failure).message.contains("content filter"),
+            "The finish event alone is an answer, even when the stream ends without [DONE]"
+        )
     }
 
     func test_connectionTest_passingVouchesForLaterEmptyAnswers() async throws {

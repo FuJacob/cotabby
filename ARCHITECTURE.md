@@ -530,6 +530,8 @@ Each provider has one saved API key, stored as one value with the origin it was 
 (`OpenAICompatibleSavedAPIKey`); for any other origin it counts as absent, so two Custom servers never
 share a key. Typing in the Server URL field only edits a draft, and the key field follows it: it shows
 and sends only the key saved or typed for that server (`OpenAICompatibleAPIKeyDrafts`).
+A model or request format picked for a server that is not in use yet waits for Connect too
+(`OpenAICompatibleModelDrafts`), so browsing providers never changes what the server in use is asked for.
 
 Upgrades (`OpenAICompatibleOriginApprovalPolicy`):
 

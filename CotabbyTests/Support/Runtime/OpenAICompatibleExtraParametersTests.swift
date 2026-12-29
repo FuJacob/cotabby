@@ -32,7 +32,7 @@ final class OpenAICompatibleExtraParametersTests: XCTestCase {
     }
 
     func test_rejectsEchoUnlessItIsSwitchedOff() throws {
-        for value in ["true", "1", #""true""#] {
+        for value in ["true", "1", "0", #""true""#] {
             XCTAssertThrowsError(try OpenAICompatibleExtraParameters(text: #"{"echo": \#(value)}"#), value) {
                 XCTAssertEqual($0 as? OpenAICompatibleExtraParameters.ValidationError, .echoesPrompt)
             }

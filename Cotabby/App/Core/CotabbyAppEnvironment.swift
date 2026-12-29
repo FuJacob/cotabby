@@ -537,8 +537,10 @@ final class CotabbyAppEnvironment {
                 await runtimeModel.selectModel(filename)
             }
         case .openAICompatible(let modelName):
-            guard !modelName.isEmpty else { return }
-            suggestionSettings.setOpenAICompatibleModelName(modelName)
+            // An empty name means the profile follows the saved model, which is also what its picker
+            // shows. Connecting to another server leaves profiles that way.
+            if !modelName.isEmpty { suggestionSettings.setOpenAICompatibleModelName(modelName) }
+            guard !suggestionSettings.openAICompatibleModelName.isEmpty else { return }
             suggestionSettings.selectEngine(.openAICompatible)
         }
     }

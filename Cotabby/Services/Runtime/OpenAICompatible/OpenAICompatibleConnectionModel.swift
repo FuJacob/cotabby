@@ -76,6 +76,8 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     private let client: OpenAICompatibleAPIClient
     private var refreshGeneration: UInt64 = 0
+    /// The refresh generation Connect last started, so an automatic refresh can tell it is running.
+    private var connectGeneration: UInt64?
     private(set) var healthGeneration: UInt64 = 0
     private var failureStreak = OpenAICompatibleFailureStreak()
     /// Suspicious empty answers since the last visible text (`recordEmptyGeneration` decides which).
@@ -118,13 +120,20 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// Returns whether this call's own catalog is now the one shown. False when listing failed or
     /// something newer replaced it; the caller must then not go on to choose a model or run the test,
     /// because the connection now belongs to that newer request.
+    ///
+    /// `isConnect` marks the listing the user asked for. Automatic ones (the pane appeared, the engine
+    /// changed) do nothing while it runs: it already lists the same server, since any server change
+    /// invalidates first, and superseding it would make Connect skip choosing a model and the test.
     @discardableResult
     func refresh(
         configuration: OpenAICompatibleEndpointConfiguration,
-        apiKey: String?
+        apiKey: String?,
+        isConnect: Bool = false
     ) async -> Bool {
+        if !isConnect, state == .connecting, connectGeneration == refreshGeneration { return false }
         refreshGeneration &+= 1
         let generation = refreshGeneration
+        if isConnect { connectGeneration = generation }
         phase = .connecting(retained: models)
         do {
             let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
