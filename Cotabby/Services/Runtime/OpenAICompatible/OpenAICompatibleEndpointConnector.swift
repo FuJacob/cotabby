@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// The Connect sequence for the "Server or API" engine, shared by the Settings pane and onboarding.
+/// The Connect sequence for the "Endpoint" engine, shared by the Settings pane and onboarding.
 ///
 /// Why it exists as its own type: Connect is the one action that decides which server receives the
 /// user's text and which key goes with it (the approval rule from #921), and it has to happen in a

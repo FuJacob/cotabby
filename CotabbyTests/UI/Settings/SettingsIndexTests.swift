@@ -97,7 +97,10 @@ final class SettingsIndexTests: XCTestCase {
         let oldNames: [(String, SettingsItem)] = [
             ("Endpoint Server URL", .endpointBaseURL), ("Endpoint API Format", .endpointAPIMode),
             ("Endpoint API Key", .endpointAPIKey), ("Endpoint Status", .endpointStatus),
-            ("Endpoint Model", .endpointModel)
+            ("Endpoint Model", .endpointModel),
+            ("Server or API", .endpointProvider), ("Server Address", .endpointBaseURL),
+            ("Server API Format", .endpointAPIMode), ("Provider API Key", .endpointAPIKey),
+            ("Server Status", .endpointStatus), ("Server Model", .endpointModel)
         ]
         for (name, item) in oldNames {
             XCTAssertTrue(SettingsItem.results(for: name).contains(item), "\"\(name)\" should surface \(item)")

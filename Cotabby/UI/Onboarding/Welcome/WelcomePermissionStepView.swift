@@ -39,7 +39,7 @@ struct WelcomePermissionStepView: View {
 
                 Text(
                     "Apple Intelligence and Open Source run on your Mac. " +
-                        "If you choose an endpoint, enabled text context is sent to that server."
+                        "If you choose an endpoint, enabled text context is sent there."
                 )
                     .font(.system(size: 12, design: .rounded))
             }

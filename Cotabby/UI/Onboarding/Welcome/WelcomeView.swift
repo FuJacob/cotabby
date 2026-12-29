@@ -20,7 +20,7 @@ import SwiftUI
 ///
 /// Picking a template applies a curated settings bundle and starts the recommended model download
 /// in the background, so it can finish while the user fills out the remaining steps. Picking the
-/// Server or API engine instead connects to a provider on the same step (`WelcomeEndpointSetupView`).
+/// Endpoint engine instead connects to a provider on the same step (`WelcomeEndpointSetupView`).
 struct WelcomeView: View {
     @ObservedObject var permissionManager: PermissionManager
     @ObservedObject var runtimeModel: RuntimeBootstrapModel
@@ -559,7 +559,7 @@ extension WelcomeView {
     /// Switches the engine. Re-applies the already-selected tier under the new engine so the
     /// persisted settings and any download stay consistent; switching to Open Source after a tier
     /// is chosen starts that tier's download (the tap is the user's consent), while Apple
-    /// Intelligence needs none. No download is started until a tier has been chosen. Server or API
+    /// Intelligence needs none. No download is started until a tier has been chosen. Endpoint
     /// downloads nothing either, and choosing its card sends nothing: only Connect in
     /// `WelcomeEndpointSetupView` approves a server, so a newly selected endpoint engine can at most
     /// reach a server the user approved before.

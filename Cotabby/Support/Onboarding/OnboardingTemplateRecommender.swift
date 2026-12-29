@@ -23,7 +23,7 @@ enum OnboardingTemplateRecommender {
     ///
     /// The user picks the engine at the top of the onboarding step, independently of the tier, so a
     /// tier only contributes its behavior flags. Only Open Source maps a tier to a local GGUF:
-    /// Apple Intelligence uses the system model and "Server or API" uses whatever the connected
+    /// Apple Intelligence uses the system model and "Endpoint" uses whatever the connected
     /// server serves, so neither downloads anything. Gating on Open Source (rather than "not Apple")
     /// matters: picking a tier for a server must never start a multi-gigabyte download.
     static func resolvePlan(
@@ -120,7 +120,7 @@ enum OnboardingTemplateRecommender {
 
     /// Whether a template should be recommended, disabled, or warned about under the chosen engine.
     ///
-    /// Apple Intelligence and "Server or API" have no per-tier download, so every tier is available
+    /// Apple Intelligence and "Endpoint" have no per-tier download, so every tier is available
     /// there. The hardware disable/warn rules only apply to the Open Source engine, where each tier
     /// is a local model of a specific size.
     static func availability(
@@ -160,7 +160,7 @@ enum OnboardingTemplateRecommender {
     }
 
     /// The single tier to highlight as the safe default under the chosen engine. Apple Intelligence
-    /// and "Server or API" have no local size cost (the model runs in the OS or on the server), so
+    /// and "Endpoint" have no local size cost (the model runs in the OS or on the server), so
     /// Everyday is the obvious balance; on Open Source we keep low-memory Macs on Quick and everyone
     /// else on Everyday. Powerful is never the default — it is an opt-in for users who deliberately
     /// want the big model.

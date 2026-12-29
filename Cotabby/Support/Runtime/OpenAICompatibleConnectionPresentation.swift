@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// The words and status a "Server or API" connection shows, as pure values. Settings and onboarding
+/// The words and status an "Endpoint" connection shows, as pure values. Settings and onboarding
 /// both put a provider, a privacy note, and a status line in front of the user; deriving them here
 /// means the two surfaces cannot describe the same server differently, and every case is tested
 /// without rendering a view. Neither type imports SwiftUI: views map `tone` to a color themselves.
@@ -43,7 +43,7 @@ struct OpenAICompatiblePrivacyNote: Equatable {
         if let serverInUse, let inUse, !isInUse, inUse.hostScope != .loopback {
             let host = inUse.baseURL.host
             stillReceiving = serverInUse.provider == .custom
-                ? host ?? "the current server"
+                ? host ?? "the current endpoint"
                 : Self.destinationName(host: host, provider: serverInUse.provider)
         }
 
@@ -58,11 +58,11 @@ struct OpenAICompatiblePrivacyNote: Equatable {
             let destination = Self.destinationName(host: shown?.baseURL.host, provider: provider)
             note = isInUse && serverInUse?.receivesTextNow == true
                 ? "What you type, and any context you've turned on, is sent to \(destination)."
-                : "When you use this server, what you type, and any context you've turned on, is sent to \(destination)."
+                : "When you use this endpoint, what you type, and any context you've turned on, is sent to \(destination)."
         case .localNetwork:
             note = shown?.privacyWarning ?? ""
         case nil:
-            note = "Enter a server address to see where your text would go."
+            note = "Enter an endpoint address to see where your text would go."
         }
         text = stillReceiving.map { server in
             serverInUse?.receivesTextNow == true
@@ -84,7 +84,7 @@ struct OpenAICompatiblePrivacyNote: Equatable {
     /// Who receives the text. The provider's name only when the address is the provider's own host: a
     /// provider pointed at another server must not be described as if the provider received it.
     private static func destinationName(host: String?, provider: OpenAICompatibleProvider) -> String {
-        guard provider != .custom else { return "this server" }
+        guard provider != .custom else { return "this endpoint" }
         let providerHost = provider.profile.defaultBaseURL.flatMap { URLComponents(string: $0)?.host }
         if let host, host.lowercased() != providerHost?.lowercased() { return host }
         return provider.profile.displayName

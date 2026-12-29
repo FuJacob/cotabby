@@ -4,7 +4,7 @@ import SwiftUI
 /// Single pane that hosts everything engine-and-model related. The dropdown at the top is both
 /// the active-engine selector and the in-pane switcher: picking Apple Intelligence shows the
 /// availability section; picking Open Source shows the local-runtime stack (model picker,
-/// downloads, Hugging Face browser, folder controls, installed models); picking Server or API
+/// downloads, Hugging Face browser, folder controls, installed models); picking Endpoint
 /// shows the provider, connection, and model controls. The Power section applies to every engine. One
 /// pane keeps the settings sidebar flat and gives users a single place to manage everything
 /// model-related.
@@ -69,7 +69,7 @@ struct EngineAndModelPaneView: View {
                         title: "Engine",
                         description: "Apple Intelligence runs on-device using macOS's built-in model " +
                             "(newer Apple Silicon Macs only). Open Source runs a downloaded model file. " +
-                            "Server or API uses Ollama, LM Studio, OpenAI, or another service you choose.",
+                            "Endpoint uses Ollama, LM Studio, OpenAI, or another service you choose.",
                         systemImage: "cpu"
                     )
                 }
