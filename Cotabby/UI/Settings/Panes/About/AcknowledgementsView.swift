@@ -88,6 +88,11 @@ struct AcknowledgementsView: View {
             name: "CotabbyInference",
             summary: "Swift wrapper around llama.cpp that exposes the inference API Cotabby links against.",
             url: "https://github.com/FuJacob/cotabbyinference"
+        ),
+        AcknowledgementEntry(
+            name: "Gabarito",
+            summary: "Typeface for Cotabby's name and page titles, by Naipe Foundry (SIL Open Font License 1.1).",
+            url: "https://github.com/naipefoundry/gabarito"
         )
     ]
 }

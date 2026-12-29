@@ -112,3 +112,13 @@ apostrophe from the OPUS OpenSubtitles v2018 text those lists were made from
 Chinese is intentionally not bundled: SymSpell's generation notes do not identify
 the source word list and license for that file, and Cotabby's current typo gate does
 not yet provide reliable word segmentation for languages without whitespace.
+
+## Gabarito
+
+Cotabby bundles the Gabarito typeface (`Cotabby/Resources/Fonts/Gabarito.ttf`), unmodified, from the
+`ofl/gabarito` folder of `google/fonts`.
+
+- Copyright 2023 The Gabarito Project Authors
+- Project: https://github.com/naipefoundry/gabarito
+- License: SIL Open Font License 1.1, bundled as `Gabarito-OFL-1.1.txt`
+- SHA-256: `8650e2bd7747f7d74619fd7aecbcb0309e6f37b7964024f3fb15ae4833b67ca5`
