@@ -43,6 +43,8 @@ struct StatusSentence: View {
         }
         .font(DesignFont.status)
         .fixedSize(horizontal: false, vertical: true)
+        // The cursor makes its line taller; this keeps the rest of a menu still when it comes and goes.
+        .frame(minHeight: 24)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([lead, completion].compactMap { $0 }.joined(separator: " "))
         .accessibilityAddTraits(.isHeader)
@@ -57,8 +59,9 @@ struct StatusSentence: View {
     private func sentence(cursorOpacity: Double) -> Text {
         var parts = [Text(lead).foregroundStyle(DesignColor.text)]
         if showsCursor {
-            // U+2060 forbids a line break before the cursor; U+200A is a hair space that allows one after.
-            parts.append(Text(verbatim: "\u{2060}\u{2009}"))
+            // The cursor stands after the space, where typing would leave it. That space must not break,
+            // or the cursor could start a line alone.
+            parts.append(Text(verbatim: completion == nil ? "\u{2060}\u{2009}" : "\u{00A0}"))
             parts.append(
                 Text(Image(nsImage: Self.cursorImage))
                     .foregroundStyle(tone.color.opacity(cursorOpacity))

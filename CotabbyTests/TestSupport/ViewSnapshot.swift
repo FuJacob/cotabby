@@ -40,10 +40,13 @@ enum ViewSnapshot {
 
     /// How many different colors a coarse grid of the image contains. A blank or failed render has one.
     static func distinctColorCount(_ bitmap: NSBitmapImageRep) -> Int {
-        var colors = Set<String>()
-        for column in stride(from: 0, to: bitmap.pixelsWide, by: 3) {
-            for row in stride(from: 0, to: bitmap.pixelsHigh, by: 3) {
-                if let color = bitmap.colorAt(x: column, y: row) { colors.insert(color.description) }
+        // Raw bytes: asking the bitmap for each `NSColor` takes most of a second per image.
+        guard let bytes = bitmap.bitmapData else { return 0 }
+        var colors = Set<Int>()
+        for row in stride(from: 0, to: bitmap.pixelsHigh, by: 3) {
+            for column in stride(from: 0, to: bitmap.pixelsWide, by: 3) {
+                let pixel = bytes + row * bitmap.bytesPerRow + column * bitmap.samplesPerPixel
+                colors.insert(Int(pixel[0]) << 16 | Int(pixel[1]) << 8 | Int(pixel[2]))
             }
         }
         return colors.count
