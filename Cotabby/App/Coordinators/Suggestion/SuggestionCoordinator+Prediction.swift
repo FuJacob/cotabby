@@ -641,7 +641,8 @@ extension SuggestionCoordinator {
             settings: TypoGate.Settings(
                 suppressCompletionsOnTypo: settingsSnapshot.suppressCompletionsOnTypo,
                 offerTypoCorrections: settingsSnapshot.offerTypoCorrections,
-                automaticallyFixTypos: settingsSnapshot.automaticallyFixTypos
+                automaticallyFixTypos: settingsSnapshot.automaticallyFixTypos,
+                bundleIdentifier: rawContext.bundleIdentifier
             ),
             isTypo: { spellChecker.isTypo($0) },
             bestCorrection: {
