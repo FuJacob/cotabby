@@ -1,0 +1,41 @@
+Cotabby/Models/Focus/FocusModels.swift
+  s_7e9c23c5ca70ec::t_fb2ed9812464d7 461-466,523,552
+Cotabby/Models/Suggestion/Request/FocusedInputContext.swift
+  s_7e9c23c5ca70ec::t_944d03198c99e5 37-40,83
+Cotabby/Services/Runtime/TypingHistoryPhraseEngine.swift
+  s_7e9c23c5ca70ec::t_2f382d0b9ab07f 44-46
+Cotabby/Support/Focus/Terminal/TerminalCaretLineSnapshot.swift
+  s_7e9c23c5ca70ec::t_7c52a79b38e2c8 1-56
+Cotabby/Support/Suggestion/Request/SuggestionAvailabilityEvaluator.swift
+  s_7e9c23c5ca70ec::t_2dd646eba34ab2 114,122-124
+Cotabby/Support/Suggestion/Request/SuggestionRequestFactory.swift
+  s_7e9c23c5ca70ec::t_a8c66fd4b4b4ab 73-76,78,83,89,104-108,113,169
+Cotabby/Support/Suggestion/Session/SpeculativeAcceptanceContext.swift
+  s_7e9c23c5ca70ec::t_e4ce9b334b103a 87
+CotabbyTests/Services/Runtime/TypingHistoryPhraseEngineTests.swift
+  s_7e9c23c5ca70ec::t_f4801844e62389 75-88
+CotabbyTests/Support/Focus/Terminal/TerminalCaretLineSnapshotTests.swift
+  s_7e9c23c5ca70ec::t_37de07e356a4f2 1-47
+CotabbyTests/Support/Suggestion/Request/SuggestionAvailabilityEvaluatorTests.swift
+  s_7e9c23c5ca70ec::t_3210f4dc35035b 288-291
+CotabbyTests/Support/Suggestion/Request/SuggestionRequestFactoryTests.swift
+  s_7e9c23c5ca70ec::t_11919c439a7893 738-795
+CotabbyTests/TestSupport/CotabbyTestFixtures.swift
+  s_7e9c23c5ca70ec::t_8ba8c1e0013a47 32,62,101,125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5e77f184a7594ee557c943fd26d7c9dd0da3ab27",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
