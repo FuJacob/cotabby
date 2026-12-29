@@ -18,7 +18,8 @@ import Foundation
 /// - Pane label: lets "emoji" surface the whole Emoji pane's items.
 /// - Summary: catches descriptive phrasing ("too big", "on every keystroke").
 /// An item matches only when every token matches somewhere; token scores then sum, with a small
-/// cohesion bonus when all tokens hit the title. Ties keep declaration order so results stay stable.
+/// cohesion bonus when all tokens hit the title, and one when the whole query is the title or a
+/// multi-word keyword. Ties keep declaration order so results stay stable.
 enum SettingsSearchRanker {
     /// One scored item, exposed for tests and for callers that want to inspect relevance.
     struct Match<Item> {
@@ -85,6 +86,11 @@ enum SettingsSearchRanker {
     /// Word"); typing a row's exact name must always win.
     private static let exactTitleBonus: Double = 40
 
+    /// Bonus when a multi-word query IS one of the item's keywords, such as a row's former name.
+    /// Without it those words are scored one by one, and a row that merely contains them in its
+    /// title wins. Below `exactTitleBonus`, so a row's current name still beats another's alias.
+    private static let exactKeywordPhraseBonus: Double = 30
+
     private static func score(
         tokens: [String],
         joinedQuery: String,
@@ -132,10 +138,19 @@ enum SettingsSearchRanker {
         if titleHits == tokens.count {
             total += fullTitleCohesionBonus
         }
-        if title == joinedQuery {
-            total += exactTitleBonus
-        }
-        return total
+        return total + wholeQueryBonus(tokens: tokens, joinedQuery: joinedQuery, title: title, keywords: keywords)
+    }
+
+    /// What the query earns as one phrase, on top of its words' separate scores. A single word is
+    /// already scored against each keyword as a whole, so only longer queries can earn it there.
+    private static func wholeQueryBonus(
+        tokens: [String],
+        joinedQuery: String,
+        title: String,
+        keywords: [String]
+    ) -> Double {
+        if title == joinedQuery { return exactTitleBonus }
+        return tokens.count > 1 && keywords.contains(joinedQuery) ? exactKeywordPhraseBonus : 0
     }
 
     private static func fieldScore(token: String, target: String, weights: FieldWeights) -> Double? {

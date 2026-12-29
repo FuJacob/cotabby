@@ -107,6 +107,14 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    /// The engine used to be called "Server or API". Return opens the first result, so the provider
+    /// picker has to come first, and the engine picker that carried the name has to be listed.
+    func test_oldEngineNameOpensTheProviderPickerAndListsTheEnginePicker() {
+        let results = SettingsItem.results(for: "Server or API")
+        XCTAssertEqual(results.first, .endpointProvider)
+        XCTAssertTrue(results.contains(.engine))
+    }
+
     /// The endpoint rows exist only while their engine is selected; otherwise search must land on
     /// something that is on screen and say why.
     func test_endpointRowsLandOnTheEnginePickerUnderAnotherEngine() throws {

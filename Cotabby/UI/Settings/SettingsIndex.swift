@@ -613,7 +613,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["engine", "apple intelligence", "open source", "llama", "backend",
                     "provider", "runtime", "foundation models", "oss", "local", "endpoint",
                     "ollama", "openai compatible", "lm studio", "vllm",
-                    "on-device", "model engine"]
+                    "on-device", "model engine", "server or api"]
         case .appleLanguageFallbackModel:
             return ["fallback model", "fallback", "model", "gemma", "gguf", "local model", "choose model"]
         case .appleLanguageFallback:
