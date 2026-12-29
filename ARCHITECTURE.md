@@ -259,6 +259,11 @@ event payloads as complete field state.
 remembers the last frontmost app other than Cotabby, from `NSWorkspace` activation notifications, for
 per-app controls in Cotabby's own UI. It never decides where suggestions run.
 
+FocusTracker never reads the lock screen or a macOS password dialog. The lock screen pauses polling
+for the session; the dialog
+([SystemAuthenticationDialogDetector.swift](Cotabby/Support/Focus/Applications/SystemAuthenticationDialogDetector.swift))
+is only blocked while it owns the focus, because the user goes back to work when it closes.
+
 FocusSnapshotResolver finds a usable editable candidate, blocks secure/unsupported surfaces (and
 Mail's compose header rows, [MailHeaderFieldDetector.swift](Cotabby/Support/Accessibility/MailHeaderFieldDetector.swift):
 Tab is the way from To to Subject to body there, not an accept; and single-line sign-in and
