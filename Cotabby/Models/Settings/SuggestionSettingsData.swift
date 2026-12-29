@@ -18,9 +18,16 @@ struct SuggestionGeneralSettings: Equatable {
 /// Backend selection, endpoint configuration, and power-source routing.
 struct SuggestionEngineSettings: Equatable {
     var selectedEngine: SuggestionEngineKind
+    /// The endpoint's provider. Committed together with the base URL by Connect, because it picks
+    /// which provider's API key is sent to that URL.
+    var openAICompatibleProvider: OpenAICompatibleProvider
     var openAICompatibleBaseURL: String
     var openAICompatibleModelName: String
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode
+    /// Validated extra request JSON (#820) per server, keyed by
+    /// `OpenAICompatibleExtraParameters.storageKey`, so a field or secret one server needs is never
+    /// sent to another.
+    var endpointExtraParametersByServer: [String: String]
     var isPowerBasedModelSwitchingEnabled: Bool
     var batteryEngine: SuggestionEngineKind
     var batteryModelFilename: String
@@ -163,11 +170,15 @@ extension SuggestionSettingsData {
 
     var selectedEngine: SuggestionEngineKind { engine.selectedEngine }
 
+    var openAICompatibleProvider: OpenAICompatibleProvider { engine.openAICompatibleProvider }
     var openAICompatibleBaseURL: String { engine.openAICompatibleBaseURL }
 
     var openAICompatibleModelName: String { engine.openAICompatibleModelName }
 
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode { engine.openAICompatibleAPIMode }
+    var endpointExtraParametersByServer: [String: String] {
+        engine.endpointExtraParametersByServer
+    }
 
     var isPowerBasedModelSwitchingEnabled: Bool { engine.isPowerBasedModelSwitchingEnabled }
 

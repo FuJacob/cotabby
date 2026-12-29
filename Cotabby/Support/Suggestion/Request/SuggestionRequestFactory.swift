@@ -196,15 +196,39 @@ enum SuggestionRequestFactory {
         }
 
         guard maxCharacters > 0, maxWords > 0 else { return "" }
-        let characterWindow = String(precedingText.suffix(maxCharacters))
+        // The window's start moves in whole steps, not with every keystroke. The llama runtime
+        // keeps only the KV cache before the first changed byte of the prompt, so a window that
+        // slid by a character (or a word) per keystroke re-decoded the entire prefix each time:
+        // ~2,800 tokens and 1-3 s per word on a 30k-character document. Dropping the oldest text
+        // in steps of an eighth of the window, counted from the start of the field text, keeps
+        // the window's first character fixed for that many typed characters; the window then
+        // holds between seven eighths and all of its budget.
+        let characterOverflow = precedingText.count - maxCharacters
+        let characterWindow = characterOverflow > 0
+            ? precedingText.dropFirst(steppedDropCount(overflow: characterOverflow, limit: maxCharacters))
+            : precedingText[...]
         let words = characterWindow.split(whereSeparator: { $0.isWhitespace })
-        guard words.count > maxWords else { return characterWindow }
+        guard words.count > maxWords else { return String(characterWindow) }
 
         // Substrings retain indices into the original string. Slice at the first retained word
         // instead of joining words: paragraph breaks, list indentation, and the exact whitespace
         // before the caret all carry meaning for continuation and token-boundary healing.
-        let firstKeptWord = words[words.count - maxWords]
+        let droppedWords = steppedDropCount(overflow: words.count - maxWords, limit: maxWords)
+        let firstKeptWord = words[min(droppedWords, words.count - 1)]
         return String(characterWindow[firstKeptWord.startIndex...])
+    }
+
+    /// Fraction of a prefix limit dropped at once when the field outgrows it (see
+    /// `truncatedPromptPrefix`). Larger steps miss the cache less often but leave more of the
+    /// window unused right after a step.
+    static let prefixWindowStepDivisor = 8
+
+    /// `overflow` rounded up to a whole step of `limit / prefixWindowStepDivisor`, so the kept
+    /// window never shrinks below `limit` minus one step. Tiny limits (tests, pathological
+    /// configurations) step one unit at a time.
+    private static func steppedDropCount(overflow: Int, limit: Int) -> Int {
+        let step = max(1, limit / prefixWindowStepDivisor)
+        return ((overflow + step - 1) / step) * step
     }
 
     private static func activeUserName(

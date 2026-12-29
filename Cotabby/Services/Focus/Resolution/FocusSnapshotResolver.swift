@@ -21,6 +21,17 @@ struct FocusSnapshotResolver {
     /// reused across polls of one field instead of re-walking up to ~300 nodes per tick.
     private let staticRunWalkThrottle = FocusSessionWalkThrottle<[StaticTextRun]>()
 
+    /// The search for a field near the focused element. It remembers, while focus stays put, which
+    /// neighbors cannot be fields.
+    private let nearbyFieldSearch = NearbyFieldSearch<AXUIElement>()
+    private static let nearbyFieldHost = NearbyFieldSearch<AXUIElement>.Host(
+        role: { AXHelper.stringValue(for: kAXRoleAttribute as CFString, on: $0) },
+        attributeNames: { Set(AXHelper.attributeNames(on: $0)) },
+        editableFlag: { AXHelper.boolValue(for: AXHelper.editableAttribute as CFString, on: $0) },
+        parent: { AXHelper.parentElement(of: $0) },
+        children: { AXHelper.childElements(of: $0) }
+    )
+
     /// Session-scoped caches for AX reads that are invariant while focus stays in one field.
     /// Secure-field verdicts gate whether Cotabby operates at all, so they are scoped to the
     /// focus-change sequence rather than raw element identity, which CFHash can recycle across
@@ -73,11 +84,18 @@ struct FocusSnapshotResolver {
     /// answers no width query (Chromium contenteditables, Electron composers); see
     /// `CaretAdvanceSampler`. One sampler follows the focused field; a new field starts a new one.
     private let caretAdvanceSamples = CaretAdvanceSampleStore()
+    /// Whether each native field's zero-length caret box is a line too high, as its characters showed.
+    private let zeroLengthVerdicts: ZeroLengthCaretVerdictStore
     /// Seconds since boot, for the credential label refresh. Injected so tests can step time.
     private let uptime: () -> TimeInterval
+    /// Dedupes the per-poll "unsupported" and "lacks capabilities" lines separately. A single
+    /// gate would treat the two families as a changing key and log both on every tick.
+    private let unsupportedLogGate = RepeatedFocusLogGate()
+    private let partialCapabilityLogGate = RepeatedFocusLogGate()
 
     init(uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.uptime = uptime
+        zeroLengthVerdicts = ZeroLengthCaretVerdictStore(uptime: uptime)
     }
 
     /// Drops the cached static-text-run walk so the next capture pays a fresh one. Called through
@@ -127,6 +145,7 @@ struct FocusSnapshotResolver {
                 role: focusedRole,
                 subrole: focusedSubrole
             ),
+            applicationName: applicationName,
             bundleIdentifier: bundleIdentifier,
             deepDescendants: deepDescendants,
             focusChangeSequence: focusChangeSequence
@@ -137,8 +156,8 @@ struct FocusSnapshotResolver {
         case .resolved(let candidate):
             resolvedCandidate = candidate
         case .unresolved(let bestPartial):
-            let reason = FocusCapabilityResolver.unsupportedReason(bestPartial: bestPartial)
-            CotabbyLogger.focus.trace("Focus unsupported in \(applicationName): \(reason)")
+            let reason = Self.unsupportedReason(role: focusedRole, bestPartial: bestPartial)
+            logUnsupportedFocusIfNeeded(applicationName: applicationName, reason: reason)
             return FocusSnapshot(
                 applicationName: applicationName,
                 bundleIdentifier: bundleIdentifier,
@@ -234,6 +253,7 @@ struct FocusSnapshotResolver {
             primaryObservedCharWidth: resolvedCandidate.observedCharWidth,
             primaryObservedContentEdges: resolvedCandidate.observedContentEdges,
             primarySourceDetail: resolvedCandidate.caretSourceDetail,
+            primaryRoundingCorrection: resolvedCandidate.caretRoundingCorrection,
             deepResult: deepResult
         ) else {
             return FocusSnapshot(
@@ -571,7 +591,7 @@ struct FocusSnapshotResolver {
         return caretAdvanceSamples.sample(
             forKey: "\(processIdentifier):\(candidate.elementIdentifier)",
             observation: CaretAdvanceSampler.Observation(
-                caretX: caret.rect.minX,
+                caretX: caret.hostCaretX,
                 lineY: caret.rect.maxY,
                 documentCaret: candidate.documentCaretLocation ?? offset,
                 precedingText: nsText.substring(to: offset),
@@ -597,86 +617,162 @@ struct FocusSnapshotResolver {
     /// Resolves candidate elements lazily and stops as soon as the first fully capable editable
     /// target is found ("first full capability wins").
     ///
-    /// Snapshotting a candidate reads its text, selection and caret over synchronous AX IPC, and in
-    /// large web editors most nearby nodes are wrappers and static text, so no candidate is
-    /// snapshotted after the real input target has been found.
+    /// Snapshotting a candidate reads its text, selection and caret over synchronous AX IPC, and most
+    /// nearby nodes are wrappers, rows and static text. `NearbyFieldSearch` rules those out with a
+    /// question or two and hands over only the elements that may be fields.
     ///
     /// Candidate enumeration is staged the same way: the bounded descendant BFS used for Chromium
-    /// wrappers costs hundreds of additional AX round trips per pass, and a shallow candidate
-    /// (focused node, ancestors, their children) wins in the common case — including Chromium
-    /// hosts that focus the editable directly — so the BFS runs only when no shallow candidate
-    /// resolves with full capabilities. Staging cannot change the winner: every shallow candidate
-    /// is evaluated before any descendant one.
+    /// wrappers costs hundreds of additional AX round trips per pass, and a nearby candidate
+    /// (focused node, ancestors, their children) wins in the common case, including Chromium
+    /// hosts that focus the editable directly, so the BFS runs only when the nearby search has no
+    /// field with full capabilities.
     private func resolveCandidate(
         around focusedReading: FocusedElementReading,
+        applicationName: String,
         bundleIdentifier: String,
         deepDescendants: Bool,
         focusChangeSequence: UInt64
     ) -> FocusCandidateResolution {
         var bestPartial: FocusCapabilityCandidateEvaluation?
+        var snapshotted = Set<String>()
 
-        func winner(in elements: [AXUIElement]) -> FocusCandidateResolution? {
-            for element in elements {
-                let candidate = candidateSnapshot(
-                    for: element,
-                    bundleIdentifier: bundleIdentifier,
-                    focusChangeSequence: focusChangeSequence,
-                    focusedReading: focusedReading
+        func recordShortfall(
+            of element: AXUIElement,
+            capabilities: FocusCapabilityCandidate,
+            evaluation: FocusCapabilityCandidateEvaluation
+        ) {
+            // The focused element itself falling short is the one verdict worth a line: it is
+            // why a neighbour (an ancestor's child, Mail's header row) ends up the target.
+            if CFEqual(element, focusedReading.element) {
+                logFocusedElementLacksCapabilitiesIfNeeded(
+                    applicationName: applicationName,
+                    role: focusedReading.role,
+                    capabilities: capabilities,
+                    evaluation: evaluation
                 )
-                let evaluation = FocusCapabilityResolver.evaluate(candidate.resolverCandidate)
-
-                if evaluation.hasFullCapabilities {
-                    return .resolved(candidate)
-                }
-
-                // The focused element itself falling short is the one verdict worth a line: it is
-                // why a neighbour (an ancestor's child, Mail's header row) ends up the target.
-                if CFEqual(element, focusedReading.element) {
-                    CotabbyLogger.focus.debug(
-                        "Focused element lacks capabilities",
-                        metadata: [
-                            "stage": .string("focused-element-partial"),
-                            "role": .string(candidate.role),
-                            "missing": .string(evaluation.missingCapabilities.map { "\($0)" }.joined(separator: ",")),
-                            "has_text": .stringConvertible(candidate.textValue != nil),
-                            "has_selection": .stringConvertible(candidate.selection != nil),
-                            "has_caret": .stringConvertible(candidate.caretRect != nil)
-                        ]
-                    )
-                }
-
-                if bestPartial == nil || evaluation.score > bestPartial!.score {
-                    bestPartial = evaluation
-                }
             }
 
+            if bestPartial == nil || evaluation.score > bestPartial!.score {
+                bestPartial = evaluation
+            }
+        }
+
+        func capableCandidate(_ element: AXUIElement) -> AXFocusCandidate? {
+            snapshotted.insert(AXHelper.elementIdentity(for: element))
+            let candidate = candidateSnapshot(
+                for: element,
+                bundleIdentifier: bundleIdentifier,
+                focusChangeSequence: focusChangeSequence,
+                focusedReading: focusedReading
+            )
+            let evaluation = FocusCapabilityResolver.evaluate(candidate.resolverCandidate)
+            if evaluation.hasFullCapabilities {
+                return candidate
+            }
+            recordShortfall(of: element, capabilities: candidate.resolverCandidate, evaluation: evaluation)
             return nil
         }
 
-        var seen = Set<String>()
-        let shallow = shallowCandidateElements(around: focusedReading.element, seen: &seen)
-        if let resolved = winner(in: shallow.ordered) {
-            return resolved
+        let nearby = nearbyFieldSearch.firstField(
+            around: focusedReading.element,
+            focusedRole: focusedReading.role,
+            host: Self.nearbyFieldHost,
+            snapshot: { capableCandidate($0) }
+        )
+        // Every element ruled out unsnapshotted scores the same lowest evaluation, so recording the
+        // focused one stands for them all: the reason shown is the one full snapshots would give.
+        if nearby.isFocusedElementRuledOut {
+            recordShortfall(
+                of: focusedReading.element,
+                capabilities: .notAField,
+                evaluation: FocusCapabilityResolver.evaluate(.notAField)
+            )
+        }
+        if let field = nearby.field {
+            return .resolved(field)
         }
 
         if deepDescendants {
+            // Skips only what was snapshotted, not what was ruled out: a remembered answer can be out
+            // of date in a web page, whose nodes turn editable in place, and this walk asks afresh.
             var deepCandidates: [AXUIElement] = []
-            appendEditableDescendants(of: [focusedReading.element] + shallow.ancestors) { element in
-                guard seen.insert(AXHelper.elementIdentity(for: element)).inserted else {
+            appendEditableDescendants(of: [focusedReading.element] + nearby.ancestors) { element in
+                guard snapshotted.insert(AXHelper.elementIdentity(for: element)).inserted else {
                     return
                 }
                 deepCandidates.append(element)
             }
-            if let resolved = winner(in: deepCandidates) {
-                return resolved
+            for element in deepCandidates {
+                if let field = capableCandidate(element) {
+                    return .resolved(field)
+                }
             }
         }
 
         return .unresolved(bestPartial: bestPartial)
     }
 
+    /// Prefers a plain "not a text input" reason when the focused role is chrome or the best
+    /// nearby candidate is missing every capability. "Missing text value." was the previous
+    /// first-gap message, and it made Slack's channel list and Vivaldi's buttons look like
+    /// broken text fields.
+    private static func unsupportedReason(
+        role: String,
+        bestPartial: FocusCapabilityCandidateEvaluation?
+    ) -> String {
+        if FocusTargetRolePolicy.isNonTextRole(role) {
+            return FocusTargetRolePolicy.nonTextInputReason(role: role)
+        }
+        if !AXHelper.isKnownEditableRole(role),
+           let missing = bestPartial?.missingCapabilities,
+           missing.count == FocusCapabilityRequirement.allCases.count {
+            return FocusTargetRolePolicy.nonTextInputReason(role: role)
+        }
+        return FocusCapabilityResolver.unsupportedReason(bestPartial: bestPartial)
+    }
+
+    private func logUnsupportedFocusIfNeeded(applicationName: String, reason: String) {
+        let decision = unsupportedLogGate.allow("unsupported:\(applicationName):\(reason)")
+        guard decision.shouldLog else {
+            return
+        }
+        if decision.suppressedCount > 0 {
+            CotabbyLogger.focus.trace(
+                "Focus unsupported in \(applicationName): \(reason) (repeated \(decision.suppressedCount)x)"
+            )
+        } else {
+            CotabbyLogger.focus.trace("Focus unsupported in \(applicationName): \(reason)")
+        }
+    }
+
+    private func logFocusedElementLacksCapabilitiesIfNeeded(
+        applicationName: String,
+        role: String,
+        capabilities: FocusCapabilityCandidate,
+        evaluation: FocusCapabilityCandidateEvaluation
+    ) {
+        let missing = evaluation.missingCapabilities.map { "\($0)" }.joined(separator: ",")
+        let key = "partial:\(applicationName):\(role):\(missing)"
+        let decision = partialCapabilityLogGate.allow(key)
+        guard decision.shouldLog else {
+            return
+        }
+        CotabbyLogger.focus.debug(
+            "Focused element lacks capabilities",
+            metadata: [
+                "stage": .string("focused-element-partial"),
+                "role": .string(role),
+                "missing": .string(missing),
+                "has_text": .stringConvertible(capabilities.hasTextValue),
+                "has_selection": .stringConvertible(capabilities.hasSelectionRange),
+                "has_caret": .stringConvertible(capabilities.hasCaretBounds)
+            ]
+        )
+    }
+
     /// Returns a caret-adjacent text window and rewrites `selection` into that window's coordinate
-    /// space. `NSRange` is UTF-16 based, so all slicing goes through `NSString`.
+    /// space. `NSRange` is UTF-16 based, so all slicing goes through `NSString`. The window's front
+    /// moves in steps (`FocusedInputSnapshot.capturedTextStart`) so typing does not change it.
     private func boundedContextWindow(text: String, selection: NSRange) -> (text: String, selection: NSRange) {
         let nsText = text as NSString
         guard nsText.length > 0 else {
@@ -684,7 +780,7 @@ struct FocusSnapshotResolver {
         }
 
         let (safeLocation, safeEnd) = Self.clampedSelectionBounds(selection, length: nsText.length)
-        let beforeStart = max(0, safeLocation - FocusedInputSnapshot.textWindowUTF16)
+        let beforeStart = FocusedInputSnapshot.capturedTextStart(caretOffset: safeLocation)
         let afterEnd = min(nsText.length, safeEnd + FocusedInputSnapshot.textWindowUTF16)
         let rawWindow = NSRange(location: beforeStart, length: afterEnd - beforeStart)
         let composedWindow = nsText.rangeOfComposedCharacterSequences(for: rawWindow)
@@ -711,59 +807,6 @@ struct FocusSnapshotResolver {
             ? Int.max
             : selection.location + selection.length
         return (location, min(max(requestedEnd, location), length))
-    }
-
-    /// Enumerates the cheap nearby candidates: the focused node, up to two ancestors, and their
-    /// children. The Chromium descendant BFS is intentionally not part of this list — see
-    /// `resolveCandidate` for the staging rationale (Chromium reports focus on a wrapper above the
-    /// editable, AXWebArea → AXGroup → … → AXTextField, so the BFS exists as the fallback for the
-    /// cases where this shallow neighborhood misses the real target).
-    private func shallowCandidateElements(
-        around focusedElement: AXUIElement, seen: inout Set<String>
-    ) -> (ordered: [AXUIElement], ancestors: [AXUIElement]) {
-        var ordered: [AXUIElement] = []
-
-        func append(_ element: AXUIElement?) {
-            guard let element else {
-                return
-            }
-
-            let identity = AXHelper.elementIdentity(for: element)
-            guard seen.insert(identity).inserted else {
-                return
-            }
-
-            ordered.append(element)
-        }
-
-        append(focusedElement)
-
-        var ancestors: [AXUIElement] = []
-        var currentElement = focusedElement
-        for _ in 0..<2 {
-            guard let parent = AXHelper.parentElement(of: currentElement) else {
-                break
-            }
-
-            ancestors.append(parent)
-            append(parent)
-            currentElement = parent
-        }
-
-        // The heuristic search order is:
-        // 1. focused node
-        // 2. a couple of ancestors
-        // 3. children of those nodes
-        //
-        // This is a pragmatic compromise for apps that focus a wrapper element instead of the real
-        // editable text node. We do not try to walk the entire AX tree.
-        for node in [focusedElement] + ancestors {
-            for child in AXHelper.childElements(of: node) {
-                append(child)
-            }
-        }
-
-        return (ordered, ancestors)
     }
 
     /// Bounded BFS for editable-looking descendants, used only for Chromium/Electron. Traverses up
@@ -1102,7 +1145,20 @@ struct FocusSnapshotResolver {
                 focusChangeSequence: focusChangeSequence,
                 supportsLineQueries: markerSelection == nil
                     && supportedParameterizedAttributes.contains(kAXLineForIndexParameterizedAttribute as String)
-                    && supportedParameterizedAttributes.contains(kAXRangeForLineParameterizedAttribute as String)
+                    && supportedParameterizedAttributes.contains(kAXRangeForLineParameterizedAttribute as String),
+                // Native fields only, and not the first time a focus session meets one: `FocusTracker`
+                // resolves a newly focused field twice in a row (see `hasMet`).
+                zeroLengthVerdicts: !WebContentFieldDetector.showsWebEngine(
+                    bundleIdentifier: bundleIdentifier,
+                    attributes: supportedAttributes,
+                    parameterizedAttributes: supportedParameterizedAttributes
+                ) && zeroLengthVerdicts.hasMet(
+                    elementKey: AXHelper.elementIdentity(for: element), focusChangeSequence: focusChangeSequence
+                ) ? zeroLengthVerdicts : nil,
+                // Judged from the attribute list already read for this element and the display cache:
+                // no extra round trip.
+                undoesChromiumRounding: WebContentFieldDetector.isChromiumElement(supportedAttributes)
+                    && AXHelper.everyDisplay(hasScale: ChromiumCaretRounding.displayScale)
             )
         }
         let caretRect = caretResult?.rect
@@ -1180,6 +1236,7 @@ struct FocusSnapshotResolver {
             observedContentEdges: observedContentEdges,
             caretSourceDetail: caretResult?.sourceDetail,
             caretAllowsDeepSearch: caretResult?.allowsDeepSearch ?? true,
+            caretRoundingCorrection: caretResult?.roundingCorrection ?? 0,
             inputFrameRect: inputFrameRect,
             elementFrameRect: elementFrameRect,
             markedTextRange: markedTextRange,
@@ -1325,15 +1382,15 @@ struct FocusSnapshotResolver {
     /// document coordinates, and their difference is the window's document origin.
     ///
     /// The hard case is a paragraph that starts before the window. Its real start is unknowable here,
-    /// and the window's own origin is not a usable stand-in: `nativeTextWindow` keeps
-    /// `FocusedInputSnapshot.textWindowUTF16` units before the caret, so the origin advances with every
-    /// character typed, and a key built from it would miss the cache on every keystroke — putting
-    /// three blocking AX calls back on the typing path. Instead the origin is bucketed by that same
-    /// window size, so the key changes at most once per window's worth of typing. Buckets cannot merge
-    /// two different such paragraphs: a caret whose paragraph start is out of view sits more than one
-    /// window past that start, which is itself past any earlier paragraph, so two such carets'
-    /// origins always differ by more than a bucket. The `p` and `u` prefixes keep the two key kinds
-    /// from ever colliding.
+    /// and the window's own origin is not a usable stand-in: `nativeTextWindow` keeps about
+    /// `FocusedInputSnapshot.textWindowUTF16` units before the caret, so the origin advances as the
+    /// user types (in steps, see `FocusedInputSnapshot.capturedTextStart`), and a key built from it
+    /// would miss the cache whenever it moved — putting three blocking AX calls back on the typing
+    /// path. Instead the origin is bucketed by the window size, so the key changes at most once per
+    /// window's worth of typing. Buckets cannot merge two different such paragraphs: a caret whose
+    /// paragraph start is out of view sits more than one window past that start, which is itself
+    /// past any earlier paragraph, so two such carets' origins always differ by more than a bucket.
+    /// The `p` and `u` prefixes keep the two key kinds from ever colliding.
     ///
     /// A caret at its paragraph's very start shares the paragraph's key. Right after Return that
     /// caret's line is still empty, so the lookup finds nothing to measure; that outcome is retried
@@ -1414,9 +1471,9 @@ struct FocusSnapshotResolver {
     /// Reads the smallest native text window the host can provide around the current selection.
     ///
     /// `AXStringForRange` is the important fast path for large Chrome and WebKit fields: instead of
-    /// pulling the whole `AXValue`, we ask for at most `FocusedInputSnapshot.textWindowUTF16` units before
-    /// and after the caret. Apps that do not expose the parameterized string API still fall back to
-    /// `AXValue`, preserving compatibility.
+    /// pulling the whole `AXValue`, we ask for the text from `FocusedInputSnapshot.capturedTextStart`
+    /// to the caret and at most `FocusedInputSnapshot.textWindowUTF16` units after it. Apps that do not
+    /// expose the parameterized string API still fall back to `AXValue`, preserving compatibility.
     private func nativeTextWindow(
         on element: AXUIElement,
         selection: NSRange,
@@ -1478,8 +1535,8 @@ struct FocusSnapshotResolver {
 
         let (safeLocation, safeEnd) = clampedSelectionBounds(selection, length: documentLength)
 
-        let beforeLength = min(safeLocation, contextWindow)
-        let beforeStart = safeLocation - beforeLength
+        let beforeStart = FocusedInputSnapshot.capturedTextStart(caretOffset: safeLocation, window: contextWindow)
+        let beforeLength = safeLocation - beforeStart
         let afterStart = safeEnd
         let afterLength = min(max(documentLength - afterStart, 0), contextWindow)
 
@@ -1704,6 +1761,8 @@ private struct AXFocusCandidate {
     let observedContentEdges: ObservedContentEdges?
     let caretSourceDetail: CaretSourceDetail?
     let caretAllowsDeepSearch: Bool
+    /// See `CaretGeometryResult.roundingCorrection`.
+    let caretRoundingCorrection: CGFloat
     let inputFrameRect: CGRect?
     /// The element's own `AXFrame` before any widening (see `FocusedInputSnapshot.elementFrameRect`).
     let elementFrameRect: CGRect?

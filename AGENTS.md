@@ -120,8 +120,17 @@ Focus and geometry live in:
 
 - `FocusTracker`: observes focus/value/selection changes and publishes snapshots.
 - `FocusSnapshotResolver`: reduces raw AX elements into Cotabby-supported focus snapshots.
+- `NearbyFieldSearch`: finds the field when a host reports focus on a wrapper around it. Every call it
+  makes blocks the frontmost app, so it rules an element out with a question or two before the
+  resolver's full snapshot, and remembers which elements it ruled out. Skipping elements by role alone, or
+  capping the children for good, loses fields.
 - `AXTextGeometryResolver`: resolves caret and input geometry.
 - `AXHelper`: low-level Accessibility/Core Foundation helper calls.
+- `ChromiumAccessibilityEnabler`: wakes the dormant web tree of Chromium browsers and Electron apps,
+  both the ones `BrowserAppDetector` names and any other that `ElectronBundleDetector` recognizes from
+  its bundle. Detection grants the wake-up and nothing else: hit testing, the deep walk and Tab
+  behavior stay with the named list. Do not widen `AXEnhancedUserInterface`, and keep writes to
+  detected apps bounded per activation, never per poll (`ChromiumPrimingPolicy`).
 - `FocusModels`: pure focus values, identities, capabilities, stale-result signatures, and the
   lightweight `FocusPollingEvent` used by the developer overlay.
 

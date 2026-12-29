@@ -60,7 +60,11 @@ struct SettingsContainerView: View {
                 // the app-wide name instead of the literal "Home".
                 .navigationTitle(navigation.selection == .home ? "Cotabby Settings" : navigation.selection.label)
         }
-        .environment(\.settingsHighlightedItem, navigation.highlightedItem)
+        // The row that is actually on screen: some belong to an engine that is not selected.
+        .environment(
+            \.settingsHighlightedItem,
+            navigation.highlightedItem?.visibleItem(selectedEngine: suggestionSettings.selectedEngine)
+        )
         // Window-level Cmd-F: jump to the search surface from any pane. The button renders
         // nothing; it exists to host the keyboard shortcut inside this window's responder chain.
         .background(
@@ -99,7 +103,7 @@ struct SettingsContainerView: View {
                 foundationModelAvailable: foundationModelAvailabilityService.isAvailable,
                 llamaRuntimeFailedReason: runtimeModel.state.failureDetail,
                 endpointConfigurationError: suggestionSettings.openAICompatibleConfigurationError,
-                endpointConnectionFailedReason: openAICompatibleConnectionModel.state.failureDetail
+                endpointConnectionFailedReason: openAICompatibleConnectionModel.attentionDetail
             )
         )
     }
@@ -137,7 +141,9 @@ struct SettingsContainerView: View {
                 foundationModelAvailabilityService: foundationModelAvailabilityService,
                 runtimeModel: runtimeModel,
                 modelDownloadManager: modelDownloadManager,
-                huggingFaceSearchService: huggingFaceSearchService
+                huggingFaceSearchService: huggingFaceSearchService,
+                searchedItem: navigation.highlightedItem,
+                onRevealItem: navigation.reveal
             )
         case .writing:
             WritingPaneView(suggestionSettings: suggestionSettings)

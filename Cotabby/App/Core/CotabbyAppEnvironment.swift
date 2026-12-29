@@ -18,6 +18,8 @@ final class CotabbyAppEnvironment {
     let runtimeModel: RuntimeBootstrapModel
     let modelDownloadManager: ModelDownloadManager
     let focusModel: FocusTrackingModel
+    /// Remembers the app in front before Cotabby, for per-app controls in Cotabby's own UI.
+    let externalApplicationMonitor: ExternalApplicationMonitor
     let inputMonitor: InputMonitor
     /// Temporarily pauses Calendar AX traversal only while its date/time editor is active.
     private let calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
@@ -132,7 +134,10 @@ final class CotabbyAppEnvironment {
             ) {
                 return false
             }
-            if TerminalAppDetector.isTerminal(bundleIdentifier: snapshot.bundleIdentifier) { return false }
+            if TerminalAppDetector.isTerminal(bundleIdentifier: snapshot.bundleIdentifier)
+                || SystemAuthenticationDialogDetector.isAuthenticationDialog(bundleIdentifier: snapshot.bundleIdentifier) {
+                return false
+            }
             if let bundleID = snapshot.bundleIdentifier,
                suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleID) {
                 return false
@@ -160,7 +165,8 @@ final class CotabbyAppEnvironment {
             runtimeModel: runtimeModel,
             modelDownloadManager: modelDownloadManager,
             suggestionSettings: suggestionSettings,
-            foundationModelAvailabilityService: foundationModelAvailabilityService
+            foundationModelAvailabilityService: foundationModelAvailabilityService,
+            openAICompatibleConnectionModel: openAICompatibleConnectionModel
         )
         let huggingFaceSearchService = HuggingFaceSearchService()
         let performanceMetricsStore = PerformanceMetricsStore()
@@ -231,7 +237,8 @@ final class CotabbyAppEnvironment {
                 },
                 apiKeyProvider: { [weak suggestionSettings] in
                     try suggestionSettings?.openAICompatibleAPIKey()
-                }
+                },
+                healthReporter: openAICompatibleConnectionModel
             ),
             endpointModelNameProvider: { [weak suggestionSettings] in
                 suggestionSettings?.openAICompatibleModelName.nonEmpty
@@ -365,6 +372,7 @@ final class CotabbyAppEnvironment {
         self.runtimeModel = runtimeModel
         self.modelDownloadManager = modelDownloadManager
         self.focusModel = focusModel
+        externalApplicationMonitor = ExternalApplicationMonitor(ownBundleIdentifier: Bundle.main.bundleIdentifier)
         self.inputMonitor = inputMonitor
         self.calendarAccessibilityCaptureGuard = calendarAccessibilityCaptureGuard
         self.appUpdateManager = appUpdateManager
@@ -527,8 +535,10 @@ final class CotabbyAppEnvironment {
                 await runtimeModel.selectModel(filename)
             }
         case .openAICompatible(let modelName):
-            guard !modelName.isEmpty else { return }
-            suggestionSettings.setOpenAICompatibleModelName(modelName)
+            // An empty name means the profile follows the saved model, which is also what its picker
+            // shows. Connecting to another server leaves profiles that way.
+            if !modelName.isEmpty { suggestionSettings.setOpenAICompatibleModelName(modelName) }
+            guard !suggestionSettings.openAICompatibleModelName.isEmpty else { return }
             suggestionSettings.selectEngine(.openAICompatible)
         }
     }
@@ -546,6 +556,11 @@ final class CotabbyAppEnvironment {
                 guard engine == .openAICompatible, let self else { return }
                 Task { [weak self] in
                     guard let self else { return }
+                    // A refresh already running is for the current server (any server change
+                    // invalidates first), usually a Connect from Settings or onboarding. Starting
+                    // another would supersede it, and the Connect would then skip choosing a model
+                    // and the test, leaving "Connected" with nothing to suggest with.
+                    guard self.openAICompatibleConnectionModel.state != .connecting else { return }
                     do {
                         let configuration = try self.suggestionSettings.openAICompatibleApprovedConfiguration
                         let apiKey = try self.suggestionSettings.openAICompatibleAPIKey()
@@ -573,10 +588,25 @@ final class CotabbyAppEnvironment {
 
         Publishers.MergeMany(configurationChanges)
             .sink { [weak self] _ in
-                guard let self, self.suggestionSettings.selectedEngine == .openAICompatible else { return }
-                self.openAICompatibleConnectionModel.invalidate()
+                // Also while another engine is selected (Reset to Defaults switches it first):
+                // otherwise the old server's status would come back with the endpoint.
+                self?.openAICompatibleConnectionModel.invalidate()
             }
             .store(in: &cancellables)
+
+        // A different model or route is a different request: what health said about the old one no
+        // longer holds, and a pause after repeated refusals must lift so the new choice gets a try.
+        Publishers.Merge(
+            suggestionSettings.$openAICompatibleModelName.dropFirst().removeDuplicates().map { _ in () },
+            Publishers.Merge(
+                suggestionSettings.$openAICompatibleAPIMode.dropFirst().removeDuplicates().map { _ in () },
+                suggestionSettings.connectedExtraParametersChanges
+            )
+        )
+        .sink { [weak self] _ in
+            self?.openAICompatibleConnectionModel.resetHealth()
+        }
+        .store(in: &cancellables)
     }
 }
 

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Cotabby
 
@@ -32,6 +33,20 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(searchableCategories.contains(category), "\(category) has no SettingsItem entries")
         }
         XCTAssertFalse(searchableCategories.contains(.home), "Home hosts search and should not index rows")
+    }
+
+    func test_aPermissionNameTooLongForTheSidebarWrapsInsteadOfBeingCutOff() {
+        // "Accessibility" fits everywhere, so the row is squeezed until it does not. That exercises the
+        // same layout as the longer names of macOS 27 on any Mac.
+        runOnMainActor {
+            func height(atWidth width: CGFloat) -> CGFloat {
+                NSHostingView(
+                    rootView: SettingsSearchResultRow(item: .accessibility, style: .compact).frame(width: width)
+                ).fittingSize.height
+            }
+
+            XCTAssertGreaterThan(height(atWidth: 150), height(atWidth: 600))
+        }
     }
 
     func test_typingAnItemsExactTitleRanksThatItemFirst() {
@@ -76,6 +91,34 @@ final class SettingsIndexTests: XCTestCase {
                 "query \"\(expectation.query)\" should surface \(expectation.item)"
             )
         }
+    }
+
+    func test_searchStillFindsEndpointSettingsByTheirOldNames() {
+        let oldNames: [(String, SettingsItem)] = [
+            ("Endpoint Server URL", .endpointBaseURL), ("Endpoint API Format", .endpointAPIMode),
+            ("Endpoint API Key", .endpointAPIKey), ("Endpoint Status", .endpointStatus),
+            ("Endpoint Model", .endpointModel)
+        ]
+        for (name, item) in oldNames {
+            XCTAssertTrue(SettingsItem.results(for: name).contains(item), "\"\(name)\" should surface \(item)")
+        }
+    }
+
+    /// The endpoint rows exist only while their engine is selected; otherwise search must land on
+    /// something that is on screen and say why.
+    func test_endpointRowsLandOnTheEnginePickerUnderAnotherEngine() throws {
+        let endpointItems = SettingsItem.allCases.filter { $0.rawValue.hasPrefix("endpoint") }
+        XCTAssertEqual(endpointItems.count, 7)
+        for item in endpointItems {
+            for engine in [SuggestionEngineKind.appleIntelligence, .llamaOpenSource] {
+                XCTAssertEqual(item.visibleItem(selectedEngine: engine), .engine)
+                let explanation = try XCTUnwrap(item.hiddenExplanation(selectedEngine: engine))
+                XCTAssertTrue(explanation.contains(item.title), explanation)
+            }
+            XCTAssertEqual(item.visibleItem(selectedEngine: .openAICompatible), item)
+            XCTAssertNil(item.hiddenExplanation(selectedEngine: .openAICompatible))
+        }
+        XCTAssertEqual(SettingsItem.ghostTextSize.visibleItem(selectedEngine: .llamaOpenSource), .ghostTextSize)
     }
 
     func test_blankQueryReturnsNothing() {

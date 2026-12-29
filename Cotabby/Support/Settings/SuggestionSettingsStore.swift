@@ -129,9 +129,11 @@ struct SuggestionSettingsStore {
     private static let ghostFontSizeFloorDefaultsKey = "cotabbyGhostFontSizeFloor"
     private static let ghostFontSizeCeilingDefaultsKey = "cotabbyGhostFontSizeCeiling"
     private static let selectedEngineDefaultsKey = "cotabbySelectedEngine"
+    private static let openAICompatibleProviderDefaultsKey = "cotabbyOpenAICompatibleProvider"
     private static let openAICompatibleBaseURLDefaultsKey = "cotabbyOpenAICompatibleBaseURL"
     private static let openAICompatibleModelNameDefaultsKey = "cotabbyOpenAICompatibleModelName"
     private static let openAICompatibleAPIModeDefaultsKey = "cotabbyOpenAICompatibleAPIMode"
+    private static let endpointExtraParametersDefaultsKey = "cotabbyOpenAICompatibleExtraParameters"
     private static let selectedWordCountPresetDefaultsKey = "cotabbySelectedWordCountPreset"
     private static let usingCustomWordCountRangeDefaultsKey = "cotabbyUsingCustomWordCountRange"
     private static let customWordCountLowWordsDefaultsKey = "cotabbyCustomWordCountLowWords"
@@ -231,9 +233,11 @@ struct SuggestionSettingsStore {
         ghostFontSizeFloorDefaultsKey,
         ghostFontSizeCeilingDefaultsKey,
         selectedEngineDefaultsKey,
+        openAICompatibleProviderDefaultsKey,
         openAICompatibleBaseURLDefaultsKey,
         openAICompatibleModelNameDefaultsKey,
         openAICompatibleAPIModeDefaultsKey,
+        endpointExtraParametersDefaultsKey,
         selectedWordCountPresetDefaultsKey,
         usingCustomWordCountRangeDefaultsKey,
         customWordCountLowWordsDefaultsKey,
@@ -345,11 +349,21 @@ struct SuggestionSettingsStore {
         let resolvedOpenAICompatibleBaseURL = userDefaults
             .string(forKey: Self.openAICompatibleBaseURLDefaultsKey)
             ?? OpenAICompatibleEndpointConfiguration.defaultBaseURLString
+        // Setups saved before providers existed have no provider key: derive it from the saved
+        // address (the default Ollama URL when none was saved) instead of writing anything here.
+        let resolvedOpenAICompatibleProvider = userDefaults
+            .string(forKey: Self.openAICompatibleProviderDefaultsKey)
+            .flatMap(OpenAICompatibleProvider.init(rawValue:))
+            ?? OpenAICompatibleProvider.detect(baseURLString: resolvedOpenAICompatibleBaseURL)
         let resolvedOpenAICompatibleModelName = userDefaults
             .string(forKey: Self.openAICompatibleModelNameDefaultsKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolvedOpenAICompatibleAPIMode =
             rawValue(forKey: Self.openAICompatibleAPIModeDefaultsKey, default: OpenAICompatibleAPIMode.chatCompletions)
+        // Revalidated on load: text edited outside Settings that no longer validates is never sent.
+        let resolvedOpenAICompatibleExtraParameters = OpenAICompatibleExtraParameters.restoredEntries(
+            from: userDefaults.dictionary(forKey: Self.endpointExtraParametersDefaultsKey) as? [String: String] ?? [:]
+        )
         let resolvedWordCountPreset: SuggestionWordCountPreset = {
             let storedRaw = userDefaults.string(forKey: Self.selectedWordCountPresetDefaultsKey)
             // Migrate the retired "3-7" raw value to its replacement "4-7" so users who picked
@@ -550,9 +564,11 @@ struct SuggestionSettingsStore {
             ),
             engine: SuggestionEngineSettings(
                 selectedEngine: resolvedEngine,
+                openAICompatibleProvider: resolvedOpenAICompatibleProvider,
                 openAICompatibleBaseURL: resolvedOpenAICompatibleBaseURL,
                 openAICompatibleModelName: resolvedOpenAICompatibleModelName,
                 openAICompatibleAPIMode: resolvedOpenAICompatibleAPIMode,
+                endpointExtraParametersByServer: resolvedOpenAICompatibleExtraParameters,
                 isPowerBasedModelSwitchingEnabled: resolvedPowerBasedModelSwitchingEnabled,
                 batteryEngine: resolvedBatteryEngine,
                 batteryModelFilename: resolvedBatteryModelFilename,
@@ -658,9 +674,11 @@ struct SuggestionSettingsStore {
         saveGhostFontSizeFloor(data.ghostFontSizeFloor)
         saveGhostFontSizeCeiling(data.ghostFontSizeCeiling)
         saveSelectedEngine(data.selectedEngine)
+        saveOpenAICompatibleProvider(data.openAICompatibleProvider)
         saveOpenAICompatibleBaseURL(data.openAICompatibleBaseURL)
         saveOpenAICompatibleModelName(data.openAICompatibleModelName)
         saveOpenAICompatibleAPIMode(data.openAICompatibleAPIMode)
+        saveOpenAICompatibleExtraParameters(data.endpointExtraParametersByServer)
         saveSelectedWordCountPreset(data.selectedWordCountPreset)
         saveUsingCustomWordCountRange(data.isUsingCustomWordCountRange)
         saveCustomWordCountRange(low: data.customWordCountLowWords, high: data.customWordCountHighWords)
@@ -866,12 +884,20 @@ struct SuggestionSettingsStore {
         userDefaults.set(engine.rawValue, forKey: Self.selectedEngineDefaultsKey)
     }
 
+    func saveOpenAICompatibleProvider(_ provider: OpenAICompatibleProvider) {
+        userDefaults.set(provider.rawValue, forKey: Self.openAICompatibleProviderDefaultsKey)
+    }
+
     func saveOpenAICompatibleBaseURL(_ baseURL: String) {
         userDefaults.set(baseURL, forKey: Self.openAICompatibleBaseURLDefaultsKey)
     }
 
     func saveOpenAICompatibleModelName(_ modelName: String) {
         userDefaults.set(modelName, forKey: Self.openAICompatibleModelNameDefaultsKey)
+    }
+
+    func saveOpenAICompatibleExtraParameters(_ parametersByServer: [String: String]) {
+        userDefaults.set(parametersByServer, forKey: Self.endpointExtraParametersDefaultsKey)
     }
 
     func saveOpenAICompatibleAPIMode(_ mode: OpenAICompatibleAPIMode) {

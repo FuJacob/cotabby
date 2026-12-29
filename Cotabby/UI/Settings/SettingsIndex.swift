@@ -79,8 +79,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case huggingFaceBrowser
     case modelsFolder
     case lmStudio
+    case endpointProvider
     case endpointBaseURL
     case endpointAPIMode
+    case endpointExtraParameters
     case endpointAPIKey
     case endpointStatus
     case endpointModel
@@ -174,11 +176,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "Hugging Face Model Browser"
         case .modelsFolder: return "Models Folder"
         case .lmStudio: return "LM Studio Models"
-        case .endpointBaseURL: return "Endpoint Server URL"
-        case .endpointAPIMode: return "Endpoint API Format"
-        case .endpointAPIKey: return "Endpoint API Key"
-        case .endpointStatus: return "Endpoint Status"
-        case .endpointModel: return "Endpoint Model"
+        case .endpointProvider: return "Server or API Provider"
+        case .endpointBaseURL: return "Server Address"
+        case .endpointAPIMode: return "Server API Format"
+        case .endpointExtraParameters: return "Extra Request Parameters"
+        case .endpointAPIKey: return "Provider API Key"
+        case .endpointStatus: return "Server Status"
+        case .endpointModel: return "Server Model"
         case .acceptanceMode: return "Acceptance Mode"
         case .acceptWord: return "Accept Word"
         case .acceptEntireSuggestion: return "Accept Entire Suggestion"
@@ -186,7 +190,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "Toggle Cotabby"
         case .disabledApps: return "Disabled Apps"
         case .suggestInIntegratedTerminals: return "Suggest in Integrated Terminals"
-        case .accessibility: return "Accessibility"
+        case .accessibility: return CotabbyPermissionKind.accessibility.title
         case .screenRecording: return "Screen Recording"
         case .performanceTracking: return "Enable Performance Tracking"
         case .suggestionQualityStats: return "Suggestion Quality"
@@ -199,6 +203,15 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .acknowledgements: return "Acknowledgements"
         case .uninstall: return "Uninstall"
         }
+    }
+
+    /// How many lines a search result may use for the title.
+    ///
+    /// The Accessibility row is named after the list macOS keeps the grant in, and the user has to find
+    /// that exact name in System Settings. From macOS 27 it is too long for the narrow sidebar, so it
+    /// wraps instead of being cut off.
+    var titleLineLimit: Int {
+        self == .accessibility ? 2 : 1
     }
 
     var systemImage: String {
@@ -264,8 +277,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "magnifyingglass"
         case .modelsFolder: return "folder"
         case .lmStudio: return "square.stack.3d.up"
+        case .endpointProvider: return "square.grid.2x2"
         case .endpointBaseURL: return "network"
         case .endpointAPIMode: return "arrow.left.arrow.right"
+        case .endpointExtraParameters: return "curlybraces"
         case .endpointAPIKey: return "key"
         case .endpointStatus: return "info.circle"
         case .endpointModel: return "shippingbox"
@@ -315,7 +330,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .appleLanguageFallbackModel, .modelStatus, .selectedModel, .lowPowerModeAutoDisable,
              .powerBasedModelSwitching, .batteryModel, .pluggedInModel,
              .downloadModels, .huggingFaceBrowser, .modelsFolder, .lmStudio,
-             .endpointBaseURL, .endpointAPIMode, .endpointAPIKey, .endpointStatus, .endpointModel:
+             .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointExtraParameters, .endpointAPIKey,
+             .endpointStatus, .endpointModel:
             return .engineAndModel
         case .acceptanceMode, .acceptWord, .acceptEntireSuggestion, .tabLeavesSingleLineFields, .toggleTabby:
             return .shortcuts
@@ -329,6 +345,31 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .acknowledgements, .uninstall:
             return .about
         }
+    }
+
+    /// The engine whose controls include this row, for rows the Engine & Model pane renders only then.
+    private var requiredEngine: SuggestionEngineKind? {
+        switch self {
+        case .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointExtraParameters, .endpointAPIKey,
+             .endpointStatus, .endpointModel:
+            return .openAICompatible
+        default:
+            return nil
+        }
+    }
+
+    /// The row search should scroll to and highlight. A row that belongs to another engine is not on
+    /// screen, so search lands on the engine picker instead. It never switches the engine itself:
+    /// looking for a setting is not a decision about where typed text goes.
+    func visibleItem(selectedEngine: SuggestionEngineKind) -> SettingsItem {
+        guard let requiredEngine, requiredEngine != selectedEngine else { return self }
+        return .engine
+    }
+
+    /// Why search landed on the engine picker, or nil when the row itself is on screen.
+    func hiddenExplanation(selectedEngine: SuggestionEngineKind) -> String? {
+        guard let requiredEngine, requiredEngine != selectedEngine else { return nil }
+        return "\(title) belongs to the \(requiredEngine.displayLabel) engine. Choose that engine above to see it."
     }
 
     /// One-line caption shown under the title in search results, and searched for descriptive
@@ -383,7 +424,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .extendedContext: return "A glossary or notes sent with every suggestion."
         case .typingHistory: return "Learn from what you type, and import Cotypist history."
         case .contextLivePreview: return "A real field that exercises the full pipeline."
-        case .engine: return "Apple Intelligence, bundled Open Source, or a local endpoint."
+        case .engine: return "Apple Intelligence, bundled Open Source, or a server or API you choose."
         case .appleIntelligenceAvailability: return "Whether this Mac can run Apple Intelligence."
         case .appleLanguageFallback: return "Use the local model for languages Apple Intelligence doesn't support."
         case .keepFallbackModelLoaded: return "Preload the fallback model so its first suggestion is fast."
@@ -398,10 +439,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "Search Hugging Face for GGUF models."
         case .modelsFolder: return "Where downloaded model files live on this Mac."
         case .lmStudio: return "Also load models from your LM Studio library."
+        case .endpointProvider: return "Ollama, LM Studio, llama.cpp, OpenAI, OpenRouter, DeepSeek, Groq, or a custom server."
         case .endpointBaseURL: return "The OpenAI-compatible server address; /v1 is added when omitted."
         case .endpointAPIMode: return "Choose Chat Completions or Text Completions for this model."
+        case .endpointExtraParameters: return "JSON added to every request, for example to turn off a model's thinking."
         case .endpointAPIKey: return "Optional bearer token stored securely in Keychain."
-        case .endpointStatus: return "Whether Cotabby can reach the server and list its models."
+        case .endpointStatus: return "Whether suggestions from the server work, tested when you connect."
         case .endpointModel: return "The model identifier sent to the configured endpoint."
         case .acceptanceMode: return "Whether the accept key takes a word or a phrase."
         case .acceptWord: return "The key that inserts the next word."
@@ -612,15 +655,21 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .lmStudio:
             return ["lm studio", "lmstudio", "import", "library", "external", "source",
                     "third party"]
+        case .endpointProvider:
+            return ["endpoint", "provider", "ollama", "lm studio", "llama.cpp", "openai", "openrouter", "deepseek",
+                    "groq", "cloud", "api", "server", "custom", "remote", "hosted"]
         case .endpointBaseURL:
-            return ["endpoint", "url", "server", "host", "ollama", "localhost", "openai", "v1"]
+            return ["endpoint", "url", "server", "host", "ollama", "localhost", "openai", "v1", "address"]
+        case .endpointExtraParameters:
+            return ["json", "thinking", "reasoning", "extra", "parameters", "fields", "body", "options",
+                    "endpoint", "server", "deepseek"]
         case .endpointAPIMode:
-            return ["completion", "chat completion", "text completion", "api", "format",
+            return ["endpoint", "completion", "chat completion", "text completion", "api", "format",
                     "mode", "request", "openai"]
         case .endpointAPIKey:
-            return ["api key", "token", "bearer", "credential", "keychain", "authentication"]
+            return ["endpoint", "api key", "token", "bearer", "credential", "keychain", "authentication"]
         case .endpointStatus:
-            return ["connect", "connection", "server", "status", "refresh", "health", "models"]
+            return ["endpoint", "connect", "connection", "server", "status", "refresh", "health", "models"]
         case .endpointModel:
             return ["model", "identifier", "ollama", "lm studio", "vllm", "endpoint"]
         case .acceptanceMode:
@@ -647,7 +696,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "cursor", "shell", "xterm", "command line", "cli", "console",
                     "ghost text in terminal"]
         case .accessibility:
-            return ["accessibility", "ax", "permission", "access", "system settings",
+            return ["accessibility", "system & app protection override",
+                    "device control and data access", "ax", "permission", "access", "system settings",
                     "privacy", "grant", "allow", "input", "monitoring", "keystrokes", "keyboard"]
         case .screenRecording:
             return ["screen", "recording", "screenshot", "permission", "ocr", "vision",

@@ -429,10 +429,36 @@ enum AXHelper {
     /// This bypasses the need to translate `NSRange` manually and forces the browser to resolve
     /// the physical layout of its own internal selection object.
     static func textMarkerCaretRect(on element: AXUIElement) -> CGRect? {
-        guard let markerRange = copyOpaqueAttribute(selectedTextMarkerRangeAttribute, on: element) else {
+        textMarkerCaret(on: element)?.box
+    }
+
+    /// The host's selection marker range and its box, in Accessibility coordinates. The range is kept
+    /// so follow-up marker queries about the same caret need not ask for it again; like every marker
+    /// it is opaque, and must not outlive the poll that read it.
+    struct TextMarkerCaret {
+        let range: CFTypeRef
+        let box: CGRect
+    }
+
+    static func textMarkerCaret(on element: AXUIElement) -> TextMarkerCaret? {
+        guard let range = copyOpaqueAttribute(selectedTextMarkerRangeAttribute, on: element),
+              let box = cgRect(from: copyOpaqueParameterized(boundsForMarkerRangeAttribute, parameter: range, on: element))
+        else {
             return nil
         }
-        return cgRect(from: copyOpaqueParameterized(boundsForMarkerRangeAttribute, parameter: markerRange, on: element))
+        return TextMarkerCaret(range: range, box: box)
+    }
+
+    /// The box of the character before a caret's marker range, in Accessibility coordinates: two round
+    /// trips. The range's own start marker is read locally (`textMarkerEndpoints`).
+    static func characterBox(beforeCaret range: CFTypeRef, on element: AXUIElement) -> CGRect? {
+        guard let caret = textMarkerEndpoints(from: range)?.start,
+              let previous = copyOpaqueParameterized(previousMarkerAttribute, parameter: caret, on: element),
+              let character = orderedMarkerRange(from: previous, to: caret, on: element)
+        else {
+            return nil
+        }
+        return markerRangeRect(character, on: element, requiresWidth: true)
     }
 
     // MARK: - Text Markers (Chromium / WebKit contenteditable selection)
@@ -780,6 +806,19 @@ enum AXHelper {
         return copyOpaqueParameterized(markerRangeForMarkersAttribute, parameter: markers, on: element)
     }
 
+    /// The range between two markers already known to be in document order. HIServices builds it in
+    /// this process, which saves the host query above: Chromium's answer to that one only puts the two
+    /// markers in order. The host is still asked when it vends some other kind of marker object.
+    static func orderedMarkerRange(from start: CFTypeRef, to end: CFTypeRef, on element: AXUIElement) -> CFTypeRef? {
+        guard CFGetTypeID(start) == AXTextMarkerGetTypeID(), CFGetTypeID(end) == AXTextMarkerGetTypeID() else {
+            return markerRange(from: start, to: end, on: element)
+        }
+        // Both type IDs were just checked, so the casts cannot reinterpret another object.
+        return AXTextMarkerRangeCreate(
+            kCFAllocatorDefault, unsafeBitCast(start, to: AXTextMarker.self), unsafeBitCast(end, to: AXTextMarker.self)
+        )
+    }
+
     /// Reads the plain text spanned by an opaque marker range.
     private static func stringForMarkerRange(_ range: CFTypeRef, on element: AXUIElement) -> String? {
         copyOpaqueParameterized(stringForMarkerRangeAttribute, parameter: range, on: element) as? String
@@ -1106,7 +1145,7 @@ enum AXHelper {
 
     // MARK: - Editability Heuristics
 
-    private static let editableAttribute = "AXEditable"
+    static let editableAttribute = "AXEditable"
 
     /// The element's explicit `AXEditable` flag, or nil when it does not vend one. `attributes` is
     /// the attribute list the caller already fetched: asking a host for an attribute it does not
@@ -1280,6 +1319,11 @@ enum AXHelper {
         queue: .main
     ) { _ in
         cachedDisplayGeometries = nil
+    }
+
+    /// Whether every attached display has `scale` pixels per point. Read from the display cache.
+    static func everyDisplay(hasScale scale: CGFloat) -> Bool {
+        DisplayCoordinateConverter.every(displayGeometries(), hasScale: scale)
     }
 
     private static func displayGeometries() -> [DisplayGeometry] {

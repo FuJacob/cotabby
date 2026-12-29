@@ -123,7 +123,8 @@ individually published UI-facing source of app behavior. Its
 [SuggestionSettingsData.swift](Cotabby/Models/Settings/SuggestionSettingsData.swift) projection groups
 the same values by product domain without replacing the existing API. The immutable snapshot used by
 the pipeline is derived from those domains. [SuggestionSettingsStore.swift](Cotabby/Support/Settings/SuggestionSettingsStore.swift)
-keeps the established flat UserDefaults keys stable; endpoint credentials live in Keychain.
+keeps the established flat UserDefaults keys stable; endpoint credentials live in Keychain, one API
+key per `OpenAICompatibleProvider`, bound to its server (both change only on Connect).
 
 ## Suggestion State Machine
 
@@ -254,6 +255,15 @@ across AppKit, browsers, Electron, and custom editors. Activity resets the caden
 state backs it off. Input and acceptance paths may request an explicit fresh capture, but do not trust
 event payloads as complete field state.
 
+[ExternalApplicationMonitor.swift](Cotabby/Services/Focus/ExternalApplicationMonitor.swift) separately
+remembers the last frontmost app other than Cotabby, from `NSWorkspace` activation notifications, for
+per-app controls in Cotabby's own UI. It never decides where suggestions run.
+
+FocusTracker never reads the lock screen or a macOS password dialog. The lock screen pauses polling
+for the session; the dialog
+([SystemAuthenticationDialogDetector.swift](Cotabby/Support/Focus/Applications/SystemAuthenticationDialogDetector.swift))
+is only blocked while it owns the focus, because the user goes back to work when it closes.
+
 FocusSnapshotResolver finds a usable editable candidate, blocks secure/unsupported surfaces (and
 Mail's compose header rows, [MailHeaderFieldDetector.swift](Cotabby/Support/Accessibility/MailHeaderFieldDetector.swift):
 Tab is the way from To to Subject to body there, not an accept; and single-line sign-in and
@@ -268,10 +278,33 @@ secrets such as API keys and recovery phrases
 Chromium/Electron require accessibility priming, cursor hit-test recovery, and out-of-process iframe
 handling. All fallbacks are revalidated and yield to a valid system-focused element.
 
+Priming reaches further than the rest. The hit test, the deeper element walk and the Tab exceptions
+apply only to the browsers and Electron editors named in
+[BrowserAppDetector.swift](Cotabby/Support/Focus/Applications/BrowserAppDetector.swift). Priming also
+covers any app whose own bundle shows it is built on Electron
+([ElectronBundleDetector.swift](Cotabby/Support/Focus/Applications/ElectronBundleDetector.swift)),
+because a tree that was never woken means no suggestions at all, and a name list always trailed the
+apps people use. An app found that way gets `AXManualAccessibility` only, never
+`AXEnhancedUserInterface`, which makes window managers misplace windows. Known password managers and
+wallets, terminals, and apps where Cotabby is off are left asleep, since a woken tree is readable by
+every assistive client; one missing from that list is woken like any other app. A successful write does not prove the tree woke, and a VS Code family editor only
+learns of it from a second one, so an Electron app gets one more write three seconds after each
+activation ([ChromiumPrimingPolicy.swift](Cotabby/Support/Focus/ChromiumPrimingPolicy.swift)); no
+detected app is written to on every poll. That second write is also what can make such an editor ask
+whether to turn on its screen reader mode, and answering No makes it ignore wake-ups.
+`defaults write <bundle> cotabbyElectronDetectionDisabled -bool YES` falls back to the named list.
+
 AXTextGeometryResolver tries direct range bounds, browser text-marker bounds, a nearby measured
 character, child static-text runs, and field-frame estimation. Geometry is labeled exact, derived,
 estimated, or layoutEstimated; presentation uses that quality rather than pretending every rectangle
 is equally trustworthy.
+
+Chromium rounds every text box outwards, so a caret read from one edge is up to a point off. When
+every display is 2x, the resolver asks for the second edge, only of elements that advertise
+`ChromeAXNodeId`, and
+[ChromiumCaretRounding.swift](Cotabby/Support/Presentation/Geometry/ChromiumCaretRounding.swift)
+takes the x between the two. It changes nothing but x, by under a point, and declines at wraps, beside
+text of another size or direction, and whenever a box is missing.
 
 AX is synchronous cross-process IPC on MainActor. Deep walks are gated, cached, bounded, and
 throttled. Calendar has a narrow capture guard because enumerating its transient editor can dismiss
@@ -319,7 +352,17 @@ text. Posting events is not treated as proof of success; the later AX snapshot i
   http://127.0.0.1:11434/v1; LAN and public HTTPS endpoints are supported, while insecure public HTTP
   is rejected. `OpenAICompatibleAPIClient` uses its own ephemeral session (no cookies, cache, or stored
   credentials), follows redirects only on the same server, and bounds every stream's line size, total
-  bytes, text, and duration (`OpenAICompatibleTransportPolicy`).
+  bytes, text, and duration (`OpenAICompatibleTransportPolicy`). Servers disagree about optional
+  fields, so each request is written in an `OpenAICompatibleRequestDialect`: `max_tokens` by default,
+  `max_completion_tokens` on OpenAI and Azure chat, and when a server refuses a field by name
+  (`OpenAICompatibleServerError`) the client retries with it renamed or dropped and remembers what worked.
+  `OpenAICompatibleConnectionModel` holds the model catalog and separately the endpoint's health: Connect
+  sends a fixed test prompt, every real generation reports its outcome, and after three identical
+  refusals (`OpenAICompatibleFailureStreak`) automatic requests pause until the server, key, or model changes.
+  Outcomes carry the health generation they were sent under, so a request from before such a change is
+  ignored. An empty answer never counts as working. An empty test counts as failing, and so do five
+  empty answers with no text between them that the server says ran out of tokens (or, if it gives no
+  reason, from a model that has not written any text yet).
 
 LlamaRuntimeCore is a nonisolated lock/condition-protected native boundary, not a Swift actor. Its
 autocomplete lock serializes cache/decode state, and its lifecycle condition prevents shutdown from
@@ -418,6 +461,12 @@ the host's pixels (Screen Recording) and are asynchronous:
 - Accessibility: required for focus, text, capability, geometry, and insertion validation, and for
   the global keyboard event taps (observation and acceptance interception). An Accessibility-trusted
   process may create both listen-only and active taps, so Cotabby does not request Input Monitoring.
+  macOS 27.3 moved this grant to System & App Protection Override, where the user can limit it to
+  chosen apps. `AXIsProcessTrusted()` is still true then, but the taps receive no keys, so
+  [AccessibilityTrustReader.swift](Cotabby/Services/Permission/AccessibilityTrustReader.swift) also asks
+  about all apps and a partial grant counts as missing.
+  [AccessibilitySettingsPane.swift](Cotabby/Models/Permissions/AccessibilitySettingsPane.swift) names the
+  pane per macOS release; user-facing text should read the name from there.
 - Screen Recording: optional, used only for screenshot-derived context.
 
 Context sources are independently enabled and bounded: recent AX prefix/trailing text, surface
@@ -453,7 +502,8 @@ produces an explicit unavailable state without disabling text-only autocomplete.
 artifacts exist only under the explicit debug launch mode.
 
 Local engines refresh context three seconds after the previous capture finishes, while generation
-continues using the last ready excerpt. Every refresh rechecks focus, permissions and eligibility;
+continues using the last ready excerpt. VisualContextRefreshPacing stops the refresh once the field has
+gone a minute without an edit, resumes it on the next one, and spaces failing captures out. Every refresh rechecks focus, permissions and eligibility;
 unchanged pixels reuse OCR and unchanged excerpts do not trigger generation. The focused field's own
 pixels and OCR lines do not count, so typing alone keeps the excerpt and the llama prompt head
 unchanged, and VisualContextExcerptStability keeps the excerpt in use when a refresh differs only by
@@ -476,12 +526,31 @@ Endpoint credentials are stored in Keychain. A remote endpoint receives its boun
 request; its privacy scope must remain visible in settings and documentation.
 
 The server URL and engine choice are UserDefaults keys, which any same-user process can rewrite, so
-they do not decide on their own where text goes. Pressing Connect records the server's origin
-(scheme, host, port) in the same Keychain service as the API key. Generation, Ollama warmup, and
-model discovery read `SuggestionSettingsModel.openAICompatibleApprovedConfiguration`, which refuses
-any other origin before the API key is even read; Settings then asks the user to confirm the server.
-Typing in the Server URL field only edits a draft. On the first launch with this rule, an existing
-endpoint user adopts the origin already configured, once (`OpenAICompatibleOriginApprovalPolicy`).
+they do not decide on their own where text goes. Neither does the provider, which picks the API key.
+Pressing Connect records the server's origin (scheme, host, port) and its provider in the same
+Keychain service as the API keys. Generation, Ollama warmup, and model discovery read
+`SuggestionSettingsModel.openAICompatibleApprovedConfiguration`, which refuses any other origin or
+provider before an API key is even read; Settings then asks the user to confirm the server.
+Each provider has one saved API key, stored as one value with the origin it was saved for
+(`OpenAICompatibleSavedAPIKey`); for any other origin it counts as absent, so two Custom servers never
+share a key. Typing in the Server URL field only edits a draft, and the key field follows it: it shows
+and sends only the key saved or typed for that server (`OpenAICompatibleAPIKeyDrafts`).
+A model or request format picked for a server that is not in use yet waits for Connect too
+(`OpenAICompatibleModelDrafts`), so browsing providers never changes what the server in use is asked for.
+
+Upgrades (`OpenAICompatibleOriginApprovalPolicy`):
+
+- No approval record: an existing endpoint user adopts the server already configured, once, with the
+  provider its address belongs to.
+- A record holding only an origin (written before providers existed): the provider is derived from
+  that recorded origin, never from UserDefaults, and the record is rewritten (a failed rewrite is
+  retried next launch). If the provider in the defaults disagrees, nothing is sent until the user
+  presses Connect.
+- The single API key saved before keys were per provider moves to the server it was saved for: the
+  approved one, or the configured one when no approval record exists yet. That owner is recorded in
+  the Keychain first and kept until the old item is gone, so a retry after a failure cannot file the
+  key under a server connected to in between. An owner that cannot be read is never guessed, and one
+  that cannot be told leaves the key unused.
 
 Typing history (Settings → Context → Typing History) is the one store of the user's writing that
 outlives its field. Both of its switches are off by default. When recording is on,

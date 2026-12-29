@@ -4,8 +4,8 @@ import SwiftUI
 /// Single pane that hosts everything engine-and-model related. The dropdown at the top is both
 /// the active-engine selector and the in-pane switcher: picking Apple Intelligence shows the
 /// availability section; picking Open Source shows the local-runtime stack (model picker,
-/// downloads, Hugging Face browser, folder controls, installed models); picking Local Endpoint
-/// shows the server connection and model controls. The Power section applies to every engine. One
+/// downloads, Hugging Face browser, folder controls, installed models); picking Server or API
+/// shows the provider, connection, and model controls. The Power section applies to every engine. One
 /// pane keeps the settings sidebar flat and gives users a single place to manage everything
 /// model-related.
 struct EngineAndModelPaneView: View {
@@ -16,12 +16,29 @@ struct EngineAndModelPaneView: View {
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var huggingFaceSearchService: HuggingFaceSearchService
 
+    /// The setting search was asked for, which may belong to an engine that is not selected. The
+    /// highlighted item below is the row that is on screen instead.
+    let searchedItem: SettingsItem?
+    /// Scrolls to and highlights a row, as search does.
+    let onRevealItem: (SettingsItem) -> Void
+
+    @Environment(\.settingsHighlightedItem) private var highlightedItem
+    /// Outlives the brief search highlight, so the explanation can be read.
+    @State private var hiddenSearchItem: SettingsItem?
     @State var pendingDeletionModel: RuntimeModelOption?
     /// The Server URL as typed, nil while it matches the saved address. Typing never changes where
     /// Cotabby sends text; only Connect commits this draft (see `connectEndpoint()`).
     @State var endpointBaseURLDraft: String?
-    @State var endpointAPIKeyDraft = ""
-    @State var endpointCredentialError: String?
+    @State var endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
+    /// The provider being looked at, nil while it is the saved one. Like the address and key drafts,
+    /// it changes nothing until Connect commits all three together.
+    @State var endpointProviderDraft: OpenAICompatibleProvider?
+    @State var endpointShowsAdvanced = false
+    /// The extra-parameters text as typed, nil while it matches the saved value for the provider.
+    @State var endpointExtraParametersDraft: String?
+    @State var endpointExtraParametersError: String?
+    /// The model and format picked for a server that is not in use yet, until Connect commits them.
+    @State var endpointModelDrafts = OpenAICompatibleModelDrafts()
     /// The LM Studio models directory if it exists, probed once in `onAppear` so the filesystem
     /// `fileExists` check never runs on the SwiftUI render path. Nil disables the LM Studio toggle.
     @State var lmStudioModelsURL: URL?
@@ -52,12 +69,18 @@ struct EngineAndModelPaneView: View {
                         title: "Engine",
                         description: "Apple Intelligence runs on-device using macOS's built-in model " +
                             "(newer Apple Silicon Macs only). Open Source runs a downloaded model file. " +
-                            "Local Endpoint connects to an OpenAI-compatible server you manage.",
+                            "Server or API uses Ollama, LM Studio, OpenAI, or another service you choose.",
                         systemImage: "cpu"
                     )
                 }
                 .pickerStyle(.menu)
                 .settingsItem(.engine)
+
+                if let explanation = hiddenSearchItem?.hiddenExplanation(
+                    selectedEngine: suggestionSettings.selectedEngine
+                ) {
+                    SettingsCalloutView(callout: SettingsPaneCallout(tone: .info, message: explanation))
+                }
             }
 
             powerSection
@@ -89,13 +112,37 @@ struct EngineAndModelPaneView: View {
                 lmStudioSourceEnabled = false
             }
 
+            endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
             loadEndpointAPIKey()
             if suggestionSettings.selectedEngine == .openAICompatible,
                openAICompatibleConnectionModel.state == .idle {
                 refreshApprovedEndpointModels()
             }
         }
+        .onChange(of: highlightedItem, initial: true) { _, item in
+            openAdvancedIfNeeded(for: item)
+        }
+        .onChange(of: searchedItem, initial: true) { _, item in
+            // Nil only means the highlight faded; the explanation stays until the next search.
+            guard let item else { return }
+            let isHidden = item.hiddenExplanation(selectedEngine: suggestionSettings.selectedEngine) != nil
+            hiddenSearchItem = isHidden ? item : nil
+        }
+        // Extra parameters, a model, and a format belong to the server the pane shows, provider and
+        // origin. It can change without a tap here: onboarding's Connect commits another one while this
+        // window is open. A draft for the previous server must not be saved, and sent, as the new one's.
+        .onChange(of: endpointFieldOwner) {
+            endpointExtraParametersDraft = nil
+            endpointExtraParametersError = nil
+            endpointModelDrafts = OpenAICompatibleModelDrafts()
+        }
         .onChange(of: suggestionSettings.selectedEngine) { _, engine in
+            // The user followed the explanation: show the row they were looking for. Asking for it again
+            // opens Advanced and scrolls the same way search does, even after the highlight has faded.
+            if let item = hiddenSearchItem, item.hiddenExplanation(selectedEngine: engine) == nil {
+                hiddenSearchItem = nil
+                onRevealItem(item)
+            }
             if engine == .openAICompatible, openAICompatibleConnectionModel.state == .idle {
                 refreshApprovedEndpointModels()
             }

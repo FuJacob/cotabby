@@ -43,6 +43,17 @@ enum WebContentFieldDetector {
         !domReflectionAttributes.isDisjoint(with: attributeNames)
     }
 
+    /// Chromium's internal node number, which its Mac accessibility code lists on every node it vends
+    /// ("always add the node ID", `ax_platform_node_cocoa.mm`) and no other toolkit has. The name is
+    /// in the framework binary of Chrome and of the Electron apps checked.
+    private static let chromiumNodeIdentifierAttribute = "ChromeAXNodeId"
+
+    /// Whether the element's advertised attribute names mark it as vended by Chromium, so rules about
+    /// Chromium's own answers apply in any browser or Electron app without naming it.
+    static func isChromiumElement(_ attributeNames: Set<String>) -> Bool {
+        attributeNames.contains(chromiumNodeIdentifierAttribute)
+    }
+
     /// Attributes WebKit puts on an editable document's web area and on nothing read-only: the
     /// selection as a marker range, and the IME composition range that only an editing context has.
     private static let editableWebAreaAttributes: Set<String> = [
@@ -81,5 +92,22 @@ enum WebContentFieldDetector {
         }
         return BrowserAppDetector.isBrowser(bundleIdentifier: bundleIdentifier)
             || BrowserAppDetector.isElectronEditor(bundleIdentifier: bundleIdentifier)
+    }
+
+    /// Whether anything known about a field points to a web engine: its app, its DOM attributes, or
+    /// the text-marker queries WebKit and Chromium offer and AppKit's text views do not.
+    ///
+    /// Wider than `isWebContentField` on purpose. That one decides whose geometry to trust; this one
+    /// keeps a repair made for AppKit's fault (`ZeroLengthCaretVerdictStore`) and its extra queries
+    /// away from every field a web engine may answer for. All three signals are already in hand when
+    /// a candidate is resolved, so asking costs no round trip.
+    static func showsWebEngine(
+        bundleIdentifier: String?,
+        attributes: Set<String>,
+        parameterizedAttributes: Set<String>
+    ) -> Bool {
+        isWebContentField(
+            bundleIdentifier: bundleIdentifier, vendsDOMAttributes: vendsDOMAttributes(attributes)
+        ) || AXHelper.readsTextMarkers(parameterizedAttributes: parameterizedAttributes)
     }
 }

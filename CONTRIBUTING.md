@@ -149,9 +149,10 @@ From Xcode:
 2. Choose your Mac as the run destination.
 3. Build and run. The dev build is named "Cotabby Dev" and has its own menu bar icon.
 4. Complete onboarding.
-5. Grant **Accessibility** to "Cotabby Dev" when prompted, and optionally
-   **Screen Recording** for visual context. These map to the features in
-   [README.md](README.md#permissions).
+5. Grant **Accessibility** to "Cotabby Dev" when prompted. macOS 27.3 and later does not prompt for
+   it: add the app with **+** under System & App Protection Override and choose **Override System
+   Protections**. Optionally, also allow **Screen Recording** in its own list for visual context.
+   These map to the features in [README.md](README.md#permissions).
 6. Pick Apple Intelligence if available, or use the Open Source engine with a downloaded GGUF
    model.
 
@@ -270,6 +271,26 @@ exhaustive; inspect reported mismatches before treating a score change as a regr
 instrumentation stores no prompts or typed text. Eval reports contain their synthetic fixtures and
 generated suggestions; the existing `-cotabby-debug` LLM I/O log still records prompts/completions
 as documented in [AGENTS.md](AGENTS.md). No new background writing-history collection is enabled.
+
+### Latency
+
+Two tools answer "how long does a suggestion take, and why":
+
+- `LlamaLatencyBenchTests` (opt-in, same build and `COTABBY_EVAL_MODEL_PATH` setup as above) types
+  production-sized scenarios one character at a time through the real request factory and llama
+  runtime: a chat reply with a thread on screen, an email body, a 30k-character document with and
+  without screen context, and a mid-document edit. Per keystroke it records time to first text,
+  time to the full suggestion, and how many prompt tokens were decoded versus reused from the KV
+  cache, so a slow keystroke is attributed to the prompt change that caused it. The report goes to
+  `build/eval/latency-bench-<model>.json`. `testReportDecodeThroughput`
+  (`COTABBY_DECODE_MICROBENCH=1`) adds cold-prefill and per-token decode rates.
+- `python3 scripts/latency_report.py` summarizes a real `-cotabby-debug` session from
+  `~/Library/Logs/Cotabby/cotabby.jsonl`: input to first presentation by input kind, engine wall
+  time, and how often a generation had to decode its whole prompt.
+
+Any change that can move bytes near the start of the prompt (context sections, budgets, window
+truncation) should show its miss count in the bench before and after: on hybrid models (Qwen3.5,
+LFM2) any change ahead of the near-caret checkpoint re-decodes the entire prompt.
 
 The Python-driven phrase benchmark, shipping-catalog screen, and candidate-model qualification
 harnesses are documented in [EVALS.md](EVALS.md).
