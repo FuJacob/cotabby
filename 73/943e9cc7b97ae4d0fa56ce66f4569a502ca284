@@ -1,0 +1,119 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_2238706eb6a400 48,88,227,266,352,434,507,575,604,696,760,784,805,957,1039,1067,1139,1196,1230,1236,1311,1345,1349,1383,1406,1468,1482,1493,1501,1548,1555,1653,1730,1849,1915,2056,2168,2194,2269,2438,2717,2719,2721-2722,2896,3103,3207,3209,3211-3212,3510,3556,3914,3918,4827,4853-4854,4883,4909-4910,5248,5312-5313,5316,5319-5320,5705,5769-5770,5773,5776-5777,6131,6141,6180,6182,6185-6186
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+WordCompletion.swift
+  s_7e9c23c5ca70ec::t_e6cbdf88000e99 66-67
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_7e9c23c5ca70ec::t_2687e269a88b50 150,152,154
+Cotabby/Models/Spelling/SpellingDictionaryCatalog.swift
+  s_7e9c23c5ca70ec::t_9093447bf77896 18,34,50,66-67,70,74-82
+Cotabby/Models/Suggestion/SuggestionEngineModels.swift
+  s_7e9c23c5ca70ec::t_390dc2d81b1213 25
+Cotabby/Resources/SpellingDictionaries/Licenses/MPL-1.1.txt
+  s_7e9c23c5ca70ec::t_f15fb00de9e390 1-469
+Cotabby/Resources/SpellingDictionaries/Licenses/uk.txt
+  s_7e9c23c5ca70ec::t_393d3f91e95cb4 1-17
+Cotabby/Resources/SpellingDictionaries/NOTICE.md
+  s_7e9c23c5ca70ec::t_8a8293b95374d7 41,68-97
+Cotabby/Resources/SpellingDictionaries/uk-100k.txt
+  s_7e9c23c5ca70ec::t_16fb6b81e11651 1-100000
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_7e9c23c5ca70ec::t_c4860438f7381e 54
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_7e9c23c5ca70ec::t_f07c68b19e3a68 4
+Cotabby/Services/Spelling/SymSpellCorrector.swift
+  s_7e9c23c5ca70ec::t_d8b070d2b1f4f1 64-66,72-75,150-152
+Cotabby/Services/Suggestion/SuggestionInserter.swift
+  s_7e9c23c5ca70ec::t_2bfdf6540aeab2 76-80,85-119,176-177,228-230,240-241
+Cotabby/Support/InlineCommands/InlineCommandKey.swift
+  s_7e9c23c5ca70ec::t_ce55fc97250b95 34-37,42-45
+Cotabby/Support/Onboarding/OnboardingEndpointSetupRules.swift
+  s_7e9c23c5ca70ec::t_e2ee840a6675cd 4,62,171,176,184
+Cotabby/Support/Onboarding/OnboardingTemplateRecommender.swift
+  s_7e9c23c5ca70ec::t_270675a3e75984 26,123,163
+Cotabby/Support/Runtime/OpenAICompatibleConnectionPresentation.swift
+  s_7e9c23c5ca70ec::t_a2c6d5177f28c4 4,46,61,65,87
+Cotabby/Support/Runtime/OpenAICompatibleProviderProfile.swift
+  s_7e9c23c5ca70ec::t_f2009253d8f5a0 201
+Cotabby/Support/Settings/SettingsSearchRanker.swift
+  s_7e9c23c5ca70ec::t_bc3bfee37bfdf2 21-22,89-93,141-153
+Cotabby/Support/Spelling/SpellingApostrophe.swift
+  s_7e9c23c5ca70ec::t_f02151740c8b5e 1-40
+Cotabby/Support/Spelling/SpellingLanguageResolver.swift
+  s_7e9c23c5ca70ec::t_3d6c39c509e569 20-24,28-29,38-48,53-66,70,73-74,92-100,103,105-110,113,116-138,143-155,157-188,204-230,242
+Cotabby/Support/Spelling/WordPrefixIndex.swift
+  s_7e9c23c5ca70ec::t_499870d0a876e3 15-17,19,21,24-32,37-38,77-79,84-86,88,90,103-112
+Cotabby/UI/Components/OpenAICompatibleProviderPicker.swift
+  s_7e9c23c5ca70ec::t_eb7b98b2197843 4,131,133
+Cotabby/UI/Onboarding/Welcome/WelcomeEndpointSetupView.swift
+  s_7e9c23c5ca70ec::t_4dcbf2f7cda2f3 4,19,130,135,269
+Cotabby/UI/Onboarding/Welcome/WelcomePermissionStepView.swift
+  s_7e9c23c5ca70ec::t_e1afd706bf0c34 42
+Cotabby/UI/Onboarding/Welcome/WelcomeTemplateStepView.swift
+  s_7e9c23c5ca70ec::t_1e871016b089fe 7,72,115,428
+Cotabby/UI/Onboarding/Welcome/WelcomeView.swift
+  s_7e9c23c5ca70ec::t_f6c2bc95516445 23,562
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_7e9c23c5ca70ec::t_e8788a0ab44bf4 3,47,112,129,207
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_7e9c23c5ca70ec::t_0b7c4b0fb646b3 7,72
+Cotabby/UI/Settings/Panes/GeneralPaneView.swift
+  s_7e9c23c5ca70ec::t_facf1642080aee 70
+Cotabby/UI/Settings/Panes/HomePaneView.swift
+  s_7e9c23c5ca70ec::t_2286ac4d02e3c8 325
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_7e9c23c5ca70ec::t_fd07a75617731d 180-182,184-186,430,445-446,450,603,620,664,672,674,678
+CotabbyTests/App/Coordinators/InlineFeatures/InlineFeatureTestDoubles.swift
+  s_7e9c23c5ca70ec::t_033d37cc398008 93,102
+CotabbyTests/App/Coordinators/InlineFeatures/MacroControllerTests.swift
+  s_7e9c23c5ca70ec::t_938fa136dfa7eb 123-136
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorWordCompletionTests.swift
+  s_7e9c23c5ca70ec::t_df5c1ce4d56fe4 74-85
+CotabbyTests/Models/Runtime/OpenAICompatibleEndpointConfigurationTests.swift
+  s_7e9c23c5ca70ec::t_4f255bd249195f 133,137,141
+CotabbyTests/Models/Spelling/SpellingDictionaryCatalogTests.swift
+  s_7e9c23c5ca70ec::t_83931c8546875e 32
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_7e9c23c5ca70ec::t_010d370b8a7e54 95,103
+CotabbyTests/Services/Runtime/SuggestionEngineRouterTests.swift
+  s_7e9c23c5ca70ec::t_98fdacaabca806 300
+CotabbyTests/Services/Suggestion/SuggestionInserterTests.swift
+  s_7e9c23c5ca70ec::t_1f40802132d9eb 1-42
+CotabbyTests/Support/InlineCommands/InlineCommandKeyClassifierTests.swift
+  s_7e9c23c5ca70ec::t_5c2a3c09a33ac6 16-17,21-25,42-44,59-73
+CotabbyTests/Support/Onboarding/OnboardingEndpointSetupRulesTests.swift
+  s_7e9c23c5ca70ec::t_2d300c9ec4e192 4,39,212,229,258
+CotabbyTests/Support/Onboarding/OnboardingTemplateRecommenderTests.swift
+  s_7e9c23c5ca70ec::t_441795d1feaff1 7,61,69
+CotabbyTests/Support/Onboarding/OnboardingTemplateWizardRulesTests.swift
+  s_7e9c23c5ca70ec::t_0fc32117ee27f3 70,104
+CotabbyTests/Support/Runtime/OpenAICompatibleConnectionPresentationTests.swift
+  s_7e9c23c5ca70ec::t_6da05fe710db6f 4,71,78,85,89
+CotabbyTests/Support/Spelling/SpellingDictionaryResourceTests.swift
+  s_7e9c23c5ca70ec::t_f0681e88bda19f 112-370
+CotabbyTests/Support/Spelling/WordPrefixIndexTests.swift
+  s_7e9c23c5ca70ec::t_cc1b26404dc67e 73-128
+CotabbyTests/UI/Settings/SettingsIndexTests.swift
+  s_7e9c23c5ca70ec::t_029f217c2a3192 102-105,112-119
+THIRD_PARTY_LICENSES.md
+  s_7e9c23c5ca70ec::t_455d5705c8dd9f 106-111
+scripts/build_hunspell_frequency_dictionary.py
+  s_7e9c23c5ca70ec::t_623ff2a0822dae 5-6,10-13,16-17,19-26,30-32,36,38,46-119,122-157,159-162,172,178-184,187-210
+scripts/tests/test_build_hunspell_frequency_dictionary.py
+  s_7e9c23c5ca70ec::t_a95b3d58612a63 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "73943e9cc7b97ae4d0fa56ce66f4569a502ca284",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
