@@ -115,6 +115,16 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(results.contains(.engine))
     }
 
+    /// A phrase keyword outranks rows matching its words separately, so it belongs on the row the
+    /// phrase names: the picker, not the toggle that reveals it.
+    func test_powerSourceModelSearchesOpenTheirPickers() {
+        for (query, item) in [("battery model", SettingsItem.batteryModel), ("plugged in model", .pluggedInModel)] {
+            let results = SettingsItem.results(for: query)
+            XCTAssertEqual(results.first, item, query)
+            XCTAssertTrue(results.contains(.powerBasedModelSwitching), query)
+        }
+    }
+
     /// The endpoint rows exist only while their engine is selected; otherwise search must land on
     /// something that is on screen and say why.
     func test_endpointRowsLandOnTheEnginePickerUnderAnotherEngine() throws {

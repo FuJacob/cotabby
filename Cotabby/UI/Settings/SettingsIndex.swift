@@ -636,10 +636,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .powerBasedModelSwitching:
             return ["power", "battery", "plugged", "energy", "ac", "charger",
                     "switch model", "power source", "auto switch", "adaptive",
-                    "battery model", "plugged in"]
+                    "plugged in"]
         case .batteryModel:
             return ["battery", "unplugged", "low power", "energy saver", "on battery",
-                    "model", "power"]
+                    "battery model", "model", "power"]
         case .pluggedInModel:
             return ["plugged", "plugged in", "ac", "charger", "wall power", "wired",
                     "model", "power", "performance model"]
