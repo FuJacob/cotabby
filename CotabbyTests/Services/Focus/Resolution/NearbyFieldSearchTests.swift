@@ -226,6 +226,22 @@ final class NearbyFieldSearchTests: XCTestCase {
         XCTAssertEqual(poll(search, around: Self.rows.first!, window), Self.rows.last)
     }
 
+    /// Moving through a long list must not spend every repeat on its first rows: one far down that
+    /// turns into a field is still reached, without focus ever having to rest.
+    func test_elementFarDownALongListIsFoundWhileFocusKeepsMoving() {
+        let window = sidebar()
+        let laterRows = Array(1_000..<1_250)
+        window.add(laterRows, role: "AXRow", to: Self.outline)
+        let search = Search()
+        for turn in 0..<8 { poll(search, around: Self.rows[turn % 2], window) }
+
+        window.roles[laterRows.last!] = "AXTextField"
+        window.fields = [laterRows.last!]
+        // 294 elements nearby, up to 100 of them asked again per move.
+        let found = (0..<4).contains { poll(search, around: Self.rows[$0 % 2], window) == laterRows.last }
+        XCTAssertTrue(found)
+    }
+
     func test_focusedElementThatTurnsIntoAFieldIsFoundOnTheNextPoll() {
         let window = sidebar()
         let search = Search()

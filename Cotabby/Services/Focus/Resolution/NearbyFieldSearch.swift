@@ -13,8 +13,9 @@ import Foundation
 ///   Only the rest get the full snapshot, and they get it on every poll.
 /// - An element that was ruled out is not asked again on every poll. The children are still listed
 ///   each time, so an editor that appears is a new element and is asked at once. For the rare element
-///   that turns into a field in place, everything nearby is asked again when focus moves, and the
-///   `repeatQuestionsPerPoll` oldest answers are asked again on each poll in between.
+///   that turns into a field in place, the oldest answers are asked again: up to
+///   `newQuestionsPerPoll` of them when focus moves, which is everything nearby in an ordinary window,
+///   and `repeatQuestionsPerPoll` on each poll in between.
 /// - A poll asks at most `newQuestionsPerPoll` elements it has no answer for, and the next poll goes
 ///   on from there. The limit is lifted for a host where that makes no headway (see `isLimitLifted`).
 ///
@@ -70,11 +71,11 @@ final class NearbyFieldSearch<Element: Hashable> {
     /// drops elements that left the neighborhood, so the memory cannot grow while a list scrolls.
     private var lastAnswers: [Element: Answer] = [:]
     private var answers: [Element: Answer] = [:]
-    /// Elements ruled out in the poll of this number or before it are due to be asked again: the
-    /// oldest answers, or every answer when focus has just moved.
-    private var repeatsAnswersUpToPoll = 0
+    /// The ruled-out elements this poll asks again: those asked longest ago, wherever they are listed.
+    /// Taking them in list order instead would ask the first ones over and over while focus keeps
+    /// moving through a long list, and never reach one further down that has turned into a field.
+    private var dueAgain: Set<Element> = []
     private var newQuestionsLeft = 0
-    private var repeatQuestionsLeft = 0
     /// How many elements in a poll met one it had no question left for, or nil when it met none.
     private var lastLimitPosition: Int?
     private var limitPosition: Int?
@@ -181,23 +182,30 @@ final class NearbyFieldSearch<Element: Hashable> {
         poll += 1
         lastAnswers = answers
         answers = [:]
-        let askedInPolls = lastAnswers.values.compactMap { answer in
-            if case .cannotBeField(let askedInPoll) = answer { return askedInPoll }
-            return nil
-        }
-        repeatsAnswersUpToPoll = (focusMoved ? askedInPolls.max() : askedInPolls.min()) ?? 0
-        repeatQuestionsLeft = focusMoved ? Self.newQuestionsPerPoll : Self.repeatQuestionsPerPoll
+        dueAgain = oldestRuledOut(limit: focusMoved ? Self.newQuestionsPerPoll : Self.repeatQuestionsPerPoll)
         newQuestionsLeft = Self.newQuestionsPerPoll
         isLimitLifted = isLimitLifted && limitPosition != nil
         lastLimitPosition = limitPosition
         limitPosition = nil
     }
 
+    /// Up to `limit` elements the last poll knew cannot be fields, oldest answer first.
+    private func oldestRuledOut(limit: Int) -> Set<Element> {
+        var ruledOut = lastAnswers.compactMap { element, answer -> (element: Element, askedInPoll: Int)? in
+            guard case .cannotBeField(let askedInPoll) = answer else { return nil }
+            return (element, askedInPoll)
+        }
+        if ruledOut.count > limit {
+            ruledOut.sort { $0.askedInPoll < $1.askedInPoll }
+        }
+        return Set(ruledOut.prefix(limit).map(\.element))
+    }
+
     /// Whether to take this element's full snapshot, from the last answer or by asking the host.
     /// `position` counts the elements this poll has met, this one included.
     private func mayBeField(_ element: Element, position: Int, host: Host) -> Bool {
         let known = lastAnswers[element]
-        guard shouldAsk(known, position: position) else {
+        guard shouldAsk(element, known: known, position: position) else {
             // A known answer stands. Without one the element stays unknown, for the next poll to ask.
             answers[element] = known
             return known == .mayBeField
@@ -219,14 +227,12 @@ final class NearbyFieldSearch<Element: Hashable> {
         return verdict == .mayBeField
     }
 
-    private func shouldAsk(_ known: Answer?, position: Int) -> Bool {
+    private func shouldAsk(_ element: Element, known: Answer?, position: Int) -> Bool {
         switch known {
         case .mayBeField:
             return false
-        case .cannotBeField(let askedInPoll):
-            guard askedInPoll <= repeatsAnswersUpToPoll, repeatQuestionsLeft > 0 else { return false }
-            repeatQuestionsLeft -= 1
-            return true
+        case .cannotBeField:
+            return dueAgain.contains(element)
         case nil:
             if newQuestionsLeft > 0 {
                 newQuestionsLeft -= 1
