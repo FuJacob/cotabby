@@ -44,7 +44,7 @@ struct StatusSentence: View {
         .font(DesignFont.status)
         .fixedSize(horizontal: false, vertical: true)
         // The cursor makes its line taller; this keeps the rest of a menu still when it comes and goes.
-        .frame(minHeight: 24)
+        .frame(minHeight: 27)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([lead, completion].compactMap { $0 }.joined(separator: " "))
         .accessibilityAddTraits(.isHeader)
