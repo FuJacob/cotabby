@@ -1,0 +1,27 @@
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Power.swift
+  s_9049870e24541f::t_4a07811d9c929a 43-44
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_9049870e24541f::t_df9be9fc1eb24e 19-20,50-77,107,152,162-164,166
+Cotabby/UI/Settings/SettingsContainerView.swift
+  s_9049870e24541f::t_66a0f3c1145517 63,66-69
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_9049870e24541f::t_1c4d77dd65e9b0 361-363,366-384
+CotabbyTests/UI/Settings/SettingsIndexTests.swift
+  s_9049870e24541f::t_0f7bb559641820 135-136,139-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4c79c6dcee80f7e7a22f47b184b51bb55140f93e",
+  "prompts": {},
+  "sessions": {
+    "s_9049870e24541f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88a46bf8-caed-429a-aed8-e405c7edf84e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
