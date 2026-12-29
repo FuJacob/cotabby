@@ -132,14 +132,31 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(endpointItems.count, 7)
         for item in endpointItems {
             for engine in [SuggestionEngineKind.appleIntelligence, .llamaOpenSource] {
-                XCTAssertEqual(item.visibleItem(selectedEngine: engine), .engine)
-                let explanation = try XCTUnwrap(item.hiddenExplanation(selectedEngine: engine))
+                XCTAssertEqual(item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: false), .engine)
+                let explanation = try XCTUnwrap(item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: false))
                 XCTAssertTrue(explanation.contains(item.title), explanation)
             }
-            XCTAssertEqual(item.visibleItem(selectedEngine: .openAICompatible), item)
-            XCTAssertNil(item.hiddenExplanation(selectedEngine: .openAICompatible))
+            XCTAssertEqual(item.visibleItem(selectedEngine: .openAICompatible, isPowerSwitchingEnabled: false), item)
+            XCTAssertNil(item.hiddenExplanation(selectedEngine: .openAICompatible, isPowerSwitchingEnabled: false))
         }
-        XCTAssertEqual(SettingsItem.ghostTextSize.visibleItem(selectedEngine: .llamaOpenSource), .ghostTextSize)
+        XCTAssertEqual(SettingsItem.ghostTextSize.visibleItem(selectedEngine: .llamaOpenSource, isPowerSwitchingEnabled: false), .ghostTextSize)
+    }
+
+    /// The two pickers exist only while switching is on, and it is off by default.
+    func test_powerPickersLandOnTheirToggleWhileSwitchingIsOff() throws {
+        for item in [SettingsItem.batteryModel, .pluggedInModel] {
+            for engine in SuggestionEngineKind.allCases {
+                XCTAssertEqual(
+                    item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: false), .powerBasedModelSwitching
+                )
+                let explanation = try XCTUnwrap(
+                    item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: false)
+                )
+                XCTAssertTrue(explanation.contains(item.title), explanation)
+                XCTAssertEqual(item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: true), item)
+                XCTAssertNil(item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: true))
+            }
+        }
     }
 
     func test_blankQueryReturnsNothing() {
