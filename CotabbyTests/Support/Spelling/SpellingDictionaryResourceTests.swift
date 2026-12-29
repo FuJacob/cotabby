@@ -119,10 +119,23 @@ final class UkrainianDictionaryTests: XCTestCase {
                                                 withExtension: "txt"))
         let words = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
             .map { String($0.split(separator: " ")[0]) }
-        XCTAssertEqual(words.prefix(3), ["в", "на", "не"])
-        XCTAssertTrue(words.contains("п'ять"))
-        XCTAssertFalse(words.contains { $0.contains("\u{2019}") || $0.contains("\u{02BC}") },
-                       "apostrophes are stored only in their ASCII form")
+        XCTAssertEqual(words.prefix(3), ["я", "не", "в"])
+        let known = Set(words)
+        XCTAssertEqual(known.count, words.count, "no word is listed twice")
+        for word in ["п'ять", "пам'ять", "сім'я", "м'ясо", "об'єкт", "комп'ютер", "україна"] {
+            XCTAssertTrue(known.contains(word), word)
+        }
+        // The frequency source splits words at the apostrophe; its halves are not words.
+        for half in ["ясо", "ять", "ятаю", "єкт", "ютер"] {
+            XCTAssertFalse(known.contains(half), half)
+        }
+        // Common Russian words in the source's subtitles that also happen to be Ukrainian forms.
+        for russian in ["его", "после", "конечно", "получить"] {
+            XCTAssertFalse(known.contains(russian), russian)
+        }
+        let allowed = Set("абвгґдеєжзиіїйклмнопрстуфхцчшщьюя'")
+        XCTAssertEqual(words.filter { !allowed.isSuperset(of: $0) }, [],
+                       "only Ukrainian letters, and apostrophes in their ASCII form")
     }
 
     /// With both enabled, a prefix only one alphabet can spell completes from that dictionary, even

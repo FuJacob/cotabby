@@ -84,6 +84,7 @@
 		0DE687D08BE8AA33F0A91787 /* TokenCountEstimatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA97052545B05BA82450A6D /* TokenCountEstimatorTests.swift */; };
 		0E6692D2A7AEEDF72FCF1AE2 /* ExtendedContextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0447A27B293394D9379C48 /* ExtendedContextTests.swift */; };
 		0E700E534B87A3A6665AB031 /* AcceptanceShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBDD6E0647259B7F99A896EF /* AcceptanceShortcuts.swift */; };
+		0EF972C9BD91EF1FEF8BFBFF /* MPL-1.1.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1BACA72AB78AA4F4B4BB4437 /* MPL-1.1.txt */; };
 		0F2B8837EEC6DF835EDF46FE /* FadeSpeedAxisTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B2658715F4D8F20FE46450E /* FadeSpeedAxisTests.swift */; };
 		0FB5F258086F100DE33B03FD /* SuggestionWorkControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32ED621D7D8C651EAC8966AA /* SuggestionWorkControllerTests.swift */; };
 		1010A070B4E0F0A2FDF45112 /* CompletionContentPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDA5F007F5185BD597550607 /* CompletionContentPolicyTests.swift */; };
@@ -343,6 +344,7 @@
 		3D7DC9AAF90C4B1F2E1FF0A5 /* RetryBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14E4EB51F5B4C72D044179FB /* RetryBudget.swift */; };
 		3DC75D1C5EF3AB83E3BC5750 /* SuggestionSubsystemContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5652FFF8E718A17D98F87CD0 /* SuggestionSubsystemContracts.swift */; };
 		3DEE38268A43326235848DAD /* mk.txt in Resources */ = {isa = PBXBuildFile; fileRef = D498992B31ED32931DA4AF3E /* mk.txt */; };
+		3DFCE3A6AE213911954EA89A /* MPL-1.1.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1BACA72AB78AA4F4B4BB4437 /* MPL-1.1.txt */; };
 		3E1DBB2ABCB2404B59173534 /* SettingsIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34EF2406E7A384F3325AAF9A /* SettingsIndex.swift */; };
 		3E235B9AECC972973A94B678 /* ConfidenceSuppressionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F60BE5EDABE8882CA2F63B /* ConfidenceSuppressionPolicyTests.swift */; };
 		3E6BD683DA505C9737463890 /* SettingsNavigationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1AC5EC06664F49A6AE2B17 /* SettingsNavigationModel.swift */; };
@@ -1461,6 +1463,7 @@
 		1ABCE733783332BE52E43D67 /* OpenAICompatibleEndpointModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenAICompatibleEndpointModels.swift; sourceTree = "<group>"; };
 		1B966EA885CB107161FC3006 /* SystemMetricsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMetricsStore.swift; sourceTree = "<group>"; };
 		1BAB989A9793D69C1D84F08B /* FakeFoundationModelAvailabilityProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeFoundationModelAvailabilityProvider.swift; sourceTree = "<group>"; };
+		1BACA72AB78AA4F4B4BB4437 /* MPL-1.1.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "MPL-1.1.txt"; sourceTree = "<group>"; };
 		1BB42779285A1BA40B7848C8 /* TickMarkSlider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TickMarkSlider.swift; sourceTree = "<group>"; };
 		1BB44E9DE070D5EFC52B968A /* CaretGeometrySelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaretGeometrySelectorTests.swift; sourceTree = "<group>"; };
 		1BF6C6A11D5B5A7B987AFB9C /* TextLayoutCaretEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextLayoutCaretEstimator.swift; sourceTree = "<group>"; };
@@ -3824,6 +3827,7 @@
 				0397F1DACB094A0F6A66BC0E /* it.txt */,
 				7513810E78F3C94FE972EB07 /* LGPL-3.0.txt */,
 				D498992B31ED32931DA4AF3E /* mk.txt */,
+				1BACA72AB78AA4F4B4BB4437 /* MPL-1.1.txt */,
 				4E283DF8948B10268B46811F /* MPL-2.0.txt */,
 				D8C2663427BC5219EA415D00 /* ru.txt */,
 				5AD65F57E04B6286F0822795 /* tr.txt */,
@@ -4734,6 +4738,7 @@
 				C56AB7FD6D304DCDDE6DC0A3 /* LICENSE in Resources */,
 				806EDB078881E5DA147E8811 /* LaunchAtLogin-MIT.txt in Resources */,
 				E511E9B1143E6FDECB4456FA /* Llama.cpp-MIT.txt in Resources */,
+				3DFCE3A6AE213911954EA89A /* MPL-1.1.txt in Resources */,
 				5ED4272F22F0FB0DF2AE0AE1 /* MPL-2.0.txt in Resources */,
 				1D5389E9562AF6315BFCDCE1 /* NOTICE.md in Resources */,
 				D0152B3DB7CF0A52A9A66DAB /* SOURCES.md in Resources */,
@@ -4789,6 +4794,7 @@
 				A061CB3EEB9ABEF16CC93422 /* LICENSE in Resources */,
 				151EE68DCA66C7DF3887BBBA /* LaunchAtLogin-MIT.txt in Resources */,
 				E6A96157E8689F4762D83AC8 /* Llama.cpp-MIT.txt in Resources */,
+				0EF972C9BD91EF1FEF8BFBFF /* MPL-1.1.txt in Resources */,
 				F4CFF323CDA02530ED0EBE57 /* MPL-2.0.txt in Resources */,
 				DC0394C83D334B92A512A775 /* NOTICE.md in Resources */,
 				26067524E60D738791E983CD /* SOURCES.md in Resources */,

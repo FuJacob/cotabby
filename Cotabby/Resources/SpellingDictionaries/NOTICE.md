@@ -38,7 +38,7 @@ latest repository revision before SymSpell published these derived files.
 | Italian | GPL-3.0 | `Licenses/it.txt` |
 | Russian | Package metadata: LGPL-3.0; source notice contains additional redistribution terms | `Licenses/ru.txt` |
 
-Complete GPL-3.0, LGPL-3.0, AGPL-3.0, MPL-2.0, and CC BY-SA 4.0 texts are included in `Licenses/`.
+Complete GPL-3.0, LGPL-3.0, AGPL-3.0, MPL-1.1, MPL-2.0, and CC BY-SA 4.0 texts are included in `Licenses/`.
 
 ## Turkish and Macedonian
 
@@ -72,22 +72,26 @@ SymSpell publishes no Ukrainian dictionary either. `uk-100k.txt` is built by the
 
 | File | Language | SHA-256 |
 | --- | --- | --- |
-| `uk-100k.txt` | Ukrainian | `24b8920c5f678abc7eec49c576d48b7acf967e5896ad0fd6f4fee4890da8feb1` |
+| `uk-100k.txt` | Ukrainian | `c5317792c87281da00b5836b4bf96b0d252ed3338367ad08764efe9bd155be86` |
 
-- **Frequencies:** the `wordfreq` package, version 3.1.1 (https://github.com/rspeer/wordfreq,
-  Robyn Speer), "large" Ukrainian list. wordfreq combines word counts from Wikipedia, OpenSubtitles,
-  news, web text, and other corpora, and licenses its data under CC BY-SA 4.0
-  (`Licenses/CC-BY-SA-4.0.txt`); the derived file is distributed under the same license. It is used
-  instead of `hermitdave/FrequencyWords` because that list splits Ukrainian words at the apostrophe
-  (м'ясо becomes "м" and "ясо"). Frequencies are scaled to integer counts (proportion × 10⁹), and
-  every apostrophe variant is stored as the ASCII apostrophe.
-- **Spelling validation:** `wooorm/dictionaries` commit `8cfea406b505e4d7df52d5a19bce525df98c54ab`
-  (Ukrainian dictionary from `brown-uk/dict_uk`), checked with Hunspell 1.7.2. Only Cyrillic words
-  Hunspell accepts are kept, with at most one apostrophe between letters.
+- **Frequencies:** the same `hermitdave/FrequencyWords` commit as above, `content/2018/uk/uk_full.txt`
+  (content CC BY-SA 4.0, `Licenses/CC-BY-SA-4.0.txt`); the derived file is distributed under the same
+  license.
+- **Words with an apostrophe:** FrequencyWords splits them (м'ясо becomes "м" and "ясо"), so they are
+  counted in the text it was made from: OPUS OpenSubtitles v2018, monolingual Ukrainian,
+  https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/uk.txt.gz (SHA-256
+  `d9440ca9a21d347f73a42ff13b849fb9cf247067557686575ebc7f5869988bd3`). OPUS asks for a link to
+  http://www.opensubtitles.org/ and for the citation given above for Turkish and Macedonian; it names
+  no license for the text. Cotabby bundles counts taken from it, none of its text. The same text shows
+  which entries are pieces of split words or come from subtitles in Russian; those are left out.
+- **Spelling validation:** `uk_UA` 6.7.5 from `LibreOffice/dictionaries` commit
+  `589a31b2c7e8a592270012e111a51a80d0176f6e`, checked with Hunspell 1.7.4. Only words Hunspell
+  accepts, as written or with a capital first letter, are kept. Every apostrophe is stored as the
+  ASCII one.
 
 | Language | Hunspell dictionary license | Bundled notice |
 | --- | --- | --- |
-| Ukrainian | GPL-3.0 (brown-uk/dict_uk) | `Licenses/uk.txt` |
+| Ukrainian | MPL-1.1 (dict_uk, Andriy Rysin) | `Licenses/uk.txt` |
 
 Google Books Ngram data is licensed under
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
