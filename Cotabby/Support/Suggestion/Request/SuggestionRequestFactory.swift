@@ -70,19 +70,23 @@ enum SuggestionRequestFactory {
         let activeExtendedContext = trimmedExtendedContext.isEmpty ? nil : trimmedExtendedContext
         // nil when the user declared no languages — the renderers then just match the surrounding text.
         let languageInstruction = LanguageCatalog.promptInstruction(for: settings.responseLanguages)
+        // At a terminal's caret line the prompt is that line and the user's own settings, nothing else.
+        // The callers have no such context there in the first place; dropping it here as well makes the
+        // promise hold in the one pure place every request and every engine passes through.
+        let isTerminalCaretLine = context.isTerminalCaretLine
         let boundedClipboardContext = activeClipboardContext(
-            rawContext: clipboardContext,
+            rawContext: isTerminalCaretLine ? nil : clipboardContext,
             settings: settings,
             prefixText: prefixText
         )
         let boundedVisualContextSummary = activeVisualContextSummary(
-            rawSummary: visualContextSummary,
+            rawSummary: isTerminalCaretLine ? nil : visualContextSummary,
             engine: settings.selectedEngine
         )
         // The composed surface description; nil when the user disabled it or the surface class
         // suppresses it (code editors, terminals, anonymous generic apps). The composer sanitizes
         // titles/placeholders and reduces the URL to a bare domain before anything reaches a prompt.
-        let surfaceContext = settings.isSurfaceContextEnabled
+        let surfaceContext = settings.isSurfaceContextEnabled && !isTerminalCaretLine
             ? SurfaceContextComposer.compose(
                 surfaceClass: AppSurfaceClassifier.classify(
                     bundleIdentifier: context.bundleIdentifier,
@@ -97,12 +101,16 @@ enum SuggestionRequestFactory {
         // Typing history stays on this Mac. The provider already returns nothing for the endpoint
         // engine; dropping it here as well keeps that guarantee in the one pure place every request
         // passes through.
-        let activeHistoryExamples = settings.selectedEngine == .openAICompatible ? [] : historyExamples
+        let activeHistoryExamples = settings.selectedEngine == .openAICompatible || isTerminalCaretLine
+            ? [] : historyExamples
+        // A second line in a terminal would be a second command.
+        let isMultiLineEnabled = settings.isMultiLineEnabled
+            && !TerminalAppDetector.isTerminalScreenField(bundleIdentifier: context.bundleIdentifier)
         let maxPredictionTokens = activeMaxPredictionTokens(
             configuration: configuration,
             wordRange: settings.effectiveWordRange,
             responseLanguages: settings.responseLanguages,
-            isMultiLineEnabled: settings.isMultiLineEnabled
+            isMultiLineEnabled: isMultiLineEnabled
         )
         // Cotabby 2 is a base-model continuation product on the Open Source path, so the local
         // prompt is always the base render: no instruction blob, exact caret prefix last.
@@ -158,7 +166,7 @@ enum SuggestionRequestFactory {
             visualContextSummary: boundedVisualContextSummary,
             surfaceContext: surfaceContext,
             historyExamples: activeHistoryExamples,
-            isMultiLineEnabled: settings.isMultiLineEnabled,
+            isMultiLineEnabled: isMultiLineEnabled,
             requestID: RequestID.generate(),
             wordRange: settings.effectiveWordRange
         )

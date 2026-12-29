@@ -735,4 +735,62 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             text
         )
     }
+
+    // MARK: - Terminals
+
+    /// The whole way from what Ghostty's text area holds to a request: only the line at the cursor may
+    /// be in it, for every engine and in every part of it.
+    func test_aTerminalRequestHoldsOnlyTheLineAtTheCursor() {
+        let field = CotabbyTestFixtures.focusedInputSnapshot(
+            applicationName: "Ghostty", bundleIdentifier: "com.mitchellh.ghostty", role: "AXTextArea",
+            precedingText: "$ export TOKEN=LEAK-before\n$ git sta", trailingText: "\nLEAK-after",
+            focusedURLString: nil, windowTitle: "LEAK-title", fieldPlaceholder: "LEAK-placeholder"
+        )
+        let caret = TerminalCaret(
+            line: TerminalCaretLine(before: "$ git sta", after: ""), caretRect: .zero, cellWidth: 8
+        )
+        let snapshot = TerminalCaretLineSnapshot.reducing(field, to: caret, caretRect: CGRect(x: 72, y: 20, width: 0, height: 18))
+
+        for engine in SuggestionEngineKind.allCases {
+            let result = SuggestionRequestFactory.buildRequest(
+                context: FocusedInputContext(snapshot: snapshot, generation: 1),
+                settings: CotabbyTestFixtures.settingsSnapshot(
+                    selectedEngine: engine, isClipboardContextEnabled: true, isSurfaceContextEnabled: true, isMultiLineEnabled: true
+                ),
+                configuration: .standard,
+                clipboardContext: "git sta LEAK-clipboard", visualContextSummary: "LEAK-screen git output",
+                historyExamples: ["git LEAK-history"]
+            )
+
+            // `dump` walks every stored property, so a field added to the request later is covered too.
+            var everything = ""
+            dump(result, to: &everything)
+            XCTAssertFalse(everything.contains("LEAK"), "\(engine): \(everything)")
+            XCTAssertEqual(result.request.prefixText, "$ git sta")
+            XCTAssertTrue(result.request.prompt.hasSuffix("$ git sta"), "\(engine)")
+            XCTAssertFalse(result.request.isMultiLineEnabled, "a second line would be a second command")
+        }
+    }
+
+    func test_aTerminalWhoseCursorIsNotCertainGetsNoRequest() {
+        let field = CotabbyTestFixtures.focusedInputSnapshot(
+            bundleIdentifier: "com.mitchellh.ghostty", precedingText: "$ git sta", trailingText: "output"
+        )
+        let snapshot = TerminalCaretLineSnapshot.reducing(field, to: nil, caretRect: nil)
+        XCTAssertFalse(SuggestionRequestFactory.shouldGenerateSuggestion(
+            for: snapshot.precedingText, trailingText: snapshot.trailingText
+        ))
+    }
+
+    func test_multiLineIsOffInTerminalsAndFollowsTheSettingElsewhere() {
+        for (bundleIdentifier, expected) in [
+            ("com.mitchellh.ghostty", false), ("dev.bybee.herdrm", false), ("com.apple.TextEdit", true)
+        ] {
+            let request = SuggestionRequestFactory.buildRequest(
+                context: CotabbyTestFixtures.focusedInputContext(bundleIdentifier: bundleIdentifier),
+                settings: CotabbyTestFixtures.settingsSnapshot(isMultiLineEnabled: true), configuration: .standard
+            ).request
+            XCTAssertEqual(request.isMultiLineEnabled, expected, bundleIdentifier)
+        }
+    }
 }

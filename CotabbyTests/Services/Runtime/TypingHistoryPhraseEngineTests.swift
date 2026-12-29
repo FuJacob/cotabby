@@ -72,4 +72,18 @@ final class TypingHistoryPhraseEngineTests: XCTestCase {
 
         XCTAssertEqual(history.engines, [.openAICompatible])
     }
+
+    func test_aTerminalsCaretLineIsNeverCompletedFromHistory() async throws {
+        let (engine, base, history) = makeEngine(phrase: " Robin")
+        let request = SuggestionRequestFactory.buildRequest(
+            context: CotabbyTestFixtures.focusedInputContext(precedingText: "$ ssh", isTerminalCaretLine: true),
+            settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
+        ).request
+
+        let result = try await engine.generateSuggestion(for: request)
+
+        XCTAssertEqual(result.text, " model")
+        XCTAssertEqual(base.calls, 1)
+        XCTAssertEqual(history.engines, [], "history is not even asked")
+    }
 }

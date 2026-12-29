@@ -34,6 +34,10 @@ struct FocusedInputContext: Equatable, Sendable {
     /// carried through so the presentation-time caret repair can scope estimator authority to
     /// hosts whose AX caret geometry actually needs repairing.
     let isWebContentField: Bool
+    /// Whether the text is only a terminal's caret line (see
+    /// `FocusedInputSnapshot.isTerminalCaretLine`), carried through so the request factory can keep
+    /// every other source of text out of the prompt.
+    let isTerminalCaretLine: Bool
     /// The host field's own text font/color, carried through so the overlay can match it.
     let resolvedFieldStyle: ResolvedFieldStyle?
     /// Measured host text geometry (width sample, line box, line pitch), carried through so the
@@ -76,6 +80,7 @@ struct FocusedInputContext: Equatable, Sendable {
         selection = snapshot.selection
         isSecure = snapshot.isSecure
         isWebContentField = snapshot.isWebContentField
+        isTerminalCaretLine = snapshot.isTerminalCaretLine
         resolvedFieldStyle = snapshot.resolvedFieldStyle
         hostTextMetrics = snapshot.hostTextMetrics
         elementFrameRect = snapshot.elementFrameRect
