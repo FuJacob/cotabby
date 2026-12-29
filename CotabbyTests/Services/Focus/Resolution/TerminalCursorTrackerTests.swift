@@ -280,6 +280,20 @@ final class TerminalCursorTrackerTests: XCTestCase {
 
     // MARK: - Cost
 
+    func test_turningItOffDropsWhatWasTypedBefore() async {
+        let terminal = makeTerminal()
+        terminal.type("git")
+        await settle()
+        XCTAssertEqual(terminal.captures.count, 1)
+
+        terminal.isTurnedOn = false
+        terminal.type("x")
+        terminal.isTurnedOn = true
+        terminal.type("s")
+        await settle()
+        XCTAssertEqual(terminal.captures.count, 1, "one letter identifies no line, and the older ones are gone")
+    }
+
     func test_turnedOffNothingRuns() async {
         let terminal = makeTerminal()
         terminal.isTurnedOn = false

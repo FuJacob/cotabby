@@ -94,11 +94,8 @@ final class TerminalCursorTracker: TerminalCaretProviding {
     /// `bundleIdentifier` is the focused app as of the last poll. A key seen under another app ends
     /// everything known: focus may already be back in the terminal with the poll still to come.
     func noteKey(_ event: CapturedInputEvent, bundleIdentifier: String?) {
-        guard isEnabled else { return }
-        guard TerminalAppDetector.reportsNoCursor(bundleIdentifier: bundleIdentifier) else {
-            if textArea != nil { forget() }
-            return
-        }
+        // Also when the setting was just turned off: nothing typed before that is kept.
+        guard isEnabled, TerminalAppDetector.reportsNoCursor(bundleIdentifier: bundleIdentifier) else { return forget() }
         noteInput(TerminalTypedRun.edit(
             isTextMutation: event.kind == .textMutation, keyCode: event.keyCode,
             characters: event.characters, flags: event.flags
