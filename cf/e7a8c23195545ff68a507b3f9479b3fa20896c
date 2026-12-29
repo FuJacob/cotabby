@@ -1,0 +1,69 @@
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_9049870e24541f::t_22d20259b72156 150,152,154
+Cotabby/Models/Suggestion/SuggestionEngineModels.swift
+  s_9049870e24541f::t_f8fd638833fc64 25
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_9049870e24541f::t_0c5e9a833a73d9 54
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_9049870e24541f::t_044f32d7ab0b37 4
+Cotabby/Support/Onboarding/OnboardingEndpointSetupRules.swift
+  s_9049870e24541f::t_3acc3b85ea01fd 4,62,171,176,184
+Cotabby/Support/Onboarding/OnboardingTemplateRecommender.swift
+  s_9049870e24541f::t_cc8a75c4965585 26,123,163
+Cotabby/Support/Runtime/OpenAICompatibleProviderProfile.swift
+  s_9049870e24541f::t_3193d05ee1cce0 201
+Cotabby/UI/Components/OpenAICompatibleProviderPicker.swift
+  s_9049870e24541f::t_79adcb2dfbcab8 4,131,133
+Cotabby/UI/Onboarding/Welcome/WelcomeEndpointSetupView.swift
+  s_9049870e24541f::t_0e811deb89c022 4,19,130,135,269
+Cotabby/UI/Onboarding/Welcome/WelcomePermissionStepView.swift
+  s_9049870e24541f::t_83f9e6698931a9 42
+Cotabby/UI/Onboarding/Welcome/WelcomeTemplateStepView.swift
+  s_9049870e24541f::t_54bbac770fdd60 7,72,115,428
+Cotabby/UI/Onboarding/Welcome/WelcomeView.swift
+  s_9049870e24541f::t_64fe2d731a94a9 23,562
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Endpoint.swift
+  s_9049870e24541f::t_c4d631f6d71c7e 3,47,112,129,207
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_9049870e24541f::t_a5cb636aa18d32 7,72
+Cotabby/UI/Settings/Panes/GeneralPaneView.swift
+  s_9049870e24541f::t_698072efd446c1 70
+Cotabby/UI/Settings/Panes/HomePaneView.swift
+  s_9049870e24541f::t_0b352b89b11061 325
+CotabbyTests/Models/Runtime/OpenAICompatibleEndpointConfigurationTests.swift
+  s_9049870e24541f::t_f43a95a4f7c563 133,137,141
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_9049870e24541f::t_bcd4114acb8c2b 95,103
+CotabbyTests/Services/Runtime/SuggestionEngineRouterTests.swift
+  s_9049870e24541f::t_0a69454eeae4e1 300
+CotabbyTests/Support/Onboarding/OnboardingEndpointSetupRulesTests.swift
+  s_9049870e24541f::t_be6efa90151e1b 4,39,212,229,258
+CotabbyTests/Support/Onboarding/OnboardingTemplateRecommenderTests.swift
+  s_9049870e24541f::t_9f568650adb550 7,61,69
+CotabbyTests/Support/Runtime/OpenAICompatibleConnectionPresentationTests.swift
+  s_9049870e24541f::t_42eec421cf02d8 4,71,78,85,89
+Cotabby/Support/Runtime/OpenAICompatibleConnectionPresentation.swift
+  s_9049870e24541f::t_d1a8f428a10731 4,46,61,65,87
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_9049870e24541f::t_b4747ec042c00f 179-181,183-185,427,442-443,447,660,668,670,674
+CotabbyTests/Support/Onboarding/OnboardingTemplateWizardRulesTests.swift
+  s_9049870e24541f::t_666e8a9df08789 70,104
+CotabbyTests/UI/Settings/SettingsIndexTests.swift
+  s_9049870e24541f::t_871c2af8890f40 100-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cfe7a8c23195545ff68a507b3f9479b3fa20896c",
+  "prompts": {},
+  "sessions": {
+    "s_9049870e24541f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88a46bf8-caed-429a-aed8-e405c7edf84e",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
