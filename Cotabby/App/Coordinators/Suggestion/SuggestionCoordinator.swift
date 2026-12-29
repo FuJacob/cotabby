@@ -66,6 +66,10 @@ final class SuggestionCoordinator: ObservableObject {
     /// consumption happens through `InputMonitor.inlineCommandKeyDecider`.
     var inlineCommandObserver: ((CapturedInputEvent) -> Bool)?
 
+    /// Told what an accept put on a terminal's line. `TerminalCursorTracker` reads that line again
+    /// before it gives another caret, and has to know what the line should end with.
+    var onTerminalTextInserted: ((String) -> Void)?
+
     static let totalTabAcceptedWordCountDefaultsKey = "cotabbyTotalAcceptedWordCount"
 
     // Mutable coordinator state from here down. The session and the debounce/generation tasks
