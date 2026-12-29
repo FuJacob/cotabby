@@ -122,7 +122,7 @@ final class UkrainianDictionaryTests: XCTestCase {
         XCTAssertEqual(words.prefix(3), ["я", "не", "в"])
         let known = Set(words)
         XCTAssertEqual(known.count, words.count, "no word is listed twice")
-        for word in ["п'ять", "пам'ять", "сім'я", "м'ясо", "об'єкт", "комп'ютер", "україна"] {
+        for word in ["п'ять", "пам'ять", "сім'я", "м'ясо", "об'єкт", "комп'ютер", "україна", "об", "дома"] {
             XCTAssertTrue(known.contains(word), word)
         }
         // The frequency source splits words at the apostrophe; its halves are not words.

@@ -72,7 +72,7 @@ SymSpell publishes no Ukrainian dictionary either. `uk-100k.txt` is built by the
 
 | File | Language | SHA-256 |
 | --- | --- | --- |
-| `uk-100k.txt` | Ukrainian | `c5317792c87281da00b5836b4bf96b0d252ed3338367ad08764efe9bd155be86` |
+| `uk-100k.txt` | Ukrainian | `0c081292abef5878d2d010328dcb29c8eff5a72959cee57514a65099b450aefb` |
 
 - **Frequencies:** the same `hermitdave/FrequencyWords` commit as above, `content/2018/uk/uk_full.txt`
   (content CC BY-SA 4.0, `Licenses/CC-BY-SA-4.0.txt`); the derived file is distributed under the same
@@ -83,7 +83,8 @@ SymSpell publishes no Ukrainian dictionary either. `uk-100k.txt` is built by the
   `d9440ca9a21d347f73a42ff13b849fb9cf247067557686575ebc7f5869988bd3`). OPUS asks for a link to
   http://www.opensubtitles.org/ and for the citation given above for Turkish and Macedonian; it names
   no license for the text. Cotabby bundles counts taken from it, none of its text. The same text shows
-  which entries are pieces of split words or come from subtitles in Russian; those are left out.
+  which entries are pieces of split words or come mostly from subtitles in Russian. Those are left out,
+  or, with at least 30 uses in clearly Ukrainian lines, counted by those uses alone.
 - **Spelling validation:** `uk_UA` 6.7.5 from `LibreOffice/dictionaries` commit
   `589a31b2c7e8a592270012e111a51a80d0176f6e`, checked with Hunspell 1.7.4. Only words Hunspell
   accepts, as written or with a capital first letter, are kept. Every apostrophe is stored as the

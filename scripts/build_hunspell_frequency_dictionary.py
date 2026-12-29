@@ -63,10 +63,16 @@ APOSTROPHES = "'’ʼ`´\""
 TOKEN = re.compile(rf"[^\W\d_]+(?:[{APOSTROPHES}][^\W\d_]+)*")
 UKRAINIAN_ONLY_LETTERS = set("іїєґ")
 RUSSIAN_ONLY_LETTERS = set("ыэёъ")
-# A word is dropped when under a tenth of its uses are uses of the Ukrainian word: the rest are
-# pieces of apostrophe words, or lines in Russian. Words both languages share stay far above this
-# (не 0.63, там 0.69, уже 0.18); Russian words Hunspell happens to accept are near zero (после 0).
+# FrequencyWords' count of a word is not used when under a tenth of its uses are uses of the
+# Ukrainian word: the rest are pieces of apostrophe words, or lines in Russian. Most words both
+# languages share are above this (не 0.63, там 0.69, уже 0.18), and Russian words Hunspell happens
+# to accept are near zero (после 0).
 MIN_UKRAINIAN_SHARE = 0.1
+# Some Ukrainian words fall below it only because Russian uses them far more (об 0.05, дома 0.09).
+# A word with this many uses in clearly Ukrainian lines is kept, counted by those uses alone.
+# Russian words rarely get there: of the 691 that Hunspell rejects and that are used 100 times or
+# more in Russian lines, 7 do, most of them single letters.
+MIN_UKRAINIAN_USES = 30
 
 
 class SubtitleCounts:
@@ -99,13 +105,15 @@ class SubtitleCounts:
             if ukrainian != russian:
                 (self.in_ukrainian if ukrainian else self.in_russian)[word] += 1
 
-    def is_used_as_ukrainian(self, word: str) -> bool:
+    def ukrainian_count(self, word: str, count: int) -> int:
+        """How much of `count` to keep for the Ukrainian word, 0 when it is not used as one."""
         whole, pieces = self.whole[word], self.pieces[word]
+        if whole < MIN_UKRAINIAN_SHARE * (whole + pieces):
+            return 0
         ukrainian, russian = self.in_ukrainian[word], self.in_russian[word]
-        return (
-            whole >= MIN_UKRAINIAN_SHARE * (whole + pieces)
-            and ukrainian >= MIN_UKRAINIAN_SHARE * (ukrainian + russian)
-        )
+        if ukrainian >= MIN_UKRAINIAN_SHARE * (ukrainian + russian):
+            return count
+        return ukrainian if ukrainian >= MIN_UKRAINIAN_USES else 0
 
 
 def ukrainian_rows(frequency_lines, subtitles: SubtitleCounts) -> list:
@@ -124,15 +132,13 @@ def ukrainian_rows(frequency_lines, subtitles: SubtitleCounts) -> list:
     # when MAX_WORDS cuts through the words counted once.
     rows = sorted(subtitles.with_apostrophe.items()) + list(counts.items())
     rows = [
-        (word, count)
+        (word, subtitles.ukrainian_count(word, count))
         for word, count in rows
-        if count > 0
-        and len(word) <= 40
+        if len(word) <= 40
         and UKRAINIAN_WORD.fullmatch(word)
         and (len(word) > 1 or word in UKRAINIAN_ONE_LETTER_WORDS)
-        and subtitles.is_used_as_ukrainian(word)
     ]
-    return sorted(rows, key=lambda row: -row[1])
+    return sorted((row for row in rows if row[1] > 0), key=lambda row: -row[1])
 
 
 def accepted_by_hunspell(words, dictionary: Path) -> set:
