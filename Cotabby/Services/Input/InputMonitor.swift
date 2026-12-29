@@ -98,6 +98,16 @@ private enum ClassifiedKeyCodes {
     /// A, Z, X, V: with Command held these select-all, undo, cut, and paste, all of which change
     /// the field's text or selection.
     static let commandMutations: Set<CGKeyCode> = [0, 6, 7, 9]
+    /// The 3, 4, 5, and 6 keys of the number row (their key codes are not in that order).
+    static let screenshotDigits: Set<CGKeyCode> = [20, 21, 23, 22]
+
+    /// Whether the chord is one of macOS's screenshot shortcuts: Command-Shift with 3 (screen),
+    /// 4 (selection), 5 (toolbar), or 6 (Touch Bar), plus Control to copy instead of saving. The
+    /// system acts on these itself, so the field never sees the key and its text does not change.
+    static func isScreenshotShortcut(keyCode: CGKeyCode, modifiers: ShortcutModifierMask) -> Bool {
+        screenshotDigits.contains(keyCode)
+            && (modifiers == [.command, .shift] || modifiers == [.command, .shift, .control])
+    }
 }
 
 /// Installs three taps:
@@ -732,6 +742,11 @@ final class InputMonitor {
 
         if ClassifiedKeyCodes.dismissals.contains(keyCode) {
             return CapturedInputEvent(kind: .dismissal, keyCode: keyCode, characters: "", flags: flags)
+        }
+
+        // Before the Command rule, which would dismiss the very suggestion the user is capturing.
+        if ClassifiedKeyCodes.isScreenshotShortcut(keyCode: keyCode, modifiers: ShortcutModifierMask(eventFlags: flags)) {
+            return CapturedInputEvent(kind: .other, keyCode: keyCode, characters: "", flags: flags)
         }
 
         if flags.contains(.maskCommand) {
