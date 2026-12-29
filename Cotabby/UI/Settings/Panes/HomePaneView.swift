@@ -322,7 +322,7 @@ struct HomePaneView: View {
             // Nothing was sent to an unapproved server, so "failed" would send the user looking for
             // a network problem instead of the Connect button.
             if suggestionSettings.openAICompatibleServerNeedsApproval {
-                return "Confirm server"
+                return "Confirm endpoint"
             }
             if openAICompatibleConnectionModel.state.failureDetail != nil {
                 return "Connection failed"

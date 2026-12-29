@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The "Server or API" engine's controls: choose a provider, connect, pick a model.
+/// The "Endpoint" engine's controls: choose a provider, connect, pick a model.
 ///
 /// Layout follows how people think about it, not how the request is built: a provider first (which
 /// fills in the address, says whether text leaves the Mac, and decides whether a key is needed),
@@ -44,7 +44,7 @@ extension EngineAndModelPaneView {
             }
 
             if endpointHasUncommittedChanges {
-                Text("Press Connect to use \(endpointProfile.displayName). Until then Cotabby keeps using the saved server.")
+                Text("Press Connect to use \(endpointProfile.displayName). Until then Cotabby keeps using the saved endpoint.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -109,7 +109,7 @@ extension EngineAndModelPaneView {
         LabeledContent {
             HStack(spacing: 8) {
                 TextField(
-                    "Server address",
+                    "Endpoint address",
                     text: endpointBaseURLBinding,
                     prompt: Text(endpointProfile.defaultBaseURL ?? "https://models.example.com/v1")
                 )
@@ -126,7 +126,7 @@ extension EngineAndModelPaneView {
                 }
             }
         } label: {
-            Text("Server address")
+            Text("Endpoint address")
         }
     }
 
@@ -204,7 +204,7 @@ extension EngineAndModelPaneView {
             }
         }
         if !choices.others.isEmpty {
-            Section(choices.recommended.isEmpty ? "Models on this server" : "Other models") {
+            Section(choices.recommended.isEmpty ? "Models on this endpoint" : "Other models") {
                 ForEach(choices.others, id: \.self) { model in
                     Button(model) { pickEndpointModel(model) }
                 }

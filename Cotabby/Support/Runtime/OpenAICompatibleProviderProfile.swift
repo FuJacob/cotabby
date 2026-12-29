@@ -198,7 +198,7 @@ extension OpenAICompatibleProvider {
         case .custom:
             return OpenAICompatibleProviderProfile(
                 provider: self,
-                displayName: "Custom server",
+                displayName: "Custom endpoint",
                 location: .userDefined,
                 defaultBaseURL: nil,
                 requiresAPIKey: false,
