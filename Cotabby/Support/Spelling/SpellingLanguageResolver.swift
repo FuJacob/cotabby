@@ -86,23 +86,27 @@ nonisolated struct SpellingLanguageResolver: Sendable {
     /// rule out Macedonian. A letter decides when exactly one enabled Cyrillic dictionary has it.
     /// Letters every bundled Cyrillic alphabet shares (а, и, о, ...) never decide, so with
     /// Ukrainian or Macedonian enabled beside a Latin-script language only their distinctive letters
-    /// short-circuit detection. Only used when Macedonian or Ukrainian is enabled, so every other
-    /// combination keeps its existing Natural Language detection.
+    /// short-circuit detection. Only used when Macedonian or Ukrainian is enabled; in every other
+    /// combination Natural Language chooses among the dictionaries that share the word's script.
     ///
     /// The letter closest to the caret decides. The sample spans up to 800 characters, so a
     /// Ukrainian sentence followed by Russian prose holds both sets; the word being typed belongs to
     /// the text around it, not to whichever language merely appeared somewhere earlier.
     ///
-    /// The shortcut only covers the Cyrillic run nearest the caret. A non-Cyrillic letter before
-    /// any decisive one (English typed after a Ukrainian sentence), or a non-Cyrillic letter in the
-    /// word being typed, ends the scan so Natural Language judges the switch instead.
+    /// While a dictionary in another script is still possible, the shortcut only covers the Cyrillic
+    /// run nearest the caret. A non-Cyrillic letter before any decisive one (English typed after a
+    /// Ukrainian sentence), or one in the word being typed, ends the scan so Natural Language judges
+    /// the switch instead. With only Cyrillic dictionaries left there is no switch to judge, and a
+    /// name such as `iPhone` inside a Macedonian sentence is skipped.
     static func cyrillicLanguageByLetters(
         in sample: String,
         currentWord: String = "",
         enabledLanguages: [SpellingDictionaryLanguage]
     ) -> SpellingDictionaryLanguage? {
-        guard enabledLanguages.contains(.macedonian) || enabledLanguages.contains(.ukrainian),
-              !currentWord.precomposedStringWithCanonicalMapping.contains(where: isNonCyrillicLetter) else {
+        guard enabledLanguages.contains(.macedonian) || enabledLanguages.contains(.ukrainian) else { return nil }
+        let otherScriptIsPossible = enabledLanguages.contains { $0.dictionaryScript != .cyrillic }
+        if otherScriptIsPossible,
+           currentWord.precomposedStringWithCanonicalMapping.contains(where: isNonCyrillicLetter) {
             return nil
         }
         let enabledAlphabets = cyrillicAlphabets.filter { enabledLanguages.contains($0.key) }
@@ -112,7 +116,7 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         // Composed form, so a decomposed ї (і + U+0308) matches the alphabet's ї.
         let letters = sample.precomposedStringWithCanonicalMapping.lowercased()
         for character in letters.reversed() where !sharedCyrillicLetters.contains(character) {
-            if isNonCyrillicLetter(character) {
+            if otherScriptIsPossible, isNonCyrillicLetter(character) {
                 return nil
             }
             let owners = possible.filter { enabledAlphabets[$0]?.contains(character) == true }

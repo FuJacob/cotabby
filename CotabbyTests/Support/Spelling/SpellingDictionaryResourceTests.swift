@@ -290,6 +290,21 @@ final class UkrainianDictionaryTests: XCTestCase {
         )
     }
 
+    /// With only Cyrillic dictionaries left, a Latin name in the sentence is not a language switch.
+    func test_aLatinNameDoesNotHideTheCyrillicLettersBeforeIt() {
+        for (text, word, expected) in [
+            ("Јас користам iPhone и ", "телефон", SpellingDictionaryLanguage.macedonian),
+            ("Моја Toyota и ", "куќа", .macedonian),
+            ("Мы купили iPhone и ", "телефон", .russian)
+        ] {
+            XCTAssertEqual(resolver.resolve(precedingText: text + word, currentWord: word,
+                                            enabledLanguages: [.russian, .macedonian]), expected, text + word)
+        }
+        XCTAssertNil(SpellingLanguageResolver.cyrillicLanguageByLetters(
+            in: "Јас користам iPhone и ", enabledLanguages: [.english, .russian, .macedonian]),
+            "a Latin dictionary is still possible, so Natural Language judges")
+    }
+
     func test_anyTypedApostropheMatchesTheStoredWordWithoutACorrection() {
         let corrector = SymSpellCorrector(preloadLanguage: nil)
         corrector.loadForTesting(contents: "м'ясо 500\nмісто 400\n", language: .ukrainian)
