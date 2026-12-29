@@ -66,8 +66,8 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var openAICompatibleBaseURL: String
     @Published private(set) var openAICompatibleModelName: String
     @Published private(set) var openAICompatibleAPIMode: OpenAICompatibleAPIMode
-    /// Validated extra request JSON per provider raw value; see `OpenAICompatibleExtraParameters`.
-    @Published private(set) var endpointExtraParametersByProvider: [String: String]
+    /// Validated extra request JSON per server; see `OpenAICompatibleExtraParameters.storageKey`.
+    @Published private(set) var endpointExtraParametersByServer: [String: String]
     /// Non-secret change token that lets lifecycle observers react to Keychain updates without
     /// publishing the credential itself.
     @Published private(set) var endpointCredentialRevision: UInt64 = 0
@@ -238,7 +238,7 @@ final class SuggestionSettingsModel: ObservableObject {
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
-        endpointExtraParametersByProvider = data.endpointExtraParametersByProvider
+        endpointExtraParametersByServer = data.endpointExtraParametersByServer
         selectedWordCountPreset = data.selectedWordCountPreset
         isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
         customWordCountLowWords = data.customWordCountLowWords
@@ -324,7 +324,7 @@ final class SuggestionSettingsModel: ObservableObject {
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
-        endpointExtraParametersByProvider = data.endpointExtraParametersByProvider
+        endpointExtraParametersByServer = data.endpointExtraParametersByServer
         selectedWordCountPreset = data.selectedWordCountPreset
         isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
         customWordCountLowWords = data.customWordCountLowWords
@@ -413,7 +413,7 @@ final class SuggestionSettingsModel: ObservableObject {
                 openAICompatibleBaseURL: openAICompatibleBaseURL,
                 openAICompatibleModelName: openAICompatibleModelName,
                 openAICompatibleAPIMode: openAICompatibleAPIMode,
-                endpointExtraParametersByProvider: endpointExtraParametersByProvider,
+                endpointExtraParametersByServer: endpointExtraParametersByServer,
                 isPowerBasedModelSwitchingEnabled: isPowerBasedModelSwitchingEnabled,
                 batteryEngine: batteryEngine,
                 batteryModelFilename: batteryModelFilename,
@@ -569,40 +569,62 @@ final class SuggestionSettingsModel: ObservableObject {
                 baseURLString: openAICompatibleBaseURL,
                 modelName: openAICompatibleModelName,
                 apiMode: openAICompatibleAPIMode,
-                // Only the connected provider's fields: another provider's switches never leak.
-                extraParameters: (try? OpenAICompatibleExtraParameters(
-                    text: openAICompatibleExtraParameters(for: openAICompatibleProvider)
-                )) ?? .none
+                // Only this server's fields: another provider's, or another Custom server's, never leak.
+                extraParameters: Self.extraParameters(
+                    in: endpointExtraParametersByServer,
+                    for: Self.apiKeyOwner(provider: openAICompatibleProvider, baseURLString: openAICompatibleBaseURL)
+                )
             )
         }
     }
 
-    /// The saved extra-parameters text for a provider, empty when it has none.
-    func openAICompatibleExtraParameters(for provider: OpenAICompatibleProvider) -> String {
-        endpointExtraParametersByProvider[provider.rawValue] ?? ""
+    /// The saved extra-parameters text for exactly the server in `owner`, empty when it has none.
+    func openAICompatibleExtraParameters(for owner: OpenAICompatibleAPIKeyOwner) -> String {
+        Self.extraParametersText(in: endpointExtraParametersByServer, for: owner)
     }
 
-    /// Fires when the fields sent with the connected provider's requests change. Saving fields for a
-    /// provider the user is only looking at changes no request, so it must not clear the connected
-    /// server's status or lift its pause. Built from the emitted values because `@Published` publishes
-    /// from `willSet`, when the properties still hold the old ones.
+    private static func extraParametersText(
+        in entries: [String: String],
+        for owner: OpenAICompatibleAPIKeyOwner
+    ) -> String {
+        OpenAICompatibleExtraParameters.storageKey(for: owner).flatMap { entries[$0] } ?? ""
+    }
+
+    private static func extraParameters(
+        in entries: [String: String],
+        for owner: OpenAICompatibleAPIKeyOwner
+    ) -> OpenAICompatibleExtraParameters {
+        (try? OpenAICompatibleExtraParameters(text: extraParametersText(in: entries, for: owner))) ?? .none
+    }
+
+    /// Fires when the fields sent with the connected server's requests change. Saving fields for a
+    /// server the user is only looking at, or reformatting the JSON, changes no request, so neither may
+    /// clear the connected server's status or lift its pause; hence the parsed values are compared, not
+    /// the text. Built from the emitted values because `@Published` publishes from `willSet`, when the
+    /// properties still hold the old ones.
     var connectedExtraParametersChanges: AnyPublisher<Void, Never> {
-        Publishers.CombineLatest($openAICompatibleProvider, $endpointExtraParametersByProvider)
-            .map { provider, parametersByProvider in parametersByProvider[provider.rawValue] ?? "" }
+        Publishers.CombineLatest3($openAICompatibleProvider, $openAICompatibleBaseURL, $endpointExtraParametersByServer)
+            .map { provider, baseURL, entries in
+                Self.extraParameters(in: entries, for: Self.apiKeyOwner(provider: provider, baseURLString: baseURL))
+            }
             .removeDuplicates()
             .dropFirst()
             .map { _ in () }
             .eraseToAnyPublisher()
     }
 
-    /// Validates and saves a provider's extra request fields. Invalid text throws and changes
-    /// nothing, so a half-typed object never reaches a request; blank text removes the fields.
-    func setOpenAICompatibleExtraParameters(_ text: String, for provider: OpenAICompatibleProvider) throws {
+    /// Validates and saves the extra request fields for exactly the server in `owner`. Invalid text or
+    /// an address Cotabby would not call throws and changes nothing, so a half-typed object never
+    /// reaches a request; blank text removes the fields.
+    func setOpenAICompatibleExtraParameters(_ text: String, for owner: OpenAICompatibleAPIKeyOwner) throws {
         let parameters = try OpenAICompatibleExtraParameters(text: text)
-        var updated = endpointExtraParametersByProvider
-        updated[provider.rawValue] = parameters.isEmpty ? nil : text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard updated != endpointExtraParametersByProvider else { return }
-        endpointExtraParametersByProvider = updated
+        guard let key = OpenAICompatibleExtraParameters.storageKey(for: owner) else {
+            throw OpenAICompatibleEndpointError.invalidBaseURL
+        }
+        var updated = endpointExtraParametersByServer
+        updated[key] = parameters.isEmpty ? nil : text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard updated != endpointExtraParametersByServer else { return }
+        endpointExtraParametersByServer = updated
         store.saveOpenAICompatibleExtraParameters(updated)
     }
 
@@ -797,6 +819,23 @@ final class SuggestionSettingsModel: ObservableObject {
             provider: provider,
             origin: OpenAICompatibleOriginApprovalPolicy.origin(forBaseURL: baseURLString)
         )
+    }
+
+    /// The saved server, for telling whether an address on screen is another one.
+    var openAICompatibleServerOwner: OpenAICompatibleAPIKeyOwner {
+        Self.apiKeyOwner(provider: openAICompatibleProvider, baseURLString: openAICompatibleBaseURL)
+    }
+
+    /// Connect switched to another server: a model name saved for the previous one means nothing there.
+    /// Clearing it at the switch is what lets everything else trust a saved name as the user's for the
+    /// connected server: never replace it, and fill in an empty one. The power profiles hold names for
+    /// the endpoint too, and would bring the old one back. They go first, because observers of a
+    /// `@Published` value run before it changes and may still write a profile's old name.
+    func forgetOpenAICompatibleModelNames() {
+        for source in PowerSource.allCases {
+            setPowerProfileEndpointModelName("", for: source)
+        }
+        setOpenAICompatibleModelName("")
     }
 
     /// Saves a key for exactly the server in `owner`; nil or blank clears that server's key and leaves

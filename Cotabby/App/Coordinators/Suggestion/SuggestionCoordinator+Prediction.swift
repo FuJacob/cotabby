@@ -675,6 +675,19 @@ extension SuggestionCoordinator {
             )
             return true
         case let .applyCorrection(word, correctedWord):
+            // The user undid this fix. Like a dismissed offer, the word stays and nothing is suggested
+            // until the next one.
+            guard !automaticCorrectionMemory.alreadyCorrected(
+                precedingText: rawContext.precedingText, bundleIdentifier: rawContext.bundleIdentifier
+            ) else {
+                retireSuggestion(reason: "Overlay hidden because the user undid this automatic correction.")
+                logStage(
+                    "typo-auto-correction-undone",
+                    workID: workID,
+                    message: "Kept a word the user put back after an automatic correction."
+                )
+                return true
+            }
             applyAutomaticCorrection(
                 typoWord: word,
                 correctedWord: correctedWord,
@@ -768,6 +781,9 @@ extension SuggestionCoordinator {
             return
         }
 
+        automaticCorrectionMemory.recordCorrection(
+            precedingText: rawContext.precedingText, bundleIdentifier: rawContext.bundleIdentifier
+        )
         focusModel.invalidateTransientCaretCaches()
         cancelPredictionWork()
         retireSuggestion(reason: "Overlay hidden because Cotabby automatically fixed a typo.")

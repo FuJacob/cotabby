@@ -7,33 +7,102 @@ import XCTest
 final class OpenAICompatibleConnectionPresentationTests: XCTestCase {
     // MARK: - Privacy note
 
+    private let localAddress = "http://127.0.0.1:11434/v1"
+    private let openAIAddress = "https://api.openai.com/v1"
+
+    /// The note for an address, by default one that is already in use.
+    private func note(
+        _ address: String,
+        _ provider: OpenAICompatibleProvider,
+        inUse: (String, OpenAICompatibleProvider)? = nil,
+        receivesTextNow: Bool = true
+    ) -> OpenAICompatiblePrivacyNote {
+        let server = inUse ?? (address, provider)
+        return OpenAICompatiblePrivacyNote(
+            baseURLString: address,
+            provider: provider,
+            serverInUse: OpenAICompatibleServerInUse(baseURLString: server.0, provider: server.1, receivesTextNow: receivesTextNow)
+        )
+    }
+
     func test_privacyNote_describesTheAddressNotTheProvider() {
-        let local = OpenAICompatiblePrivacyNote(baseURLString: "http://127.0.0.1:11434/v1", provider: .ollama)
+        let local = note(localAddress, .ollama)
         XCTAssertTrue(local.isLocal)
         XCTAssertEqual(local.text, "Runs on this Mac. Nothing you type leaves your device.")
 
-        let cloud = OpenAICompatiblePrivacyNote(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        let cloud = note(openAIAddress, .openAI)
         XCTAssertFalse(cloud.isLocal)
         XCTAssertEqual(cloud.text, "What you type, and any context you've turned on, is sent to OpenAI.")
 
         // A local provider pointed at another machine is described as that machine, not as local.
-        let lan = OpenAICompatiblePrivacyNote(baseURLString: "http://192.168.1.20:11434/v1", provider: .ollama)
+        let lan = note("http://192.168.1.20:11434/v1", .ollama)
         XCTAssertFalse(lan.isLocal)
         XCTAssertTrue(lan.text.contains("without encryption"), lan.text)
     }
 
-    func test_privacyNote_namesNoServiceForCustomAndAsksForAnAddressWhenThereIsNone() {
-        let custom = OpenAICompatiblePrivacyNote(baseURLString: "https://models.example.com/v1", provider: .custom)
-        XCTAssertEqual(custom.text, "What you type, and any context you've turned on, is sent to this server.")
+    /// The local promise must never show while a cloud server still receives what the user types.
+    func test_privacyNote_promisesNothingLeavesOnlyWhenNothingDoes() {
+        let drafted = note(localAddress, .ollama, inUse: (openAIAddress, .openAI))
+        XCTAssertFalse(drafted.isLocal)
+        XCTAssertEqual(
+            drafted.text,
+            "Runs on this Mac, so nothing you type will leave your device once you connect. " +
+                "Until then, what you type still goes to OpenAI."
+        )
+        XCTAssertTrue(
+            note("", .custom, inUse: ("https://models.example.com/v1", .custom)).text
+                .hasSuffix("Until then, what you type still goes to models.example.com.")
+        )
 
-        let empty = OpenAICompatiblePrivacyNote(baseURLString: "", provider: .custom)
+        // Another local server, or none, is no reason to qualify it.
+        XCTAssertTrue(note(localAddress, .ollama, inUse: ("http://127.0.0.1:1234/v1", .lmStudio)).isLocal)
+        let unused = OpenAICompatiblePrivacyNote(baseURLString: localAddress, provider: .ollama, serverInUse: nil)
+        XCTAssertEqual(unused.text, "Runs on this Mac. Nothing you type leaves your device.")
+    }
+
+    /// On battery with a local engine, but plugging in switches to the cloud server.
+    func test_privacyNote_mentionsAServerOnlyAPowerProfileUsesWithoutSayingItReceivesTextNow() {
+        let drafted = note(localAddress, .ollama, inUse: (openAIAddress, .openAI), receivesTextNow: false)
+        XCTAssertFalse(drafted.isLocal)
+        XCTAssertTrue(
+            drafted.text.hasSuffix("Until then, what you type goes to OpenAI whenever a power profile switches to it."),
+            drafted.text
+        )
+        XCTAssertTrue(note(openAIAddress, .openAI, receivesTextNow: false).text.hasPrefix("When you use this server"))
+    }
+
+    func test_privacyNote_doesNotSayAServerReceivesTextBeforeItDoes() {
+        let drafted = note(openAIAddress, .openAI, inUse: (localAddress, .ollama))
+        XCTAssertEqual(
+            drafted.text,
+            "When you use this server, what you type, and any context you've turned on, is sent to OpenAI."
+        )
+    }
+
+    func test_privacyNote_namesNoServiceForCustomAndAsksForAnAddressWhenThereIsNone() {
+        XCTAssertEqual(
+            note("https://models.example.com/v1", .custom).text,
+            "What you type, and any context you've turned on, is sent to this server."
+        )
+        let empty = OpenAICompatiblePrivacyNote(baseURLString: "", provider: .custom, serverInUse: nil)
         XCTAssertFalse(empty.isLocal)
         XCTAssertEqual(empty.text, "Enter a server address to see where your text would go.")
     }
 
     func test_privacyNote_namesTheHostWhenAProviderPointsAtAnotherServer() {
-        let proxied = OpenAICompatiblePrivacyNote(baseURLString: "https://proxy.example.com/v1", provider: .openAI)
-        XCTAssertEqual(proxied.text, "What you type, and any context you've turned on, is sent to proxy.example.com.")
+        XCTAssertEqual(
+            note("https://proxy.example.com/v1", .openAI).text,
+            "What you type, and any context you've turned on, is sent to proxy.example.com."
+        )
+    }
+
+    // MARK: - Provider groups
+
+    func test_providerGroups_listEveryProviderOnceAndDoNotCallCustomCloud() {
+        let groups = OpenAICompatibleProviderGroup.all
+        XCTAssertEqual(groups.map(\.title), ["On this Mac", "Cloud", "Other"])
+        XCTAssertEqual(groups.flatMap(\.providers), OpenAICompatibleProvider.allCases)
+        XCTAssertEqual(groups.last?.providers, [.custom])
     }
 
     // MARK: - Connection status

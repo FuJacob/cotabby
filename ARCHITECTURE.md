@@ -259,6 +259,11 @@ event payloads as complete field state.
 remembers the last frontmost app other than Cotabby, from `NSWorkspace` activation notifications, for
 per-app controls in Cotabby's own UI. It never decides where suggestions run.
 
+FocusTracker never reads the lock screen or a macOS password dialog. The lock screen pauses polling
+for the session; the dialog
+([SystemAuthenticationDialogDetector.swift](Cotabby/Support/Focus/Applications/SystemAuthenticationDialogDetector.swift))
+is only blocked while it owns the focus, because the user goes back to work when it closes.
+
 FocusSnapshotResolver finds a usable editable candidate, blocks secure/unsupported surfaces (and
 Mail's compose header rows, [MailHeaderFieldDetector.swift](Cotabby/Support/Accessibility/MailHeaderFieldDetector.swift):
 Tab is the way from To to Subject to body there, not an accept; and single-line sign-in and
@@ -530,6 +535,8 @@ Each provider has one saved API key, stored as one value with the origin it was 
 (`OpenAICompatibleSavedAPIKey`); for any other origin it counts as absent, so two Custom servers never
 share a key. Typing in the Server URL field only edits a draft, and the key field follows it: it shows
 and sends only the key saved or typed for that server (`OpenAICompatibleAPIKeyDrafts`).
+A model or request format picked for a server that is not in use yet waits for Connect too
+(`OpenAICompatibleModelDrafts`), so browsing providers never changes what the server in use is asked for.
 
 Upgrades (`OpenAICompatibleOriginApprovalPolicy`):
 

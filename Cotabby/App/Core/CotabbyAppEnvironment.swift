@@ -143,7 +143,10 @@ final class CotabbyAppEnvironment {
             ) {
                 return false
             }
-            if TerminalAppDetector.isTerminal(bundleIdentifier: snapshot.bundleIdentifier) { return false }
+            if TerminalAppDetector.isTerminal(bundleIdentifier: snapshot.bundleIdentifier)
+                || SystemAuthenticationDialogDetector.isAuthenticationDialog(bundleIdentifier: snapshot.bundleIdentifier) {
+                return false
+            }
             if let bundleID = snapshot.bundleIdentifier,
                suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleID) {
                 return false
@@ -541,8 +544,10 @@ final class CotabbyAppEnvironment {
                 await runtimeModel.selectModel(filename)
             }
         case .openAICompatible(let modelName):
-            guard !modelName.isEmpty else { return }
-            suggestionSettings.setOpenAICompatibleModelName(modelName)
+            // An empty name means the profile follows the saved model, which is also what its picker
+            // shows. Connecting to another server leaves profiles that way.
+            if !modelName.isEmpty { suggestionSettings.setOpenAICompatibleModelName(modelName) }
+            guard !suggestionSettings.openAICompatibleModelName.isEmpty else { return }
             suggestionSettings.selectEngine(.openAICompatible)
         }
     }

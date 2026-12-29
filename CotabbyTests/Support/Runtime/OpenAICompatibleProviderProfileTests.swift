@@ -44,7 +44,6 @@ final class OpenAICompatibleProviderProfileTests: XCTestCase {
             switch profile.location {
             case .thisMac:
                 XCTAssertFalse(profile.requiresAPIKey, "\(provider)")
-                XCTAssertTrue(provider.isLocal)
             case .cloud:
                 XCTAssertTrue(profile.requiresAPIKey, "\(provider)")
                 XCTAssertNotNil(profile.apiKeyPageURL, "\(provider)")
@@ -54,14 +53,47 @@ final class OpenAICompatibleProviderProfileTests: XCTestCase {
         }
     }
 
-    func test_apiKeyProblem_asksForAKeyOnlyWhereTheProviderRequiresOne() {
-        XCTAssertEqual(
-            OpenAICompatibleProvider.openAI.profile.apiKeyProblem("   "),
-            "Paste your OpenAI API key, then connect."
-        )
-        XCTAssertNil(OpenAICompatibleProvider.openAI.profile.apiKeyProblem("sk-test"))
-        XCTAssertNil(OpenAICompatibleProvider.ollama.profile.apiKeyProblem(""), "Local servers need no key")
-        XCTAssertNil(OpenAICompatibleProvider.custom.profile.apiKeyProblem(""), "Custom's key is optional")
+    func test_apiKeyProblem_asksForAKeyOnlyWhereTheServiceItselfRequiresOne() {
+        func problem(_ provider: OpenAICompatibleProvider, _ key: String?, _ address: String) -> String? {
+            provider.profile.apiKeyProblem(key, address: address)
+        }
+        let openAI = "https://api.openai.com/v1"
+        XCTAssertEqual(problem(.openAI, "   ", openAI), "Paste your OpenAI API key, then connect.")
+        XCTAssertNotNil(problem(.openAI, "", " https://API.openai.com "), "Spelling does not change the service")
+        XCTAssertNil(problem(.openAI, "sk-test", openAI))
+        XCTAssertNil(problem(.openAI, nil, openAI), "A key that could not be read is not a missing key")
+        XCTAssertNil(problem(.openAI, "", "http://127.0.0.1:4000/v1"), "A proxy behind the tile may need none")
+        XCTAssertNil(problem(.ollama, "", "http://127.0.0.1:11434/v1"), "Local servers need no key")
+        XCTAssertNil(problem(.custom, "", "https://models.example.com/v1"), "Custom's key is optional")
+    }
+
+    func test_automaticAPIMode_leavesTextCompletionsBehindOnlyWhenSwitchingToAServiceWithoutThem() {
+        func mode(
+            _ provider: OpenAICompatibleProvider,
+            changesServer: Bool = true,
+            at address: String? = nil
+        ) -> OpenAICompatibleAPIMode {
+            provider.profile.automaticAPIMode(
+                saved: .completions,
+                changesServer: changesServer,
+                address: address ?? provider.profile.defaultBaseURL ?? ""
+            )
+        }
+        XCTAssertEqual(mode(.deepSeek), .chatCompletions)
+        XCTAssertEqual(mode(.lmStudio), .completions)
+        XCTAssertEqual(mode(.deepSeek, at: "http://127.0.0.1:4000/v1"), .completions)
+        XCTAssertEqual(mode(.deepSeek, changesServer: false), .completions, "Set on this server, so deliberate")
+    }
+
+    func test_modelGuidance_keepsModelsThatHearAudioButWriteText() {
+        let custom = OpenAICompatibleProvider.custom.profile
+        for model in ["Qwen2-Audio-7B-Instruct", "Qwen/Qwen2-Audio-7B-Instruct", "granite-speech-3.3-8b",
+                      "audio-team/llama-3.1", "embed-labs/llama-3.1"] {
+            XCTAssertEqual(custom.guidance(forModel: model), .unknown, model)
+        }
+        for model in ["gpt-4o-audio-preview", "gpt-audio", "gpt-realtime", "openai/whisper-large-v3", "nomic-embed-text"] {
+            XCTAssertEqual(custom.guidance(forModel: model), .notTextGeneration, model)
+        }
     }
 
     func test_modelGuidance_leadsWithRecommendedAndFlagsModelsThatCannotWork() {

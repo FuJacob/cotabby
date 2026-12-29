@@ -13,6 +13,17 @@ import Foundation
 ///
 /// Built off the main actor; `continuation(after:)` runs on the main actor per request and is a
 /// handful of dictionary lookups.
+///
+/// Like `TypingHistoryIndex`, it has a base built from every record and a small patch for records
+/// that changed since (`patched(adding:removing:)`): the patch holds signed counts (the new
+/// versions added, the base versions taken off) that are summed with the base at lookup time.
+///
+/// A patched table never offers a phrase that a full build of the same records would not; at worst
+/// it stays silent, or stops a word early, until the next full build. The base keeps no counts for
+/// contexts it saw too rarely to matter, so when a patch touches such a context the missing counts
+/// are assumed to be as many as they could be and all against the phrase (see `Evidence`). The
+/// one other difference is capitalization: a word shared by several records can keep the spelling
+/// of the record that changed until the next full build.
 nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     struct Limits: Equatable, Sendable {
         var maxWords: Int
@@ -52,6 +63,20 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     private let continuations: [Context: [Int32: Int32]]
     /// Two-word fallback, kept only for pairs seen at least `backoffMinimumCount` times.
     private let shortContinuations: [ShortContext: [Int32: Int32]]
+    /// What a patch layers over the base above; empty for a full build.
+    private let patch: Patch
+
+    /// Records that changed since the base was built, as signed counts over the base's tables.
+    private struct Patch: Sendable {
+        /// Words the base never saw, numbered on from the base's last id.
+        var vocabulary: [String: Int32] = [:]
+        /// Spellings from the newer records, for new and base ids alike.
+        var displayForms: [Int32: String] = [:]
+        /// Count changes for every context the patched records touch, frequent or not: new versions
+        /// count up, base versions down.
+        var continuations: [Context: [Int32: Int32]] = [:]
+        var shortContinuations: [ShortContext: [Int32: Int32]] = [:]
+    }
 
     init(records: [TypingHistoryRecord]) {
         var vocabulary: [String: Int32] = [:]
@@ -80,15 +105,105 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         self.vocabulary = vocabulary
         self.displayForms = displayForms
         continuations = Self.continuationCounts(
-            in: sequences, contextLength: Self.contextLength, minimumCount: Self.minimumCount
-        ) { ids, index in
-            Context(first: ids[index - 3], second: ids[index - 2], third: ids[index - 1])
-        }
+            in: sequences, contextLength: Self.contextLength, minimumCount: Self.minimumCount, context: Self.context(in:before:)
+        )
         shortContinuations = Self.continuationCounts(
-            in: sequences, contextLength: 2, minimumCount: Self.backoffMinimumCount
-        ) { ids, index in
-            ShortContext(first: ids[index - 2], second: ids[index - 1])
+            in: sequences, contextLength: 2, minimumCount: Self.backoffMinimumCount, context: Self.shortContext(in:before:)
+        )
+        patch = Patch()
+    }
+
+    private init(base: TypingHistoryPhrasePredictor, patch: Patch) {
+        vocabulary = base.vocabulary
+        displayForms = base.displayForms
+        continuations = base.continuations
+        shortContinuations = base.shortContinuations
+        self.patch = patch
+    }
+
+    private static func context(in ids: [Int32], before index: Int) -> Context {
+        Context(first: ids[index - 3], second: ids[index - 2], third: ids[index - 1])
+    }
+
+    private static func shortContext(in ids: [Int32], before index: Int) -> ShortContext {
+        ShortContext(first: ids[index - 2], second: ids[index - 1])
+    }
+
+    /// This predictor's base with `adding` counted in and `removing` counted out.
+    ///
+    /// `removing` holds the versions of records that the base was built from (a record that was
+    /// edited is removed in its old version and added in its new one); `adding` holds the current
+    /// versions. An earlier patch is replaced, not stacked, so both cover everything that changed
+    /// since the base was built. The base's tables are shared, not copied.
+    func patched(adding: [TypingHistoryRecord], removing: [TypingHistoryRecord]) -> TypingHistoryPhrasePredictor {
+        var patch = Patch()
+        for record in removing {
+            // Base versions: every token is in the base vocabulary. One that is not (the caller
+            // passed a record the base never saw) cannot have been counted, so it is skipped.
+            let ids = Self.tokens(in: record.typedText).map { vocabulary[$0.lowercased()] ?? Self.unknownToken }
+            Self.count(ids, by: -1, into: &patch)
         }
+        for record in adding {
+            var ids: [Int32] = []
+            for token in Self.tokens(in: record.typedText) {
+                let key = token.lowercased()
+                let id: Int32
+                if let known = vocabulary[key] ?? patch.vocabulary[key] {
+                    id = known
+                } else {
+                    id = Int32(displayForms.count + patch.vocabulary.count)
+                    patch.vocabulary[key] = id
+                }
+                patch.displayForms[id] = token
+                ids.append(id)
+            }
+            Self.count(ids, by: 1, into: &patch)
+        }
+        return TypingHistoryPhrasePredictor(base: self, patch: patch)
+    }
+
+    /// Adds `delta` for every context in `ids` that holds no unknown token.
+    private static func count(_ ids: [Int32], by delta: Int32, into patch: inout Patch) {
+        guard ids.count > 2 else { return }
+        for index in 2..<ids.count {
+            guard ids[index] != unknownToken, ids[index - 1] != unknownToken, ids[index - 2] != unknownToken else {
+                continue
+            }
+            patch.shortContinuations[shortContext(in: ids, before: index), default: [:]][ids[index], default: 0] += delta
+            guard index >= contextLength, ids[index - 3] != unknownToken else { continue }
+            patch.continuations[context(in: ids, before: index), default: [:]][ids[index], default: 0] += delta
+        }
+    }
+
+    private func displayForm(_ id: Int32) -> String {
+        patch.displayForms[id] ?? displayForms[Int(id)]
+    }
+
+    /// The next words seen after one context, and how many more the base may have seen.
+    private struct Evidence {
+        let counts: [Int32: Int32]
+        /// Occurrences that could be missing from `counts`: a context the base saw fewer than
+        /// `minimumCount` times was dropped from its tables without a trace, so when a patch adds
+        /// to it, up to `minimumCount - 1` earlier occurrences are unknown. They may all have been
+        /// followed by another word, and are weighed as if they were.
+        let possiblyMissing: Int32
+    }
+
+    /// Base counts plus the patch's, for a context whose total may reach `minimumCount`, else nil:
+    /// a full build leaves rarer contexts out of its table entirely. `isNewToBase` says the base
+    /// cannot have seen this context (it holds a word the base never saw), so nothing is missing.
+    private static func merged<Key: Hashable>(
+        _ key: Key, base: [Key: [Int32: Int32]], patch: [Key: [Int32: Int32]], minimumCount: Int32, isNewToBase: Bool
+    ) -> Evidence? {
+        guard let delta = patch[key] else { return base[key].map { Evidence(counts: $0, possiblyMissing: 0) } }
+        var counts = base[key] ?? [:]
+        for (id, change) in delta {
+            counts[id, default: 0] += change
+        }
+        counts = counts.filter { $0.value > 0 }
+        let possiblyMissing = base[key] == nil && !isNewToBase ? minimumCount - 1 : 0
+        guard counts.values.reduce(0, +) + possiblyMissing >= minimumCount else { return nil }
+        return Evidence(counts: counts, possiblyMissing: possiblyMissing)
     }
 
     /// Next-token counts for every context of `contextLength` words seen at least `minimumCount`
@@ -137,7 +252,7 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         while words < limits.maxWords {
             let prefixFilter = isFirstStep ? partial?.lowercased() : nil
             guard let (nextID, count) = confidentNextToken(after: ids, prefix: prefixFilter) else { break }
-            let token = displayForms[Int(nextID)]
+            let token = displayForm(nextID)
 
             if token == Self.newlineToken {
                 guard limits.allowsNewlines, !isFirstStep || partial == nil else { break }
@@ -172,7 +287,8 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         var ids: [Int32] = tokens.count >= Self.contextLength ? [] : [Self.unknownToken]
         for (offset, token) in tokens.suffix(Self.contextLength).enumerated() {
             let isNearCaret = offset >= min(tokens.count, Self.contextLength) - 2
-            if let id = vocabulary[token.lowercased()] {
+            let key = token.lowercased()
+            if let id = vocabulary[key] ?? patch.vocabulary[key] {
                 ids.append(id)
             } else if isNearCaret {
                 return nil
@@ -186,35 +302,40 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     /// The next token history is confident about (its id and count): from the three-word table
     /// when it knows the context, otherwise from the stricter two-word fallback.
     private func confidentNextToken(after ids: [Int32], prefix: String?) -> (Int32, Int32)? {
-        let context = Context(first: ids[ids.count - 3], second: ids[ids.count - 2], third: ids[ids.count - 1])
-        if let candidates = continuations[context] {
-            return Self.confidentCandidate(
-                in: candidates, displayForms: displayForms, prefix: prefix,
-                minimumCount: Self.minimumCount, minimumShare: Self.minimumShare
+        // A patch numbers the words the base never saw on from the base's last id.
+        let firstNewID = Int32(displayForms.count)
+        let context = Self.context(in: ids, before: ids.count)
+        if let evidence = Self.merged(
+            context, base: continuations, patch: patch.continuations, minimumCount: Self.minimumCount,
+            isNewToBase: ids.suffix(Self.contextLength).contains { $0 >= firstNewID }
+        ) {
+            return confidentCandidate(
+                in: evidence, prefix: prefix, minimumCount: Self.minimumCount, minimumShare: Self.minimumShare
             )
         }
-        let shortContext = ShortContext(first: ids[ids.count - 2], second: ids[ids.count - 1])
-        guard let candidates = shortContinuations[shortContext] else { return nil }
-        return Self.confidentCandidate(
-            in: candidates, displayForms: displayForms, prefix: prefix,
-            minimumCount: Self.backoffMinimumCount, minimumShare: Self.backoffMinimumShare
+        let shortContext = Self.shortContext(in: ids, before: ids.count)
+        guard let evidence = Self.merged(
+            shortContext, base: shortContinuations, patch: patch.shortContinuations, minimumCount: Self.backoffMinimumCount,
+            isNewToBase: ids.suffix(2).contains { $0 >= firstNewID }
+        ) else { return nil }
+        return confidentCandidate(
+            in: evidence, prefix: prefix, minimumCount: Self.backoffMinimumCount, minimumShare: Self.backoffMinimumShare
         )
     }
 
-    private static func confidentCandidate(
-        in candidates: [Int32: Int32],
-        displayForms: [String],
+    private func confidentCandidate(
+        in evidence: Evidence,
         prefix: String?,
         minimumCount: Int32,
         minimumShare: Double
     ) -> (Int32, Int32)? {
         let eligible = prefix.map { prefix in
-            candidates.filter { id, _ in
-                let form = displayForms[Int(id)].lowercased()
-                return form != newlineToken && form.hasPrefix(prefix)
+            evidence.counts.filter { id, _ in
+                let form = displayForm(id).lowercased()
+                return form != Self.newlineToken && form.hasPrefix(prefix)
             }
-        } ?? candidates
-        let total = eligible.values.reduce(0, +)
+        } ?? evidence.counts
+        let total = eligible.values.reduce(0, +) + evidence.possiblyMissing
         guard let best = eligible.max(by: { $0.value < $1.value }), total > 0,
               best.value >= minimumCount, Double(best.value) / Double(total) >= minimumShare
         else { return nil }
@@ -223,7 +344,17 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
 
     /// Splits on spaces and tabs, keeping punctuation attached ("regards,") and turning each line
     /// break into its own token so sign-offs that span lines can be learned.
+    ///
+    /// Runs for every stored text on each rebuild, so it takes the scalar fast path when the text
+    /// allows it (see `TypingHistoryTokenizer`) and the `Character` walk otherwise; both give the
+    /// same tokens.
     static func tokens(in text: String) -> [String] {
+        TypingHistoryTokenizer.whitespaceTokens(in: text, newlineToken: newlineToken) ?? characterTokens(in: text)
+    }
+
+    /// The original walk, for text whose graphemes span several scalars (combining marks, joined
+    /// emoji, flags).
+    private static func characterTokens(in text: String) -> [String] {
         var tokens: [String] = []
         var current = ""
         for character in text {

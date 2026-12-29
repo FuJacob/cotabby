@@ -31,6 +31,35 @@ final class OpenAICompatibleExtraParametersTests: XCTestCase {
         }
     }
 
+    func test_rejectsEchoUnlessItIsSwitchedOff() throws {
+        for value in ["true", "1", "0", #""true""#] {
+            XCTAssertThrowsError(try OpenAICompatibleExtraParameters(text: #"{"echo": \#(value)}"#), value) {
+                XCTAssertEqual($0 as? OpenAICompatibleExtraParameters.ValidationError, .echoesPrompt)
+            }
+        }
+        for value in ["false", "null"] {
+            XCTAssertEqual(try OpenAICompatibleExtraParameters(text: #"{"echo": \#(value)}"#).fieldNames, ["echo"])
+        }
+    }
+
+    func test_equalityMeansTheSameBytesAreSent() throws {
+        let body = Data(#"{"model":"m"}"#.utf8)
+        func compare(_ left: String, _ right: String) throws -> (equal: Bool, sameBytes: Bool) {
+            let first = try OpenAICompatibleExtraParameters(text: left)
+            let second = try OpenAICompatibleExtraParameters(text: right)
+            return (first == second, try first.merged(into: body) == second.merged(into: body))
+        }
+
+        let reordered = try compare(#"{"a":1,"b":{"c":2,"d":3}}"#, #"{ "b": {"d": 3, "c": 2}, "a": 1 }"#)
+        XCTAssertTrue(reordered.equal)
+        XCTAssertTrue(reordered.sameBytes)
+        for (left, right) in [("true", "1"), ("false", "0"), ("1", "1.0"), ("1", "\"1\""), ("[1,2]", "[2,1]")] {
+            let result = try compare(#"{"a":\#(left)}"#, #"{"a":\#(right)}"#)
+            XCTAssertEqual(result.equal, result.sameBytes, "\(left) and \(right)")
+        }
+        XCTAssertFalse(try compare(#"{"a":true}"#, #"{"a":1}"#).equal)
+    }
+
     func test_mergeAddsFieldsAndOverridesSamplingOrReasoning() throws {
         let body = Data(#"{"model":"m","reasoning_effort":"none","temperature":0.1}"#.utf8)
         let extra = try OpenAICompatibleExtraParameters(text: #"{"reasoning_effort":"low","options":{"num_ctx":2048}}"#)

@@ -16,7 +16,15 @@ struct EngineAndModelPaneView: View {
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var huggingFaceSearchService: HuggingFaceSearchService
 
+    /// The setting search was asked for, which may belong to an engine that is not selected. The
+    /// highlighted item below is the row that is on screen instead.
+    let searchedItem: SettingsItem?
+    /// Scrolls to and highlights a row, as search does.
+    let onRevealItem: (SettingsItem) -> Void
+
     @Environment(\.settingsHighlightedItem) private var highlightedItem
+    /// Outlives the brief search highlight, so the explanation can be read.
+    @State private var hiddenSearchItem: SettingsItem?
     @State var pendingDeletionModel: RuntimeModelOption?
     /// The Server URL as typed, nil while it matches the saved address. Typing never changes where
     /// Cotabby sends text; only Connect commits this draft (see `connectEndpoint()`).
@@ -29,8 +37,8 @@ struct EngineAndModelPaneView: View {
     /// The extra-parameters text as typed, nil while it matches the saved value for the provider.
     @State var endpointExtraParametersDraft: String?
     @State var endpointExtraParametersError: String?
-    /// Shows the free-text model field after "Enter a Model ID…", for servers that cannot list models.
-    @State var endpointEntersModelManually = false
+    /// The model and format picked for a server that is not in use yet, until Connect commits them.
+    @State var endpointModelDrafts = OpenAICompatibleModelDrafts()
     /// The LM Studio models directory if it exists, probed once in `onAppear` so the filesystem
     /// `fileExists` check never runs on the SwiftUI render path. Nil disables the LM Studio toggle.
     @State var lmStudioModelsURL: URL?
@@ -67,6 +75,12 @@ struct EngineAndModelPaneView: View {
                 }
                 .pickerStyle(.menu)
                 .settingsItem(.engine)
+
+                if let explanation = hiddenSearchItem?.hiddenExplanation(
+                    selectedEngine: suggestionSettings.selectedEngine
+                ) {
+                    SettingsCalloutView(callout: SettingsPaneCallout(tone: .info, message: explanation))
+                }
             }
 
             powerSection
@@ -108,14 +122,27 @@ struct EngineAndModelPaneView: View {
         .onChange(of: highlightedItem, initial: true) { _, item in
             openAdvancedIfNeeded(for: item)
         }
-        // Extra parameters belong to the provider the pane shows. That provider can change without a
-        // tile tap here: onboarding's Connect commits another one while this window is open. A draft
-        // typed for the previous provider must not then be saved, and sent, as the new one's.
-        .onChange(of: endpointProvider) {
+        .onChange(of: searchedItem, initial: true) { _, item in
+            // Nil only means the highlight faded; the explanation stays until the next search.
+            guard let item else { return }
+            let isHidden = item.hiddenExplanation(selectedEngine: suggestionSettings.selectedEngine) != nil
+            hiddenSearchItem = isHidden ? item : nil
+        }
+        // Extra parameters, a model, and a format belong to the server the pane shows, provider and
+        // origin. It can change without a tap here: onboarding's Connect commits another one while this
+        // window is open. A draft for the previous server must not be saved, and sent, as the new one's.
+        .onChange(of: endpointFieldOwner) {
             endpointExtraParametersDraft = nil
             endpointExtraParametersError = nil
+            endpointModelDrafts = OpenAICompatibleModelDrafts()
         }
         .onChange(of: suggestionSettings.selectedEngine) { _, engine in
+            // The user followed the explanation: show the row they were looking for. Asking for it again
+            // opens Advanced and scrolls the same way search does, even after the highlight has faded.
+            if let item = hiddenSearchItem, item.hiddenExplanation(selectedEngine: engine) == nil {
+                hiddenSearchItem = nil
+                onRevealItem(item)
+            }
             if engine == .openAICompatible, openAICompatibleConnectionModel.state == .idle {
                 refreshApprovedEndpointModels()
             }
