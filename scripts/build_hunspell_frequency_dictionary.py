@@ -60,13 +60,16 @@ UKRAINIAN_ONE_LETTER_WORDS = set("абвєжзійоуя")
 # The marks subtitle writers put where a Ukrainian apostrophe belongs. The output has only "'",
 # and the app folds whichever apostrophe the user types to it.
 APOSTROPHES = "'’ʼ`´\""
-TOKEN = re.compile(rf"[^\W\d_]+(?:[{APOSTROPHES}][^\W\d_]+)*")
+# Unicode calls ʼ a letter. Left among the letters, one that closes a quotation would stay on the word.
+LETTER = r"[^\W\d_ʼ]"
+TOKEN = re.compile(rf"{LETTER}+(?:[{APOSTROPHES}]{LETTER}+)*")
 UKRAINIAN_ONLY_LETTERS = set("іїєґ")
 RUSSIAN_ONLY_LETTERS = set("ыэёъ")
 # FrequencyWords' count of a word is not used when under a tenth of its uses are uses of the
 # Ukrainian word: the rest are pieces of apostrophe words, or lines in Russian. Most words both
 # languages share are above this (не 0.63, там 0.69, уже 0.18), and Russian words Hunspell happens
-# to accept are near zero (после 0).
+# to accept are near zero (после 0). For a word with no use in a Ukrainian line, one in a Russian
+# line is enough: Ukrainian words have two thirds of their uses in the first and 1% in the second.
 MIN_UKRAINIAN_SHARE = 0.1
 # Some Ukrainian words fall below it only because Russian uses them far more (об 0.05, дома 0.09).
 # A word with this many uses in clearly Ukrainian lines is kept, counted by those uses alone.

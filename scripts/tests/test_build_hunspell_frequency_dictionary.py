@@ -25,6 +25,9 @@ class UkrainianRowsTests(unittest.TestCase):
         subtitles = ['это после', 'мы после', 'это там', 'він там']
         self.assertEqual(self.rows(['после 9', 'там 5'], subtitles), [('там', 5)])
 
+    def test_a_closing_modifier_apostrophe_is_not_part_of_the_word(self):
+        self.assertEqual(self.rows([], ['ʼмʼясоʼ', '’м’ясо’']), [("м'ясо", 2)])
+
     def test_a_mostly_russian_word_with_many_ukrainian_lines_is_counted_by_those(self):
         russian = ['это об'] * 400
         self.assertEqual(self.rows(['об 430'], russian + ['об її стіл'] * 30), [('об', 30)])
