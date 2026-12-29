@@ -40,7 +40,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         /// picker does not empty out while the endpoint is re-queried.
         case connecting(retained: [OpenAICompatibleModelOption])
         case ready([OpenAICompatibleModelOption])
-        case failed(String)
+        case failed(String, isRefusal: Bool)
     }
 
     @Published private var phase: Phase = .idle
@@ -63,9 +63,16 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return .connecting
         case .ready(let models):
             return .ready(modelCount: models.count)
-        case .failed(let message):
+        case .failed(let message, _):
             return .failed(message)
         }
+    }
+
+    /// Whether the server answered the model list with a refusal, such as for a wrong key. It was
+    /// reached, so the menu must not say otherwise.
+    var isListingRefused: Bool {
+        if case .failed(_, isRefusal: true) = phase { return true }
+        return false
     }
 
     /// The problem worth an attention dot and a callout: a failed connection first, then failing
@@ -114,7 +121,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     func setFailure(_ message: String) {
         refreshGeneration &+= 1
-        phase = .failed(message)
+        phase = .failed(message, isRefusal: false)
     }
 
     /// Returns whether this call's own catalog is now the one shown. False when listing failed or
@@ -144,7 +151,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return false
         } catch {
             guard refreshGeneration == generation else { return false }
-            phase = .failed(error.localizedDescription)
+            phase = .failed(error.localizedDescription, isRefusal: Self.failure(for: error).kind == .rejected)
             return false
         }
     }

@@ -20,17 +20,19 @@ final class CotabbyAppEnvironment {
     let focusModel: FocusTrackingModel
     /// Remembers the app in front before Cotabby, for per-app controls in Cotabby's own UI.
     let externalApplicationMonitor: ExternalApplicationMonitor
+    /// Remembers the text field in use before Cotabby, for the menu's status.
+    let externalFieldMonitor: ExternalFieldMonitor
     let inputMonitor: InputMonitor
     /// Temporarily pauses Calendar AX traversal only while its date/time editor is active.
     private let calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
     let appUpdateManager: AppUpdateManager
     let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
-    private let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
+    let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
     let foundationModelAvailabilityService: FoundationModelAvailabilityService
     let powerSourceMonitor: PowerSourceMonitor
     /// Process-lifetime Low Power Mode observer shared with suggestion orchestration.
-    private let lowPowerModeMonitor: LowPowerModeMonitor
+    let lowPowerModeMonitor: LowPowerModeMonitor
     /// Detects when a composing input method (Japanese kana, Chinese pinyin, Korean hangul, ...) is
     /// active so `SuggestionInserter` commits accepted text through an IME-safe path instead of a
     /// synthetic keystroke the input method would swallow. See `KeyboardInputSourceMonitor`.
@@ -49,6 +51,23 @@ final class CotabbyAppEnvironment {
     let settingsCoordinator: SettingsCoordinator
     let activationIndicatorController: ActivationIndicatorController
     let focusDebugOverlayController: FocusDebugOverlayController?
+
+    /// What the redesigned menu reads and calls.
+    private(set) lazy var menuPanelServices = MenuPanelServices(
+        permissionManager: permissionManager,
+        permissionGuidanceController: permissionGuidanceController,
+        runtimeModel: runtimeModel,
+        suggestionSettings: suggestionSettings,
+        connectionModel: openAICompatibleConnectionModel,
+        appleIntelligence: foundationModelAvailabilityService,
+        powerSourceMonitor: powerSourceMonitor,
+        lowPowerModeMonitor: lowPowerModeMonitor,
+        applicationMonitor: externalApplicationMonitor,
+        fieldMonitor: externalFieldMonitor,
+        checkForUpdates: { [appUpdateManager] in appUpdateManager.checkForUpdates() },
+        openSettings: { [settingsCoordinator] in settingsCoordinator.showSettings(revealing: $0) },
+        reportBug: BugReportPage.open
+    )
 
     private var cancellables = Set<AnyCancellable>()
 
@@ -373,6 +392,10 @@ final class CotabbyAppEnvironment {
         self.modelDownloadManager = modelDownloadManager
         self.focusModel = focusModel
         externalApplicationMonitor = ExternalApplicationMonitor(ownBundleIdentifier: Bundle.main.bundleIdentifier)
+        externalFieldMonitor = ExternalFieldMonitor(
+            snapshots: focusModel.$snapshot.eraseToAnyPublisher(),
+            ownBundleIdentifier: Bundle.main.bundleIdentifier
+        )
         self.inputMonitor = inputMonitor
         self.calendarAccessibilityCaptureGuard = calendarAccessibilityCaptureGuard
         self.appUpdateManager = appUpdateManager

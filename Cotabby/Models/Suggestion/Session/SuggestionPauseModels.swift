@@ -21,6 +21,17 @@ nonisolated enum SuggestionPauseDuration: CaseIterable, Identifiable {
         }
     }
 
+    /// For a menu that is already titled "Pause".
+    var shortMenuLabel: String {
+        switch self {
+        case .fifteenMinutes: return "For 15 minutes"
+        case .thirtyMinutes: return "For 30 minutes"
+        case .oneHour: return "For 1 hour"
+        case .untilTomorrow: return "Until tomorrow"
+        case .indefinitely: return "Until I turn it back on"
+        }
+    }
+
     func pauseState(
         from now: Date = Date(),
         calendar: Calendar = .current

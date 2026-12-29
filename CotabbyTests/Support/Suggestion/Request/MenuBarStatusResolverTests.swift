@@ -100,6 +100,21 @@ final class MenuBarStatusResolverTests: XCTestCase {
         XCTAssertEqual(unnamed.lead, "Couldn't load your model")
     }
 
+    func test_endpointNotSetUp_offersSetupInsteadOfRetrying() {
+        XCTAssertEqual(
+            resolve {
+                $0.selectedEngine = .openAICompatible
+                $0.endpoint = .notSetUp("Choose a model.")
+            },
+            MenuBarStatus(
+                tone: .needsAttention,
+                lead: "Your endpoint isn't set up",
+                detail: "Choose a model.",
+                primaryAction: .setUpEndpoint
+            )
+        )
+    }
+
     func test_endpointFailures_sayWhatActuallyHappened() {
         let cases: [(endpoint: MenuBarStatusInput.Endpoint, lead: String)] = [
             (.unreachable("Why."), "Can't reach your endpoint"),
@@ -313,7 +328,8 @@ final class MenuBarStatusResolverTests: XCTestCase {
 
     // MARK: - Fixtures
 
-    private static let healthyInput = MenuBarStatusInput(
+    /// Shared with the menu's own tests.
+    static let healthyInput = MenuBarStatusInput(
         isGloballyEnabled: true,
         pauseState: nil,
         accessibility: .granted,

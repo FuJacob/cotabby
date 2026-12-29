@@ -131,6 +131,13 @@ nonisolated enum MenuBarStatusResolver {
             return nil
         case .connecting:
             return MenuBarStatus(tone: .resting, lead: "Connecting", completion: "to your endpoint")
+        case let .notSetUp(message):
+            return MenuBarStatus(
+                tone: .needsAttention,
+                lead: "Your endpoint isn't set up",
+                detail: message,
+                primaryAction: .setUpEndpoint
+            )
         case let .unreachable(message):
             (lead, detail) = ("Can't reach your endpoint", message)
         case let .refused(message):

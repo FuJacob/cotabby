@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let inlineCommandCoordinator: InlineCommandCoordinator
     let welcomeCoordinator: WelcomeCoordinator
     let settingsCoordinator: SettingsCoordinator
+    let menuPanelServices: MenuPanelServices
 
     private let activationIndicatorController: ActivationIndicatorController
     private let focusDebugOverlayController: FocusDebugOverlayController?
@@ -62,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inlineCommandCoordinator = environment.inlineCommandCoordinator
         welcomeCoordinator = environment.welcomeCoordinator
         settingsCoordinator = environment.settingsCoordinator
+        menuPanelServices = environment.menuPanelServices
         activationIndicatorController = environment.activationIndicatorController
         focusDebugOverlayController = environment.focusDebugOverlayController
         super.init()

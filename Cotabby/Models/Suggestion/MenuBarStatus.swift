@@ -34,6 +34,7 @@ nonisolated struct MenuBarStatus: Equatable, Sendable {
         case getModel
         case retryModel
         case retryEndpoint
+        case setUpEndpoint
         case openEndpointSettings
         case openBatterySettings
         case turnOnInApp
@@ -49,6 +50,7 @@ nonisolated struct MenuBarStatus: Equatable, Sendable {
             case .chooseEngine: return "Choose Engine"
             case .getModel: return "Get a Model"
             case .retryModel, .retryEndpoint: return "Try Again"
+            case .setUpEndpoint: return "Set Up Endpoint"
             case .openEndpointSettings: return "Endpoint Settings"
             case .openBatterySettings: return "Battery Settings"
             }
@@ -74,8 +76,7 @@ nonisolated struct MenuBarStatusInput: Sendable {
     enum AccessibilityAccess: Equatable, Sendable {
         case granted
         case missing
-        /// macOS 27.3 can grant access to some apps only. Nothing on main detects this yet (PR #1006
-        /// adds it), so until then the wiring only ever passes the other two cases.
+        /// macOS 27.3 can grant access to some apps only, which is not enough for Cotabby.
         case limitedToSomeApps
     }
 
@@ -84,6 +85,8 @@ nonisolated struct MenuBarStatusInput: Sendable {
     enum Endpoint: Equatable, Sendable {
         /// Working, or not known to be failing.
         case available
+        /// No approved server with a chosen model. Trying again cannot help, unlike the failures below.
+        case notSetUp(String)
         case connecting
         case unreachable(String)
         /// The server answered and refused the request, such as for a revoked key.
@@ -113,7 +116,7 @@ nonisolated struct MenuBarStatusInput: Sendable {
 
     var accessibility: AccessibilityAccess
     /// What System Settings calls the Accessibility pane. An input because newer macOS renames it
-    /// (PR #1006); on main it is `CotabbyPermissionKind.accessibility.title`.
+    /// (`AccessibilitySettingsPane`).
     var accessibilityPaneName: String
 
     /// Only this engine's state below is considered; the others may be broken without mattering.
