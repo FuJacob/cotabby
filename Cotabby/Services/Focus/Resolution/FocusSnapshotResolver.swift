@@ -88,9 +88,8 @@ struct FocusSnapshotResolver {
     private let zeroLengthVerdicts: ZeroLengthCaretVerdictStore
     /// Seconds since boot, for the credential label refresh. Injected so tests can step time.
     private let uptime: () -> TimeInterval
-    /// Measures the cursor of terminals whose text area reports none (Ghostty) from their pixels;
-    /// nil disables that. A protocol so the resolver stays free of capture and its scheduling.
-    private let terminalCursorProvider: (any TerminalCursorProviding)?
+    /// Finds the caret of terminals whose text area reports none (Ghostty); nil in tests and previews.
+    private let terminalCaretProvider: (any TerminalCaretProviding)?
     /// Dedupes the per-poll "unsupported" and "lacks capabilities" lines separately. A single
     /// gate would treat the two families as a changing key and log both on every tick.
     private let unsupportedLogGate = RepeatedFocusLogGate()
@@ -98,10 +97,10 @@ struct FocusSnapshotResolver {
 
     init(
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        terminalCursorProvider: (any TerminalCursorProviding)? = nil
+        terminalCaretProvider: (any TerminalCaretProviding)? = nil
     ) {
         self.uptime = uptime
-        self.terminalCursorProvider = terminalCursorProvider
+        self.terminalCaretProvider = terminalCaretProvider
         zeroLengthVerdicts = ZeroLengthCaretVerdictStore(uptime: uptime)
     }
 
@@ -372,26 +371,57 @@ struct FocusSnapshotResolver {
             hostMarkedTextRange: resolvedCandidate.markedTextRange ?? chromiumCompletionRange ?? smartComposeRange
         )
 
-        if let reason = blockedReason(
+        let reason = blockedReason(
             for: resolvedCandidate,
             bundleIdentifier: bundleIdentifier,
             selection: selection,
             rawSelection: rawSelection,
             focusChangeSequence: focusChangeSequence
-        ) {
-            return FocusSnapshot(
-                applicationName: applicationName,
-                bundleIdentifier: bundleIdentifier,
-                capability: .blocked(reason),
-                context: context
-            )
-        }
-
+        )
         return FocusSnapshot(
             applicationName: applicationName,
             bundleIdentifier: bundleIdentifier,
-            capability: .supported,
-            context: context
+            capability: reason.map { .blocked($0) } ?? .supported,
+            context: reducedToTerminalCaretLine(
+                context, element: resolvedCandidate.element, isBlocked: reason != nil
+            ) ?? context
+        )
+    }
+
+    /// The snapshot of a terminal that reports no cursor, cut down to the line being typed, or nil for
+    /// every other field and while the user has terminal carets turned off.
+    ///
+    /// Last on purpose: everything before this runs as for any field and knows nothing of terminals,
+    /// so turning the setting off leaves no trace. A blocked field (text selected with the mouse) is
+    /// cut down too, because a blocked snapshot still carries its text.
+    private func reducedToTerminalCaretLine(
+        _ snapshot: FocusedInputSnapshot, element: AXUIElement, isBlocked: Bool
+    ) -> FocusedInputSnapshot? {
+        guard TerminalAppDetector.reportsNoCursor(bundleIdentifier: snapshot.bundleIdentifier),
+              let provider = terminalCaretProvider, provider.isEnabled
+        else { return nil }
+        var caret: TerminalCaret?
+        if !isBlocked, let frame = AXHelper.rectValue(for: "AXFrame" as CFString, on: element) {
+            caret = provider.caret(
+                in: TerminalTextArea(
+                    processIdentifier: snapshot.processIdentifier,
+                    elementIdentity: AXHelper.elementIdentity(for: element),
+                    frame: frame
+                ),
+                text: TerminalTextReader(
+                    characterCount: { AXHelper.intValue(for: kAXNumberOfCharactersAttribute as CFString, on: element) },
+                    string: {
+                        AXHelper.parameterizedStringValue(
+                            for: kAXStringForRangeParameterizedAttribute as CFString, range: $0, on: element
+                        )
+                    }
+                )
+            )
+        }
+        return TerminalCaretLineSnapshot.reducing(
+            snapshot, to: caret,
+            // Measured in Accessibility's top-left space; snapshots carry Cocoa rects.
+            caretRect: caret.map { AXHelper.cocoaRect(fromAccessibilityRect: $0.caretRect) }
         )
     }
 
@@ -1033,17 +1063,10 @@ struct FocusSnapshotResolver {
         )
         let isKnownReadOnlyRole = AXHelper.isKnownReadOnlyRole(role)
         let canBeEditableTarget = hasStrongEditabilitySignal && !isKnownReadOnlyRole
-        let reportedSelection =
+        let nativeSelection =
             canBeEditableTarget && supportedAttributes.contains(kAXSelectedTextRangeAttribute as String)
             ? AXHelper.rangeValue(for: kAXSelectedTextRangeAttribute as CFString, on: element)
             : nil
-        // A terminal whose text area reports no cursor (Ghostty: the insertion point is always 0 of
-        // the whole scrollback) gets its cursor from its own pixels instead; everything below then
-        // reads the text around that offset as for any field.
-        let terminalCursor = canBeEditableTarget
-            ? pixelMeasuredTerminalCursor(on: element, bundleIdentifier: bundleIdentifier)
-            : nil
-        let nativeSelection = terminalCursor?.selection ?? reportedSelection
 
         // Chromium/WebKit contenteditables (Gmail body, Slack/Notion/Discord web, ClickUp chat)
         // expose selection only through the opaque AXTextMarker API, never kAXSelectedTextRange,
@@ -1135,13 +1158,7 @@ struct FocusSnapshotResolver {
                 height: currentFrame.height
             )
         }
-        let caretResult = terminalCursor.map {
-            // The cursor's own cell, painted by the terminal: as exact as a host-reported caret, and
-            // there is nothing deeper to search (the host answers no bounds queries).
-            CaretGeometryResult(
-                rect: $0.caretRect, quality: .exact, sourceDetail: .terminalPixelCursor, allowsDeepSearch: false
-            )
-        } ?? selectionForGeometry.flatMap {
+        let caretResult = selectionForGeometry.flatMap {
             geometryResolver.resolveCaretRect(
                 for: element,
                 selection: $0,
@@ -1487,66 +1504,6 @@ struct FocusSnapshotResolver {
                 || caretRect.midY > measurement.lineRect.maxY + tolerance
         }
     }
-
-    /// The selection and caret of a terminal that reports no cursor, from the cursor measured in its
-    /// pixels (`TerminalCursorTracker`): the cursor's line is found in the tail of the text, which is
-    /// the whole scrollback, and the caret rect is the cursor's cell. Nil for every other host, and
-    /// until a first measurement has arrived (the tracker then asks focus tracking to resolve again).
-    ///
-    /// Asking the provider is cheap: it answers from its cache and, when its pacing allows, starts
-    /// one capture in the background. The AX reads here are one frame, one length and one bounded
-    /// string-for-range, paid only for the listed hosts.
-    private func pixelMeasuredTerminalCursor(
-        on element: AXUIElement,
-        bundleIdentifier: String
-    ) -> (selection: NSRange, caretRect: CGRect)? {
-        guard let provider = terminalCursorProvider,
-              TerminalAppDetector.reportsNoCursor(bundleIdentifier: bundleIdentifier),
-              let frame = AXHelper.rectValue(for: "AXFrame" as CFString, on: element),
-              let length = AXHelper.intValue(for: kAXNumberOfCharactersAttribute as CFString, on: element),
-              length > 0
-        else { return nil }
-        var processIdentifier: pid_t = 0
-        guard AXUIElementGetPid(element, &processIdentifier) == .success,
-              let fix = provider.cursorFix(
-                  for: TerminalTextArea(
-                      processIdentifier: processIdentifier,
-                      elementIdentity: AXHelper.elementIdentity(for: element),
-                      frame: frame
-                  ),
-                  textLength: length
-              )
-        else { return nil }
-        // A screen is at most a few hundred rows of a few hundred columns; this tail always holds it.
-        let tailLength = min(length, Self.terminalTailUTF16)
-        guard let tail = AXHelper.parameterizedStringValue(
-                  for: kAXStringForRangeParameterizedAttribute as CFString,
-                  range: NSRange(location: length - tailLength, length: tailLength),
-                  on: element
-              ),
-              let offset = TerminalScreenTextMapper.caretOffset(
-                  in: tail, isCompleteText: tailLength == length,
-                  rowsAboveLastInk: fix.rowsAboveLastInk, column: fix.column
-              )
-        else {
-            CotabbyLogger.focus.debug(
-                "Terminal cursor not mapped to text",
-                metadata: [
-                    "stage": .string("terminal-cursor"),
-                    "rows_above_last_ink": .stringConvertible(fix.rowsAboveLastInk)
-                ]
-            )
-            return nil
-        }
-        return (
-            NSRange(location: length - tailLength + offset, length: 0),
-            // The fix is in Accessibility's top-left space; snapshots carry Cocoa rects.
-            AXHelper.cocoaRect(fromAccessibilityRect: fix.caretRect)
-        )
-    }
-
-    /// UTF-16 units read from the end of a cursorless terminal's text to find the cursor's line.
-    private static let terminalTailUTF16 = 40_000
 
     /// Reads the smallest native text window the host can provide around the current selection.
     ///

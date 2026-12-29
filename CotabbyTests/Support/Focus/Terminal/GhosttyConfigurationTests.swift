@@ -2,7 +2,7 @@ import XCTest
 @testable import Cotabby
 
 final class GhosttyConfigurationTests: XCTestCase {
-    func testReadsCursorColourAndLeftPadding() {
+    func testReadsCursorColourAndPadding() {
         // The measured user config.
         let config = GhosttyConfiguration.parse("""
         font-size = 14
@@ -12,15 +12,32 @@ final class GhosttyConfigurationTests: XCTestCase {
           window-padding-y = 8
         """)
         XCTAssertEqual(config.cursorColor, TerminalRGBColor(hex: "#e6edf3"))
-        XCTAssertEqual(config.paddingX, 10)
+        XCTAssertEqual(config.paddingLeft, 10)
+        XCTAssertEqual(config.paddingRight, 10)
     }
 
     func testFallsBackToForegroundThenDefaults() {
         XCTAssertEqual(GhosttyConfiguration.parse("foreground = #112233").cursorColor, TerminalRGBColor(hex: "#112233"))
         let empty = GhosttyConfiguration.parse("")
         XCTAssertEqual(empty.cursorColor, GhosttyConfiguration.defaultCursorColor)
-        XCTAssertEqual(empty.paddingX, GhosttyConfiguration.defaultPadding)
-        XCTAssertEqual(GhosttyConfiguration.parse("window-padding-x = 6,12").paddingX, 6, "left of a left,right pair")
+        XCTAssertEqual(empty.paddingLeft, GhosttyConfiguration.defaultPadding)
+        let pair = GhosttyConfiguration.parse("window-padding-x = 6, 12")
+        XCTAssertEqual([pair.paddingLeft, pair.paddingRight], [6, 12])
+        XCTAssertEqual(GhosttyConfiguration.parse("cursor-color =").cursorColor, GhosttyConfiguration.defaultCursorColor)
+    }
+
+    /// A guessed colour could only find something that is not the cursor.
+    func testAColourSetSomewhereElseIsUnknown() {
+        for elsewhere in [
+            "theme = catppuccin-mocha", "config-file = colors.conf", "cursor-invert-fg-bg = true",
+            "cursor-color = cell-foreground", "cursor-color = red", "foreground = white"
+        ] {
+            XCTAssertNil(GhosttyConfiguration.parse(elsewhere).cursorColor, elsewhere)
+        }
+        XCTAssertEqual(
+            GhosttyConfiguration.parse("theme = catppuccin-mocha\ncursor-color = #f5e0dc").cursorColor,
+            TerminalRGBColor(hex: "#f5e0dc"), "a colour in the config file wins over the theme's"
+        )
     }
 
     func testLaterLinesWinAndCommentsAreIgnored() {
@@ -31,8 +48,8 @@ final class GhosttyConfigurationTests: XCTestCase {
     func testQuotedValuesAreReadWithoutTheirQuotes() {
         let config = GhosttyConfiguration.parse("cursor-color = \"#00ff00\"\nwindow-padding-x = \"10\"")
         XCTAssertEqual(config.cursorColor, TerminalRGBColor(red: 0, green: 255, blue: 0))
-        XCTAssertEqual(config.paddingX, 10)
-        XCTAssertEqual(GhosttyConfiguration.parse("cursor-color = \"").cursorColor, GhosttyConfiguration.defaultCursorColor)
+        XCTAssertEqual(config.paddingLeft, 10)
+        XCTAssertNil(GhosttyConfiguration.parse("cursor-color = \"").cursorColor)
     }
 
     /// Ghostty 1.3 renamed the file and loads both names, the new one last, in each folder.

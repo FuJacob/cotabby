@@ -1,10 +1,16 @@
 import CoreGraphics
 import Foundation
 
-/// The terminal text area a cursor is measured in, and what a measurement stays valid for: a moved or
-/// resized window lays out a different grid, and two tabs or splits of one window share its process
-/// and can share its frame while showing different text. Built by `FocusSnapshotResolver` on each
-/// poll and compared by `TerminalCursorTracker`, which forgets its fix when it changes.
+/// File overview:
+/// The values that pass between a terminal that reports no cursor (Ghostty), the tracker that finds
+/// the cursor in its pixels, and the resolver that publishes the caret. A caret is made in two steps
+/// from two sources: `TerminalCursorSighting` is what a screen capture showed, `TerminalCaret` is that
+/// sighting confirmed against the terminal's text. Only the second ever leaves the tracker.
+
+/// The terminal text area a cursor is measured in: a moved or resized window lays out a different
+/// grid, and two tabs or splits of one window share its process and can share its frame while showing
+/// different text. Built by `FocusSnapshotResolver` on each poll and compared by
+/// `TerminalCursorTracker`, which forgets everything it knows when it changes.
 nonisolated struct TerminalTextArea: Equatable, Sendable {
     let processIdentifier: pid_t
     /// `AXHelper.elementIdentity`: every tab and split is its own Accessibility element.
@@ -13,29 +19,57 @@ nonisolated struct TerminalTextArea: Equatable, Sendable {
     let frame: CGRect
 }
 
-/// A terminal cursor measured from the terminal's pixels, for terminals whose Accessibility element
-/// reports no cursor offset or character bounds (`TerminalAppDetector.reportsNoCursor`). Produced by
-/// `TerminalCursorTracker`, consumed by `FocusSnapshotResolver`, which turns it into the field's
-/// selection and caret rect.
-nonisolated struct TerminalCursorFix: Equatable, Sendable {
-    /// The terminal text area's frame the measurement was taken in (Accessibility coordinates).
-    let elementFrame: CGRect
-    /// The cursor's cell, zero width, in Accessibility coordinates (top-left origin).
-    let caretRect: CGRect
-    /// Text rows from the cursor's row down to the lowest inked row on screen.
-    let rowsAboveLastInk: Int
-    /// The cursor's column in cells.
+/// Where a cursor stands on the terminal's grid, counted in cells.
+nonisolated struct TerminalCursorCell: Equatable, Sendable {
     let column: Int
-    let measuredAt: Date
+    /// The grid's width, which decides how many screen rows a line of the text takes.
+    let columns: Int
+    /// Rows from the cursor's row down to the lowest inked row on screen (0 when it is that row).
+    let rowsAboveLastInk: Int
 }
 
-/// The narrow seam the resolver needs. Returns the latest fix for `textArea` at
-/// once, and may start a fresh measurement in the background (`textLength` tells a changed terminal
-/// from a repeat poll); the provider then asks focus tracking to resolve again once it has it.
-///
-/// A protocol rather than the concrete `TerminalCursorTracker` so the value-typed resolver stays free
-/// of ScreenCaptureKit and its scheduling; resolvers built without one (tests, previews) skip it.
+/// A cursor seen in one capture of the terminal's pixels.
+nonisolated struct TerminalCursorSighting: Equatable, Sendable {
+    let cell: TerminalCursorCell
+    /// The cursor's cell with zero width, in Accessibility coordinates (top-left origin).
+    let caretRect: CGRect
+    let cellWidth: CGFloat
+}
+
+/// The caret's own line: the only text of a terminal screen that may leave the resolver.
+nonisolated struct TerminalCaretLine: Equatable, Sendable {
+    let before: String
+    let after: String
+}
+
+/// A sighting confirmed against the terminal's text: what `FocusSnapshotResolver` publishes.
+nonisolated struct TerminalCaret: Equatable, Sendable {
+    let line: TerminalCaretLine
+    /// Zero width, in Accessibility coordinates.
+    let caretRect: CGRect
+    let cellWidth: CGFloat
+}
+
+/// Reads of the terminal's Accessibility text, handed over as closures so the provider decides
+/// whether to pay for them (each is a round trip to the terminal) and tests can answer without one.
+struct TerminalTextReader {
+    /// `AXNumberOfCharacters`. Ghostty counts characters here but answers ranges in UTF-16 units.
+    let characterCount: () -> Int?
+    /// `AXStringForRange`; nil when the range reaches past the text, and possibly when it cuts a
+    /// character in two.
+    let string: (NSRange) -> String?
+}
+
+/// The narrow seam the resolver needs. A protocol rather than the concrete `TerminalCursorTracker` so
+/// the value-typed resolver stays free of ScreenCaptureKit and its scheduling; resolvers built without
+/// one (tests, previews) skip it.
 @MainActor
-protocol TerminalCursorProviding: AnyObject {
-    func cursorFix(for textArea: TerminalTextArea, textLength: Int) -> TerminalCursorFix?
+protocol TerminalCaretProviding: AnyObject {
+    /// Whether the user turned terminal carets on. While false the resolver asks nothing else, so a
+    /// terminal resolves exactly as it does without this feature.
+    var isEnabled: Bool { get }
+
+    /// The caret of `textArea`, or nil while it is not certain. Answers at once; measuring happens on
+    /// the provider's own schedule.
+    func caret(in textArea: TerminalTextArea, text: TerminalTextReader) -> TerminalCaret?
 }

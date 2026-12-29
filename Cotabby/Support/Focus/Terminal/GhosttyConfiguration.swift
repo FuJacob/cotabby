@@ -2,18 +2,24 @@ import CoreGraphics
 import Foundation
 
 /// File overview:
-/// The few Ghostty settings the pixel cursor needs: the cursor's colour (to find it) and the window
-/// padding (where column 0 starts). Read from the user's own config files, never written.
+/// The few Ghostty settings the pixel cursor needs: the cursor's colour (to find it) and the window's
+/// side padding (where column 0 starts and how many columns fit). Read from the user's own config
+/// files, never written, and only when a cursor is about to be measured.
 ///
-/// Ghostty's config is `key = value` lines, later lines winning, `#` comments. A colour set only in
-/// a theme file is not followed: without a `cursor-color` the cursor is assumed to be drawn in the
-/// `foreground` colour, then in Ghostty's default light foreground.
+/// Ghostty's config is `key = value` lines, later lines winning, `#` comments. Colours that come from
+/// somewhere else are not followed: a theme, an included file, a named colour, or the colour of the
+/// cell under the cursor. The cursor's colour is then unknown and there is no caret, because looking
+/// for a guessed colour could only find something that is not the cursor. Setting
+/// `cursor-color = #rrggbb` in the config file makes any such setup work.
 nonisolated struct GhosttyConfiguration: Equatable, Sendable {
-    var cursorColor: TerminalRGBColor
-    /// Left padding in points (`window-padding-x`, the first value of a `left,right` pair).
-    var paddingX: CGFloat
+    /// Nil when the config files do not say what colour the cursor is.
+    var cursorColor: TerminalRGBColor?
+    /// Padding in points (`window-padding-x`, one value for both sides or a `left,right` pair).
+    var paddingLeft: CGFloat
+    var paddingRight: CGFloat
 
     static let defaultPadding: CGFloat = 2
+    /// Ghostty's default foreground, which the cursor takes when nothing sets a colour.
     static let defaultCursorColor = TerminalRGBColor(red: 0xFF, green: 0xFF, blue: 0xFF)
 
     static func parse(_ text: String) -> GhosttyConfiguration {
@@ -24,14 +30,25 @@ nonisolated struct GhosttyConfiguration: Equatable, Sendable {
             let key = line[..<equals].trimmingCharacters(in: .whitespaces)
             values[key] = unquoted(line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces))
         }
-        let color = values["cursor-color"].flatMap(TerminalRGBColor.init(hex:))
-            ?? values["foreground"].flatMap(TerminalRGBColor.init(hex:))
-            ?? defaultCursorColor
-        let padding = values["window-padding-x"]
-            .flatMap { $0.split(separator: ",").first }
-            .flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-            .map { CGFloat($0) } ?? defaultPadding
-        return GhosttyConfiguration(cursorColor: color, paddingX: padding)
+        // An empty value resets a setting to its default, which is the same as not setting it.
+        values = values.filter { !$0.value.isEmpty }
+        let padding = (values["window-padding-x"] ?? "")
+            .split(separator: ",")
+            .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            .map { CGFloat($0) }
+        return GhosttyConfiguration(
+            cursorColor: cursorColor(in: values),
+            paddingLeft: padding.first ?? defaultPadding,
+            paddingRight: padding.last ?? defaultPadding
+        )
+    }
+
+    private static func cursorColor(in values: [String: String]) -> TerminalRGBColor? {
+        if let configured = values["cursor-color"] { return TerminalRGBColor(hex: configured) }
+        // Each of these can set the cursor's colour without `cursor-color` appearing here.
+        guard values["theme"] == nil, values["config-file"] == nil, values["cursor-invert-fg-bg"] == nil else { return nil }
+        if let foreground = values["foreground"] { return TerminalRGBColor(hex: foreground) }
+        return defaultCursorColor
     }
 
     /// Ghostty accepts a value in double quotes (`cursor-color = "#00ff00"`) and drops them.

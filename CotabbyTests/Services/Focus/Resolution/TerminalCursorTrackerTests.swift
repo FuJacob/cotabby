@@ -2,92 +2,333 @@ import CoreGraphics
 import XCTest
 @testable import Cotabby
 
-/// `TerminalCursorTracker`'s cache: which text area and which text a measured cursor may answer for.
-/// Measurements are injected, so nothing here captures the screen. The tracker is `@MainActor`, so
-/// instances are kept through `TestLifetime`.
+/// `TerminalCursorTracker` against a scripted terminal that behaves like Ghostty: its screen changes
+/// with every key, its Accessibility text is a copy up to half a second old, and time passes only when
+/// the tracker waits or a test says so. The tracker is `@MainActor`, so instances are kept through
+/// `TestLifetime`.
 @MainActor
 final class TerminalCursorTrackerTests: XCTestCase {
-    /// The scripted world a tracker sees, changed by a test between polls.
-    private final class World {
+    private static let ghostty = "com.mitchellh.ghostty"
+
+    @MainActor
+    private final class Terminal {
         var now: TimeInterval = 100
-        var secondsSinceKeyDown: TimeInterval = 30
+        /// What is on screen and what the shell has on its line; the cursor is at its end.
+        var screen = "TOKEN=abc123\n$ "
+        var textArea = TerminalTextArea(processIdentifier: 42, elementIdentity: "tab-1", frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        var isTurnedOn = true
+        var hasFocus = true
         var isSecureInputOn = false
-        var measuredAreas: [TerminalTextArea] = []
+        var lastPointerInputAt: TimeInterval = 0
+        /// What the capture shows; nil is a cursor blinked off or not found.
+        var cursorColumn: (Terminal) -> Int? = { $0.currentLine.count % 80 }
+
+        var captures: [TimeInterval] = []
+        var textReads = 0
+        var otherQueries = 0
+        var confirmations = 0
+        /// The caret of the last resolve, as the snapshot would carry it.
+        var caret: TerminalCaret?
+        var carets: [String] = []
+        /// Things that happen while the tracker waits, in order of time.
+        var script: [(at: TimeInterval, action: @MainActor () -> Void)] = []
+        unowned var tracker: TerminalCursorTracker!
+
+        var currentLine: String { screen.components(separatedBy: "\n").last ?? "" }
+
+        /// Ghostty's `cachedScreenContents`: made on a read, good for 500 ms.
+        private var copy: (text: String, madeAt: TimeInterval)?
+        private var accessibilityText: String {
+            textReads += 1
+            if let copy, now - copy.madeAt < 0.5 { return copy.text }
+            copy = (screen, now)
+            return screen
+        }
+
+        func resolve() {
+            guard hasFocus, tracker.isEnabled else { return }
+            caret = tracker.caret(in: textArea, text: TerminalTextReader(
+                characterCount: { [unowned self] in accessibilityText.count },
+                string: { [unowned self] range in
+                    let text = accessibilityText
+                    return Range(range, in: text).map { String(text[$0]) }
+                }
+            ))
+            guard let caret else { return }
+            carets.append(caret.line.before)
+            // The one promise everything else rests on: a caret is never on text the screen has left.
+            XCTAssertEqual(caret.line.before, currentLine, "a caret on a stale line at \(now)")
+        }
+
+        func pass(_ seconds: TimeInterval) {
+            let end = now + seconds
+            while let next = script.first, next.at <= end {
+                script.removeFirst()
+                now = max(now, next.at)
+                next.action()
+            }
+            now = max(now, end)
+        }
+
+        func type(_ text: String, into bundleIdentifier: String = TerminalCursorTrackerTests.ghostty) {
+            for character in text {
+                tracker.noteKey(
+                    CapturedInputEvent(kind: .textMutation, keyCode: 0, characters: String(character), flags: []),
+                    bundleIdentifier: bundleIdentifier
+                )
+                screen.append(character)
+            }
+        }
+
+        func press(_ kind: CapturedInputEvent.Kind, keyCode: CGKeyCode) {
+            tracker.noteKey(
+                CapturedInputEvent(kind: kind, keyCode: keyCode, characters: "", flags: []),
+                bundleIdentifier: TerminalCursorTrackerTests.ghostty
+            )
+        }
     }
 
-    private let frame = CGRect(x: 0, y: 0, width: 800, height: 600)
-
-    private func area(_ elementIdentity: String) -> TerminalTextArea {
-        TerminalTextArea(processIdentifier: 42, elementIdentity: elementIdentity, frame: frame)
-    }
-
-    /// A tracker whose every measurement succeeds, with the cursor in the column that numbers it.
-    private func makeTracker(_ world: World) -> TerminalCursorTracker {
-        TestLifetime.retain(world)
-        return TestLifetime.retain(TerminalCursorTracker(
-            loadConfiguration: { GhosttyConfiguration.parse("") },
-            now: { world.now },
-            secondsSinceKeyDown: { world.secondsSinceKeyDown },
-            isSecureInputOn: { world.isSecureInputOn },
-            measure: { textArea, _ in
-                world.measuredAreas.append(textArea)
-                return .success(TerminalCursorFix(
-                    elementFrame: textArea.frame, caretRect: .zero, rowsAboveLastInk: 0,
-                    column: world.measuredAreas.count, measuredAt: Date()
+    private func makeTerminal() -> Terminal {
+        let terminal = TestLifetime.retain(Terminal())
+        let tracker = TestLifetime.retain(TerminalCursorTracker(
+            isTurnedOn: { terminal.isTurnedOn },
+            now: { terminal.now },
+            wait: { seconds in
+                terminal.pass(seconds)
+                await Task.yield()
+            },
+            isSecureInputOn: { terminal.otherQueries += 1; return terminal.isSecureInputOn },
+            secondsSincePointerInput: { terminal.otherQueries += 1; return terminal.now - terminal.lastPointerInputAt },
+            measure: { textArea in
+                terminal.captures.append(terminal.now)
+                guard let column = terminal.cursorColumn(terminal) else { return .failure(.init(reason: "cursor-not-found")) }
+                return .success(TerminalCursorSighting(
+                    cell: TerminalCursorCell(column: column, columns: 80, rowsAboveLastInk: 0),
+                    caretRect: CGRect(x: textArea.frame.minX + CGFloat(column) * 8, y: 20, width: 0, height: 18), cellWidth: 8
                 ))
             }
         ))
+        terminal.tracker = tracker
+        tracker.refreshFocus = { terminal.resolve() }
+        tracker.onCaretConfirmed = { terminal.confirmations += 1 }
+        return terminal
     }
 
-    /// Polls once, waits for the measurement that poll starts, and returns the fix then in the cache.
-    private func measuredFix(
-        _ tracker: TerminalCursorTracker, _ textArea: TerminalTextArea, textLength: Int
-    ) async -> TerminalCursorFix? {
-        let updated = expectation(description: "a measurement finished")
-        tracker.onFixUpdated = { updated.fulfill() }
-        XCTAssertNil(tracker.cursorFix(for: textArea, textLength: textLength), "nothing is measured yet")
-        await fulfillment(of: [updated], timeout: 5)
-        tracker.onFixUpdated = nil
-        return tracker.cursorFix(for: textArea, textLength: textLength)
+    /// Lets the tracker's task run until it has nothing left to do. Its waits return at once here, so a
+    /// fixed number of turns of the main actor is plenty.
+    private func settle() async {
+        for _ in 0..<60 { await Task.yield() }
     }
 
-    func test_anotherTabWithTheSameFrameNeverGetsThisTabsCursor() async {
-        let world = World()
-        let tracker = makeTracker(world)
-        let first = await measuredFix(tracker, area("tab-1"), textLength: 10)
-        XCTAssertEqual(first?.column, 1)
+    // MARK: - Finding the caret
 
-        // Same process, same frame, nobody typing: still a text area of its own, measured afresh.
-        let second = await measuredFix(tracker, area("tab-2"), textLength: 10)
-        XCTAssertEqual(second?.column, 2)
-        XCTAssertEqual(world.measuredAreas.map(\.elementIdentity), ["tab-1", "tab-2"])
+    func test_aPauseInTypingGivesTheLineAtTheCursorAndNothingElse() async throws {
+        let terminal = makeTerminal()
+        terminal.type("git che")
+        await settle()
+
+        let caret = try XCTUnwrap(terminal.caret)
+        XCTAssertEqual(caret.line, TerminalCaretLine(before: "$ git che", after: ""))
+        XCTAssertEqual(caret.caretRect.minX, 72)
+        XCTAssertEqual(terminal.confirmations, 1)
+        XCTAssertEqual(terminal.captures.count, 1)
+        XCTAssertLessThan(terminal.now, 100.8, "a short pause")
     }
 
-    func test_outputNobodyTypedDropsTheCursorWithoutACapture() async {
-        let world = World()
-        let tracker = makeTracker(world)
-        let fix = await measuredFix(tracker, area("tab-1"), textLength: 10)
-        XCTAssertNotNil(fix)
-
-        world.now += 60
-        XCTAssertNotNil(tracker.cursorFix(for: area("tab-1"), textLength: 10), "the same text keeps its cursor")
-        XCTAssertNil(tracker.cursorFix(for: area("tab-1"), textLength: 500), "an agent printed output")
-        XCTAssertEqual(world.measuredAreas.count, 1, "output alone is no reason to capture")
+    func test_aBlinkedOffCursorIsLookedForOnceMore() async {
+        let terminal = makeTerminal()
+        terminal.cursorColumn = { $0.captures.count == 1 ? nil : $0.currentLine.count }
+        terminal.type("git che")
+        await settle()
+        XCTAssertEqual(terminal.caret?.line.before, "$ git che")
+        XCTAssertEqual(terminal.captures.count, 2)
     }
 
-    func test_aPasswordPromptIsNeitherCapturedNorGivenACaret() async {
-        let world = World()
-        let tracker = makeTracker(world)
-        _ = await measuredFix(tracker, area("tab-1"), textLength: 10)
+    func test_aCursorInTheWrongPlaceIsNotBelieved() async {
+        for wrongColumn in [0, 1, 8, 10, 40] {
+            let terminal = makeTerminal()
+            terminal.cursorColumn = { _ in wrongColumn }
+            terminal.type("git che")
+            await settle()
+            XCTAssertNil(terminal.caret, "column \(wrongColumn)")
+            XCTAssertEqual(terminal.confirmations, 0)
+        }
+    }
 
-        world.now += 60
-        world.secondsSinceKeyDown = 0.1
-        world.isSecureInputOn = true
-        XCTAssertNil(tracker.cursorFix(for: area("tab-1"), textLength: 30))
-        XCTAssertNil(tracker.cursorFix(for: area("tab-2"), textLength: 30))
-        world.isSecureInputOn = false
-        world.secondsSinceKeyDown = 30
-        XCTAssertNil(tracker.cursorFix(for: area("tab-1"), textLength: 30), "the caret from before the prompt is gone")
-        XCTAssertEqual(world.measuredAreas.count, 1)
+    // MARK: - Stale text
+
+    /// `git |s` read as "git " must never be completed: "status" would make it `git sstatus`.
+    func test_gitSIsNeverReadAsGit() async {
+        let terminal = makeTerminal()
+        terminal.type("git ")
+        await settle()
+        XCTAssertEqual(terminal.caret?.line.before, "$ git ")
+
+        // A poll makes the terminal copy its text as "git ", then the key lands. Every resolve in the
+        // next half second would still read that copy.
+        terminal.pass(1)
+        terminal.resolve()
+        terminal.carets = []
+        for delay in stride(from: 0.02, to: 0.5, by: 0.04) {
+            terminal.script.append((terminal.now + delay, { [unowned terminal] in
+                terminal.resolve()
+                XCTAssertNil(terminal.caret, "\(delay) s after the key")
+            }))
+        }
+        terminal.type("s")
+        terminal.resolve()
+        XCTAssertNil(terminal.caret, "withdrawn with the key itself")
+        await settle()
+        XCTAssertEqual(Set(terminal.carets), ["$ git s"])
+    }
+
+    /// The two event taps are served in no fixed order, so the accept tap may handle Tab while the `s`
+    /// before it still waits at the observer. The accept tap saw that `s` too, and that is enough.
+    func test_aKeyKnownOnlyToTheAcceptTapAlreadyWithdrawsTheCaret() async {
+        let terminal = makeTerminal()
+        terminal.type("git ")
+        await settle()
+        XCTAssertEqual(terminal.caret?.line.before, "$ git ")
+
+        terminal.tracker.noteKeyArriving()
+        terminal.resolve()
+        XCTAssertNil(terminal.caret, "an accept now reads the line again and finds no caret")
+
+        terminal.type("s")
+        await settle()
+        XCTAssertEqual(terminal.caret?.line.before, "$ git s", "the key is counted once")
+    }
+
+    /// Any rhythm of typing, with the resolver polling all along. `Terminal.resolve` checks the promise.
+    func test_noCaretIsEverOnAnOldLineHoweverTheUserTypes() async {
+        for seed in UInt64(1)...20 {
+            var random = seed &* 6_364_136_223_846_793_005 &+ 1
+            func next(_ range: ClosedRange<Double>) -> Double {
+                random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return range.lowerBound + Double(random >> 40) / Double(UInt64(1) << 24) * (range.upperBound - range.lowerBound)
+            }
+            let terminal = makeTerminal()
+            var key = terminal.now
+            var events: [(at: TimeInterval, action: @MainActor () -> Void)] = []
+            for character in "git status --short" {
+                key += next(0.03...1.4)
+                events.append((key, { [unowned terminal] in terminal.type(String(character)) }))
+            }
+            for poll in stride(from: terminal.now, to: key + 2, by: 0.08) {
+                events.append((poll, { [unowned terminal] in terminal.resolve() }))
+            }
+            terminal.script = events.sorted { $0.at < $1.at }
+            while let next = terminal.script.first {
+                terminal.pass(max(0, next.at - terminal.now))
+                await settle()
+            }
+            await settle()
+            XCTAssertEqual(terminal.caret?.line.before, "$ git status --short", "seed \(seed)")
+        }
+    }
+
+    // MARK: - Withdrawing
+
+    func test_anyChangeWithdrawsTheCaret() async {
+        let changes: [(String, @MainActor (Terminal) -> Void)] = [
+            ("a letter", { $0.type("x") }),
+            ("an arrow key", { $0.press(.navigation, keyCode: 123) }),
+            ("Return", { $0.press(.dismissal, keyCode: 36) }),
+            ("a click", { $0.lastPointerInputAt = $0.now }),
+            ("output", { $0.screen += "\nBuild finished"; $0.pass(0.6) }),
+            ("another tab", { terminal in
+                terminal.textArea = TerminalTextArea(
+                    processIdentifier: 42, elementIdentity: "tab-2", frame: terminal.textArea.frame
+                )
+            }),
+            ("a resized window", { terminal in
+                terminal.textArea = TerminalTextArea(
+                    processIdentifier: 42, elementIdentity: "tab-1", frame: CGRect(x: 0, y: 0, width: 700, height: 600)
+                )
+            }),
+            ("a password prompt", { $0.isSecureInputOn = true }),
+            ("a key typed under another app's name", { $0.type("x", into: "com.apple.Safari") })
+        ]
+        for (name, change) in changes {
+            let terminal = makeTerminal()
+            terminal.type("git che")
+            await settle()
+            XCTAssertNotNil(terminal.caret, name)
+            terminal.pass(1)
+            change(terminal)
+            terminal.caret = nil
+            terminal.resolve()
+            XCTAssertNil(terminal.caret, name)
+        }
+    }
+
+    func test_anInsertedSuggestionHasToBeReadBackFirst() async {
+        let terminal = makeTerminal()
+        terminal.type("git ")
+        await settle()
+        terminal.pass(1)
+        terminal.resolve()
+
+        terminal.tracker.noteInserted("status")
+        terminal.resolve()
+        XCTAssertNil(terminal.caret, "the text still ends in \"git \"")
+        terminal.screen += "status"
+        await settle()
+        XCTAssertEqual(terminal.caret?.line.before, "$ git status")
+        XCTAssertEqual(terminal.confirmations, 2)
+    }
+
+    // MARK: - Cost
+
+    func test_turnedOffNothingRuns() async {
+        let terminal = makeTerminal()
+        terminal.isTurnedOn = false
+        terminal.type("git che")
+        terminal.tracker.noteInserted("ckout")
+        await settle()
+        XCTAssertFalse(terminal.tracker.isEnabled)
+        XCTAssertEqual([terminal.captures.count, terminal.textReads, terminal.otherQueries], [0, 0, 0])
+        XCTAssertEqual(terminal.now, 100, "nothing even waits")
+    }
+
+    func test_focusAndOutputWithoutTypingAreNeverCaptured() async {
+        let terminal = makeTerminal()
+        for index in 0..<600 {
+            terminal.screen += "\nagent output \(index)"
+            terminal.pass(0.1)
+            terminal.resolve()
+            await Task.yield()
+        }
+        await settle()
+        XCTAssertEqual(terminal.captures.count, 0)
+        XCTAssertNil(terminal.caret)
+    }
+
+    func test_typingWithoutPausesIsNeverCaptured() async {
+        let terminal = makeTerminal()
+        for _ in 0..<100 {
+            terminal.type("ab ")
+            terminal.pass(0.1)
+            // The pause's task is replaced before it gets to run its first wait to the end.
+        }
+        await settle()
+        XCTAssertLessThanOrEqual(terminal.captures.count, 1, "one, for the pause at the end")
+    }
+
+    func test_leavingTheTerminalBeforeTheCaptureTakesNone() async {
+        let terminal = makeTerminal()
+        terminal.type("git che")
+        terminal.hasFocus = false
+        await settle()
+        XCTAssertEqual(terminal.captures.count, 0)
+    }
+
+    func test_noCaptureAtAPasswordPrompt() async {
+        let terminal = makeTerminal()
+        terminal.isSecureInputOn = true
+        terminal.type("secret")
+        await settle()
+        XCTAssertEqual(terminal.captures.count, 0)
+        XCTAssertNil(terminal.caret)
     }
 }

@@ -9,6 +9,10 @@ final class TerminalCursorDetectorTests: XCTestCase {
     private let cursorColor = TerminalRGBColor(hex: "#e6edf3")!
     private let padding = 4, rowPitch = 20, columnPitch = 10
 
+    private func measure(_ buffer: TerminalPixelBuffer, cursorColor: TerminalRGBColor? = nil) -> TerminalCursorDetector.Measurement? {
+        TerminalCursorDetector.measure(buffer, cursorColor: cursorColor ?? self.cursorColor, maximumCellHeight: 80)
+    }
+
     /// A 40 x 15 cell screen, text on rows 0...8, every cell inked like a glyph.
     private func screen(cursors: [(row: Int, column: Int)], hollow: Bool = true) -> TerminalPixelBuffer {
         let width = padding * 2 + 40 * columnPitch, height = padding * 2 + 15 * rowPitch
@@ -35,28 +39,28 @@ final class TerminalCursorDetectorTests: XCTestCase {
     }
 
     func testFindsAHollowCursorAndTheGrid() throws {
-        let measurement = try XCTUnwrap(TerminalCursorDetector.measure(screen(cursors: [(6, 3)]), cursorColor: cursorColor))
+        let measurement = try XCTUnwrap(measure(screen(cursors: [(6, 3)])))
         XCTAssertEqual(measurement.cursorX, padding + 3 * columnPitch)
         XCTAssertEqual(measurement.cursorTop, padding + 6 * rowPitch)
         XCTAssertEqual(measurement.cursorHeight, 18)
-        XCTAssertEqual(measurement.rowPitch, Double(rowPitch), accuracy: 0.3)
-        XCTAssertEqual(measurement.columnPitch, Double(columnPitch), accuracy: 0.3)
+        XCTAssertEqual(measurement.rowPitch, rowPitch)
+        XCTAssertEqual(measurement.columnPitch, columnPitch)
         // Text on rows 0...8 and the cursor on row 6: two rows down to the last inked row.
         XCTAssertEqual(measurement.rowsFromCursorToLastInk, 2)
     }
 
     func testFindsABarCursor() throws {
         let measurement = try XCTUnwrap(
-            TerminalCursorDetector.measure(screen(cursors: [(8, 12)], hollow: false), cursorColor: cursorColor)
+            measure(screen(cursors: [(8, 12)], hollow: false))
         )
         XCTAssertEqual(measurement.cursorX, padding + 12 * columnPitch)
         XCTAssertEqual(measurement.rowsFromCursorToLastInk, 0)
     }
 
     func testNoCursorOrTwoCursorsIsNoAnswer() {
-        XCTAssertNil(TerminalCursorDetector.measure(screen(cursors: []), cursorColor: cursorColor), "a blinked-off cursor")
+        XCTAssertNil(measure(screen(cursors: [])), "a blinked-off cursor")
         XCTAssertNil(
-            TerminalCursorDetector.measure(screen(cursors: [(2, 3), (6, 20)]), cursorColor: cursorColor),
+            measure(screen(cursors: [(2, 3), (6, 20)])),
             "two cursor-shaped strokes are ambiguous; a guess would put the ghost on the wrong line"
         )
     }
@@ -68,7 +72,7 @@ final class TerminalCursorDetectorTests: XCTestCase {
             index % 17 < 8 ? (index % 34 < 17 ? 10 : 6) : 0
         }
         let pitch = try XCTUnwrap(TerminalCursorDetector.pitch(of: profile, within: 14.5...20.4))
-        XCTAssertEqual(pitch, 17, accuracy: 0.5)
+        XCTAssertEqual(pitch, 17)
         XCTAssertNil(TerminalCursorDetector.pitch(of: [Double](repeating: 1, count: 400), within: 10...20), "flat: no repeat")
     }
 
@@ -78,7 +82,7 @@ final class TerminalCursorDetectorTests: XCTestCase {
         var rgba = buffer.rgba
         for pixelY in 30..<42 { paintCursorColor(&rgba, at: pixelY * buffer.width + 300) }
         buffer = TerminalPixelBuffer(width: buffer.width, height: buffer.height, rgba: rgba)!
-        let measurement = try XCTUnwrap(TerminalCursorDetector.measure(buffer, cursorColor: cursorColor))
+        let measurement = try XCTUnwrap(measure(buffer))
         XCTAssertEqual(measurement.cursorX, padding + 3 * columnPitch)
     }
 
@@ -88,7 +92,7 @@ final class TerminalCursorDetectorTests: XCTestCase {
         var rgba = base.rgba
         for pixelY in 128..<142 { paintCursorColor(&rgba, at: pixelY * base.width + 200) }
         let buffer = TerminalPixelBuffer(width: base.width, height: base.height, rgba: rgba)!
-        XCTAssertNil(TerminalCursorDetector.measure(buffer, cursorColor: cursorColor))
+        XCTAssertNil(measure(buffer))
     }
 
     func testFindsAFocusedBarBlendedBetweenPixels() throws {
@@ -104,7 +108,7 @@ final class TerminalCursorDetectorTests: XCTestCase {
             }
         }
         let buffer = TerminalPixelBuffer(width: base.width, height: base.height, rgba: rgba)!
-        let measurement = try XCTUnwrap(TerminalCursorDetector.measure(buffer, cursorColor: cursorColor))
+        let measurement = try XCTUnwrap(measure(buffer))
         XCTAssertEqual(measurement.cursorX, left)
         XCTAssertEqual(measurement.rowsFromCursorToLastInk, 1)
     }
@@ -112,8 +116,8 @@ final class TerminalCursorDetectorTests: XCTestCase {
     func testACursorOnABlankRowBelowTheTextIsNoAnswer() {
         // Text ends on row 8. The cursor's own pixels must not make row 11 the last text row, which
         // would map it onto row 8's text.
-        XCTAssertNil(TerminalCursorDetector.measure(screen(cursors: [(11, 3)]), cursorColor: cursorColor))
-        XCTAssertNil(TerminalCursorDetector.measure(screen(cursors: [(9, 0)], hollow: false), cursorColor: cursorColor))
+        XCTAssertNil(measure(screen(cursors: [(11, 3)])))
+        XCTAssertNil(measure(screen(cursors: [(9, 0)], hollow: false)))
     }
 
     /// A cursor colour that differs from the background in red alone: green and blue then say nothing
@@ -130,11 +134,9 @@ final class TerminalCursorDetectorTests: XCTestCase {
             }
             return TerminalPixelBuffer(width: base.width, height: base.height, rgba: rgba)!
         }
-        XCTAssertNil(TerminalCursorDetector.measure(
-            stroke(TerminalRGBColor(red: 188, green: 255, blue: 255)), cursorColor: redCursor
-        ))
+        XCTAssertNil(measure(stroke(TerminalRGBColor(red: 188, green: 255, blue: 255)), cursorColor: redCursor))
         let blend = stroke(TerminalRGBColor(red: 188, green: background.green, blue: background.blue))
-        XCTAssertNotNil(TerminalCursorDetector.measure(blend, cursorColor: redCursor))
+        XCTAssertNotNil(measure(blend, cursorColor: redCursor))
     }
 
     /// Paints one pixel in the cursor colour, for strokes the screen builder does not draw.
@@ -142,6 +144,56 @@ final class TerminalCursorDetectorTests: XCTestCase {
         rgba[pixel * 4] = cursorColor.red
         rgba[pixel * 4 + 1] = cursorColor.green
         rgba[pixel * 4 + 2] = cursorColor.blue
+    }
+
+    // MARK: - Lines that are not the cursor
+
+    /// A copy of `base` with one cursor-coloured vertical line in it.
+    private func drawing(line pixelX: Int, rows: Range<Int>, on base: TerminalPixelBuffer) -> TerminalPixelBuffer {
+        var rgba = base.rgba
+        for pixelY in rows { paintCursorColor(&rgba, at: pixelY * base.width + pixelX) }
+        return TerminalPixelBuffer(width: base.width, height: base.height, rgba: rgba)!
+    }
+
+    private func rowTop(_ row: Int) -> Int { padding + row * rowPitch }
+
+    /// The cell a measurement ends up in, which is what the tracker acts on.
+    private func cell(_ buffer: TerminalPixelBuffer) -> TerminalCursorCell? {
+        measure(buffer)?.cell(paddingLeft: padding, paddingRight: padding)
+    }
+
+    func testADividerOverSeveralRowsIsNotTheCursorWhileTheCursorIsBlinkedOff() {
+        // On a cell's left edge, where the place alone would not give it away.
+        for rowCount in 2...15 {
+            let divider = drawing(line: padding + 20 * columnPitch, rows: rowTop(0)..<rowTop(rowCount), on: screen(cursors: []))
+            XCTAssertNil(cell(divider), "a divider over \(rowCount) rows")
+        }
+    }
+
+    func testABoxDrawingBarInOneRowIsNotTheCursorWhileTheCursorIsBlinkedOff() {
+        // `│` is one cell tall like a cursor, and stands in the middle of its cell.
+        let bar = drawing(line: padding + 20 * columnPitch + columnPitch / 2, rows: rowTop(6)..<rowTop(7), on: screen(cursors: []))
+        XCTAssertNil(cell(bar))
+    }
+
+    func testALongDividerDoesNotHideTheCursor() throws {
+        let divider = drawing(
+            line: padding + 20 * columnPitch + columnPitch / 2, rows: 0..<(rowTop(15) + padding), on: screen(cursors: [(6, 3)])
+        )
+        XCTAssertEqual(try XCTUnwrap(cell(divider)).column, 3)
+    }
+
+    // MARK: - The grid
+
+    func testTheCellCountsTheColumnsThatFitBetweenThePaddings() {
+        XCTAssertEqual(cell(screen(cursors: [(6, 3)])), TerminalCursorCell(column: 3, columns: 40, rowsAboveLastInk: 2))
+    }
+
+    func testACursorOffTheGridIsNoAnswer() throws {
+        // The padding is not what the config file says, so no column can be trusted.
+        let measurement = try XCTUnwrap(measure(screen(cursors: [(6, 3)])))
+        XCTAssertNil(measurement.cell(paddingLeft: padding + 5, paddingRight: padding))
+        XCTAssertNil(measurement.cell(paddingLeft: padding + 40, paddingRight: padding), "left of the first column")
     }
 
     func testHexColours() {

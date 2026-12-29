@@ -94,15 +94,15 @@ final class FocusTracker {
         ignoredBundleIdentifier: String?,
         selfCaptureAllowedElementIdentifier: String? = nil,
         isCaptureSuppressedForBundle: @escaping @MainActor (String?) -> Bool = { _ in false },
-        terminalCursorProvider: (any TerminalCursorProviding)? = nil
+        terminalCaretProvider: (any TerminalCaretProviding)? = nil
     ) {
         self.permissionProvider = permissionProvider
         self.ignoredBundleIdentifier = ignoredBundleIdentifier
         self.selfCaptureAllowedElementIdentifier = selfCaptureAllowedElementIdentifier
         self.isCaptureSuppressedForBundle = isCaptureSuppressedForBundle
         // Built here rather than as a property default so the resolver can be handed the
-        // terminal cursor provider, which only the composition root owns.
-        self.snapshotResolver = FocusSnapshotResolver(terminalCursorProvider: terminalCursorProvider)
+        // terminal caret provider, which only the composition root owns.
+        self.snapshotResolver = FocusSnapshotResolver(terminalCaretProvider: terminalCaretProvider)
         chromiumAccessibilityEnabler = ChromiumAccessibilityEnabler(isCotabbyOff: isCaptureSuppressedForBundle)
     }
 

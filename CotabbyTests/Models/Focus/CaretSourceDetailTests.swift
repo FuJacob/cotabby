@@ -16,8 +16,7 @@ final class CaretSourceDetailTests: XCTestCase {
             .wrappedRunCharacterBounds: "wrapped-run-character-bounds",
             .runsAligned: "runs-aligned",
             .runsPartiallyAligned: "runs-partial",
-            .runsLegacyCumulative: "runs-legacy",
-            .terminalPixelCursor: "terminal-pixel-cursor"
+            .runsLegacyCumulative: "runs-legacy"
         ]
 
         XCTAssertEqual(Set(labels.keys), Set(CaretSourceDetail.allCases))

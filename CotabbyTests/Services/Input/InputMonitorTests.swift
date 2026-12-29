@@ -305,4 +305,41 @@ final class InputMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: Self.tab)), .consume)
         XCTAssertEqual(monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: 125)), .notHandled)
     }
+
+    // MARK: - Keys reaching the app
+
+    /// Records keys reported to `onKeyReachingApp` and to `onEvent`, in the order they were reported.
+    private func recordReports(on monitor: InputMonitor, accepts: Bool) -> () -> [String] {
+        var reports: [String] = []
+        monitor.onKeyReachingApp = { reports.append("app:\($0.kind.rawValue):\($0.characters)") }
+        monitor.onOrdinaryKeyAtAcceptTap = { reports.append("ordinary") }
+        monitor.onEvent = { event in
+            reports.append("event:\(event.kind.rawValue)")
+            return accepts
+        }
+        return { reports }
+    }
+
+    func test_aTypedKeyIsReportedBeforeAnythingCanActOnIt() {
+        let monitor = makeMonitor()
+        let reports = recordReports(on: monitor, accepts: false)
+        _ = monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 1, characters: "s"))
+        XCTAssertEqual(reports(), ["app:textMutation:s", "event:textMutation"])
+    }
+
+    func test_anAcceptKeyIsReportedOnlyWhenItGoesThroughToTheApp() {
+        for accepts in [true, false] {
+            let monitor = makeMonitor()
+            monitor.shouldConsumeAcceptKeyProvider = { true }
+            let reports = recordReports(on: monitor, accepts: accepts)
+            _ = monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: Self.tab))
+            XCTAssertEqual(reports(), accepts ? ["event:acceptance"] : ["event:acceptance", "app:other:"])
+        }
+        let monitor = makeMonitor()
+        monitor.shouldConsumeAcceptKeyProvider = { false }
+        let reports = recordReports(on: monitor, accepts: true)
+        _ = monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: Self.tab))
+        _ = monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: 125))
+        XCTAssertEqual(reports(), ["app:other:", "ordinary"], "what the arrow key is comes from the observer")
+    }
 }

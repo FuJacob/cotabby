@@ -175,7 +175,7 @@ struct WindowScreenshotService: WindowScreenshotCapturing {
 
     /// The process's normal-layer on-screen window numbers, front-most first. ScreenCaptureKit's
     /// window list has no documented order; the window server's list is front to back. Also used by
-    /// `TerminalCursorTracker`, which picks its window the same way.
+    /// `TerminalCursorCapture`, which picks its window the same way.
     static func frontToBackWindowIDs(for processIdentifier: pid_t) -> [CGWindowID] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []

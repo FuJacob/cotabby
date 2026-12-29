@@ -99,10 +99,13 @@ final class CotabbyAppEnvironment {
         inputMonitor.onGlobalToggleHotkey = { [weak suggestionSettings] in
             suggestionSettings?.toggleGloballyEnabled()
         }
-        // Measures the cursor of terminals that report none (Ghostty) from their pixels. It lives as
-        // long as focus tracking, which holds it through the resolver and which it asks to resolve
-        // again whenever it has a new measurement.
-        let terminalCursorTracker = TerminalCursorTracker()
+        // Finds the caret of Ghostty, which reports none, while the user has that turned on. Paused with
+        // suggestions in Low Power Mode, because its captures serve nothing else. It lives as long as
+        // focus tracking, which holds it through the resolver.
+        let terminalCursorTracker = TerminalCursorTracker(isTurnedOn: {
+            suggestionSettings.suggestInGhostty
+                && !(suggestionSettings.isLowPowerModeAutoDisableEnabled && lowPowerModeMonitor.isLowPowerModeEnabled)
+        })
         // Stop the deep AX walk when Cotabby is disabled for the focused app or while Calendar's
         // fragile date/time editor is active. The latter is interaction-scoped: Calendar text fields
         // still resolve normally, unlike the old app-wide suppression workaround for #544.
@@ -124,11 +127,17 @@ final class CotabbyAppEnvironment {
                     for: bundleIdentifier
                 )
             },
-            terminalCursorProvider: terminalCursorTracker
+            terminalCaretProvider: terminalCursorTracker
         )
         // Weak: the model owns the tracker (through the resolver), not the other way round.
-        terminalCursorTracker.onFixUpdated = { [weak focusModel] in
+        terminalCursorTracker.refreshFocus = { [weak focusModel] in
             focusModel?.refreshNow()
+        }
+        inputMonitor.onKeyReachingApp = { [weak terminalCursorTracker, weak focusModel] event in
+            terminalCursorTracker?.noteKey(event, bundleIdentifier: focusModel?.snapshot.bundleIdentifier)
+        }
+        inputMonitor.onOrdinaryKeyAtAcceptTap = { [weak terminalCursorTracker] in
+            terminalCursorTracker?.noteKeyArriving()
         }
         // The snapshot is poll-based, so after a fast app switch the closure may briefly
         // evaluate against the previous app's identity until the next AX poll fires. This
@@ -375,6 +384,12 @@ final class CotabbyAppEnvironment {
         )
         suggestionCoordinator.inlineCommandObserver = { [weak inlineCommandCoordinator] event in
             inlineCommandCoordinator?.observe(event) ?? false
+        }
+        suggestionCoordinator.onTerminalTextInserted = { [weak terminalCursorTracker] text in
+            terminalCursorTracker?.noteInserted(text)
+        }
+        terminalCursorTracker.onCaretConfirmed = { [weak suggestionCoordinator] in
+            suggestionCoordinator?.handleTerminalCaretConfirmed()
         }
 
         self.permissionManager = permissionManager
