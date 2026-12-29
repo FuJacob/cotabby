@@ -68,7 +68,8 @@ method SymSpell used (corpus frequencies intersected with a Hunspell word list) 
 ## Ukrainian
 
 SymSpell publishes no Ukrainian dictionary either. `uk-100k.txt` is built by the same script
-(`scripts/build_hunspell_frequency_dictionary.py uk`), which reproduces it byte for byte:
+(`scripts/build_hunspell_frequency_dictionary.py uk Cotabby/Resources/SpellingDictionaries`), which
+reproduces it byte for byte:
 
 | File | Language | SHA-256 |
 | --- | --- | --- |
