@@ -1,0 +1,23 @@
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+WordCompletion.swift
+  s_7e9c23c5ca70ec::t_32adf677f6c577 66-67
+Cotabby/Support/Spelling/SpellingLanguageResolver.swift
+  s_7e9c23c5ca70ec::t_03ceb70c396da0 20-24,28-29,41-44,143-155
+CotabbyTests/Support/Spelling/SpellingDictionaryResourceTests.swift
+  s_7e9c23c5ca70ec::t_ec831b825dcedb 128-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "50f66ec40b83f1b83832e784f42988f93ab98a2b",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
