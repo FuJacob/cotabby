@@ -1,0 +1,63 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_b2d28ff0d67f00 11,49,95,153,195,250,436,701,754,774,916,962,1097,1167,1190,1210,1212,1216,1306,1425,1434,1445,1466,1715,1735,1994,2009,2047,2221,2253,2497,2574,2720,2813-2820,3348-3355,3576,3740-3751,3908,3945,4008,4804-4805,4862-4863,4990-4993,5144,5243,5443-5446,5597,5696,5879,6011,6187
+Cotabby/Resources/ThirdPartyLicenses/Gabarito-OFL-1.1.txt
+  s_473c0a288ba360::t_8ed0ab921daeff 1-93
+Cotabby/Resources/ThirdPartyLicenses/SOURCES.md
+  s_7e9c23c5ca70ec::t_2b4a1aedb8d81c 14,20
+Cotabby/Support/Settings/NewInterfaceFlag.swift
+  s_473c0a288ba360::t_b3871e8dc01c33 1-33
+Cotabby/UI/DesignSystem/DesignControls.swift
+  s_f5e07b742226a1::t_b459b8bf706cf9 1-183
+Cotabby/UI/DesignSystem/DesignFont.swift
+  s_f5e07b742226a1::t_5e1516850bc30c 1-47
+Cotabby/UI/DesignSystem/DesignSystemGallery.swift
+  s_473c0a288ba360::t_16d4da96436bef 1-69
+Cotabby/UI/DesignSystem/DesignTokens.swift
+  s_473c0a288ba360::t_6ca12eed837b6c 1-76
+Cotabby/UI/DesignSystem/StatusSentence.swift
+  s_7e9c23c5ca70ec::t_fdcddce6a3c173 1-93
+Cotabby/UI/Settings/Panes/About/AcknowledgementsView.swift
+  s_473c0a288ba360::t_70ba82a5d03b13 91-95
+CotabbyTests/Support/Settings/NewInterfaceFlagTests.swift
+  s_473c0a288ba360::t_c66fbe8e073c54 1-21
+CotabbyTests/TestSupport/ViewSnapshot.swift
+  s_473c0a288ba360::t_74bc3828ea2780 1-51
+CotabbyTests/UI/DesignSystem/DesignSystemTests.swift
+  s_473c0a288ba360::t_b32b8c4554f79c 1-34
+SOURCE_LAYOUT.md
+  s_f5e07b742226a1::t_17d7e13bccd630 113
+THIRD_PARTY_LICENSES.md
+  s_473c0a288ba360::t_129729cd794f44 115-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4fcecc063408879bdd1aab3d32bb1f228c210d6c",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_f5e07b742226a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45ad11fa-531d-413a-9b9f-2490acfbc409",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
