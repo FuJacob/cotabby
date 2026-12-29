@@ -159,6 +159,21 @@ final class UkrainianDictionaryTests: XCTestCase {
                                         enabledLanguages: languages), .russian)
     }
 
+    /// The coordinator judges a typo once a delimiter finishes it and passes the text with that
+    /// delimiter still on the end. The sentence decides; the typo's letters only when it cannot.
+    func test_aCommittedTypoDoesNotOutvoteTheSentenceBeforeIt() {
+        for (text, typo, languages, expected) in [
+            ("Јас ја сакам мојата куяа ", "куяа", [.russian, .macedonian], SpellingDictionaryLanguage.macedonian),
+            ("Јас ја сакам мојата куяа, ", "куяа", [.russian, .macedonian], .macedonian),
+            ("Мы были дома вчера вечером и смотрели фиљм ", "фиљм", [.russian, .macedonian], .russian),
+            ("Мы были дома. приві ", "приві", [.russian, .ukrainian], .russian),
+            ("Децата играат фудбал во паркољ ", "паркољ", [.russian, .macedonian], .macedonian)
+        ] as [(String, String, [SpellingDictionaryLanguage], SpellingDictionaryLanguage)] {
+            XCTAssertEqual(resolver.resolve(precedingText: text, currentWord: typo, enabledLanguages: languages),
+                           expected, text)
+        }
+    }
+
     func test_wordLettersKeepEveryDictionaryWhenNoAlphabetHasThemAll() {
         let all: [SpellingDictionaryLanguage] = [.english, .russian, .ukrainian, .macedonian]
         XCTAssertEqual(SpellingLanguageResolver.languages(all, withLettersOf: "їы"), all)

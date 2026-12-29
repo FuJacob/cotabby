@@ -50,10 +50,20 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         guard !sample.isEmpty else {
             return nil
         }
-        if let byLetters = Self.cyrillicLanguageByLetters(
-            in: sample, currentWord: currentWord, enabledLanguages: candidates
-        ) {
-            return byLetters
+        // A correction arrives with the delimiter that finished the word ("teh "), so its sample still
+        // ends with the typo. One mistyped letter must not outvote the sentence before it, so that
+        // sentence is read alone first, and the typo's letters only when it has none that decide.
+        var samplesToRead = [sample]
+        if let committed = CaretWordContext.committedWord(in: precedingText), committed.word == currentWord {
+            let textThroughWord = String(precedingText.dropLast(committed.delimiter.count))
+            samplesToRead.insert(Self.contextSample(precedingText: textThroughWord, currentWord: currentWord), at: 0)
+        }
+        for letters in samplesToRead {
+            if let byLetters = Self.cyrillicLanguageByLetters(
+                in: letters, currentWord: currentWord, enabledLanguages: candidates
+            ) {
+                return byLetters
+            }
         }
 
         let recognizer = NLLanguageRecognizer()
@@ -174,8 +184,8 @@ nonisolated struct SpellingLanguageResolver: Sendable {
     private static let sharedCyrillicLetters: Set<Character> = cyrillicAlphabets.values
         .reduce(cyrillicAlphabets[.russian] ?? []) { $0.intersection($1) }
 
-    /// Removes the known typo from the end so a malformed current word cannot outweigh the valid
-    /// sentence before it. When no earlier context exists, the word itself remains useful for
+    /// Removes the current word when the text ends with it, so a malformed word cannot outweigh the
+    /// valid sentence before it. When no earlier context exists, the word itself remains useful for
     /// script-distinct languages such as Hebrew and Russian.
     private static func contextSample(precedingText: String, currentWord: String) -> String {
         let contextWithoutWord: Substring
