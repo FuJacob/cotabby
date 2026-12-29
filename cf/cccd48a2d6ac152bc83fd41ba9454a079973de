@@ -1,0 +1,29 @@
+Cotabby/UI/DesignSystem/StatusSentence.swift
+  s_7e9c23c5ca70ec::t_50219bfdd4cdb8 46-47,62-64
+CotabbyTests/TestSupport/ViewSnapshot.swift
+  s_473c0a288ba360::t_ffcbf2d7b9a8dd 43-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cfcccd48a2d6ac152bc83fd41ba9454a079973de",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
