@@ -120,6 +120,10 @@ Focus and geometry live in:
 
 - `FocusTracker`: observes focus/value/selection changes and publishes snapshots.
 - `FocusSnapshotResolver`: reduces raw AX elements into Cotabby-supported focus snapshots.
+- `NearbyFieldSearch`: finds the field when a host reports focus on a wrapper around it. Every call it
+  makes blocks the frontmost app, so it rules an element out with a question or two before the
+  resolver's full snapshot, and remembers which elements it ruled out. Skipping elements by role alone, or
+  capping the children for good, loses fields.
 - `AXTextGeometryResolver`: resolves caret and input geometry.
 - `AXHelper`: low-level Accessibility/Core Foundation helper calls.
 - `ChromiumAccessibilityEnabler`: wakes the dormant web tree of Chromium browsers and Electron apps,
