@@ -29,7 +29,7 @@ final class SpellingDictionaryCatalogTests: XCTestCase {
         // persistence and rendering contract, not an implementation detail.
         XCTAssertEqual(
             SpellingDictionaryLanguage.allCases.map(\.rawValue),
-            ["en", "de", "es", "fr", "he", "it", "ru", "tr", "mk"]
+            ["en", "de", "es", "fr", "he", "it", "ru", "tr", "mk", "uk"]
         )
     }
 
