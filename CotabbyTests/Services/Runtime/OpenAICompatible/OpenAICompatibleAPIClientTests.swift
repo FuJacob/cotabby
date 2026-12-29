@@ -92,7 +92,7 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertEqual(
             lan.privacyWarning,
             "Cotabby will send typed text, any enabled context, and your API key, if you entered one, " +
-                "to this server on your local network without encryption."
+                "to this endpoint on your local network without encryption."
         )
 
         let publicHTTPS = try configuration(baseURL: "https://models.example.com/custom/v1")
@@ -100,7 +100,7 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertEqual(publicHTTPS.hostScope, .publicInternet)
         XCTAssertEqual(
             publicHTTPS.privacyWarning,
-            "This server is outside your Mac. Typed text and any enabled context will leave your device."
+            "This endpoint is outside your Mac. Typed text and any enabled context will leave your device."
         )
 
         let padded = try OpenAICompatibleEndpointConfiguration(

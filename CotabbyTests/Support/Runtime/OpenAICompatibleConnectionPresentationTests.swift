@@ -1,7 +1,7 @@
 import XCTest
 @testable import Cotabby
 
-/// Tests for the words and status the "Server or API" engine shows in Settings and onboarding. Both
+/// Tests for the words and status the "Endpoint" engine shows in Settings and onboarding. Both
 /// surfaces render these values, so each case here is what the user reads in both places.
 @MainActor
 final class OpenAICompatibleConnectionPresentationTests: XCTestCase {
@@ -68,25 +68,25 @@ final class OpenAICompatibleConnectionPresentationTests: XCTestCase {
             drafted.text.hasSuffix("Until then, what you type goes to OpenAI whenever a power profile switches to it."),
             drafted.text
         )
-        XCTAssertTrue(note(openAIAddress, .openAI, receivesTextNow: false).text.hasPrefix("When you use this server"))
+        XCTAssertTrue(note(openAIAddress, .openAI, receivesTextNow: false).text.hasPrefix("When you use this endpoint"))
     }
 
     func test_privacyNote_doesNotSayAServerReceivesTextBeforeItDoes() {
         let drafted = note(openAIAddress, .openAI, inUse: (localAddress, .ollama))
         XCTAssertEqual(
             drafted.text,
-            "When you use this server, what you type, and any context you've turned on, is sent to OpenAI."
+            "When you use this endpoint, what you type, and any context you've turned on, is sent to OpenAI."
         )
     }
 
     func test_privacyNote_namesNoServiceForCustomAndAsksForAnAddressWhenThereIsNone() {
         XCTAssertEqual(
             note("https://models.example.com/v1", .custom).text,
-            "What you type, and any context you've turned on, is sent to this server."
+            "What you type, and any context you've turned on, is sent to this endpoint."
         )
         let empty = OpenAICompatiblePrivacyNote(baseURLString: "", provider: .custom, serverInUse: nil)
         XCTAssertFalse(empty.isLocal)
-        XCTAssertEqual(empty.text, "Enter a server address to see where your text would go.")
+        XCTAssertEqual(empty.text, "Enter an endpoint address to see where your text would go.")
     }
 
     func test_privacyNote_namesTheHostWhenAProviderPointsAtAnotherServer() {

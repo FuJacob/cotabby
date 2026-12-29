@@ -130,15 +130,15 @@ final class OpenAICompatibleEndpointConfigurationTests: XCTestCase {
         XCTAssertEqual(
             lan.privacyWarning,
             "Cotabby will send typed text, any enabled context, and your API key, if you entered one, " +
-                "to this server on your local network without encryption."
+                "to this endpoint on your local network without encryption."
         )
         XCTAssertEqual(
             lanHTTPS.privacyWarning,
-            "Cotabby will send typed text and any enabled context to this server on your local network."
+            "Cotabby will send typed text and any enabled context to this endpoint on your local network."
         )
         XCTAssertEqual(
             hosted.privacyWarning,
-            "This server is outside your Mac. Typed text and any enabled context will leave your device."
+            "This endpoint is outside your Mac. Typed text and any enabled context will leave your device."
         )
     }
 

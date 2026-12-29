@@ -38,7 +38,7 @@ latest repository revision before SymSpell published these derived files.
 | Italian | GPL-3.0 | `Licenses/it.txt` |
 | Russian | Package metadata: LGPL-3.0; source notice contains additional redistribution terms | `Licenses/ru.txt` |
 
-Complete GPL-3.0, LGPL-3.0, AGPL-3.0, MPL-2.0, and CC BY-SA 4.0 texts are included in `Licenses/`.
+Complete GPL-3.0, LGPL-3.0, AGPL-3.0, MPL-1.1, MPL-2.0, and CC BY-SA 4.0 texts are included in `Licenses/`.
 
 ## Turkish and Macedonian
 
@@ -64,6 +64,36 @@ method SymSpell used (corpus frequencies intersected with a Hunspell word list) 
 | --- | --- | --- |
 | Turkish | MIT (Harun Reşit Zafer) | `Licenses/tr.txt` |
 | Macedonian | GPL-3.0-or-later (Dimitrij Mijoski) | `Licenses/mk.txt` |
+
+## Ukrainian
+
+SymSpell publishes no Ukrainian dictionary either. `uk-100k.txt` is built by the same script
+(`scripts/build_hunspell_frequency_dictionary.py uk Cotabby/Resources/SpellingDictionaries`), which
+reproduces it byte for byte:
+
+| File | Language | SHA-256 |
+| --- | --- | --- |
+| `uk-100k.txt` | Ukrainian | `0c081292abef5878d2d010328dcb29c8eff5a72959cee57514a65099b450aefb` |
+
+- **Frequencies:** the same `hermitdave/FrequencyWords` commit as above, `content/2018/uk/uk_full.txt`
+  (content CC BY-SA 4.0, `Licenses/CC-BY-SA-4.0.txt`); the derived file is distributed under the same
+  license.
+- **Words with an apostrophe:** FrequencyWords splits them (м'ясо becomes "м" and "ясо"), so they are
+  counted in the text it was made from: OPUS OpenSubtitles v2018, monolingual Ukrainian,
+  https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/uk.txt.gz (SHA-256
+  `d9440ca9a21d347f73a42ff13b849fb9cf247067557686575ebc7f5869988bd3`). OPUS asks for a link to
+  http://www.opensubtitles.org/ and for the citation given above for Turkish and Macedonian; it names
+  no license for the text. Cotabby bundles counts taken from it, none of its text. The same text shows
+  which entries are pieces of split words or come mostly from subtitles in Russian. Those are left out,
+  or, with at least 30 uses in clearly Ukrainian lines, counted by those uses alone.
+- **Spelling validation:** `uk_UA` 6.7.5 from `LibreOffice/dictionaries` commit
+  `589a31b2c7e8a592270012e111a51a80d0176f6e`, checked with Hunspell 1.7.4. Only words Hunspell
+  accepts, as written or with a capital first letter, are kept. Every apostrophe is stored as the
+  ASCII one.
+
+| Language | Hunspell dictionary license | Bundled notice |
+| --- | --- | --- |
+| Ukrainian | MPL-1.1 (dict_uk, Andriy Rysin) | `Licenses/uk.txt` |
 
 Google Books Ngram data is licensed under
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

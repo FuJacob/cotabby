@@ -147,11 +147,11 @@ nonisolated struct OpenAICompatibleEndpointConfiguration: Equatable, Sendable {
             // travel in cleartext. Say so before the user presses Connect, which is their approval.
             if baseURL.scheme == "http" {
                 return "Cotabby will send typed text, any enabled context, and your API key, if you " +
-                    "entered one, to this server on your local network without encryption."
+                    "entered one, to this endpoint on your local network without encryption."
             }
-            return "Cotabby will send typed text and any enabled context to this server on your local network."
+            return "Cotabby will send typed text and any enabled context to this endpoint on your local network."
         case .publicInternet:
-            return "This server is outside your Mac. Typed text and any enabled context will leave your device."
+            return "This endpoint is outside your Mac. Typed text and any enabled context will leave your device."
         }
     }
 

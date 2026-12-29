@@ -177,13 +177,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "Hugging Face Model Browser"
         case .modelsFolder: return "Models Folder"
         case .lmStudio: return "LM Studio Models"
-        case .endpointProvider: return "Server or API Provider"
-        case .endpointBaseURL: return "Server Address"
-        case .endpointAPIMode: return "Server API Format"
+        case .endpointProvider: return "Endpoint Provider"
+        case .endpointBaseURL: return "Endpoint Address"
+        case .endpointAPIMode: return "Endpoint API Format"
         case .endpointExtraParameters: return "Extra Request Parameters"
-        case .endpointAPIKey: return "Provider API Key"
-        case .endpointStatus: return "Server Status"
-        case .endpointModel: return "Server Model"
+        case .endpointAPIKey: return "Endpoint API Key"
+        case .endpointStatus: return "Endpoint Status"
+        case .endpointModel: return "Endpoint Model"
         case .acceptanceMode: return "Acceptance Mode"
         case .acceptWord: return "Accept Word"
         case .acceptEntireSuggestion: return "Accept Entire Suggestion"
@@ -427,7 +427,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .extendedContext: return "A glossary or notes sent with every suggestion."
         case .typingHistory: return "Learn from what you type, and import Cotypist history."
         case .contextLivePreview: return "A real field that exercises the full pipeline."
-        case .engine: return "Apple Intelligence, bundled Open Source, or a server or API you choose."
+        case .engine: return "Apple Intelligence, bundled Open Source, or an endpoint you choose."
         case .appleIntelligenceAvailability: return "Whether this Mac can run Apple Intelligence."
         case .appleLanguageFallback: return "Use the local model for languages Apple Intelligence doesn't support."
         case .keepFallbackModelLoaded: return "Preload the fallback model so its first suggestion is fast."
@@ -442,12 +442,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "Search Hugging Face for GGUF models."
         case .modelsFolder: return "Where downloaded model files live on this Mac."
         case .lmStudio: return "Also load models from your LM Studio library."
-        case .endpointProvider: return "Ollama, LM Studio, llama.cpp, OpenAI, OpenRouter, DeepSeek, Groq, or a custom server."
-        case .endpointBaseURL: return "The OpenAI-compatible server address; /v1 is added when omitted."
+        case .endpointProvider: return "Ollama, LM Studio, llama.cpp, OpenAI, OpenRouter, DeepSeek, Groq, or a custom endpoint."
+        case .endpointBaseURL: return "The OpenAI-compatible endpoint address; /v1 is added when omitted."
         case .endpointAPIMode: return "Choose Chat Completions or Text Completions for this model."
         case .endpointExtraParameters: return "JSON added to every request, for example to turn off a model's thinking."
         case .endpointAPIKey: return "Optional bearer token stored securely in Keychain."
-        case .endpointStatus: return "Whether suggestions from the server work, tested when you connect."
+        case .endpointStatus: return "Whether suggestions from the endpoint work, tested when you connect."
         case .endpointModel: return "The model identifier sent to the configured endpoint."
         case .acceptanceMode: return "Whether the accept key takes a word or a phrase."
         case .acceptWord: return "The key that inserts the next word."
@@ -600,7 +600,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .spellingDictionaries:
             return ["dictionary", "dictionaries", "spelling", "language", "multilingual",
                     "english", "german", "spanish", "french", "hebrew", "italian",
-                    "russian", "symspell", "autocorrect"]
+                    "russian", "turkish", "macedonian", "ukrainian", "symspell", "autocorrect"]
         case .automaticallyFixTypos:
             return ["typo", "automatic", "automatically", "autocorrect", "fix", "spelling",
                     "replace", "space", "instant", "without accepting"]
@@ -617,7 +617,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["engine", "apple intelligence", "open source", "llama", "backend",
                     "provider", "runtime", "foundation models", "oss", "local", "endpoint",
                     "ollama", "openai compatible", "lm studio", "vllm",
-                    "on-device", "model engine"]
+                    "on-device", "model engine", "server or api"]
         case .appleLanguageFallbackModel:
             return ["fallback model", "fallback", "model", "gemma", "gguf", "local model", "choose model"]
         case .appleLanguageFallback:
@@ -661,7 +661,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "third party"]
         case .endpointProvider:
             return ["endpoint", "provider", "ollama", "lm studio", "llama.cpp", "openai", "openrouter", "deepseek",
-                    "groq", "cloud", "api", "server", "custom", "remote", "hosted"]
+                    "groq", "cloud", "api", "server", "custom", "remote", "hosted", "server or api"]
         case .endpointBaseURL:
             return ["endpoint", "url", "server", "host", "ollama", "localhost", "openai", "v1", "address"]
         case .endpointExtraParameters:
@@ -669,13 +669,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "endpoint", "server", "deepseek"]
         case .endpointAPIMode:
             return ["endpoint", "completion", "chat completion", "text completion", "api", "format",
-                    "mode", "request", "openai"]
+                    "mode", "request", "openai", "server"]
         case .endpointAPIKey:
-            return ["endpoint", "api key", "token", "bearer", "credential", "keychain", "authentication"]
+            return ["endpoint", "api key", "token", "bearer", "credential", "keychain", "authentication", "provider"]
         case .endpointStatus:
             return ["endpoint", "connect", "connection", "server", "status", "refresh", "health", "models"]
         case .endpointModel:
-            return ["model", "identifier", "ollama", "lm studio", "vllm", "endpoint"]
+            return ["model", "identifier", "ollama", "lm studio", "vllm", "endpoint", "server"]
         case .acceptanceMode:
             return ["acceptance", "word", "phrase", "mode", "tap", "hold", "behavior",
                     "how to accept"]

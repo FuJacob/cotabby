@@ -73,8 +73,48 @@ final class SuggestionInserter {
     /// `docs/POLLING_AND_DELAYS.md`; tune on device.
     private static let pasteboardRestoreDelay: TimeInterval = 0.3
 
+    /// Source of the typed text and Backspaces `insert` and `replace` post. The accept key is still
+    /// physically down when they run, and so are its modifiers when the user rebound it to a chord
+    /// such as Control-F. See `makeKeyEventSource()` for why that needs a source of our own.
+    private let keyEventSource = SuggestionInserter.makeKeyEventSource()
+
     init(suppressionController: InputSuppressionController) {
         self.suppressionController = suppressionController
+    }
+
+    /// A source with a private state table, so keys the user is holding are not part of its state.
+    ///
+    /// Without a source, an event belongs to the login session's shared state, and Apple documents
+    /// that modifiers held on the keyboard are by default ORed into an event as it is posted. That
+    /// turned Cotabby's own keys into shortcuts: with Control down, the inserted text (virtual key 0,
+    /// the A key) reached the app as Control-A, "go to the start of the line", and with Option down
+    /// each Backspace deleted a whole word. Clearing the event's flags alone may not survive the
+    /// post: at this same tap the system was seen rewriting the flags of a source-less Command-V
+    /// (see `insertViaPaste`).
+    static func makeKeyEventSource() -> CGEventSource? {
+        let source = CGEventSource(stateID: .privateState)
+        // A source can hold back the user's real keys for a moment after each post. Apple says it does
+        // not by default, yet a new source reports an empty "let through" mask, so ask for it: someone
+        // typing on right after an accept must not lose a letter.
+        source?.setLocalEventsFilterDuringSuppressionState(
+            [.permitLocalMouseEvents, .permitLocalKeyboardEvents, .permitSystemDefinedEvents],
+            state: .eventSuppressionStateSuppressionInterval
+        )
+        return source
+    }
+
+    /// Builds one key event that carries no modifiers. Every key `insert` and `replace` post comes from
+    /// here, so none can go out with the flags it happened to be created with.
+    static func makeUnmodifiedKeyEvent(
+        virtualKey: CGKeyCode,
+        keyDown: Bool,
+        source: CGEventSource?
+    ) -> CGEvent? {
+        guard let event = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: keyDown) else {
+            return nil
+        }
+        event.flags = []
+        return event
     }
 
     /// Posts a Unicode keydown/keyup pair for the accepted suggestion and reports any insertion failure.
@@ -133,8 +173,8 @@ final class SuggestionInserter {
             return true
         }
 
-        guard let keyDownEvent = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
-              let keyUpEvent = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else {
+        guard let keyDownEvent = Self.makeUnmodifiedKeyEvent(virtualKey: 0, keyDown: true, source: keyEventSource),
+              let keyUpEvent = Self.makeUnmodifiedKeyEvent(virtualKey: 0, keyDown: false, source: keyEventSource) else {
             lastErrorMessage = "Unable to create a synthetic keyboard event."
             CotabbyLogger.suggestion.error("Failed to create synthetic keyboard events for insertion")
             return false
@@ -185,8 +225,9 @@ final class SuggestionInserter {
         events.reserveCapacity(plan.backspaceCount * 2 + 2)
 
         for _ in 0..<plan.backspaceCount {
-            guard let down = CGEvent(keyboardEventSource: nil, virtualKey: Self.backspaceKeyCode, keyDown: true),
-                  let up = CGEvent(keyboardEventSource: nil, virtualKey: Self.backspaceKeyCode, keyDown: false) else {
+            let key = Self.backspaceKeyCode
+            guard let down = Self.makeUnmodifiedKeyEvent(virtualKey: key, keyDown: true, source: keyEventSource),
+                  let up = Self.makeUnmodifiedKeyEvent(virtualKey: key, keyDown: false, source: keyEventSource) else {
                 lastErrorMessage = "Unable to create a synthetic delete event."
                 CotabbyLogger.suggestion.error("Replace failed: could not create delete events")
                 return false
@@ -196,8 +237,8 @@ final class SuggestionInserter {
         }
 
         if !plan.insertUTF16.isEmpty {
-            guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
-                  let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else {
+            guard let down = Self.makeUnmodifiedKeyEvent(virtualKey: 0, keyDown: true, source: keyEventSource),
+                  let up = Self.makeUnmodifiedKeyEvent(virtualKey: 0, keyDown: false, source: keyEventSource) else {
                 lastErrorMessage = "Unable to create a synthetic keyboard event."
                 CotabbyLogger.suggestion.error("Replace failed: could not create insertion events")
                 return false

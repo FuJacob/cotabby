@@ -51,7 +51,7 @@ enum OpenAICompatibleClientError: LocalizedError, Equatable {
         case .streamError(let message): return "The endpoint reported an error: \(message)"
         case .redirectRefused(let code):
             return "The endpoint redirected to a different server (HTTP \(code)). Cotabby does not follow " +
-                "redirects to other servers; enter the final address as the Server URL."
+                "redirects to other servers; enter the final address as the endpoint address."
         }
     }
 

@@ -99,11 +99,22 @@ final class SettingsIndexTests: XCTestCase {
         let oldNames: [(String, SettingsItem)] = [
             ("Endpoint Server URL", .endpointBaseURL), ("Endpoint API Format", .endpointAPIMode),
             ("Endpoint API Key", .endpointAPIKey), ("Endpoint Status", .endpointStatus),
-            ("Endpoint Model", .endpointModel)
+            ("Endpoint Model", .endpointModel),
+            ("Server or API", .endpointProvider), ("Server Address", .endpointBaseURL),
+            ("Server API Format", .endpointAPIMode), ("Provider API Key", .endpointAPIKey),
+            ("Server Status", .endpointStatus), ("Server Model", .endpointModel)
         ]
         for (name, item) in oldNames {
             XCTAssertTrue(SettingsItem.results(for: name).contains(item), "\"\(name)\" should surface \(item)")
         }
+    }
+
+    /// The engine used to be called "Server or API". Return opens the first result, so the provider
+    /// picker has to come first, and the engine picker that carried the name has to be listed.
+    func test_oldEngineNameOpensTheProviderPickerAndListsTheEnginePicker() {
+        let results = SettingsItem.results(for: "Server or API")
+        XCTAssertEqual(results.first, .endpointProvider)
+        XCTAssertTrue(results.contains(.engine))
     }
 
     /// The endpoint rows exist only while their engine is selected; otherwise search must land on
