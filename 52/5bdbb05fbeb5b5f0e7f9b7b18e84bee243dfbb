@@ -1,0 +1,29 @@
+ARCHITECTURE.md
+  s_7e9c23c5ca70ec::t_a3a42efe8d6f11 262-266
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_e0cb82e585bd1b 138,237,426,1447,1974,3612,4117,5184,5629,6029
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_7e9c23c5ca70ec::t_186e29da8297ed 137-140
+Cotabby/Services/Focus/FocusTracker.swift
+  s_7e9c23c5ca70ec::t_37a8bb274890a2 352-353,431-459
+Cotabby/Support/Focus/Applications/SystemAuthenticationDialogDetector.swift
+  s_7e9c23c5ca70ec::t_17f7447566ad04 1-29
+CotabbyTests/Support/Focus/Applications/SystemAuthenticationDialogDetectorTests.swift
+  s_7e9c23c5ca70ec::t_9de14dc41b8eed 1-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "525bdbb05fbeb5b5f0e7f9b7b18e84bee243dfbb",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
