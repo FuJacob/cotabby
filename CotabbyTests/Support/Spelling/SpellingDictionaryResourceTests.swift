@@ -125,6 +125,34 @@ final class UkrainianDictionaryTests: XCTestCase {
                        "apostrophes are stored only in their ASCII form")
     }
 
+    /// With both enabled, a prefix only one alphabet can spell completes from that dictionary, even
+    /// right after a sentence in the other language. A finished word may be a typo, so for
+    /// corrections the text before it still decides.
+    func test_completionPrefixRulesOutADictionaryThatLacksItsLetters() {
+        let languages: [SpellingDictionaryLanguage] = [.russian, .ukrainian]
+        for (text, prefix, expected) in [
+            ("Мы были дома. ", "приві", SpellingDictionaryLanguage.ukrainian),
+            ("Мы были там. ", "Їхат", .ukrainian),
+            ("Мы были там. ", "\u{0456}\u{0308}хат", .ukrainian),
+            ("Я їду додому. ", "объя", .russian),
+            ("Мы были дома. ", "при", .russian),
+            ("Я їду додому. ", "при", .ukrainian)
+        ] {
+            XCTAssertEqual(resolver.resolve(precedingText: text + prefix, currentWord: prefix, enabledLanguages: languages,
+                                            currentWordMayBeMisspelled: false), expected, text + prefix)
+        }
+        XCTAssertEqual(resolver.resolve(precedingText: "Мы были дома. приві", currentWord: "приві",
+                                        enabledLanguages: languages), .russian)
+    }
+
+    func test_wordLettersKeepEveryDictionaryWhenNoAlphabetHasThemAll() {
+        let all: [SpellingDictionaryLanguage] = [.english, .russian, .ukrainian, .macedonian]
+        XCTAssertEqual(SpellingLanguageResolver.languages(all, withLettersOf: "їы"), all)
+        XCTAssertEqual(SpellingLanguageResolver.languages(all, withLettersOf: "hello"), all)
+        XCTAssertEqual(SpellingLanguageResolver.languages(all, withLettersOf: "мʼя"), [.english, .russian, .ukrainian])
+        XCTAssertEqual(SpellingLanguageResolver.languages([.english, .french], withLettersOf: "déjà"), [.english, .french])
+    }
+
     func test_ukrainianOnlyLettersSelectUkrainianOverRussian() {
         XCTAssertEqual(
             resolver.resolve(precedingText: "Я їду додому, бо там є гарний ", currentWord: "кафк",

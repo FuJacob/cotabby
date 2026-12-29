@@ -17,10 +17,16 @@ nonisolated struct SpellingLanguageResolver: Sendable {
 
     /// Returns the one enabled dictionary appropriate for `precedingText`, or `nil` when the
     /// language is ambiguous and native spell-check should rank the correction instead.
+    ///
+    /// `currentWordMayBeMisspelled` says how far the word itself can be trusted. A correction's word
+    /// is a suspected typo, so any of its letters may be the mistake and the text before it decides.
+    /// A completion only appends to what was typed, so a dictionary without one of those letters has
+    /// nothing to offer and is ruled out before older text is considered.
     func resolve(
         precedingText: String,
         currentWord: String,
-        enabledLanguages: [SpellingDictionaryLanguage]
+        enabledLanguages: [SpellingDictionaryLanguage],
+        currentWordMayBeMisspelled: Bool = true
     ) -> SpellingDictionaryLanguage? {
         guard !enabledLanguages.isEmpty else {
             return nil
@@ -32,7 +38,10 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         // A dictionary in another script cannot hold the word being typed. Without this, a Latin
         // typo after a Ukrainian sentence reaches Natural Language with only the Ukrainian sentence
         // as evidence (the typo is left out of the sample) and is sent to the Ukrainian list.
-        let candidates = Self.languages(enabledLanguages, matchingScriptOf: currentWord)
+        var candidates = Self.languages(enabledLanguages, matchingScriptOf: currentWord)
+        if !currentWordMayBeMisspelled {
+            candidates = Self.languages(candidates, withLettersOf: currentWord)
+        }
         if candidates.count <= 1 {
             return candidates.first
         }
@@ -129,6 +138,19 @@ nonisolated struct SpellingLanguageResolver: Sendable {
             .map(DictionaryScript.init))
         guard scripts.count == 1, let script = scripts.first, script != .other else { return enabledLanguages }
         return enabledLanguages.filter { $0.dictionaryScript == script }
+    }
+
+    /// Drops the Cyrillic dictionaries whose alphabet lacks a letter of `word`: after a Russian
+    /// sentence, `приві` can still only be the start of a Ukrainian word. When no enabled Cyrillic
+    /// alphabet has every letter (`їы`, or a Latin word), the word says nothing about which of them
+    /// is meant and the list stays unchanged.
+    static func languages(
+        _ enabledLanguages: [SpellingDictionaryLanguage], withLettersOf word: String
+    ) -> [SpellingDictionaryLanguage] {
+        let letters = Set(word.precomposedStringWithCanonicalMapping.lowercased()
+            .filter { $0.isLetter && !SpellingApostrophe.variants.contains($0) })
+        let able = enabledLanguages.filter { cyrillicAlphabets[$0]?.isSuperset(of: letters) ?? true }
+        return able.contains { cyrillicAlphabets[$0] != nil } ? able : enabledLanguages
     }
 
     private static let cyrillicAlphabets: [SpellingDictionaryLanguage: Set<Character>] = [
