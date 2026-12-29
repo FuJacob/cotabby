@@ -152,10 +152,14 @@ an `AXWebArea` described "message body". Chromium composers report `AXPlaceholde
 empty (the Claude desktop composer's "Type / for commands." disappears a poll or two after the first
 character and comes back when the field is cleared), so `FocusedInputPollingSignature` treats a
 disappearing placeholder as no evidence and only a different shown placeholder as navigation.
-Ghostty's terminal is one text area holding the whole scrollback whose insertion point is always 0
-and which answers no bounds queries: its cursor is found in its own pixels (`TerminalCursorTracker`,
-which captures only while the user types there, see `TerminalCursorCapturePacing`) and mapped back
-to a text offset (`TerminalScreenTextMapper`). A Chromium or Electron host reports its font size in CSS
+Ghostty's terminal is one text area holding the whole scrollback whose insertion point is always 0,
+which answers no bounds queries, and whose text can be half a second old. Behind a setting that is off
+by default (`suggestInGhostty`), `TerminalCursorTracker` finds the cursor in a capture taken after a
+pause in typing (`TerminalCursorSchedule`), and gives a caret only when the text before it ends with
+what the user just typed (`TerminalTypedRun`, `TerminalScreenTextMapper`). Any key, click, or change of
+the text withdraws it. Anything uncertain must stay no caret: a wrong one completes the wrong line of a
+live shell. Only the caret's own line may leave the resolver (`TerminalCaretLineSnapshot`), so nothing
+downstream may read a terminal's text, title, or screen another way. A Chromium or Electron host reports its font size in CSS
 pixels and nothing of its zoom (the Claude desktop composer reports 14 and paints 15.4 at 110%),
 and a contenteditable answers no width query: the ghost's size there follows the advance measured
 from the caret's own movement (`CaretAdvanceSampler`), and the faces an allowlisted, signature-checked
