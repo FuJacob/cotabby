@@ -364,29 +364,34 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable)
     }
 
-    /// The test sends the key it was given, so its success must not hide that suggestions can't read one.
+    /// The test sends the key it was given, so its outcome must not hide that suggestions can't read one.
     func test_runTest_keepsAKeyDenialThatArrivedWhileItRan() async throws {
-        let (settings, connection, _) = makeRig()
-        stubOpenAI()
-        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
-        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
-        let answer = try XCTUnwrap(ConnectorStubURLProtocol.handler)
-        let gate = DispatchSemaphore(value: 0)
-        ConnectorStubURLProtocol.handler = { request in
-            _ = gate.wait(timeout: .now() + 10)
-            return try answer(request)
+        for testFails in [false, true] {
+            let (settings, connection, _) = makeRig()
+            stubOpenAI()
+            let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+            try await connector.connect(
+                baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test"
+            )
+            let answer = try XCTUnwrap(ConnectorStubURLProtocol.handler)
+            let gate = DispatchSemaphore(value: 0)
+            ConnectorStubURLProtocol.handler = { request in
+                _ = gate.wait(timeout: .now() + 10)
+                if testFails { throw URLError(.timedOut) }
+                return try answer(request)
+            }
+
+            let test = Task { await connector.runTest() }
+            while connection.health != .testing { await Task.yield() }
+            connection.recordGenerationFailure(
+                KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey),
+                generation: connection.healthGeneration
+            )
+            gate.signal()
+            await test.value
+
+            XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable, "test fails: \(testFails)")
         }
-
-        let test = Task { await connector.runTest() }
-        while connection.health != .testing { await Task.yield() }
-        connection.recordGenerationFailure(
-            KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey),
-            generation: connection.healthGeneration
-        )
-        gate.signal()
-        await test.value
-
-        XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable)
     }
 
     func test_aServerErrorIsNotReportedAsUnreachable() async throws {
