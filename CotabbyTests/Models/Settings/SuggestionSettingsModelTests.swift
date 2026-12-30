@@ -92,6 +92,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.setSuppressCompletionsOnTypo(true)
             model.setOfferTypoCorrections(true)
             model.setAutomaticallyFixTypos(true)
+            model.keepSpelling("Cottaby")
             model.setPerformanceTrackingEnabled(true)
             model.setLowPowerModeAutoDisableEnabled(true)
             model.setMenuBarIconVisible(false)
@@ -142,6 +143,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertTrue(reloaded.suppressCompletionsOnTypo)
         XCTAssertTrue(reloaded.offerTypoCorrections)
         XCTAssertTrue(reloaded.automaticallyFixTypos)
+        XCTAssertEqual(reloaded.keptSpellings, ["Cottaby"])
         XCTAssertTrue(reloaded.isPerformanceTrackingEnabled)
         XCTAssertTrue(reloaded.isLowPowerModeAutoDisableEnabled)
         XCTAssertFalse(reloaded.isMenuBarIconVisible)
@@ -173,6 +175,25 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.pluggedInEngine, .llamaOpenSource)
         XCTAssertEqual(reloaded.pluggedInModelFilename, "big.gguf")
         XCTAssertEqual(reloaded.pluggedInEndpointModelName, "big-endpoint")
+    }
+
+    // MARK: - Kept spellings
+
+    func test_keptSpellingsAreSavedWithoutRestartingSuggestions() {
+        let model = makeModel()
+        var published = 0
+        let subscription = model.snapshotPublisher.dropFirst().sink { _ in published += 1 }
+        defer { subscription.cancel() }
+
+        model.keepSpelling("cottaby")
+        model.keepSpelling("nmae")
+        model.keepSpelling("Cottaby")
+        XCTAssertEqual(model.keptSpellings, ["nmae", "Cottaby"])
+        XCTAssertEqual(makeModel().keptSpellings, ["nmae", "Cottaby"])
+
+        model.removeKeptSpelling("nmae")
+        XCTAssertEqual(makeModel().keptSpellings, ["Cottaby"])
+        XCTAssertEqual(published, 0, "a snapshot change cancels the suggestion for the word being typed")
     }
 
     // MARK: - Reset to defaults
@@ -211,6 +232,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setSuppressCompletionsOnTypo(false)
         model.setOfferTypoCorrections(false)
         model.setAutomaticallyFixTypos(true)
+        model.keepSpelling("cottaby")
         model.setPerformanceTrackingEnabled(true)
         model.setLowPowerModeAutoDisableEnabled(true)
         model.setMenuBarWordCountVisible(false)
@@ -264,6 +286,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.suppressCompletionsOnTypo, pristine.suppressCompletionsOnTypo)
         XCTAssertEqual(model.offerTypoCorrections, pristine.offerTypoCorrections)
         XCTAssertEqual(model.automaticallyFixTypos, pristine.automaticallyFixTypos)
+        XCTAssertEqual(model.keptSpellings, pristine.keptSpellings)
         XCTAssertEqual(model.isPerformanceTrackingEnabled, pristine.isPerformanceTrackingEnabled)
         XCTAssertEqual(model.isLowPowerModeAutoDisableEnabled, pristine.isLowPowerModeAutoDisableEnabled)
         XCTAssertEqual(model.isMenuBarWordCountVisible, pristine.isMenuBarWordCountVisible)
