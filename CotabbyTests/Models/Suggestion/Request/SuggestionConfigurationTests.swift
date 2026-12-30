@@ -53,7 +53,6 @@ final class SuggestionConfigurationTests: XCTestCase {
     func test_wordRangeLabels_renderLowAndHighBounds() {
         let range = SuggestionWordRange(lowWords: 5, highWords: 15)
 
-        XCTAssertEqual(range.compactLabel, "5-15 w")
         XCTAssertEqual(range.promptInstruction, "Return only the next 5 to 15 words.")
     }
 

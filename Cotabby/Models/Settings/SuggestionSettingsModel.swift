@@ -1572,10 +1572,6 @@ final class SuggestionSettingsModel: ObservableObject {
         pauseState?.isActive() == true
     }
 
-    var pauseStatusText: String? {
-        pauseState?.statusText()
-    }
-
     func pauseSuggestions(for duration: SuggestionPauseDuration) {
         let newState = duration.pauseState()
         guard pauseState != newState else { return }
@@ -1585,8 +1581,8 @@ final class SuggestionSettingsModel: ObservableObject {
         schedulePauseExpirationIfNeeded()
     }
 
-    /// Clears both disable mechanisms used by the menu-bar recovery action. This makes the single
-    /// "Enable Cotabby" button reliable whether a pause or the older global switch disabled it.
+    /// Clears both ways Cotabby can be stopped, so the menu's "Resume" and "Turn On" always start it
+    /// again, whether a pause, the global switch, or both stopped it.
     func enableCotabby() {
         clearPause()
         setGloballyEnabled(true)

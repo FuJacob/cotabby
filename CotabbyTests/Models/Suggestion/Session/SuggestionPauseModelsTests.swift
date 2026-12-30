@@ -8,11 +8,11 @@ final class SuggestionPauseModelsTests: XCTestCase {
         XCTAssertEqual(
             SuggestionPauseDuration.allCases.map(\.menuLabel),
             [
-                "Pause for 15 Minutes",
-                "Pause for 30 Minutes",
-                "Pause for 1 Hour",
-                "Pause Until Tomorrow",
-                "Pause Until I Turn It Back On"
+                "For 15 minutes",
+                "For 30 minutes",
+                "For 1 hour",
+                "Until tomorrow",
+                "Until I turn it back on"
             ]
         )
     }
@@ -67,38 +67,6 @@ final class SuggestionPauseModelsTests: XCTestCase {
         XCTAssertNil(SuggestionPauseState.indefinitely.expirationDate)
         XCTAssertTrue(SuggestionPauseState.indefinitely.isActive(at: farFuture))
         XCTAssertEqual(SuggestionPauseState.indefinitely.activeState(at: farFuture), .indefinitely)
-    }
-
-    // MARK: - statusText
-
-    func test_statusText_choosesCopyByPauseKind() throws {
-        let calendar = Calendar.current
-        let now = try XCTUnwrap(calendar.date(bySettingHour: 9, minute: 0, second: 0, of: Date()))
-        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)))
-        let laterToday = now.addingTimeInterval(60 * 60)
-        let inTwoDays = now.addingTimeInterval(2 * 24 * 60 * 60)
-
-        XCTAssertEqual(SuggestionPauseState.indefinitely.statusText(at: now, calendar: calendar), "Paused until enabled")
-        // Exactly next midnight reads as "tomorrow" rather than a clock time.
-        XCTAssertEqual(
-            SuggestionPauseState.until(tomorrow).statusText(at: now, calendar: calendar),
-            "Paused until tomorrow"
-        )
-        // Same-day expirations show only the time; later days add the date.
-        XCTAssertEqual(
-            SuggestionPauseState.until(laterToday).statusText(at: now, calendar: calendar),
-            "Paused until \(laterToday.formatted(date: .omitted, time: .shortened))"
-        )
-        XCTAssertEqual(
-            SuggestionPauseState.until(inTwoDays).statusText(at: now, calendar: calendar),
-            "Paused until \(inTwoDays.formatted(date: .abbreviated, time: .shortened))"
-        )
-    }
-
-    func test_statusText_isNilOnceThePauseExpired() {
-        let expiration = Date(timeIntervalSince1970: 2_000)
-
-        XCTAssertNil(SuggestionPauseState.until(expiration).statusText(at: expiration))
     }
 
     // MARK: - Persistence shape

@@ -114,7 +114,7 @@ struct OpenAICompatibleEndpointConnector {
         return apiKey
     }
 
-    /// "Try Again" for the approved server: lists its models, then sends the test generation.
+    /// "Retry" for the approved server: lists its models, then sends the test generation.
     ///
     /// Unlike Connect, the test also runs when models could not be listed. Some servers never list them,
     /// or take too long to, and still write suggestions with a model typed by hand.

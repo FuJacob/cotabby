@@ -157,7 +157,7 @@ struct SuggestionSettingsStore {
     private static let keptSpellingsDefaultsKey = "cotabbyKeptSpellings"
     private static let performanceTrackingEnabledDefaultsKey = "cotabbyPerformanceTrackingEnabled"
     private static let lowPowerModeAutoDisableDefaultsKey = "cotabbyLowPowerModeAutoDisableEnabled"
-    static let menuBarIconVisibleDefaultsKey = "cotabbyMenuBarIconVisible"
+    private static let menuBarIconVisibleDefaultsKey = "cotabbyMenuBarIconVisible"
     private static let menuBarWordCountVisibleDefaultsKey = "cotabbyMenuBarWordCountVisible"
     private static let mirrorPreferenceDefaultsKey = "cotabbyMirrorPreference"
     private static let userNameDefaultsKey = "cotabbyUserName"

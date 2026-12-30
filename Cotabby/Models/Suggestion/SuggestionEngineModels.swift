@@ -39,18 +39,6 @@ enum SuggestionEngineKind: String, CaseIterable, Equatable, Hashable, Sendable, 
             return "network"
         }
     }
-
-    var supportsLocalModelManagement: Bool {
-        switch self {
-        case .appleIntelligence:
-            return false
-        case .llamaOpenSource:
-            return true
-        case .openAICompatible:
-            return false
-        }
-    }
-
 }
 
 /// A per-power-source suggestion configuration: which engine to use and, for the local llama engine,

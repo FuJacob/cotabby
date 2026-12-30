@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// The values behind the menu bar's status line, which answers one question: is Cotabby working,
+/// The values behind the menu's status box, which answers one question: is Cotabby working,
 /// and if not, why? `MenuBarStatusInput` is what the app knows, `MenuBarStatus` is what the line
 /// says, and `MenuBarStatusResolver` (in `Support/`) turns the first into the second.
 ///

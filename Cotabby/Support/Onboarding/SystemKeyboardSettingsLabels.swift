@@ -30,11 +30,6 @@ struct SystemKeyboardSettingsLabels: Equatable {
             + "\u{201C}\(showInlinePredictiveText)\u{201D} so only Cotabby suggests."
     }
 
-    /// The same directions as one short clause, for the tooltip on the menu's reminder.
-    var briefTurnOffInstruction: String {
-        "In \(textInput) \u{203A} \(edit), turn off \u{201C}\(showInlinePredictiveText)\u{201D}."
-    }
-
     /// Resolves each English label through `lookup`; a nil or empty result keeps the English one.
     static func resolved(using lookup: (String) -> String?) -> SystemKeyboardSettingsLabels {
         func label(_ english: String) -> String {
