@@ -28,16 +28,50 @@ final class MenuPanelPlacementTests: XCTestCase {
         XCTAssertEqual(place(icon: CGRect(x: 900, y: 949, width: 34, height: 33), in: screen).maxY, 944)
     }
 
-    func test_anIconParkedAboveALowerDisplay_isNotInTheUpperOnesMenuBar() {
-        let lower = CGRect(x: 0, y: 0, width: 1512, height: 982)
-        let upper = CGRect(x: 0, y: 982, width: 1920, height: 1080)
-        func isInMenuBar(y: CGFloat, of screen: CGRect) -> Bool {
-            MenuPanelPlacement.isInMenuBar(CGRect(x: 900, y: y, width: 34, height: 24), of: screen, height: 24)
+    // MARK: - Which screen, and where the icon is on it
+
+    private let lower = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    /// Listed first and offset, so picking it by mistake would show.
+    private let upper = CGRect(x: -400, y: 982, width: 1920, height: 1080)
+
+    func test_aSettledIcon_keepsItsFrameWhereverItWasClicked() {
+        let icon = icon(y: 982 - 24)
+        for x in [901.0, 917, 933] as [CGFloat] { assertPlace(icon, click: CGPoint(x: x, y: 970), is: icon, on: 1) }
+        assertPlace(icon, click: nil, is: icon, on: 1)
+        assertPlace(icon, click: CGPoint(x: 700, y: 500), is: icon, on: 1, "The pointer moved on")
+        assertPlace(icon, click: CGPoint(x: 917, y: 982), is: icon, on: 1, "Pushed against the top edge")
+    }
+
+    func test_anIconStillSlidingIn_isPlacedWhereItSettles() {
+        for y in [982.0 - 4, 982 - 20] as [CGFloat] {
+            assertPlace(icon(y: y), click: CGPoint(x: 903, y: 980), is: icon(y: 982 - 24), on: 1)
+            assertPlace(icon(y: y), click: nil, is: icon(y: 982 - 24), on: 1)
         }
-        XCTAssertTrue(isInMenuBar(y: lower.maxY - 24, of: lower))
-        XCTAssertTrue(isInMenuBar(y: upper.maxY - 24, of: upper))
-        XCTAssertFalse(isInMenuBar(y: lower.maxY, of: upper), "Hidden above the lower display")
-        XCTAssertFalse(isInMenuBar(y: lower.maxY, of: lower))
+    }
+
+    func test_clickingTheUpperDisplaysCopy_whileTheIconIsParkedAboveTheLowerOne() {
+        let copy = icon(x: 283, y: upper.maxY - 24)
+        for y in [982.0, 982 - 4, 982 - 24] as [CGFloat] {
+            assertPlace(icon(y: y), click: CGPoint(x: 300, y: upper.maxY - 5), is: copy, on: 0)
+        }
+    }
+
+    func test_anIconOnNoScreen_hasNoPlace() {
+        XCTAssertNil(MenuPanelPlacement.iconPlace(
+            icon: icon(x: 9000, y: 0), click: nil, screens: [upper, lower], menuBarHeight: 24
+        ))
+    }
+
+    private func icon(x: CGFloat = 900, y: CGFloat) -> CGRect { CGRect(x: x, y: y, width: 34, height: 24) }
+
+    private func assertPlace(
+        _ icon: CGRect, click: CGPoint?, is expected: CGRect, on screen: Int, _ message: String = "", line: UInt = #line
+    ) {
+        let place = MenuPanelPlacement.iconPlace(
+            icon: icon, click: click, screens: [upper, lower], menuBarHeight: 24
+        )
+        XCTAssertEqual(place?.icon, expected, message, line: line)
+        XCTAssertEqual(place?.screenIndex, screen, message, line: line)
     }
 
     private func place(icon: CGRect, in visibleFrame: CGRect) -> CGRect {
