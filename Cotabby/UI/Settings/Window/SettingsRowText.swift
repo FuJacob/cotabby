@@ -42,13 +42,13 @@ extension SettingsItem {
         case .hideSuggestionsOnTypo: return .init(page: .suggestions, title: "Stay quiet after a misspelled word")
         case .offerTypoCorrections: return .init(page: .suggestions, title: "When a word looks misspelled", help: "Stay quiet hides suggestions after a misspelled word. Offer a fix shows the right spelling for you to accept. Fix it corrects the word when you press Space.")
         case .automaticallyFixTypos: return .init(page: .suggestions, title: "Fix misspelled words for me")
-        case .spellingDictionaries: return .init(page: .suggestions, title: "Spelling dictionaries", help: "With several on, Cotabby picks one based on the text around the word.")
+        case .spellingDictionaries: return .init(page: .suggestions, title: "Spelling dictionaries", help: "Turn on the languages you write in. With several on, Cotabby picks one based on the text around the word.")
         case .keptSpellings: return .init(page: .suggestions, title: "Words left alone", help: "Words you put back after Cotabby fixed them. Remove one to have it fixed again.")
         case .emojiPicker: return .init(page: .suggestions, title: "Emoji, like :smile")
         case .emojiSkinTone: return .init(page: .suggestions, title: "Skin tone")
         case .emojiPeopleStyle: return .init(page: .suggestions, title: "People")
         case .emojiHistory: return .init(page: .suggestions, title: "Recently used")
-        case .inlineMacros: return .init(page: .suggestions, title: "Dates, math and units, like /tmrw or /5+5=", help: "Also currency, like /$100 to eur, and random picks, like /dice. Press your accept key to insert the result.")
+        case .inlineMacros: return .init(page: .suggestions, title: "Dates, math and units, like /tmrw or /5+5=", help: "Also currency, like /100usd->eur, and random picks, like /dice. Press your accept key to insert the result.")
         case .ghostTextColor: return .init(page: .look, title: "Color")
         case .ghostTextOpacity: return .init(page: .look, title: "Strength", help: "How faint a suggestion looks before you accept it.")
         case .ghostTextStyle: return .init(page: .look, title: "Bold and italic")
@@ -115,7 +115,7 @@ extension SettingsItem {
 
     /// Settings that share a row with another, or are reached through it. Search and links to these land
     /// on the row that is really there.
-    private var sharedRow: SettingsItem {
+    fileprivate var sharedRow: SettingsItem {
         switch self {
         case .hideSuggestionsOnTypo, .automaticallyFixTypos: return .offerTypoCorrections
         case .huggingFaceBrowser: return .downloadModels
@@ -127,12 +127,27 @@ extension SettingsItem {
     /// The row to show for this setting. A setting that only appears once another is on leads to that one.
     func visibleRow(_ visibility: SettingsRowVisibility) -> SettingsItem {
         let item = sharedRow
-        guard let controller = item.controller(visibility) else { return item }
-        // The controller can itself be hidden, such as the fallback model's switch with another engine.
-        return controller.visibleRow(visibility)
+        return item.controller(visibility) ?? item
     }
 
+    /// The engine this setting is about, nil when it does not matter which one is chosen.
+    fileprivate var engine: SuggestionEngineKind? {
+        switch self {
+        case .appleIntelligenceAvailability, .appleLanguageFallback, .appleLanguageFallbackModel, .keepFallbackModelLoaded:
+            return .appleIntelligence
+        case .selectedModel, .modelStatus, .downloadModels, .modelsFolder, .lmStudio:
+            return .llamaOpenSource
+        case .endpointStatus, .endpointProvider, .endpointBaseURL, .endpointAPIKey, .endpointModel,
+             .endpointAPIMode, .endpointExtraParameters:
+            return .openAICompatible
+        default:
+            return nil
+        }
+    }
+
+    /// Always a row that is on screen itself.
     private func controller(_ visibility: SettingsRowVisibility) -> SettingsItem? {
+        if let engine, engine != visibility.engine { return .engine }
         switch self {
         case .showWordCount:
             return visibility.showsMenuBarIcon ? nil : .showMenuBarIcon
@@ -142,15 +157,8 @@ extension SettingsItem {
             return visibility.hasKeptSpellings ? nil : .offerTypoCorrections
         case .ghostTextSize, .ghostTextSizeFloor, .ghostTextSizeCeiling:
             return visibility.matchesTextSize ? .matchHostTextSize : nil
-        case .appleIntelligenceAvailability, .appleLanguageFallback:
-            return visibility.engine == .appleIntelligence ? nil : .engine
         case .appleLanguageFallbackModel, .keepFallbackModelLoaded:
-            return visibility.engine == .appleIntelligence && visibility.usesLanguageFallback ? nil : .appleLanguageFallback
-        case .selectedModel, .modelStatus, .downloadModels, .modelsFolder, .lmStudio:
-            return visibility.engine == .llamaOpenSource ? nil : .engine
-        case .endpointStatus, .endpointProvider, .endpointBaseURL, .endpointAPIKey, .endpointModel,
-             .endpointAPIMode, .endpointExtraParameters:
-            return visibility.engine == .openAICompatible ? nil : .engine
+            return visibility.usesLanguageFallback ? nil : .appleLanguageFallback
         case .batteryModel, .pluggedInModel:
             return visibility.switchesOnBattery ? nil : .powerBasedModelSwitching
         default:
@@ -207,14 +215,40 @@ private struct SettingsRowSearchEntry: SettingsSearchable {
     var searchSummary: String { [item.row.note, item.row.help, item.summary].compactMap { $0 }.joined(separator: " ") }
 }
 
+/// One line of the search results.
+struct SettingsSearchResult: Identifiable, Equatable {
+    /// The setting it names. Several can open the same row.
+    let id: SettingsItem
+    /// The row it opens.
+    let item: SettingsItem
+    let title: String
+    let place: String
+
+    init(match: SettingsItem, visibility: SettingsRowVisibility) {
+        item = match.visibleRow(visibility)
+        let page = item.row.page.title
+        // The settings of another engine all open the choice of engine. "Engine" alone would not say what
+        // that has to do with the search, so these are named as they will be once that engine is chosen.
+        if let engine = match.sharedRow.engine, engine != visibility.engine {
+            id = match.sharedRow
+            title = id.row.title
+            place = "\(page), with \(engine.displayLabel)"
+        } else {
+            id = item
+            title = item.row.title
+            place = page
+        }
+    }
+}
+
 enum SettingsRowSearch {
     private static let entries = SettingsItem.allCases.filter(\.isOffered).map(SettingsRowSearchEntry.init)
 
-    /// Best match first, each visible row once.
-    static func results(for query: String, visibility: SettingsRowVisibility) -> [SettingsItem] {
+    /// Best match first, each setting named once.
+    static func results(for query: String, visibility: SettingsRowVisibility) -> [SettingsSearchResult] {
         var seen: Set<SettingsItem> = []
         return SettingsSearchRanker.rank(query, in: entries)
-            .map { $0.item.visibleRow(visibility) }
-            .filter { seen.insert($0).inserted }
+            .map { SettingsSearchResult(match: $0.item, visibility: visibility) }
+            .filter { seen.insert($0.id).inserted }
     }
 }
