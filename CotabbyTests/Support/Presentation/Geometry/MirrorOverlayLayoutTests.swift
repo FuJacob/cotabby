@@ -351,6 +351,17 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         XCTAssertEqual(layout.panelFrame(clearOf: [list]).minY, 100)
     }
 
+    /// An input method's toolbar elsewhere on the screen is one of its windows too. Whichever window
+    /// comes first in the list, the card goes next to the one in its way, not next to the toolbar.
+    func test_panelFrameClearOf_staysNearTheLineWhenTheInputMethodAlsoShowsAToolbar() {
+        let layout = makeLayout(caret: CGRect(x: 720, y: 870, width: 2, height: 18), inputFrame: nil)
+        let list = CGRect(x: 718, y: 804, width: 400, height: 60)
+        let toolbar = CGRect(x: 1200, y: 60, width: 200, height: 40)
+
+        XCTAssertEqual(layout.panelFrame(clearOf: [toolbar, list]).maxY, 803)
+        XCTAssertEqual(layout.panelFrame(clearOf: [list, toolbar]).maxY, 803)
+    }
+
     /// A card placed under the field, because the caret's line is only a guess, never moves back
     /// over the field's text.
     func test_panelFrameClearOf_keepsOutsideAFieldWhoseLineIsAGuess() {

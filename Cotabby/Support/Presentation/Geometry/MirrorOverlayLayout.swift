@@ -42,9 +42,11 @@ struct MirrorOverlayLayout: Equatable {
 
     /// What the card sits beneath: the caret's line, or the whole field when that line cannot be
     /// trusted. Kept, with the screen, so `panelFrame(clearOf:)` can move the card later without
-    /// covering the text it was placed against.
-    private let anchorFrame: CGRect
-    private let visibleFrame: CGRect
+    /// covering the text it was placed against. Only the setters are private, and both have a default:
+    /// a private stored property would make the memberwise initializer private too, and the Look
+    /// settings page uses that to draw an example card that is never placed on a screen.
+    private(set) var anchorFrame: CGRect = .zero
+    private(set) var visibleFrame: CGRect = .zero
 
     private enum Metrics {
         /// Fixed font size for the suggestion in the card. Sized for legibility at typical viewing
@@ -182,7 +184,8 @@ struct MirrorOverlayLayout: Equatable {
     /// It moves only when a window is really in its spot, so a card nothing covers stays exactly
     /// where `make` put it. The other side of the anchor comes first, as the nearest free place that
     /// still reads as belonging to the line; next to the list itself comes after that, for a caret
-    /// at the top of the screen or a list that opened above. If nothing fits, the card stays put:
+    /// at the top of the screen or a list that opened above. Those spots are tried nearest first,
+    /// because an input method can also own a toolbar far from the caret. If nothing fits, the card stays put:
     /// partly covered is what it would have been anyway, and off screen is worse.
     func panelFrame(clearOf inputMethodWindows: [CGRect]) -> CGRect {
         guard inputMethodWindows.contains(where: panelFrame.intersects) else { return panelFrame }
@@ -192,7 +195,11 @@ struct MirrorOverlayLayout: Equatable {
         let belowWindows = inputMethodWindows.map { ($0.minY - Metrics.anchorGap - panelFrame.height).rounded(.down) }
         let aboveWindows = inputMethodWindows.map { ($0.maxY + Metrics.anchorGap).rounded(.up) }
 
-        return ([aboveAnchor] + belowWindows + aboveWindows)
+        let besideWindows = (belowWindows + aboveWindows).sorted {
+            abs($0 - panelFrame.minY) < abs($1 - panelFrame.minY)
+        }
+
+        return ([aboveAnchor] + besideWindows)
             .map { CGRect(x: panelFrame.minX, y: $0, width: panelFrame.width, height: panelFrame.height) }
             .first { spot in
                 // Compared by height alone: the anchor may be a caret two points wide, but the text
