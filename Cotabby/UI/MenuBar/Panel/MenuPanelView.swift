@@ -48,7 +48,7 @@ struct MenuPanelView: View {
             } else {
                 DesignDropdown(accessibilityName: "Pause Cotabby", value: "Pause") {
                     ForEach(SuggestionPauseDuration.allCases) { duration in
-                        Button(duration.shortMenuLabel) { send(.pause(duration), nil) }
+                        Button(duration.menuLabel) { send(.pause(duration), nil) }
                     }
                 }
                 .fixedSize()

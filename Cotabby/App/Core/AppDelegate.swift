@@ -21,10 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let externalApplicationMonitor: ExternalApplicationMonitor
     let inputMonitor: InputMonitor
     let appUpdateManager: AppUpdateManager
-    let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
-    let foundationModelAvailabilityService: FoundationModelAvailabilityService
-    let powerSourceMonitor: PowerSourceMonitor
     let suggestionCoordinator: SuggestionCoordinator
     let inlineCommandCoordinator: InlineCommandCoordinator
     let welcomeCoordinator: WelcomeCoordinator
@@ -40,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let environment: CotabbyAppEnvironment
     private var cancellables = Set<AnyCancellable>()
     private var didStartServices = false
-    /// The redesigned menu and its icon. Nil while the released menu is in use.
+    /// The menu bar icon and its menu. Nil until launch finishes, and in tests.
     private var menuPanelController: MenuPanelController?
 
     override init() {
@@ -57,10 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         externalApplicationMonitor = environment.externalApplicationMonitor
         inputMonitor = environment.inputMonitor
         appUpdateManager = environment.appUpdateManager
-        permissionGuidanceController = environment.permissionGuidanceController
         suggestionSettings = environment.suggestionSettings
-        foundationModelAvailabilityService = environment.foundationModelAvailabilityService
-        powerSourceMonitor = environment.powerSourceMonitor
         suggestionCoordinator = environment.suggestionCoordinator
         inlineCommandCoordinator = environment.inlineCommandCoordinator
         welcomeCoordinator = environment.welcomeCoordinator
@@ -177,12 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inlineCommandCoordinator.start()
         welcomeCoordinator.presentIfNeeded()
         welcomeCoordinator.presentPermissionReminderIfNeeded()
-        InlinePredictionNudge.recordStartIfNeeded()
-        if NewInterfaceFlag.isEnabled {
-            menuPanelController = MenuPanelController(
-                services: menuPanelServices, coordinator: suggestionCoordinator
-            )
-        }
+        menuPanelController = MenuPanelController(services: menuPanelServices, coordinator: suggestionCoordinator)
         didStartServices = true
         CotabbyLogger.app.info("All services started")
 

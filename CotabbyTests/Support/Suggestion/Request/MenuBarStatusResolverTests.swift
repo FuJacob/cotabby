@@ -1,7 +1,7 @@
 import XCTest
 @testable import Cotabby
 
-/// Pins the menu bar status line: the copy of every status, and which one wins when several apply.
+/// Pins the menu's status box: the copy of every status, and which one wins when several apply.
 /// The clock, calendar, and locale are fixed, so results do not depend on the machine running them.
 final class MenuBarStatusResolverTests: XCTestCase {
     // MARK: - One test per status

@@ -1604,7 +1604,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         XCTAssertNotNil(model.pauseState?.expirationDate)
         XCTAssertTrue(model.isTemporarilyPaused)
-        XCTAssertEqual(model.pauseStatusText?.hasPrefix("Paused until"), true)
         let reloaded = makeModel()
         XCTAssertTrue(reloaded.isTemporarilyPaused, "An unexpired pause must survive a relaunch")
         reloaded.clearPause()
@@ -1613,7 +1612,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         XCTAssertNil(model.pauseState)
         XCTAssertFalse(model.isTemporarilyPaused)
-        XCTAssertNil(model.pauseStatusText)
         XCTAssertFalse(makeModel().isTemporarilyPaused)
     }
 

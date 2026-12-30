@@ -1,7 +1,7 @@
 import XCTest
 @testable import Cotabby
 
-/// How service states become the status line's inputs. The words themselves are pinned in
+/// How service states become the status box's inputs. The words themselves are pinned in
 /// `MenuBarStatusResolverTests`.
 final class MenuBarStatusSourcesTests: XCTestCase {
     private typealias Endpoint = MenuBarStatusInput.Endpoint

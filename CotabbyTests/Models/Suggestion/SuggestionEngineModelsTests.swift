@@ -15,13 +15,6 @@ final class SuggestionEngineModelsTests: XCTestCase {
         )
     }
 
-    func test_suggestionEngineKind_onlyOpenSourceManagesLocalModels() {
-        // Apple Intelligence has no GGUF files to manage; the OS owns its model.
-        XCTAssertFalse(SuggestionEngineKind.appleIntelligence.supportsLocalModelManagement)
-        XCTAssertTrue(SuggestionEngineKind.llamaOpenSource.supportsLocalModelManagement)
-        XCTAssertFalse(SuggestionEngineKind.openAICompatible.supportsLocalModelManagement)
-    }
-
     func test_powerProfile_engineBridgesEachProfileToItsEngineKind() {
         XCTAssertEqual(PowerProfile.appleIntelligence.engine, .appleIntelligence)
         XCTAssertEqual(PowerProfile.llama(filename: "tabby.gguf").engine, .llamaOpenSource)

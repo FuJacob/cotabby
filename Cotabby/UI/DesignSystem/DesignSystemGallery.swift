@@ -26,7 +26,7 @@ struct DesignSystemGallery: View {
             HairlineDivider()
 
             HStack(spacing: 14) {
-                Button("Try Again") {}.buttonStyle(.designPrimary)
+                Button("Retry") {}.buttonStyle(.designPrimary)
                 Button("Resume") {}.buttonStyle(.designPlain)
                 Button("Dismiss") {}.buttonStyle(.designQuiet)
                 Button("Continue") {}.buttonStyle(.designPrimary).disabled(true)

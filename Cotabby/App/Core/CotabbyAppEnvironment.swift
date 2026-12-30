@@ -21,18 +21,18 @@ final class CotabbyAppEnvironment {
     /// Remembers the app in front before Cotabby, for per-app controls in Cotabby's own UI.
     let externalApplicationMonitor: ExternalApplicationMonitor
     /// Remembers the text field in use before Cotabby, for the menu's status.
-    let externalFieldMonitor: ExternalFieldMonitor
+    private let externalFieldMonitor: ExternalFieldMonitor
     let inputMonitor: InputMonitor
     /// Temporarily pauses Calendar AX traversal only while its date/time editor is active.
     private let calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
     let appUpdateManager: AppUpdateManager
     let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
-    let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
+    private let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
     let foundationModelAvailabilityService: FoundationModelAvailabilityService
     let powerSourceMonitor: PowerSourceMonitor
     /// Process-lifetime Low Power Mode observer shared with suggestion orchestration.
-    let lowPowerModeMonitor: LowPowerModeMonitor
+    private let lowPowerModeMonitor: LowPowerModeMonitor
     /// Detects when a composing input method (Japanese kana, Chinese pinyin, Korean hangul, ...) is
     /// active so `SuggestionInserter` commits accepted text through an IME-safe path instead of a
     /// synthetic keystroke the input method would swallow. See `KeyboardInputSourceMonitor`.
