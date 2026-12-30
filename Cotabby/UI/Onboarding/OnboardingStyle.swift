@@ -20,7 +20,7 @@ enum OnboardingLayout {
 
 // MARK: - Backdrop
 
-/// Window-filling backdrop: the standard translucent material with a soft brand-blue glow washing
+/// Window-filling backdrop: the standard translucent material with a soft royal ink glow washing
 /// down from the top edge. Static by design (no `TimelineView`, no looping animation) so the
 /// onboarding window costs nothing while it idles.
 struct OnboardingBackdrop: View {
@@ -34,14 +34,14 @@ struct OnboardingBackdrop: View {
             // Two offset radial washes rather than one centered one: the asymmetry keeps the
             // gradient from reading as a spotlight and gives the titlebar region gentle color.
             RadialGradient(
-                colors: [CotabbyBrand.accent.opacity(colorScheme == .dark ? 0.26 : 0.14), .clear],
+                colors: [CotabbyBrand.ink.opacity(colorScheme == .dark ? 0.55 : 0.14), .clear],
                 center: UnitPoint(x: 0.15, y: -0.1),
                 startRadius: 10,
                 endRadius: 460
             )
 
             RadialGradient(
-                colors: [CotabbyBrand.accentSoft.opacity(colorScheme == .dark ? 0.16 : 0.10), .clear],
+                colors: [CotabbyBrand.ink.opacity(colorScheme == .dark ? 0.35 : 0.08), .clear],
                 center: UnitPoint(x: 0.95, y: 0.0),
                 startRadius: 10,
                 endRadius: 420
@@ -152,7 +152,7 @@ extension View {
 /// secondary subtitle. One component so typography can never drift between steps.
 struct OnboardingStepHeader: View {
     var systemImage: String?
-    var tint: Color = CotabbyBrand.accent
+    var tint: Color = CotabbyBrand.ink
     let title: String
     let subtitle: String
 
@@ -179,7 +179,7 @@ struct OnboardingStepHeader: View {
 // MARK: - Progress
 
 /// Capsule progress pips for the middle steps. Completed pips fill with the brand color, the
-/// current pip stretches into a gradient lozenge, and future pips stay quiet. The textual
+/// current pip stretches into a lozenge, and future pips stay quiet. The textual
 /// "Step X of Y" lives only in the accessibility label; sighted users get position from the pips.
 struct OnboardingProgressPips: View {
     let current: Int
@@ -200,13 +200,7 @@ struct OnboardingProgressPips: View {
 
     private func fillStyle(for index: Int) -> AnyShapeStyle {
         if index == current {
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [CotabbyBrand.accentSoft, CotabbyBrand.accent],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
+            return AnyShapeStyle(CotabbyBrand.accent)
         }
         if index < current {
             return AnyShapeStyle(CotabbyBrand.accent.opacity(0.55))
@@ -230,8 +224,7 @@ struct WelcomeButton: View {
                 .frame(maxWidth: 260)
                 .padding(.vertical, 2)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(CotabbyBrand.accent)
+        .buttonStyle(.brandProminent)
         .controlSize(.large)
     }
 }
@@ -261,8 +254,7 @@ struct WelcomeNavigation: View {
             Button(continueTitle) {
                 onContinue()
             }
-            .buttonStyle(.borderedProminent)
-            .tint(CotabbyBrand.accent)
+            .buttonStyle(.brandProminent)
             .controlSize(.large)
             .disabled(!canContinue)
             .help(canContinue ? "" : (disabledHint ?? ""))
