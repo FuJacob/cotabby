@@ -1,0 +1,23 @@
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_473c0a288ba360::t_91ea99793cec33 199-201
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_473c0a288ba360::t_18d8956b7159ca 138-140
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnectorTests.swift
+  s_473c0a288ba360::t_259bb86ba7addd 346-391
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "713e0bb0bd4c310756c9845098a3e5b503d5aa7f",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
