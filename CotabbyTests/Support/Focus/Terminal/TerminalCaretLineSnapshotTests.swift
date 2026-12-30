@@ -2,8 +2,8 @@ import CoreGraphics
 import XCTest
 @testable import Cotabby
 
-/// `TerminalCaretLineSnapshot`: what is left of a terminal's snapshot once it is cut to the line being
-/// typed. That none of the rest reaches a request is pinned in `SuggestionRequestFactoryTests`.
+/// `TerminalCaretLineSnapshot`: what is left of a terminal's snapshot once it is cut to what the
+/// user typed. That none of the rest reaches a request is pinned in `SuggestionRequestFactoryTests`.
 final class TerminalCaretLineSnapshotTests: XCTestCase {
     private let field = CotabbyTestFixtures.focusedInputSnapshot(
         applicationName: "Ghostty", bundleIdentifier: "com.mitchellh.ghostty", elementIdentifier: "tab-1", role: "AXTextArea",
@@ -16,13 +16,13 @@ final class TerminalCaretLineSnapshotTests: XCTestCase {
         let rect = CGRect(x: 72, y: 20, width: 0, height: 18)
         let snapshot = TerminalCaretLineSnapshot.reducing(
             field,
-            to: TerminalCaret(line: TerminalCaretLine(before: "$ git sta", after: " x"), caretRect: .zero, cellWidth: 8),
+            to: TerminalCaret(text: "git sta", caretRect: .zero, cellWidth: 8),
             caretRect: rect
         )
         XCTAssertTrue(snapshot.isTerminalCaretLine)
-        XCTAssertEqual(snapshot.precedingText, "$ git sta")
-        XCTAssertEqual(snapshot.trailingText, " x")
-        XCTAssertEqual(snapshot.selection, NSRange(location: 9, length: 0))
+        XCTAssertEqual(snapshot.precedingText, "git sta")
+        XCTAssertEqual(snapshot.trailingText, "")
+        XCTAssertEqual(snapshot.selection, NSRange(location: 7, length: 0))
         XCTAssertEqual(snapshot.caretRect, rect)
         XCTAssertEqual(snapshot.caretQuality, .exact)
         XCTAssertEqual(snapshot.observedCharWidth, 8)

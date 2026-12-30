@@ -55,9 +55,9 @@ final class TerminalCursorTrackerTests: XCTestCase {
                 }
             ))
             guard let caret else { return }
-            carets.append(caret.line.before)
+            carets.append(caret.text)
             // The one promise everything else rests on: a caret is never on text the screen has left.
-            XCTAssertEqual(caret.line.before, currentLine, "a caret on a stale line at \(now)")
+            XCTAssertEqual("$ " + caret.text, currentLine, "a caret on a stale line at \(now)")
         }
 
         func pass(_ seconds: TimeInterval) {
@@ -122,13 +122,13 @@ final class TerminalCursorTrackerTests: XCTestCase {
 
     // MARK: - Finding the caret
 
-    func test_aPauseInTypingGivesTheLineAtTheCursorAndNothingElse() async throws {
+    func test_aPauseInTypingGivesWhatWasTypedAndNothingElse() async throws {
         let terminal = makeTerminal()
         terminal.type("git che")
         await settle()
 
         let caret = try XCTUnwrap(terminal.caret)
-        XCTAssertEqual(caret.line, TerminalCaretLine(before: "$ git che", after: ""))
+        XCTAssertEqual(caret.text, "git che")
         XCTAssertEqual(caret.caretRect.minX, 72)
         XCTAssertEqual(terminal.confirmations, 1)
         XCTAssertEqual(terminal.captures.count, 1)
@@ -140,7 +140,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
         terminal.cursorColumn = { $0.captures.count == 1 ? nil : $0.currentLine.count }
         terminal.type("git che")
         await settle()
-        XCTAssertEqual(terminal.caret?.line.before, "$ git che")
+        XCTAssertEqual(terminal.caret?.text, "git che")
         XCTAssertEqual(terminal.captures.count, 2)
     }
 
@@ -162,7 +162,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
         let terminal = makeTerminal()
         terminal.type("git ")
         await settle()
-        XCTAssertEqual(terminal.caret?.line.before, "$ git ")
+        XCTAssertEqual(terminal.caret?.text, "git ")
 
         // A poll makes the terminal copy its text as "git ", then the key lands. Every resolve in the
         // next half second would still read that copy.
@@ -179,7 +179,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
         terminal.resolve()
         XCTAssertNil(terminal.caret, "withdrawn with the key itself")
         await settle()
-        XCTAssertEqual(Set(terminal.carets), ["$ git s"])
+        XCTAssertEqual(Set(terminal.carets), ["git s"])
     }
 
     /// The two event taps are served in no fixed order, so the accept tap may handle Tab while the `s`
@@ -188,7 +188,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
         let terminal = makeTerminal()
         terminal.type("git ")
         await settle()
-        XCTAssertEqual(terminal.caret?.line.before, "$ git ")
+        XCTAssertEqual(terminal.caret?.text, "git ")
 
         terminal.tracker.noteKeyArriving()
         terminal.resolve()
@@ -196,7 +196,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
 
         terminal.type("s")
         await settle()
-        XCTAssertEqual(terminal.caret?.line.before, "$ git s", "the key is counted once")
+        XCTAssertEqual(terminal.caret?.text, "git s", "the key is counted once")
     }
 
     /// Any rhythm of typing, with the resolver polling all along. `Terminal.resolve` checks the promise.
@@ -223,7 +223,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
                 await settle()
             }
             await settle()
-            XCTAssertEqual(terminal.caret?.line.before, "$ git status --short", "seed \(seed)")
+            XCTAssertEqual(terminal.caret?.text, "git status --short", "seed \(seed)")
         }
     }
 
@@ -274,7 +274,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
         XCTAssertNil(terminal.caret, "the text still ends in \"git \"")
         terminal.screen += "status"
         await settle()
-        XCTAssertEqual(terminal.caret?.line.before, "$ git status")
+        XCTAssertEqual(terminal.caret?.text, "git status")
         XCTAssertEqual(terminal.confirmations, 2)
     }
 

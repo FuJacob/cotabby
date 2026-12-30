@@ -2,7 +2,13 @@ import Foundation
 
 /// File overview:
 /// Finds the line a terminal's cursor stands on in the terminal's Accessibility text, and gives back
-/// that line alone, split at the cursor.
+/// the part of it the user typed.
+///
+/// Only that part, because a row of the screen can hold more than the user's line: Vim, Emacs and tmux
+/// put windows side by side, with a rule, an ASCII `|` or just a blank between them, and nothing in the
+/// text says where one ends. With a `.env` file in the left window, "the line up to the cursor" would
+/// be a secret and then the user's words. The characters that were typed and that stand right before the
+/// cursor are the user's whatever is around them, so nothing else read off the screen is handed on.
 ///
 /// Ghostty's text is its whole scrollback. A long line that the screen wraps over several rows is one
 /// line of the text, so rows and lines are not the same thing: the grid's column count says how many
@@ -29,18 +35,23 @@ nonisolated enum TerminalScreenTextMapper {
         /// A line that exactly fills its rows. The terminal keeps the same text whether or not a blank
         /// row belongs to the line after it, so the rows it takes cannot be told.
         case fullRows = "full-rows"
-        /// A character stands where the cursor is: text after the cursor (a shell's own suggestion),
-        /// or not a cursor at all.
-        case occupiedCell = "occupied-cell"
+        /// Something stands at the cursor or close after it: the rest of the line, a shell's own
+        /// suggestion, another window, or a glyph that was taken for the cursor.
+        case textAfterCursor = "text-after-cursor"
         case notWhatWasTyped = "not-what-was-typed"
-        case passwordPrompt = "password-prompt"
+        /// What was typed continues a word that was not (`cd Docum⇥ents/pro`), so it says too little.
+        case startsInsideWord = "starts-inside-word"
+        case secretPrompt = "secret-prompt"
     }
 
-    /// The cursor's line in `tail` (see `TerminalTextTail`) and the line's start within it, in UTF-16
-    /// units.
-    static func caretLine(
+    /// Cells that must be free from the cursor on. Farther right may be a clock or another window.
+    static let freeCells = 8
+
+    /// What the user typed up to the cursor, as the terminal shows it, and where the cursor's line starts
+    /// in `tail` (see `TerminalTextTail`), in UTF-16 units.
+    static func typedText(
         in tail: String, isCompleteText: Bool, cursor: TerminalCursorCell, typedRun: String
-    ) -> Result<(line: TerminalCaretLine, start: Int), Refusal> {
+    ) -> Result<(text: String, lineStart: Int), Refusal> {
         let lines = (tail as NSString).components(separatedBy: "\n")
         guard cursor.columns > 0, (0..<cursor.columns).contains(cursor.column), cursor.rowsAboveLastInk >= 0,
               let lastInked = lines.lastIndex(where: { inkedLength($0) > 0 })
@@ -67,28 +78,30 @@ nonisolated enum TerminalScreenTextMapper {
         // characters and units are the same count from here on.
         let cells = Array(lines[index].unicodeScalars)
         let caret = (lastRow - rowsLeft) * cursor.columns + cursor.column
-        guard caret >= cells.count || cells[caret] == " " else { return .failure(.occupiedCell) }
+        guard cells.dropFirst(caret).prefix(freeCells).allSatisfy(\.properties.isWhitespace) else {
+            return .failure(.textAfterCursor)
+        }
         // The text drops cells nothing was ever written to, so a cursor can stand past its line's end.
-        let padding = String(repeating: " ", count: max(0, caret - cells.count))
-        let line = TerminalCaretLine(
-            before: lastSegment(of: string(cells.prefix(caret)) + padding),
-            after: firstSegment(of: string(cells.dropFirst(caret)))
-        )
-        guard !typedRun.isEmpty, line.before.hasSuffix(typedRun) else { return .failure(.notWhatWasTyped) }
-        // The whole row, not only the part kept above: the prompt may stand on the far side of a gap.
-        guard !looksLikePasswordPrompt(string(cells.prefix(caret))) else { return .failure(.passwordPrompt) }
+        let row = cells.prefix(caret) + Array(repeating: " ", count: max(0, caret - cells.count))
+        let typed = Array(typedRun.unicodeScalars)
+        let shown = zip(typed.reversed(), row.reversed()).prefix { $0 == $1 }.count
+        guard !typed.isEmpty, shown >= min(typed.count, TerminalTypedRun.proofLength) else { return .failure(.notWhatWasTyped) }
+
+        let label = row.dropLast(shown)
+        let text = typed.suffix(shown)
+        guard text.first?.properties.isWhitespace == true || label.last.map(canPrecedeInput) ?? true else {
+            return .failure(.startsInsideWord)
+        }
+        let above = lines[..<index].last { inkedLength($0) > 0 }
+        guard !TerminalSecretPrompt.asks(string(label), lineAbove: above) else { return .failure(.secretPrompt) }
         let start = lines[..<index].reduce(0) { $0 + $1.utf16.count + 1 }
-        return .success((line, start))
+        return .success((string(text), start))
     }
 
-    /// Whether `line` asks for a password. Ghostty reports a local prompt through secure input, but one
-    /// on the far side of ssh looks like any other line. Text after the prompt counts too: whatever is
-    /// typed there is still the secret.
-    static func looksLikePasswordPrompt(_ line: String) -> Bool {
-        let lowercased = line.lowercased()
-        return ["password", "passphrase", "passcode", "passwd"].contains { word in
-            lowercased.range(of: word).map { lowercased[$0.upperBound...].contains(":") } ?? false
-        }
+    /// Whether what the user writes can begin right after `scalar`: after a blank, the end of a shell
+    /// prompt, or the border of a window or box.
+    private static func canPrecedeInput(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.isWhitespace || "$%#>|".unicodeScalars.contains(scalar) || (0x2500...0x259F).contains(scalar.value)
     }
 
     // MARK: - Rows
@@ -128,50 +141,7 @@ nonisolated enum TerminalScreenTextMapper {
         }
     }
 
-    // MARK: - Panes
-
-    /// A row of the screen can hold more than the user's line: tmux and editors put panes side by side
-    /// with a rule between them, boxes have a border, and a shell prints a clock at the right edge.
-    /// The user's text is the part around the cursor that no box-drawing character and no wide gap
-    /// interrupts; the rest is other output and stays here.
-    static let gapLength = 8
-
-    private static func lastSegment(of text: String) -> String {
-        let characters = Array(text)
-        let start = characters.lastIndex(where: isDivider).map { $0 + 1 } ?? 0
-        var segment = characters[start...]
-        // A gap that reaches the cursor is typed spaces, or a line that begins far to the right.
-        if let gapEnd = lastGapEnd(in: segment) { segment = segment[gapEnd...] }
-        return String(segment)
-    }
-
-    private static func firstSegment(of text: String) -> String {
-        let characters = text.prefix { !isDivider($0) }
-        var blanks = 0
-        for (index, character) in characters.enumerated() {
-            blanks = character == " " ? blanks + 1 : 0
-            if blanks == gapLength { return String(characters.prefix(index + 1 - gapLength)) }
-        }
-        return String(characters)
-    }
-
-    /// The index just after the last gap that has text on its right.
-    private static func lastGapEnd(in characters: ArraySlice<Character>) -> Int? {
-        var blanks = 0
-        for index in characters.indices.reversed() {
-            blanks = characters[index] == " " ? blanks + 1 : 0
-            // Blanks up to the cursor have nothing on their right: not a gap between two things.
-            if blanks == gapLength, index + gapLength < characters.endIndex { return index + gapLength }
-        }
-        return nil
-    }
-
-    /// Box-drawing and block characters (U+2500 to U+259F).
-    private static func isDivider(_ character: Character) -> Bool {
-        character.unicodeScalars.contains { (0x2500...0x259F).contains($0.value) }
-    }
-
-    private static func string(_ scalars: ArraySlice<Unicode.Scalar>) -> String {
+    private static func string(_ scalars: some Sequence<Unicode.Scalar>) -> String {
         var view = String.UnicodeScalarView()
         view.append(contentsOf: scalars)
         return String(view)

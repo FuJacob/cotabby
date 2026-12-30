@@ -2,8 +2,9 @@ import CoreGraphics
 import Foundation
 
 /// File overview:
-/// Remembers the last few characters the user typed into a terminal, as the proof that a caret found
-/// in its pixels is really where the user is typing.
+/// Remembers what the user typed on a terminal's current line. It is two things at once: the proof that
+/// a caret found in the terminal's pixels is really where the user is typing, and the only text of the
+/// terminal that a request may hold (see `TerminalScreenTextMapper`).
 ///
 /// A caret from pixels rests on several readings that can each be off without showing it: the text can
 /// be half a second old, a row can be miscounted, a line drawn in the cursor's colour can pass for the
@@ -14,11 +15,15 @@ import Foundation
 ///
 /// Anything whose effect on the line is not known from the key alone (arrows, Return, Escape, Tab,
 /// Command and Control shortcuts, a mouse click) empties the run, and a caret waits until enough has
-/// been typed again.
+/// been typed again. Return is one of them, so the run never reaches back to an earlier line.
 ///
-/// Held in memory by `TerminalCursorTracker`, at most `maximumLength` characters, never logged.
+/// Held in memory by `TerminalCursorTracker` until the line ends, never logged.
 nonisolated struct TerminalTypedRun: Equatable, Sendable {
-    static let maximumLength = 16
+    /// More than fits a request. A longer line keeps its end.
+    static let maximumLength = 1000
+    /// How many of the last characters the terminal must show before the cursor. Fewer would let
+    /// another line pass; more would refuse a text that a program broke into rows by itself.
+    static let proofLength = 16
     /// Fewer characters than this occur at the end of too many lines to prove anything, and a single
     /// key is often an answer to a prompt rather than writing.
     static let minimumLength = 3

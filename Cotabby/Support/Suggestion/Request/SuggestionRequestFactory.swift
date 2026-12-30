@@ -70,7 +70,7 @@ enum SuggestionRequestFactory {
         let activeExtendedContext = trimmedExtendedContext.isEmpty ? nil : trimmedExtendedContext
         // nil when the user declared no languages — the renderers then just match the surrounding text.
         let languageInstruction = LanguageCatalog.promptInstruction(for: settings.responseLanguages)
-        // At a terminal's caret line the prompt is that line and the user's own settings, nothing else.
+        // At a terminal's caret line the prompt is what was typed there and the user's settings, nothing else.
         // The callers have no such context there in the first place; dropping it here as well makes the
         // promise hold in the one pure place every request and every engine passes through.
         let isTerminalCaretLine = context.isTerminalCaretLine

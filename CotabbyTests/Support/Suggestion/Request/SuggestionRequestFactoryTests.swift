@@ -738,17 +738,19 @@ final class SuggestionRequestFactoryTests: XCTestCase {
 
     // MARK: - Terminals
 
-    /// The whole way from what Ghostty's text area holds to a request: only the line at the cursor may
-    /// be in it, for every engine and in every part of it.
-    func test_aTerminalRequestHoldsOnlyTheLineAtTheCursor() {
+    /// The whole way from what Ghostty's text area holds to a request: only what the user typed at the
+    /// cursor may be in it, for every engine and in every part of it. The rest of the row is not theirs.
+    func test_aTerminalRequestHoldsOnlyWhatWasTyped() throws {
         let field = CotabbyTestFixtures.focusedInputSnapshot(
             applicationName: "Ghostty", bundleIdentifier: "com.mitchellh.ghostty", role: "AXTextArea",
-            precedingText: "$ export TOKEN=LEAK-before\n$ git sta", trailingText: "\nLEAK-after",
+            precedingText: "$ export TOKEN=LEAK-before\nnotes: LEAK|git sta         LEAK", trailingText: "\nLEAK-after",
             focusedURLString: nil, windowTitle: "LEAK-title", fieldPlaceholder: "LEAK-placeholder"
         )
-        let caret = TerminalCaret(
-            line: TerminalCaretLine(before: "$ git sta", after: ""), caretRect: .zero, cellWidth: 8
-        )
+        let typed = try TerminalScreenTextMapper.typedText(
+            in: field.precedingText, isCompleteText: true,
+            cursor: TerminalCursorCell(column: 19, columns: 80, rowsAboveLastInk: 0), typedRun: "git sta"
+        ).get().text
+        let caret = TerminalCaret(text: typed, caretRect: .zero, cellWidth: 8)
         let snapshot = TerminalCaretLineSnapshot.reducing(field, to: caret, caretRect: CGRect(x: 72, y: 20, width: 0, height: 18))
 
         for engine in SuggestionEngineKind.allCases {
@@ -766,8 +768,8 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             var everything = ""
             dump(result, to: &everything)
             XCTAssertFalse(everything.contains("LEAK"), "\(engine): \(everything)")
-            XCTAssertEqual(result.request.prefixText, "$ git sta")
-            XCTAssertTrue(result.request.prompt.hasSuffix("$ git sta"), "\(engine)")
+            XCTAssertEqual(result.request.prefixText, "git sta")
+            XCTAssertTrue(result.request.prompt.hasSuffix("git sta"), "\(engine)")
             XCTAssertFalse(result.request.isMultiLineEnabled, "a second line would be a second command")
         }
     }

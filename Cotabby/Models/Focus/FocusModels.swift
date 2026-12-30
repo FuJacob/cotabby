@@ -458,8 +458,8 @@ nonisolated struct FocusedInputSnapshot: Equatable {
     /// may repair, while native AX bounds are ground truth the estimate must never override.
     let isWebContentField: Bool
 
-    /// True when the text in this snapshot is only the line at a terminal's cursor, or nothing while
-    /// that cursor is not certain (see `TerminalCaretLineSnapshot`). The field on screen holds far
+    /// True when the text in this snapshot is only what the user typed at a terminal's cursor, or nothing
+    /// while that cursor is not certain (see `TerminalCaretLineSnapshot`). The field on screen holds far
     /// more, so whatever would read the rest of it another way (a screenshot, the window's title)
     /// must stay out, and the text is only as new as the last measurement, not as the last key.
     let isTerminalCaretLine: Bool

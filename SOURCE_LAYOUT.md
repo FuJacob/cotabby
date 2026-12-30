@@ -79,7 +79,7 @@ Cotabby/
 │   ├── Focus/
 │   │   ├── Applications/             app, browser, domain, and terminal classification
 │   │   ├── Capability/               supported-field capability resolution
-│   │   └── Terminal/                 terminal cursor from pixels, capture times, line lookup
+│   │   └── Terminal/                 terminal cursor from pixels, capture times, typed text lookup
 │   ├── History/                      history retrieval, phrase prediction, scrubbing, import
 │   ├── InlineCommands/               key and focus rules shared by emoji and macro capture
 │   ├── Input/                        composition, key-label, and selection helpers

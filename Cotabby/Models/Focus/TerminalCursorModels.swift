@@ -36,15 +36,10 @@ nonisolated struct TerminalCursorSighting: Equatable, Sendable {
     let cellWidth: CGFloat
 }
 
-/// The caret's own line: the only text of a terminal screen that may leave the resolver.
-nonisolated struct TerminalCaretLine: Equatable, Sendable {
-    let before: String
-    let after: String
-}
-
 /// A sighting confirmed against the terminal's text: what `FocusSnapshotResolver` publishes.
 nonisolated struct TerminalCaret: Equatable, Sendable {
-    let line: TerminalCaretLine
+    /// What the user typed up to the cursor: the only text of a terminal that may leave the resolver.
+    let text: String
     /// Zero width, in Accessibility coordinates.
     let caretRect: CGRect
     let cellWidth: CGFloat

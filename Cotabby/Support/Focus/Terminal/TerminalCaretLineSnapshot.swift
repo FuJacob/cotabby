@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// File overview:
-/// Cuts a terminal's focus snapshot down to the line being typed.
+/// Cuts a terminal's focus snapshot down to what the user typed on the line at the cursor.
 ///
 /// Ghostty's text area holds the whole scrollback: earlier commands, program output, whatever a tool
 /// printed. The resolver reads part of it like it reads any field, and from the snapshot that text
@@ -18,7 +18,7 @@ enum TerminalCaretLineSnapshot {
     static func reducing(
         _ snapshot: FocusedInputSnapshot, to caret: TerminalCaret?, caretRect: CGRect?
     ) -> FocusedInputSnapshot {
-        let before = caret?.line.before ?? ""
+        let typed = caret?.text ?? ""
         return FocusedInputSnapshot(
             applicationName: snapshot.applicationName,
             bundleIdentifier: snapshot.bundleIdentifier,
@@ -34,9 +34,9 @@ enum TerminalCaretLineSnapshot {
             observedCharWidth: caret?.cellWidth ?? snapshot.observedCharWidth,
             // Left out: measured around the start of the scrollback, not around this caret.
             observedContentEdges: nil,
-            precedingText: before,
-            trailingText: caret?.line.after ?? "",
-            selection: NSRange(location: before.utf16.count, length: 0),
+            precedingText: typed,
+            trailingText: "",
+            selection: NSRange(location: typed.utf16.count, length: 0),
             isSecure: snapshot.isSecure,
             isIntegratedTerminal: snapshot.isIntegratedTerminal,
             isWebContentField: snapshot.isWebContentField,

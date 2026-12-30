@@ -34,7 +34,7 @@ struct FocusedInputContext: Equatable, Sendable {
     /// carried through so the presentation-time caret repair can scope estimator authority to
     /// hosts whose AX caret geometry actually needs repairing.
     let isWebContentField: Bool
-    /// Whether the text is only a terminal's caret line (see
+    /// Whether the text is only what was typed at a terminal's cursor (see
     /// `FocusedInputSnapshot.isTerminalCaretLine`), carried through so the request factory can keep
     /// every other source of text out of the prompt.
     let isTerminalCaretLine: Bool

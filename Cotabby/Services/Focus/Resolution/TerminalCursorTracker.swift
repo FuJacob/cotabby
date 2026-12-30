@@ -172,22 +172,22 @@ final class TerminalCursorTracker: TerminalCaretProviding {
             log("Terminal caret not confirmed", reason: "text-unreadable")
             return nil
         }
-        switch TerminalScreenTextMapper.caretLine(
+        switch TerminalScreenTextMapper.typedText(
             in: tail.text, isCompleteText: tail.isComplete, cursor: sighting.cell, typedRun: typedRun.text
         ) {
         case let .failure(refusal):
             log("Terminal caret not confirmed", reason: refusal.rawValue)
             return nil
         case let .success(found):
-            let range = NSRange(location: tail.range.location + found.start, length: tail.range.length - found.start)
-            let lineToEnd = (tail.text as NSString).substring(from: found.start)
+            let range = NSRange(location: tail.range.location + found.lineStart, length: tail.range.length - found.lineStart)
+            let lineToEnd = (tail.text as NSString).substring(from: found.lineStart)
             // The terminal may have renewed its copy of the text between the reads above.
             guard text.characterCount() == count, text.string(range) == lineToEnd else {
                 log("Terminal caret not confirmed", reason: "text-changed")
                 return nil
             }
             return Published(
-                caret: TerminalCaret(line: found.line, caretRect: sighting.caretRect, cellWidth: sighting.cellWidth),
+                caret: TerminalCaret(text: found.text, caretRect: sighting.caretRect, cellWidth: sighting.cellWidth),
                 characterCount: count, range: range, text: lineToEnd
             )
         }

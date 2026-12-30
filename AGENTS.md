@@ -158,8 +158,11 @@ by default (`suggestInGhostty`), `TerminalCursorTracker` finds the cursor in a c
 pause in typing (`TerminalCursorSchedule`), and gives a caret only when the text before it ends with
 what the user just typed (`TerminalTypedRun`, `TerminalScreenTextMapper`). Any key, click, or change of
 the text withdraws it. Anything uncertain must stay no caret: a wrong one completes the wrong line of a
-live shell. Only the caret's own line may leave the resolver (`TerminalCaretLineSnapshot`), so nothing
-downstream may read a terminal's text, title, or screen another way. A Chromium or Electron host reports its font size in CSS
+live shell. Only what the user typed may leave the resolver (`TerminalCaretLineSnapshot`), never the rest
+of its row: Vim, Emacs and tmux put other windows beside it, divided by a rule, a `|` or a blank. So nothing
+downstream may read a terminal's text, title, or screen another way. Text typed at a prompt for a secret
+gets no caret (`TerminalSecretPrompt`). The no-typo-fix and no-line-break rules are for Ghostty alone
+(`TerminalAppDetector.reportsNoCursor`); HerdrM follows the user's settings. A Chromium or Electron host reports its font size in CSS
 pixels and nothing of its zoom (the Claude desktop composer reports 14 and paints 15.4 at 110%),
 and a contenteditable answers no width query: the ghost's size there follows the advance measured
 from the caret's own movement (`CaretAdvanceSampler`), and the faces an allowlisted, signature-checked

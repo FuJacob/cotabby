@@ -21,7 +21,7 @@ final class TerminalTypedRunTests: XCTestCase {
     }
 
     func test_onlyTheEndOfALongLineIsKept() {
-        XCTAssertEqual(run([.append(String(repeating: "x", count: 40) + "end")]).text.count, TerminalTypedRun.maximumLength)
+        XCTAssertEqual(run([.append(String(repeating: "x", count: 1200) + "end")]).text.count, TerminalTypedRun.maximumLength)
     }
 
     /// What these do to the line depends on the shell, so nothing typed before them counts any more.

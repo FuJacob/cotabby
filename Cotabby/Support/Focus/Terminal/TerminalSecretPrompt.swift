@@ -1,0 +1,68 @@
+import Foundation
+
+/// File overview:
+/// Tells whether the text in front of what the user types asks for a secret.
+///
+/// Ghostty turns on secure input while a local program reads a password without showing it, and
+/// `TerminalCursorTracker` stays out then. That leaves prompts on the far side of ssh, and the many
+/// that show the secret while it is typed (`AWS Secret Access Key [None]:`, `Token:`, `Enter PIN`). What
+/// is typed there must not become a request, for an endpoint engine off this Mac.
+///
+/// Only the text in front is judged, never what was typed: `git commit -m "add token parser"` after a
+/// shell prompt is a commit. The words also occur in names of folders, which shells show in their
+/// prompt (`➜  code git:(main)`). So a shell prompt is let through unless it ends the way a question
+/// does, and everything else holding one of the words is refused. A question taken for a shell prompt
+/// would leak a secret, a shell prompt taken for a question only costs a suggestion.
+///
+/// Used by `TerminalScreenTextMapper` once it knows where the typed text begins. Pure.
+nonisolated enum TerminalSecretPrompt {
+    /// `label` is the row up to the typed text. `lineAbove` is asked only when the row itself says
+    /// nothing, as when a form puts its question on one line and the field on the next.
+    static func asks(_ label: String, lineAbove: String?) -> Bool {
+        if label.contains(where: { $0.isLetter || $0.isNumber }) {
+            return namesSecret(label) && (isQuestion(label) || !isShellPrompt(label))
+        }
+        guard let lineAbove, !isShellPrompt(label) else { return false }
+        return namesSecret(lineAbove) && isQuestion(lineAbove)
+    }
+
+    /// Found anywhere in a word, because languages build words with them (`Datenbankpasswort`).
+    private static let stems = [
+        "password", "passwort", "passwd", "passphrase", "passcode", "kennwort", "contrasena", "wachtwoord", "losenord",
+        "adgangskode", "salasana", "jelszo", "пароль", "apikey", "accesskey"
+    ]
+    /// The word itself or the end of a longer one (`AuthToken`, `Bestätigungscode`).
+    private static let endings = ["code", "key", "token", "secret", "schlussel", "schluessel"]
+    /// Whole words only, because they are part of many ordinary ones (`pinned`, `passed`).
+    private static let words: Set<String> = [
+        "pass", "passe", "pwd", "pw", "secrets", "tokens", "pin", "puk", "otp", "totp", "2fa", "mfa", "cvv", "cvc", "codes",
+        "keys", "credential", "credentials", "mnemonic", "seed", "clave", "senha", "parola", "heslo", "hasło", "sifre",
+        "codigo", "codice", "jeton", "cle"
+    ]
+
+    private static func namesSecret(_ line: String) -> Bool {
+        // Without accents, so `contraseña` and `contrasena` are one spelling.
+        let folded = line.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        if stems.contains(where: folded.contains) { return true }
+        return folded.split(whereSeparator: \.isWhitespace)
+            // A path or an address names folders, not what is asked for.
+            .filter { !$0.contains("/") && !$0.contains("~") }
+            .flatMap { $0.split { !$0.isLetter && !$0.isNumber } }
+            .contains { word in words.contains(String(word)) || endings.contains(where: word.hasSuffix) }
+    }
+
+    private static func isQuestion(_ line: String) -> Bool {
+        line.last { !$0.isWhitespace && !isBorder($0) }.map { ":?>]=›".contains($0) } ?? false
+    }
+
+    private static func isShellPrompt(_ line: String) -> Bool {
+        line.split(whereSeparator: \.isWhitespace).contains { word in
+            word.last.map { "$%#❯➜✗λ»".contains($0) } ?? false
+        }
+    }
+
+    /// The side of a box drawn around a form.
+    private static func isBorder(_ character: Character) -> Bool {
+        character == "|" || character.unicodeScalars.allSatisfy { (0x2500...0x259F).contains($0.value) }
+    }
+}
