@@ -1,0 +1,29 @@
+.swiftlint.yml
+  s_473c0a288ba360::t_b714a23bc8ae65 8-10,46-47
+ARCHITECTURE.md
+  s_473c0a288ba360::t_10ddc83e009a53 671
+CONTRIBUTING.md
+  s_473c0a288ba360::t_58df989c6cbfad 325,328-329,344-346,371-373
+FAQ.md
+  s_473c0a288ba360::t_62c26ba788d340 55-61,120,159-160,168-169
+SOURCE_LAYOUT.md
+  s_473c0a288ba360::t_10bc82be3247e6 70,111,117-118
+scripts/build_and_run.sh
+  s_473c0a288ba360::t_6595bb8524ae85 142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "321579f7a7983cc5602a978c38abacd662c3c47c",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
