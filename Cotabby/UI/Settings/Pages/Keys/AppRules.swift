@@ -31,6 +31,14 @@ struct AppRule: Identifiable, Equatable {
             return order == .orderedSame ? $0.bundleIdentifier < $1.bundleIdentifier : order == .orderedAscending
         }
     }
+
+    /// The apps that can still be added.
+    static func unlisted(
+        _ apps: [ApplicationBundleMetadata], in rules: [AppRule]
+    ) -> [ApplicationBundleMetadata] {
+        let listed = Set(rules.map(\.bundleIdentifier))
+        return apps.filter { !listed.contains($0.bundleIdentifier) }
+    }
 }
 
 /// What one key is set to in one app.
