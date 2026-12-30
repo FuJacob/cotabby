@@ -115,21 +115,25 @@ final class SuggestionsPageTests: XCTestCase {
 
     func test_theTryItNoteMatchesWhereTheTextGoes() {
         func note(
-            _ engine: SuggestionEngineKind, isFollowing: Bool = true, isRecorded: Bool = false, isLogged: Bool = false
+            _ engine: SuggestionEngineKind, state: TryItPrivacyNote.State = .following, isRecorded: Bool = false, isLogged: Bool = false
         ) -> String {
-            TryItPrivacyNote.text(engine: engine, isFollowing: isFollowing, isRecorded: isRecorded, isLogged: isLogged)
+            TryItPrivacyNote.text(engine: engine, state: state, isRecorded: isRecorded, isLogged: isLogged)
         }
         for engine in SuggestionEngineKind.allCases {
             let isLocal = engine != .openAICompatible
             XCTAssertEqual(note(engine).hasPrefix("Sent to your endpoint, which may keep it."), !isLocal)
-            XCTAssertTrue(note(engine).contains(isLocal ? "Nothing here is saved or sent." : "Cotabby doesn't save it."))
+            XCTAssertTrue(note(engine).contains(isLocal ? "This text isn't saved or sent." : "Cotabby doesn't save it."))
             XCTAssertTrue(note(engine, isRecorded: true).contains("Typing history is on, so it's"))
             // Debug logs hold every request, so nothing may claim the text is not saved.
             XCTAssertTrue(note(engine, isLogged: true).contains("Debug logging is on, so it's"))
             XCTAssertTrue(note(engine, isRecorded: true, isLogged: true).contains("history and debug logging are on"))
-            let paused = note(engine, isFollowing: false, isRecorded: true)
-            XCTAssertEqual(paused, "Cotabby is off or paused, so nothing here is saved or sent.")
-            XCTAssertFalse(note(engine, isFollowing: false, isLogged: true).contains("saved"))
+            let paused = note(engine, state: .paused, isRecorded: true)
+            XCTAssertEqual(paused, "While Cotabby is off or paused, this text isn't saved or sent.")
+            // Turning Cotabby on would not help here, so it has to say what will.
+            XCTAssertTrue(note(engine, state: .lacksAccess).contains("needs Accessibility access"))
+            for state in [TryItPrivacyNote.State.paused, .lacksAccess] {
+                XCTAssertFalse(note(engine, state: state, isLogged: true).contains("saved"))
+            }
         }
     }
 
@@ -137,15 +141,15 @@ final class SuggestionsPageTests: XCTestCase {
         let services = try makeServices()
         // Whether this Mac is in Low Power Mode must not decide the test.
         services.settings.setLowPowerModeAutoDisableEnabled(false)
-        XCTAssertTrue(services.status.isFollowingTyping)
+        XCTAssertEqual(services.status.tryItState, .following)
         services.settings.pauseSuggestions(for: .untilTomorrow)
-        XCTAssertFalse(services.status.isFollowingTyping)
+        XCTAssertEqual(services.status.tryItState, .paused)
         services.settings.enableCotabby()
-        XCTAssertTrue(services.status.isFollowingTyping)
+        XCTAssertEqual(services.status.tryItState, .following)
         services.settings.setGloballyEnabled(false)
-        XCTAssertFalse(services.status.isFollowingTyping)
+        XCTAssertEqual(services.status.tryItState, .paused)
         let withoutPermission = try SettingsServicesFixture.make(directory: makeTemporaryDirectory(), accessibility: .notGranted)
-        XCTAssertFalse(withoutPermission.status.isFollowingTyping)
+        XCTAssertEqual(withoutPermission.status.tryItState, .lacksAccess)
     }
 
     func test_theTryItFieldNamesTheKeyThatAccepts() throws {
@@ -163,6 +167,21 @@ final class SuggestionsPageTests: XCTestCase {
         XCTAssertFalse(history.recordsTryItField)
         history.setRecording(true)
         XCTAssertTrue(history.recordsTryItField)
+    }
+
+    /// Search scrolls to a setting and lights it up, so a setting can stand in only one place.
+    func test_aRowForPartOfASettingIsNotAPlaceSearchLeadsTo() {
+        func shown(title: String?, isNested: Bool) -> Set<SettingsItem> {
+            var items: Set<SettingsItem> = []
+            let row = SettingsSwitchRow(item: .inlineMacros, title: title, isNested: isNested, isOn: .constant(true))
+                .onPreferenceChange(SettingsShownItemsKey.self) { items = $0 }
+            let host = NSHostingView(rootView: row)
+            host.layoutSubtreeIfNeeded()
+            return items
+        }
+        XCTAssertEqual(shown(title: "What you can type", isNested: true), [])
+        XCTAssertEqual(shown(title: nil, isNested: true), [.inlineMacros])
+        XCTAssertEqual(shown(title: "Bold", isNested: false), [.inlineMacros])
     }
 
     // MARK: - Typed commands

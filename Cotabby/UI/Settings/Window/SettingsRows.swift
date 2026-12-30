@@ -23,7 +23,7 @@ struct SettingsRow<Control: View>: View {
             Spacer(minLength: 0)
             control().font(DesignFont.body)
         }
-        .settingsRowFrame(item, isNested: isNested, isHovering: $isHovering)
+        .settingsRowFrame(item, title: title, isNested: isNested, isHovering: $isHovering)
     }
 }
 
@@ -43,7 +43,7 @@ struct SettingsSwitchRow: View {
                 .frame(minHeight: SettingsRowMetrics.height)
         }
         .toggleStyle(.design)
-        .settingsRowFrame(item, isNested: isNested, isHovering: $isHovering)
+        .settingsRowFrame(item, title: title, isNested: isNested, isHovering: $isHovering)
     }
 }
 
@@ -70,7 +70,7 @@ struct SettingsExpandableRow<Details: View>: View {
                 Spacer(minLength: 0)
                 expandButton
             }
-            .settingsRowFrame(item, isNested: isNested, isHovering: $isHovering)
+            .settingsRowFrame(item, title: title, isNested: isNested, isHovering: $isHovering)
             // The whole row can be clicked, like a switch's. The button is what the keyboard and VoiceOver use.
             .onTapGesture(perform: toggle)
             if isExpanded {
@@ -151,12 +151,18 @@ extension View {
     /// do this themselves; use it for anything else that stands for a setting, such as the try-it field.
     func settingsAnchor(_ item: SettingsItem) -> some View { modifier(SettingsAnchor(item: item)) }
 
-    fileprivate func settingsRowFrame(_ item: SettingsItem, isNested: Bool, isHovering: Binding<Bool>) -> some View {
-        frame(minHeight: SettingsRowMetrics.height)
+    fileprivate func settingsRowFrame(
+        _ item: SettingsItem, title: String?, isNested: Bool, isHovering: Binding<Bool>
+    ) -> some View {
+        let row = frame(minHeight: SettingsRowMetrics.height)
             .contentShape(Rectangle())
             .onHover { isHovering.wrappedValue = $0 }
-            .settingsAnchor(item)
-            .padding(.leading, isNested ? SettingsRowMetrics.nestedInset : 0)
+        return Group {
+            // Nested under a title of its own, it is a part of the setting above it. That row already stands
+            // for the setting, and search can only lead to one place.
+            if isNested, title != nil { row } else { row.settingsAnchor(item) }
+        }
+        .padding(.leading, isNested ? SettingsRowMetrics.nestedInset : 0)
     }
 }
 

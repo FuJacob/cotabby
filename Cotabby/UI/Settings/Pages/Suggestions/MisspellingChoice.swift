@@ -53,7 +53,7 @@ extension SuggestionSettingsModel {
             setOfferTypoCorrections(choice == .offerFix)
             setAutomaticallyFixTypos(false)
         case .fix:
-            // Space never fixes a word ended by a comma, so that one is offered, unless the user already had
+            // Space never fixes a word ended by punctuation, so that one is offered, unless the user already had
             // fixing without offers before turning typos off. The page has a switch for it.
             if !automaticallyFixTypos { setOfferTypoCorrections(true) }
             setAutomaticallyFixTypos(true)
