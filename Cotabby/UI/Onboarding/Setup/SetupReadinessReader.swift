@@ -37,7 +37,22 @@ extension SuggestionSettingsModel {
     var setupTryItKeys: SetupTryItKeys {
         SetupTryItKeys(
             shortcuts: .init(acceptWord: acceptanceBinding, acceptEntireSuggestion: fullAcceptanceShortcut),
-            granularity: acceptanceGranularity
+            granularity: acceptanceGranularity,
+            addsSpace: addSpaceAfterAccept
         )
+    }
+
+    /// Resetting skips the recorder's check, so it is not offered while the key that turns Cotabby on and off
+    /// has the default: that key would win. The two accept keys sort out a clash between themselves.
+    var canResetAcceptWordInSetup: Bool {
+        !isAcceptanceShortcutDefault && !isToggleKey(.defaultAcceptWord)
+    }
+
+    var canResetAcceptAllInSetup: Bool {
+        !isFullAcceptanceShortcutDefault && !isToggleKey(.defaultAcceptEntireSuggestion)
+    }
+
+    private func isToggleKey(_ binding: SuggestionShortcutBindingSettings) -> Bool {
+        globalToggleBinding.matches(keyCode: binding.keyCode, modifiers: binding.modifiers)
     }
 }

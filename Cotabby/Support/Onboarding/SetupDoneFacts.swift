@@ -24,7 +24,7 @@ struct SetupDoneFacts: Equatable {
     var title: String {
         if isBlockedByDownload { return "One thing left. Your model didn't download" }
         return switch readiness {
-        case .ready: "You're ready. Start typing anywhere"
+        case .ready, .turnedOffHere: "You're ready. Start typing anywhere"
         case .downloading, .loadingModel, .connecting: "You're set up. Suggestions start soon"
         case .downloadPaused, .downloadFailed: "One thing left. Your download is paused"
         case .turnedOff: "You're set up, but Cotabby is off"
@@ -38,7 +38,7 @@ struct SetupDoneFacts: Equatable {
     /// Promises suggestions only when they are here or on their way.
     var finishTitle: String {
         switch readiness {
-        case .ready, .downloading, .loadingModel, .connecting: "Start using Cotabby"
+        case .ready, .turnedOffHere, .downloading, .loadingModel, .connecting: "Start using Cotabby"
         default: "Done"
         }
     }
@@ -46,7 +46,7 @@ struct SetupDoneFacts: Equatable {
     var line: String {
         if isBlockedByDownload, case .failed(let reason) = download { return Self.shortReason(reason) }
         return switch readiness {
-        case .ready, .downloading, .loadingModel, .connecting:
+        case .ready, .turnedOffHere, .downloading, .loadingModel, .connecting:
             isMenuBarIconVisible
                 ? "Cotabby lives in your menu bar. Click the cat to pause it or open Settings."
                 : "Cotabby's menu bar icon is hidden. To get to Settings, open Cotabby again."
@@ -69,7 +69,7 @@ struct SetupDoneFacts: Equatable {
     var visibleFeatures: [SetupDoneFeature] {
         guard !isBlockedByDownload else { return [] }
         return switch readiness {
-        case .ready, .downloading, .loadingModel, .connecting: features
+        case .ready, .turnedOffHere, .downloading, .loadingModel, .connecting: features
         default: []
         }
     }
@@ -115,9 +115,10 @@ struct SetupDoneFacts: Equatable {
 enum SetupDoneFeature: Equatable {
     /// - Parameter key: nil when the fix needs no key.
     case typo(key: String?)
-    /// - Parameter closesItself: without an accept key, a second colon is what inserts the emoji.
-    case emoji(closesItself: Bool)
-    case math
+    /// - Parameter key: inserts the emoji. Nil without an accept key, when a second colon does it.
+    case emoji(key: String?)
+    /// - Parameter key: inserts the result.
+    case math(key: String)
 
     /// Only what is turned on and works exactly as the example shows with the keys the user has.
     static func available(
@@ -132,9 +133,9 @@ enum SetupDoneFeature: Equatable {
                 features.append(.typo(key: key))
             }
         }
-        if hasEmoji { features.append(.emoji(closesItself: keys.acceptLabel == nil)) }
+        if hasEmoji { features.append(.emoji(key: keys.acceptLabel)) }
         // Only the accept key inserts a result.
-        if hasMacros, keys.acceptLabel != nil { features.append(.math) }
+        if hasMacros, let key = keys.acceptLabel { features.append(.math(key: key)) }
         return features
     }
 }

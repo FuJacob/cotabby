@@ -30,7 +30,9 @@ struct SetupTryItView: View {
         inlinePrediction: SystemInlinePredictionMonitor? = nil
     ) {
         self.model = model
-        self.readiness = readiness
+        // The field on this page is in Cotabby itself, which the user may have turned suggestions off in.
+        self.readiness = model.services.settings.isApplicationDisabled(bundleIdentifier: Bundle.main.bundleIdentifier)
+            ? readiness.whereTurnedOff : readiness
         settings = model.services.settings
         _script = State(initialValue: script)
         _inlinePrediction = StateObject(wrappedValue: inlinePrediction ?? SystemInlinePredictionMonitor())
@@ -54,6 +56,11 @@ struct SetupTryItView: View {
             SetupFooter(model: model)
         }
         .onDisappear { recording = nil }
+        // A recorder takes keys from the whole app. Without this, a key typed in Settings, opened from the menu
+        // bar meanwhile, would become the accept key. Only this window can be the one that was in front.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            recording = nil
+        }
     }
 
     private func field(_ keys: SetupTryItKeys) -> some View {
@@ -80,7 +87,7 @@ struct SetupTryItView: View {
             isRecording: recording == .acceptWord, recorder: recorder(for: .acceptWord),
             start: { recording = .acceptWord }, cancel: { stopRecording(.acceptWord) },
             clear: { settings.clearAcceptanceKey() },
-            reset: settings.isAcceptanceShortcutDefault ? nil : { settings.resetAcceptanceKey() }
+            reset: !settings.canResetAcceptWordInSetup ? nil : { settings.resetAcceptanceKey() }
         )
     }
 
@@ -90,7 +97,7 @@ struct SetupTryItView: View {
             isRecording: recording == .acceptEntireSuggestion, recorder: recorder(for: .acceptEntireSuggestion),
             start: { recording = .acceptEntireSuggestion }, cancel: { stopRecording(.acceptEntireSuggestion) },
             clear: { settings.clearFullAcceptanceKey() },
-            reset: settings.isFullAcceptanceShortcutDefault ? nil : { settings.resetFullAcceptanceKey() }
+            reset: !settings.canResetAcceptAllInSetup ? nil : { settings.resetFullAcceptanceKey() }
         )
     }
 

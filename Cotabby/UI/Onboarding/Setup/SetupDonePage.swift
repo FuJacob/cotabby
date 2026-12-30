@@ -122,23 +122,29 @@ private struct SetupDoneFeatureRow: View {
                 Text("receive").foregroundStyle(DesignColor.positive)
                 if let key { DesignKeycap(label: key, isDimmed: true).accessibilityLabel("Press \(key)") }
             }
-        case .emoji(let closesItself):
+        case .emoji(let key):
             SetupRow(title: "Insert an emoji") {
                 example(
-                    closesItself ? ":smile:" : ":smile", gives: "😄",
-                    spoken: "Type colon smile\(closesItself ? " colon" : "") for a smiling face"
+                    key == nil ? ":smile:" : ":smile", key: key, gives: "😄",
+                    spoken: "Type colon smile\(key.map { ", then press \($0)," } ?? " colon") for a smiling face"
                 )
             }
-        case .math:
+        case .math(let key):
             SetupRow(title: "Do quick math") {
-                example("/5+5=", gives: "10", spoken: "Type slash 5 plus 5 equals for 10")
+                example("/5+5=", key: key, gives: "10", spoken: "Type slash 5 plus 5 equals, then press \(key), for 10")
             }
         }
     }
 
-    private func example(_ typed: String, gives result: String, spoken: String) -> some View {
-        Text("\(typed) → \(result)")
-            .foregroundStyle(DesignColor.textSecondary)
-            .accessibilityLabel(spoken)
+    /// What to type, the key that inserts the result if one is needed, and the result.
+    private func example(_ typed: String, key: String?, gives result: String, spoken: String) -> some View {
+        HStack(spacing: DesignSpacing.small) {
+            Text(typed)
+            if let key { DesignKeycap(label: key, isDimmed: true) }
+            Text("→ \(result)")
+        }
+        .foregroundStyle(DesignColor.textSecondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
     }
 }

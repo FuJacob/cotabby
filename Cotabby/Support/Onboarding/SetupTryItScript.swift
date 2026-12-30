@@ -17,6 +17,8 @@ struct SetupTryItKeys: Equatable {
         acceptWord: .defaultAcceptWord, acceptEntireSuggestion: .key(.defaultAcceptEntireSuggestion)
     )
     var granularity = AcceptanceGranularity.word
+    /// "Add a space after accepting" is on.
+    var addsSpace = false
 
     /// Nil without a key.
     var acceptLabel: String? { shortcuts.acceptWord.isBound ? shortcuts.acceptWord.label : nil }
@@ -57,13 +59,15 @@ struct SetupTryItScript: Equatable {
     /// - Parameters:
     ///   - time: when the key went down, on any steady clock.
     ///   - isRepeat: the key is held. That keeps accepting, but is never the second half of a double tap.
+    ///   - addsSpace: a space follows what is accepted, so the user can type the next word at once.
     mutating func acceptNext(
-        _ granularity: AcceptanceGranularity, at time: TimeInterval, isRepeat: Bool, doubleTapTakesAll: Bool
+        _ granularity: AcceptanceGranularity, at time: TimeInterval, isRepeat: Bool, doubleTapTakesAll: Bool,
+        addsSpace: Bool = false
     ) -> String? {
         guard isRunning else { return nil }
         let session = DoubleTapAcceptanceState.SessionToken(generation: 0, fullText: Self.suggestion)
         let countsAsTap = doubleTapTakesAll && !isRepeat
-        if countsAsTap, doubleTap.consumeDoubleTap(of: session, at: time) { return acceptAll() }
+        if countsAsTap, doubleTap.consumeDoubleTap(of: session, at: time) { return acceptAll(addsSpace: addsSpace) }
         // The same rules real suggestions follow for where a word or a phrase ends.
         let next = switch granularity {
         case .word: SuggestionSessionReconciler.nextAcceptanceChunk(from: remaining)
@@ -74,12 +78,14 @@ struct SetupTryItScript: Equatable {
         } else {
             doubleTap.reset()
         }
-        return accept(next)
+        return accept(addsSpace
+            ? SuggestionSessionReconciler.acceptanceChunkConsumingTrailingSpace(next, remainingText: remaining)
+            : next, addsSpace: addsSpace)
     }
 
-    mutating func acceptAll() -> String? {
+    mutating func acceptAll(addsSpace: Bool = false) -> String? {
         guard isRunning else { return nil }
-        return accept(remaining)
+        return accept(remaining, addsSpace: addsSpace)
     }
 
     /// Another key was pressed, so two presses around it are not a double tap.
@@ -98,10 +104,14 @@ struct SetupTryItScript: Equatable {
         }
     }
 
-    private mutating func accept(_ text: String) -> String {
+    private mutating func accept(_ text: String, addsSpace: Bool) -> String {
         hasAccepted = true
         advance(by: text)
-        return text
+        // Nothing is left to take the last space from, so it is added, as a real accept does.
+        guard addsSpace, remaining.isEmpty else { return text }
+        let spaced = SuggestionSessionReconciler.insertionChunkAppendingTrailingSpace(text)
+        typed += spaced.dropFirst(text.count)
+        return spaced
     }
 
     private mutating func advance(by text: String) {

@@ -12,6 +12,8 @@ enum SetupReadiness: Equatable {
     case loadingModel
     case connecting
     case turnedOff
+    /// Turned off in Cotabby's own windows only, which concerns just the page with a field to try it in.
+    case turnedOffHere
     case paused
     case lowPower
     case needsAccessibility
@@ -32,6 +34,15 @@ enum SetupReadiness: Equatable {
         case .ready, .downloading, .loadingModel, .connecting:
             self = input.isPausedForLowPowerMode ? .lowPower : withoutLowPower
         default: self = withoutLowPower
+        }
+    }
+
+    /// The same, in an app the user turned Cotabby off in. Whatever keeps it from working anywhere comes first.
+    var whereTurnedOff: SetupReadiness {
+        switch self {
+        case .ready, .downloading, .loadingModel, .connecting: .turnedOffHere
+        case .trouble(let message, _): .trouble(message, isAsked: false)
+        default: self
         }
     }
 

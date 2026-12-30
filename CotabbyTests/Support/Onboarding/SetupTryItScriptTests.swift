@@ -43,6 +43,19 @@ final class SetupTryItScriptTests: XCTestCase {
         XCTAssertFalse(script.isRunning)
     }
 
+    func test_aSpaceFollowsEachWordWhenThatIsTurnedOn() {
+        var script = SetupTryItScript()
+        XCTAssertEqual(
+            script.acceptNext(.word, at: 0, isRepeat: false, doubleTapTakesAll: false, addsSpace: true), " have "
+        )
+        // Typing the next word at once goes on with the lesson.
+        script.textChanged(to: script.typed + "the")
+        XCTAssertTrue(script.isRunning)
+        XCTAssertEqual(script.acceptAll(addsSpace: true), " draft ready by Friday ")
+        XCTAssertEqual(script.typed, start + SetupTryItScript.suggestion + " ")
+        XCTAssertFalse(script.isRunning)
+    }
+
     // MARK: - Double tap
 
     func test_twoQuickPressesTakeEverythingWhenThatIsTheKey() {

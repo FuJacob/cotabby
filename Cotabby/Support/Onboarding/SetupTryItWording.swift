@@ -78,7 +78,7 @@ enum SetupTryItWording {
         case .connecting: "Yours start when your endpoint connects."
         case .notSetUp: "Yours start once you set up an engine in Settings."
         case .trouble: "Your engine has a problem. You can fix it in Settings."
-        case .ready, .turnedOff, .paused, .lowPower, .needsAccessibility: stopped(readiness)
+        case .ready, .turnedOff, .turnedOffHere, .paused, .lowPower, .needsAccessibility: stopped(readiness)
         }
     }
 
@@ -86,6 +86,7 @@ enum SetupTryItWording {
     private static func stopped(_ readiness: SetupReadiness) -> String {
         switch readiness {
         case .turnedOff: "Cotabby is off, so yours won't show yet."
+        case .turnedOffHere: "Cotabby is off in its own windows, so yours only show in other apps."
         case .paused: "Cotabby is paused, so yours won't show yet."
         case .lowPower: "Cotabby is paused for Low Power Mode."
         case .needsAccessibility: "Yours need the Accessibility permission."

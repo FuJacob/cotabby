@@ -85,6 +85,27 @@ final class SetupTryItAndDoneTests: XCTestCase {
         XCTAssertEqual(recording.string, SetupTryItScript.opening)
     }
 
+    func test_aKeyThatTurnsCotabbyOffIsNotGivenBackToAccepting() throws {
+        let settings = try SetupModelFixture.make(directory: makeTemporaryDirectory()).services.settings
+        settings.setAcceptanceKey(keyCode: 49, modifiers: .command, label: "⌘ Space")
+        XCTAssertTrue(settings.canResetAcceptWordInSetup)
+        settings.setGlobalToggleKey(keyCode: 48, modifiers: [], label: "Tab")
+        XCTAssertFalse(settings.canResetAcceptWordInSetup)
+    }
+
+    func test_offInCotabbyItselfPromisesNothingHere() {
+        let line = { (readiness: SetupReadiness) in
+            SetupTryItWording.line(
+                SetupTryItScript(), keys: SetupTryItKeys(), readiness: readiness.whereTurnedOff, usesEndpoint: true
+            )
+        }
+        for readiness in [SetupReadiness.ready, .connecting] {
+            XCTAssertTrue(line(readiness).contains("off in its own windows"))
+            XCTAssertFalse(line(readiness).contains("endpoint"), "Nothing is sent from here")
+        }
+        XCTAssertEqual(SetupReadiness.turnedOff.whereTurnedOff, .turnedOff)
+    }
+
     // MARK: - Finishing
 
     func test_someoneNewStartsWithTheLanguagesOfTheirMac() throws {
@@ -118,6 +139,7 @@ final class SetupTryItAndDoneTests: XCTestCase {
                 name: "finished-downloading", readiness: .downloading(percent: 64), script: finished, hasPredictions: true
             ),
             TryItState(name: "off", readiness: .turnedOff, hasPredictions: true),
+            TryItState(name: "off-here", readiness: .turnedOffHere, hasPredictions: true),
             TryItState(name: "not-set-up", readiness: .notSetUp, hasPredictions: true)
         ]
         for state in states {
@@ -195,7 +217,7 @@ final class SetupTryItAndDoneTests: XCTestCase {
     ) -> SetupDoneFacts {
         SetupDoneFacts(
             readiness: readiness, download: download, modelName: "Everyday", stoppedAt: stoppedAt,
-            features: [.typo(key: "Tab"), .emoji(closesItself: false), .math]
+            features: [.typo(key: "Tab"), .emoji(key: "Tab"), .math(key: "Tab")]
         )
     }
 

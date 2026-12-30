@@ -89,20 +89,20 @@ final class SetupDoneFactsTests: XCTestCase {
             hasEmoji: settings.isEmojiPickerEnabled, hasMacros: settings.isMacroExpansionEnabled,
             keys: settings.setupTryItKeys
         )
-        XCTAssertEqual(features, [.typo(key: "Tab"), .emoji(closesItself: false), .math])
+        XCTAssertEqual(features, [.typo(key: "Tab"), .emoji(key: "Tab"), .math(key: "Tab")])
     }
 
     func test_whatIsOffIsLeftOut() {
         XCTAssertEqual(available(emoji: false, macros: false), [.typo(key: "Tab")])
-        XCTAssertEqual(available(checksEnglish: false), [.emoji(closesItself: false), .math])
-        XCTAssertEqual(available(notices: false), [.emoji(closesItself: false), .math])
-        XCTAssertEqual(available(offers: false), [.emoji(closesItself: false), .math])
+        XCTAssertEqual(available(checksEnglish: false), [.emoji(key: "Tab"), .math(key: "Tab")])
+        XCTAssertEqual(available(notices: false), [.emoji(key: "Tab"), .math(key: "Tab")])
+        XCTAssertEqual(available(offers: false), [.emoji(key: "Tab"), .math(key: "Tab")])
         XCTAssertEqual(available(offers: false, fixes: true).first, .typo(key: nil))
     }
 
     func test_withoutAnAcceptKeyOnlyWhatStillWorksIsShown() {
         let none = SetupTryItKeys(shortcuts: .init(acceptWord: .unbound, acceptEntireSuggestion: .unbound))
-        XCTAssertEqual(available(keys: none), [.emoji(closesItself: true)])
+        XCTAssertEqual(available(keys: none), [.emoji(key: nil)])
     }
 
     // MARK: - The examples themselves
@@ -114,7 +114,7 @@ final class SetupDoneFactsTests: XCTestCase {
     // MARK: - Helpers
 
     private func facts(_ readiness: SetupReadiness, _ download: ModelDownloadState? = nil) -> SetupDoneFacts {
-        SetupDoneFacts(readiness: readiness, download: download, modelName: "Everyday", features: [.math])
+        SetupDoneFacts(readiness: readiness, download: download, modelName: "Everyday", features: [.math(key: "Tab")])
     }
 
     private func available(

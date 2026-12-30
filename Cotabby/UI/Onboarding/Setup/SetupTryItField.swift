@@ -211,9 +211,10 @@ final class SetupTryItTextView: NSTextView {
         let accepted = switch action {
         case .acceptNext:
             script.acceptNext(
-                keys.granularity, at: event.timestamp, isRepeat: event.isARepeat, doubleTapTakesAll: keys.isDoubleTap
+                keys.granularity, at: event.timestamp, isRepeat: event.isARepeat, doubleTapTakesAll: keys.isDoubleTap,
+                addsSpace: keys.addsSpace
             )
-        case .acceptAll: script.acceptAll()
+        case .acceptAll: script.acceptAll(addsSpace: keys.addsSpace)
         }
         guard let accepted else { return }
         // The script has moved already, so the change this reports matches it and is not taken for typing.
