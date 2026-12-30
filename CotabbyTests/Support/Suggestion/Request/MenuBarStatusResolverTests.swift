@@ -9,14 +9,14 @@ final class MenuBarStatusResolverTests: XCTestCase {
     func test_ready_whenNothingIsWrong() {
         XCTAssertEqual(
             resolve(),
-            MenuBarStatus(tone: .working, lead: "Ready", completion: "when you are")
+            MenuBarStatus(tone: .working, message: "Ready")
         )
     }
 
     func test_turnedOff() {
         XCTAssertEqual(
             resolve { $0.isGloballyEnabled = false },
-            MenuBarStatus(tone: .resting, lead: "Cotabby is off", primaryAction: .turnOn)
+            MenuBarStatus(tone: .resting, message: "Cotabby is off", action: .turnOn)
         )
     }
 
@@ -24,7 +24,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
         XCTAssertEqual(
             resolve { $0.pauseState = .indefinitely },
             MenuBarStatus(
-                tone: .resting, lead: "Paused", completion: "until you turn it back on", primaryAction: .resume
+                tone: .resting, message: "Paused", action: .resume
             )
         )
     }
@@ -34,16 +34,16 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve { $0.accessibility = .missing },
             MenuBarStatus(
                 tone: .needsAttention,
-                lead: "Cotabby needs permission",
-                detail: "Turn on Accessibility to get suggestions",
-                primaryAction: .allowAccessibility
+                message: "Accessibility is off",
+                detail: "Cotabby needs Accessibility to see where you type.",
+                action: .allowAccessibility
             )
         )
         let renamed = resolve {
             $0.accessibility = .missing
             $0.accessibilityPaneName = "Renamed Pane"
         }
-        XCTAssertEqual(renamed.detail, "Turn on Renamed Pane to get suggestions")
+        XCTAssertEqual(renamed.message, "Renamed Pane is off")
     }
 
     func test_accessibilityLimitedToSomeApps() {
@@ -51,8 +51,8 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve { $0.accessibility = .limitedToSomeApps },
             MenuBarStatus(
                 tone: .needsAttention,
-                lead: "Cotabby only has access to some apps",
-                primaryAction: .fixAccessibility
+                message: "Can't access every app",
+                action: .fixAccessibility
             )
         )
     }
@@ -62,9 +62,9 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve { $0.appleIntelligence = .unavailable("Apple Intelligence is turned off.") },
             MenuBarStatus(
                 tone: .needsAttention,
-                lead: "Apple Intelligence isn't available",
+                message: "Apple Intelligence unavailable",
                 detail: "Apple Intelligence is turned off.",
-                primaryAction: .chooseEngine
+                action: .chooseEngine
             )
         )
     }
@@ -75,7 +75,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
                 $0.selectedEngine = .llamaOpenSource
                 $0.hasInstalledModel = false
             },
-            MenuBarStatus(tone: .needsAttention, lead: "No model yet", primaryAction: .getModel)
+            MenuBarStatus(tone: .needsAttention, message: "No model yet", action: .getModel)
         )
     }
 
@@ -88,16 +88,16 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve(failed),
             MenuBarStatus(
                 tone: .needsAttention,
-                lead: "Couldn't load Qwen Small",
+                message: "Couldn't load Qwen Small",
                 detail: "Not enough memory.",
-                primaryAction: .retryModel
+                action: .retryModel
             )
         )
         let unnamed = resolve {
             failed(&$0)
             $0.modelName = nil
         }
-        XCTAssertEqual(unnamed.lead, "Couldn't load your model")
+        XCTAssertEqual(unnamed.message, "Couldn't load model")
     }
 
     func test_endpointNotSetUp_offersSetupInsteadOfRetrying() {
@@ -108,21 +108,21 @@ final class MenuBarStatusResolverTests: XCTestCase {
             },
             MenuBarStatus(
                 tone: .needsAttention,
-                lead: "Your endpoint isn't set up",
+                message: "Endpoint isn't set up",
                 detail: "Choose a model.",
-                primaryAction: .setUpEndpoint
+                action: .setUpEndpoint
             )
         )
     }
 
     func test_endpointFailures_sayWhatActuallyHappened() {
-        let cases: [(endpoint: MenuBarStatusInput.Endpoint, lead: String)] = [
-            (.unreachable("Why."), "Can't reach your endpoint"),
-            (.returnedError("Why."), "Your endpoint returned an error"),
-            (.refused("Why."), "Your endpoint refused the request"),
-            (.returnedNoText("Why."), "Your endpoint sent back no text"),
-            (.keyUnreadable("Why."), "Can't read your API key"),
-            (.pausedAfterRefusals("Why."), "Your endpoint keeps refusing requests")
+        let cases: [(endpoint: MenuBarStatusInput.Endpoint, message: String, action: MenuBarStatus.Action)] = [
+            (.unreachable("Why."), "Can't reach endpoint", .retryEndpoint),
+            (.returnedError("Why."), "Endpoint error", .retryEndpoint),
+            (.keyUnreadable("Why."), "Can't read API key", .retryEndpoint),
+            (.refused("Why."), "Endpoint refused the request", .openEndpointSettings),
+            (.pausedAfterRefusals("Why."), "Endpoint refused the request", .openEndpointSettings),
+            (.returnedNoText("Why."), "Endpoint sent no text", .openEndpointSettings)
         ]
         for testCase in cases {
             XCTAssertEqual(
@@ -131,11 +131,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
                     $0.endpoint = testCase.endpoint
                 },
                 MenuBarStatus(
-                    tone: .needsAttention,
-                    lead: testCase.lead,
-                    detail: "Why.",
-                    primaryAction: .retryEndpoint,
-                    secondaryAction: .openEndpointSettings
+                    tone: .needsAttention, message: testCase.message, detail: "Why.", action: testCase.action
                 )
             )
         }
@@ -147,7 +143,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
                 $0.selectedEngine = .llamaOpenSource
                 $0.modelState = .loading("Loading Qwen Small into memory.")
             },
-            MenuBarStatus(tone: .resting, lead: "Loading", completion: "your model")
+            MenuBarStatus(tone: .resting, message: "Loading model")
         )
     }
 
@@ -157,7 +153,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
                 $0.selectedEngine = .openAICompatible
                 $0.endpoint = .connecting
             },
-            MenuBarStatus(tone: .resting, lead: "Connecting", completion: "to your endpoint")
+            MenuBarStatus(tone: .resting, message: "Connecting")
         )
     }
 
@@ -166,9 +162,8 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve { $0.isPausedForLowPowerMode = true },
             MenuBarStatus(
                 tone: .resting,
-                lead: "Paused",
-                completion: "for Low Power Mode",
-                primaryAction: .openBatterySettings
+                message: "Paused for Low Power Mode",
+                action: .openBatterySettings
             )
         )
     }
@@ -176,21 +171,21 @@ final class MenuBarStatusResolverTests: XCTestCase {
     func test_offInApp() {
         XCTAssertEqual(
             resolve { $0.disabledAppName = "Slack" },
-            MenuBarStatus(tone: .resting, lead: "Off", completion: "in Slack", primaryAction: .turnOnInApp)
+            MenuBarStatus(tone: .resting, message: "Off in Slack", action: .turnOnInApp)
         )
     }
 
     func test_offOnSite() {
         XCTAssertEqual(
             resolve { $0.disabledSiteHost = "example.com" },
-            MenuBarStatus(tone: .resting, lead: "Off", completion: "on example.com", primaryAction: .turnOnOnSite)
+            MenuBarStatus(tone: .resting, message: "Off on example.com", action: .turnOnOnSite)
         )
     }
 
     func test_terminalApp() {
         XCTAssertEqual(
             resolve { $0.isTerminalApp = true },
-            MenuBarStatus(tone: .resting, lead: "Doesn't work in terminals")
+            MenuBarStatus(tone: .resting, message: "Doesn't work in terminals")
         )
     }
 
@@ -199,9 +194,8 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve { $0.isDisabledIntegratedTerminal = true },
             MenuBarStatus(
                 tone: .resting,
-                lead: "Off",
-                completion: "in built-in terminals",
-                primaryAction: .turnOnInIntegratedTerminals
+                message: "Off in built-in terminals",
+                action: .turnOnInIntegratedTerminals
             )
         )
     }
@@ -209,14 +203,14 @@ final class MenuBarStatusResolverTests: XCTestCase {
     func test_passwordField() {
         XCTAssertEqual(
             resolve { $0.field = .password },
-            MenuBarStatus(tone: .resting, lead: "Off", completion: "in password fields")
+            MenuBarStatus(tone: .resting, message: "Off in password fields")
         )
     }
 
     func test_unsupportedField() {
         XCTAssertEqual(
             resolve { $0.field = .unsupported },
-            MenuBarStatus(tone: .resting, lead: "Can't suggest in this field")
+            MenuBarStatus(tone: .resting, message: "Can't suggest here")
         )
     }
 
@@ -238,26 +232,24 @@ final class MenuBarStatusResolverTests: XCTestCase {
         input.isDisabledIntegratedTerminal = true
         input.field = .password
 
-        let steps: [(lead: String, completion: String?, fix: (inout MenuBarStatusInput) -> Void)] = [
-            ("Cotabby is off", nil, { $0.isGloballyEnabled = true }),
-            ("Paused", "until you turn it back on", { $0.pauseState = nil }),
-            ("Cotabby needs permission", nil, { $0.accessibility = .limitedToSomeApps }),
-            ("Cotabby only has access to some apps", nil, { $0.accessibility = .granted }),
-            ("Can't reach your endpoint", nil, { $0.endpoint = .connecting }),
-            ("Connecting", "to your endpoint", { $0.endpoint = .available }),
-            ("Paused", "for Low Power Mode", { $0.isPausedForLowPowerMode = false }),
-            ("Doesn't work in terminals", nil, { $0.isTerminalApp = false }),
-            ("Off", "in Slack", { $0.disabledAppName = nil }),
-            ("Off", "on example.com", { $0.disabledSiteHost = nil }),
-            ("Off", "in built-in terminals", { $0.isDisabledIntegratedTerminal = false }),
-            ("Off", "in password fields", { $0.field = .unsupported }),
-            ("Can't suggest in this field", nil, { $0.field = .available }),
-            ("Ready", "when you are", { _ in })
+        let steps: [(message: String, fix: (inout MenuBarStatusInput) -> Void)] = [
+            ("Cotabby is off", { $0.isGloballyEnabled = true }),
+            ("Paused", { $0.pauseState = nil }),
+            ("Accessibility is off", { $0.accessibility = .limitedToSomeApps }),
+            ("Can't access every app", { $0.accessibility = .granted }),
+            ("Can't reach endpoint", { $0.endpoint = .connecting }),
+            ("Connecting", { $0.endpoint = .available }),
+            ("Paused for Low Power Mode", { $0.isPausedForLowPowerMode = false }),
+            ("Doesn't work in terminals", { $0.isTerminalApp = false }),
+            ("Off in Slack", { $0.disabledAppName = nil }),
+            ("Off on example.com", { $0.disabledSiteHost = nil }),
+            ("Off in built-in terminals", { $0.isDisabledIntegratedTerminal = false }),
+            ("Off in password fields", { $0.field = .unsupported }),
+            ("Can't suggest here", { $0.field = .available }),
+            ("Ready", { _ in })
         ]
         for step in steps {
-            let status = MenuBarStatusResolver.resolve(input)
-            XCTAssertEqual(status.lead, step.lead)
-            XCTAssertEqual(status.completion, step.completion, step.lead)
+            XCTAssertEqual(MenuBarStatusResolver.resolve(input).message, step.message)
             step.fix(&input)
         }
     }
@@ -273,7 +265,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
                 }
                 if engine != .openAICompatible { $0.endpoint = .unreachable("Why.") }
             }
-            XCTAssertEqual(status.lead, "Ready", "\(engine)")
+            XCTAssertEqual(status.message, "Ready", "\(engine)")
         }
     }
 
@@ -283,7 +275,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
             $0.hasInstalledModel = false
             $0.modelState = .failed("No model found.")
         }
-        XCTAssertEqual(status.lead, "No model yet")
+        XCTAssertEqual(status.message, "No model yet")
     }
 
     func test_idleModel_isReady_becauseItLoadsOnDemand() {
@@ -291,7 +283,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
             $0.selectedEngine = .llamaOpenSource
             $0.modelState = .idle
         }
-        XCTAssertEqual(status.lead, "Ready")
+        XCTAssertEqual(status.message, "Ready")
     }
 
     // MARK: - Pause wording
@@ -299,25 +291,25 @@ final class MenuBarStatusResolverTests: XCTestCase {
     func test_pauseEndingToday_showsOnlyTheTime_inTheGivenLocale() throws {
         let end = try date(day: 28, hour: 15, minute: 30)
 
-        XCTAssertEqual(try pauseCompletion(until: end), "until 3:30 PM")
-        XCTAssertEqual(try pauseCompletion(until: end, locale: "de_DE"), "until 15:30")
+        XCTAssertEqual(try pauseMessage(until: end), "Paused until 3:30 PM")
+        XCTAssertEqual(try pauseMessage(until: end, locale: "de_DE"), "Paused until 15:30")
     }
 
     func test_pauseEndingTomorrow() throws {
-        XCTAssertEqual(try pauseCompletion(until: date(day: 29, hour: 0, minute: 0)), "until tomorrow")
+        XCTAssertEqual(try pauseMessage(until: date(day: 29, hour: 0, minute: 0)), "Paused until tomorrow")
         // Thirty minutes from 11:45 PM: "until 12:15 AM" alone would not say which day.
         XCTAssertEqual(
-            try pauseCompletion(until: date(day: 29, hour: 0, minute: 15)),
-            "until tomorrow at 12:15 AM"
+            try pauseMessage(until: date(day: 29, hour: 0, minute: 15)),
+            "Paused until tomorrow at 12:15 AM"
         )
     }
 
     func test_pauseEndingLater_includesTheDate() throws {
-        let completion = try pauseCompletion(until: date(day: 30, hour: 9, minute: 0))
+        let message = try pauseMessage(until: date(day: 30, hour: 9, minute: 0))
 
         // The joiner between date and time varies by macOS version, so check the parts.
-        XCTAssertTrue(completion.hasPrefix("until Jun 30, 2026"), completion)
-        XCTAssertTrue(completion.hasSuffix("9:00 AM"), completion)
+        XCTAssertTrue(message.hasPrefix("Paused until Jun 30, 2026"), message)
+        XCTAssertTrue(message.hasSuffix("9:00 AM"), message)
     }
 
     func test_expiredPause_isIgnored() throws {
@@ -325,7 +317,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
         var input = Self.healthyInput
         input.pauseState = .until(now)
 
-        XCTAssertEqual(MenuBarStatusResolver.resolve(input, now: now).lead, "Ready")
+        XCTAssertEqual(MenuBarStatusResolver.resolve(input, now: now).message, "Ready")
     }
 
     // MARK: - Fixtures
@@ -370,9 +362,9 @@ final class MenuBarStatusResolverTests: XCTestCase {
         ))
     }
 
-    /// The completion for a pause seen at 2 PM on June 28. Newer systems put a narrow no-break space
+    /// The message for a pause seen at 2 PM on June 28. Newer systems put a narrow no-break space
     /// before AM/PM; it is replaced with a plain one so the expectations stay readable.
-    private func pauseCompletion(until end: Date, locale: String = "en_US") throws -> String {
+    private func pauseMessage(until end: Date, locale: String = "en_US") throws -> String {
         var input = Self.healthyInput
         input.pauseState = .until(end)
         let status = MenuBarStatusResolver.resolve(
@@ -381,6 +373,6 @@ final class MenuBarStatusResolverTests: XCTestCase {
             calendar: try calendar(),
             locale: Locale(identifier: locale)
         )
-        return try XCTUnwrap(status.completion).replacingOccurrences(of: "\u{202F}", with: " ")
+        return status.message.replacingOccurrences(of: "\u{202F}", with: " ")
     }
 }

@@ -43,7 +43,6 @@ struct MenuPanelContent {
     var readsClipboard: Bool
     var app: AppSwitch?
     var showsPredictionTip = false
-    var showsDebugNotice = false
 }
 
 enum MenuPanelIntent: Equatable {
@@ -69,10 +68,10 @@ enum MenuPanelIntent: Equatable {
 enum MenuActionPlacement: Equatable {
     /// In the header, in place of Pause.
     case header
-    /// The filled button under the sentence.
+    /// The filled button beside the message.
     case primary
-    /// Text under the sentence.
-    case link
+    /// A text button beside the message.
+    case plain
     case hidden
 
     static func placement(of action: MenuBarStatus.Action, tone: MenuBarStatus.Tone) -> Self {
@@ -84,7 +83,7 @@ enum MenuActionPlacement: Equatable {
             // site rule yet, so a button for the second would lead nowhere.
             .hidden
         default:
-            tone == .needsAttention ? .primary : .link
+            tone == .needsAttention ? .primary : .plain
         }
     }
 }

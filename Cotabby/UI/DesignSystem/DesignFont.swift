@@ -11,8 +11,6 @@ enum DesignFont {
     /// Cotabby's name in the menu.
     static let brand = display(size: 15)
     static let pageTitle = display(size: 20)
-    /// The sentence that says how Cotabby is doing.
-    static let status = Font.system(size: 16, weight: .medium)
     static let body = Font.system(size: 13)
     static let bodyEmphasized = Font.system(size: 13, weight: .medium)
     static let caption = Font.system(size: 12)

@@ -7,8 +7,6 @@ struct MenuPanelView: View {
     static let width: CGFloat = 300
 
     let content: MenuPanelContent
-    /// False while the menu is closed, which stops the cursor's blink.
-    var isPresented = true
     /// The screen frame lets the permission helper start its animation from the button that was clicked.
     let send: (MenuPanelIntent, _ sourceFrameInScreen: CGRect?) -> Void
 
@@ -18,7 +16,7 @@ struct MenuPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.horizontal, DesignSpacing.edge).padding(.top, 14)
-            status.padding(DesignSpacing.edge)
+            status.padding(.horizontal, DesignSpacing.edge).padding(.top, 10).padding(.bottom, 14)
             HairlineDivider()
             controls.padding(.horizontal, DesignSpacing.edge).padding(.vertical, 7)
             if content.showsPredictionTip {
@@ -78,48 +76,19 @@ struct MenuPanelView: View {
     // MARK: - Status
 
     private var status: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            StatusSentence(
-                tone: StatusSentence.Tone(content.status.tone),
-                lead: content.status.lead,
-                completion: content.status.completion,
-                isAnimating: isPresented
-            )
-            if let detail = content.status.detail {
-                Text(detail)
-                    .foregroundStyle(DesignColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 3)
-                    // An endpoint's own error can run to paragraphs. Hovering shows the rest.
-                    .lineLimit(4)
-                    .help(detail)
-            }
-            if let primary = action(in: .primary) {
-                HStack(spacing: 14) {
-                    Button(primary.title) { send(.perform(primary), primaryButtonFrame.nonEmpty) }
-                        .buttonStyle(.designPrimary)
-                        .background(ScreenFrameReader(frameInScreen: $primaryButtonFrame))
-                    if let secondary = content.status.secondaryAction {
-                        Button(secondary.title) { send(.perform(secondary), nil) }.buttonStyle(.designQuiet)
-                    }
-                }
-                .padding(.top, DesignSpacing.medium)
-            }
-            if let link = action(in: .link) {
-                Button(link.title) { send(.perform(link), nil) }.buttonStyle(.designPlain).padding(.top, 3)
-            }
-            if content.showsDebugNotice {
-                Text("Debug logging is on. Quit to stop it.")
-                    .foregroundStyle(DesignColor.textSecondary)
-                    .padding(.top, 3)
-                    .help("Cotabby is saving prompts, screen captures, and logs in ~/Library/Logs.")
+        StatusBox(message: content.status.message, detail: content.status.detail) {
+            if let action = action(in: .primary) {
+                Button(action.title) { send(.perform(action), primaryButtonFrame.nonEmpty) }
+                    .buttonStyle(.designPrimary)
+                    .background(ScreenFrameReader(frameInScreen: $primaryButtonFrame))
+            } else if let action = action(in: .plain) {
+                Button(action.title) { send(.perform(action), nil) }.buttonStyle(.designPlain).padding(.trailing, 4)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func action(in placement: MenuActionPlacement) -> MenuBarStatus.Action? {
-        guard let action = content.status.primaryAction,
+        guard let action = content.status.action,
               MenuActionPlacement.placement(of: action, tone: content.status.tone) == placement else { return nil }
         return action
     }
@@ -135,7 +104,7 @@ struct MenuPanelView: View {
             pickerRow("Length", content.length) { .selectLength($0) }
             if content.screenReading == .needsPermission {
                 SettingRow(title: "Read the screen") {
-                    Button("Allow…") { send(.allowScreenRecording, allowButtonFrame.nonEmpty) }
+                    Button("Allow") { send(.allowScreenRecording, allowButtonFrame.nonEmpty) }
                         .buttonStyle(PlainTextButtonStyle(isEmphasized: true, font: DesignFont.body))
                         .background(ScreenFrameReader(frameInScreen: $allowButtonFrame))
                         .accessibilityLabel("Allow Screen Recording")
@@ -196,16 +165,6 @@ struct MenuPanelView: View {
             Button("Quit") { send(.quit, nil) }.keyboardShortcut("q")
         }
         .buttonStyle(.designFooter)
-    }
-}
-
-private extension StatusSentence.Tone {
-    init(_ tone: MenuBarStatus.Tone) {
-        switch tone {
-        case .working: self = .working
-        case .resting: self = .resting
-        case .needsAttention: self = .attention
-        }
     }
 }
 

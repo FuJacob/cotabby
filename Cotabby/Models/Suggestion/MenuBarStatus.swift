@@ -14,7 +14,7 @@ import Foundation
 ///
 /// `nonisolated` opts out of the app target's default `@MainActor` isolation; this is plain data.
 nonisolated struct MenuBarStatus: Equatable, Sendable {
-    /// How the line should feel. The view maps these to a blue, gray, or amber cursor.
+    /// How the menu bar icon and the button should look.
     enum Tone: Equatable, Sendable {
         case working
         /// Not suggesting, for a reason the user chose or that passes by itself.
@@ -41,31 +41,29 @@ nonisolated struct MenuBarStatus: Equatable, Sendable {
         case turnOnOnSite
         case turnOnInIntegratedTerminals
 
+        /// One or two words: the message beside the button already says what it is about.
         var title: String {
             switch self {
             case .turnOn, .turnOnInApp, .turnOnOnSite, .turnOnInIntegratedTerminals: return "Turn On"
             case .resume: return "Resume"
-            case .allowAccessibility: return "Allow Access"
-            case .fixAccessibility: return "Fix Access"
-            case .chooseEngine: return "Choose Engine"
-            case .getModel: return "Get a Model"
-            case .retryModel, .retryEndpoint: return "Try Again"
-            case .setUpEndpoint: return "Set Up Endpoint"
-            case .openEndpointSettings: return "Endpoint Settings"
-            case .openBatterySettings: return "Battery Settings"
+            case .allowAccessibility: return "Allow"
+            case .fixAccessibility: return "Fix"
+            case .chooseEngine: return "Change"
+            case .getModel: return "Get Model"
+            case .retryModel, .retryEndpoint: return "Retry"
+            case .setUpEndpoint: return "Set Up"
+            case .openEndpointSettings: return "Fix"
+            case .openBatterySettings: return "Settings"
             }
         }
     }
 
     let tone: Tone
-    /// The words before the cursor.
-    let lead: String
-    /// The words after the cursor, drawn like ghost text. Lead and completion read as one sentence.
-    var completion: String?
-    /// A further sentence, usually the failing engine's own message.
+    /// Short enough for one line beside a button, two at most.
+    let message: String
+    /// The full reason, usually the failing engine's own words. Shown on hover only.
     var detail: String?
-    var primaryAction: Action?
-    var secondaryAction: Action?
+    var action: Action?
 }
 
 /// Everything the status depends on, as plain values the wiring reads from the app's services.
