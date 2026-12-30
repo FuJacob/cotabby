@@ -6,9 +6,9 @@ import XCTest
 final class ExternalFieldMonitorTests: XCTestCase {
     func test_keepsTheLastFieldWhileCotabbyHasFocus_andIgnoresTyping() {
         let snapshots = PassthroughSubject<FocusSnapshot, Never>()
-        let monitor = ExternalFieldMonitor(
+        let monitor = TestLifetime.retain(ExternalFieldMonitor(
             snapshots: snapshots.eraseToAnyPublisher(), ownBundleIdentifier: "com.example.Own"
-        )
+        ))
         var published = 0
         let observation = monitor.$latestField.dropFirst().sink { _ in published += 1 }
 
