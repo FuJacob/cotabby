@@ -53,6 +53,8 @@ extension MenuPanelServices {
             disabledAppName: app.flatMap {
                 suggestionSettings.suggests(inApplication: $0.bundleIdentifier) ? nil : $0.displayName
             },
+            needsGhosttySetting: app?.bundleIdentifier == TerminalAppDetector.ghosttyBundleIdentifier
+                && !suggestionSettings.suggestInGhostty,
             disabledSiteHost: field?.siteHost.flatMap {
                 BrowserDomain.isHostDisabled($0, disabledDomains: PerDomainDisableSettings.disabledDomains()) ? $0 : nil
             },
@@ -128,9 +130,12 @@ struct MenuPanelContainer: View {
     }
 
     private var appSwitch: MenuPanelContent.AppSwitch? {
-        // Cotabby cannot work in terminals, so a switch there would do nothing.
+        // Cotabby cannot work in terminals, so a switch there would do nothing. Ghostty has to be turned on in
+        // Settings first, which explains that it takes pictures of the terminal.
         guard let app = applications.latestExternalApplication,
-              !TerminalAppDetector.isTerminal(bundleIdentifier: app.bundleIdentifier) else { return nil }
+              !TerminalAppDetector.isTerminal(bundleIdentifier: app.bundleIdentifier),
+              settings.suggestInGhostty || app.bundleIdentifier != TerminalAppDetector.ghosttyBundleIdentifier
+        else { return nil }
         return .init(
             name: app.displayName,
             isOn: settings.suggests(inApplication: app.bundleIdentifier)
@@ -138,8 +143,9 @@ struct MenuPanelContainer: View {
     }
 
     private var screenReading: MenuPanelContent.ScreenReading {
-        guard permissions.screenRecordingGranted else { return .needsPermission }
-        return settings.isFastModeEnabled ? .off : .on
+        // The permission only matters once the user wants the screen read, so the switch comes first.
+        if settings.isFastModeEnabled { return .off }
+        return permissions.screenRecordingGranted ? .on : .needsPermission
     }
 
     private var enginePicker: MenuPanelContent.Picker {
@@ -230,10 +236,7 @@ struct MenuPanelContainer: View {
             }
         // The stored setting is the inverse, "fast mode", which reads nothing from the screen.
         case .setScreenReading(let isOn): settings.setFastModeEnabled(!isOn)
-        case .allowScreenRecording:
-            // Asking for the permission from this row means wanting the screen read.
-            settings.setFastModeEnabled(false)
-            requestAccess(.screenRecording, sourceFrame: sourceFrame)
+        case .allowScreenRecording: requestAccess(.screenRecording, sourceFrame: sourceFrame)
         case .setClipboardReading(let isOn): settings.setClipboardContextEnabled(isOn)
         case .setAppEnabled(let isOn): setCurrentAppEnabled(isOn)
         case .openSettings: openSettings(nil)
@@ -259,6 +262,7 @@ struct MenuPanelContainer: View {
         case .setUpEndpoint: openSettings(.endpointProvider)
         case .openEndpointSettings: openSettings(.endpointStatus)
         case .openBatterySettings: openSettings(.lowPowerModeAutoDisable)
+        case .openGhosttySettings: openSettings(.suggestInGhostty)
         case .turnOnInApp: setCurrentAppEnabled(true)
         case .turnOnInIntegratedTerminals: settings.setSuggestInIntegratedTerminals(true)
         // Never offered (`MenuActionPlacement`): nothing in the app can change a site rule yet.
@@ -281,7 +285,6 @@ struct MenuPanelContainer: View {
         guard let app = applications.latestExternalApplication else { return }
         if isOn {
             settings.removeDisabledApplication(bundleIdentifier: app.bundleIdentifier)
-            if app.bundleIdentifier == TerminalAppDetector.ghosttyBundleIdentifier { settings.setSuggestInGhostty(true) }
         } else {
             settings.disableApplication(bundleIdentifier: app.bundleIdentifier, displayName: app.displayName)
         }
