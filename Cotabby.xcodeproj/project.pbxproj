@@ -6521,7 +6521,7 @@
 			repositoryURL = "https://github.com/FuJacob/cotabbyinference.git";
 			requirement = {
 				kind = revision;
-				revision = dc67ef298ef1ac32876876001f2ff4828b111685;
+				revision = 2417508f4dd432e05b480af7a72c4bdf9700b21e;
 			};
 		};
 		D8563066187C38DAA4206016 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
