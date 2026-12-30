@@ -100,7 +100,7 @@ struct MenuPanelContainer: View {
     }
 
     var body: some View {
-        MenuPanelView(content: content, isPresented: isPresented, send: perform)
+        MenuPanelView(content: content, send: perform)
             // The view outlives each opening, so `onAppear` alone would run once and never again.
             .background(WindowVisibilityReader(isVisible: $isPresented))
             .onChange(of: isPresented) { _, isPresented in if isPresented { refresh() } }
@@ -128,8 +128,7 @@ struct MenuPanelContainer: View {
             screenReading: screenReading,
             readsClipboard: settings.isClipboardContextEnabled,
             app: appSwitch,
-            showsPredictionTip: predictionNudge.isVisible,
-            showsDebugNotice: CotabbyDebugOptions.showsDebugModeNotice
+            showsPredictionTip: predictionNudge.isVisible
         )
     }
 

@@ -10,7 +10,7 @@ final class MenuPanelViewTests: XCTestCase {
         for (name, content) in Self.states {
             for dark in [true, false] {
                 let bitmap = try ViewSnapshot.capture(
-                    MenuPanelView(content: content, isPresented: false) { _, _ in }, dark: dark, name: "menu-\(name)"
+                    MenuPanelView(content: content) { _, _ in }, dark: dark, name: "menu-\(name)"
                 )
                 XCTAssertEqual(bitmap.size.width, MenuPanelView.width, name)
                 XCTAssertGreaterThan(ViewSnapshot.distinctColorCount(bitmap), 10, name)
@@ -22,7 +22,7 @@ final class MenuPanelViewTests: XCTestCase {
 
     func test_onlyProblemsGetTheFilledButton() {
         XCTAssertEqual(MenuActionPlacement.placement(of: .allowAccessibility, tone: .needsAttention), .primary)
-        XCTAssertEqual(MenuActionPlacement.placement(of: .openBatterySettings, tone: .resting), .link)
+        XCTAssertEqual(MenuActionPlacement.placement(of: .openBatterySettings, tone: .resting), .plain)
         XCTAssertEqual(MenuActionPlacement.placement(of: .resume, tone: .resting), .header)
         XCTAssertEqual(MenuActionPlacement.placement(of: .turnOn, tone: .resting), .header)
     }
@@ -76,7 +76,6 @@ final class MenuPanelViewTests: XCTestCase {
                 var extras = content()
                 extras.screenReading = .needsPermission
                 extras.showsPredictionTip = true
-                extras.showsDebugNotice = true
                 return extras
             }()),
             ("long-names", content(
