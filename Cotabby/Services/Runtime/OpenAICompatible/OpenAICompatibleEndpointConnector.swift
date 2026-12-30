@@ -122,6 +122,9 @@ struct OpenAICompatibleEndpointConnector {
         // A real suggestion arrived while the models were listed. That is better proof than the tiny
         // test, which a reasoning model can fail by spending its few tokens thinking.
         if case .working = connection.health { return }
+        // The test needs the same key. Reading it again would only bring back a Keychain prompt the user
+        // has just turned down.
+        if connection.listingFailure == .keyUnreadable { return }
         guard let configuration = try? settings.openAICompatibleApprovedConfiguration,
               !configuration.modelName.isEmpty else { return }
         await connection.runTest(configuration: configuration, apiKey: try settings.openAICompatibleAPIKey())

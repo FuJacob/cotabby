@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import XCTest
 @testable import Cotabby
 
@@ -13,8 +14,9 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeRig() -> (SuggestionSettingsModel, OpenAICompatibleConnectionModel, OpenAICompatibleCredentialStoring) {
-        let credentials = InMemoryOpenAICompatibleCredentialStore()
+    private func makeRig(
+        credentials: OpenAICompatibleCredentialStoring = InMemoryOpenAICompatibleCredentialStore()
+    ) -> (SuggestionSettingsModel, OpenAICompatibleConnectionModel, OpenAICompatibleCredentialStoring) {
         let settings = SuggestionSettingsModel(
             configuration: .standard,
             userDefaults: IsolatedUserDefaults.make(),
@@ -261,6 +263,24 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
 
         XCTAssertEqual(connection.listingFailure, .unavailable)
         XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
+    }
+
+    func test_retry_asksForAnUnreadableKeyOnlyOnce() async throws {
+        let store = FlakyCredentialStore()
+        let (settings, connection, _) = makeRig(credentials: store)
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        store.error = KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey)
+        store.failing = [.readKey]
+        ConnectorStubURLProtocol.clearRequests()
+        let readsBefore = store.keyReadCount
+
+        await connector.retry()
+
+        XCTAssertEqual(store.keyReadCount - readsBefore, 1, "Each read can bring up a Keychain prompt")
+        XCTAssertEqual(connection.listingFailure, .keyUnreadable)
+        XCTAssertTrue(ConnectorStubURLProtocol.requests.isEmpty)
     }
 
     func test_retry_leavesAServerChosenMeanwhileAlone() async throws {
