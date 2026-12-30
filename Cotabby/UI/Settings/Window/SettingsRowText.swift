@@ -106,7 +106,7 @@ extension SettingsItem {
         case .githubRepository: return .init(page: .about, title: "Source code")
         case .wiki: return .init(page: .about, title: "Contributor guide")
         case .support: return .init(page: .about, title: "Support Cotabby")
-        case .acknowledgements: return .init(page: .about, title: "Full license notices")
+        case .acknowledgements: return .init(page: .about, title: "Open source licenses")
         case .uninstall: return .init(page: .about, title: "Remove Cotabby", note: "Move the app to the Trash, then delete this folder")
         }
     }
@@ -157,9 +157,14 @@ extension SettingsItem {
         }
     }
 
-    /// False while a feature is switched off in the app, so search never offers something that does nothing.
+    /// False for what has no row in this window, so search never offers something that is not there.
     var isOffered: Bool {
-        self != .customRules || CustomRulesCatalog.isUserFacingEnabled
+        switch self {
+        case .customRules: return CustomRulesCatalog.isUserFacingEnabled
+        // Only the old window has these. Here, support is a button in the sidebar.
+        case .support, .wiki: return false
+        default: return true
+        }
     }
 }
 
