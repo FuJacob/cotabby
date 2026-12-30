@@ -119,6 +119,7 @@ struct SuggestionSettingsStore {
     private static let doubleTapFullAcceptanceDefaultsKey = "cotabbyDoubleTapAcceptsEntireSuggestion"
     private static let tabLeavesSingleLineFieldsDefaultsKey = "cotabbyTabLeavesSingleLineFields"
     private static let suggestInIntegratedTerminalsDefaultsKey = "cotabbySuggestInIntegratedTerminals"
+    private static let suggestInGhosttyDefaultsKey = "cotabbySuggestInGhostty"
     private static let showCaretIndicatorDefaultsKey = "cotabbyShowCaretIndicator"
     private static let selectedIndicatorModeDefaultsKey = "cotabbySelectedIndicatorMode"
     private static let showDevelopmentDebugOverlaysDefaultsKey = "cotabbyShowDevelopmentDebugOverlays"
@@ -153,6 +154,7 @@ struct SuggestionSettingsStore {
     private static let offerTypoCorrectionsDefaultsKey = "cotabbyOfferTypoCorrections"
     private static let spellingDictionaryCodesDefaultsKey = "cotabbyEnabledSpellingDictionaryCodes"
     private static let automaticallyFixTyposDefaultsKey = "cotabbyAutomaticallyFixTypos"
+    private static let keptSpellingsDefaultsKey = "cotabbyKeptSpellings"
     private static let performanceTrackingEnabledDefaultsKey = "cotabbyPerformanceTrackingEnabled"
     private static let lowPowerModeAutoDisableDefaultsKey = "cotabbyLowPowerModeAutoDisableEnabled"
     /// Shared with `CotabbyApp` because SwiftUI's scene-level `@AppStorage` is what invalidates the
@@ -223,6 +225,7 @@ struct SuggestionSettingsStore {
         doubleTapFullAcceptanceDefaultsKey,
         tabLeavesSingleLineFieldsDefaultsKey,
         suggestInIntegratedTerminalsDefaultsKey,
+        suggestInGhosttyDefaultsKey,
         showCaretIndicatorDefaultsKey,
         selectedIndicatorModeDefaultsKey,
         showAcceptanceHintDefaultsKey,
@@ -249,6 +252,7 @@ struct SuggestionSettingsStore {
         offerTypoCorrectionsDefaultsKey,
         spellingDictionaryCodesDefaultsKey,
         automaticallyFixTyposDefaultsKey,
+        keptSpellingsDefaultsKey,
         performanceTrackingEnabledDefaultsKey,
         lowPowerModeAutoDisableDefaultsKey,
         menuBarWordCountVisibleDefaultsKey,
@@ -330,6 +334,8 @@ struct SuggestionSettingsStore {
         // Defaults to false so ghost text stays out of terminals out of the box, matching how
         // standalone terminal apps are already skipped. Existing installs (no key) get the same.
         let resolvedSuggestInIntegratedTerminals = bool(forKey: Self.suggestInIntegratedTerminalsDefaultsKey, default: false)
+        // Opt-in for everyone: an existing install without the key starts with it off as well.
+        let resolvedSuggestInGhostty = bool(forKey: Self.suggestInGhosttyDefaultsKey, default: false)
         let resolvedCustomSuggestionTextColorHex = Self.normalizedHexString(
             userDefaults.string(forKey: Self.customSuggestionTextColorHexDefaultsKey)
         )
@@ -404,6 +410,9 @@ struct SuggestionSettingsStore {
             )
         }()
         let resolvedAutomaticallyFixTypos = bool(forKey: Self.automaticallyFixTyposDefaultsKey, default: false)
+        let resolvedKeptSpellings = KeptSpellings.normalize(
+            userDefaults.stringArray(forKey: Self.keptSpellingsDefaultsKey) ?? []
+        )
         // Defaults to false so the metrics ring buffer stays empty until the user explicitly opts
         // in from the Performance pane.
         let resolvedPerformanceTrackingEnabled = bool(forKey: Self.performanceTrackingEnabledDefaultsKey, default: false)
@@ -559,6 +568,7 @@ struct SuggestionSettingsStore {
                 pauseState: resolvedPauseState,
                 disabledAppRules: resolvedDisabledAppRules,
                 suggestInIntegratedTerminals: resolvedSuggestInIntegratedTerminals,
+                suggestInGhostty: resolvedSuggestInGhostty,
                 isPerformanceTrackingEnabled: resolvedPerformanceTrackingEnabled,
                 isLowPowerModeAutoDisableEnabled: resolvedLowPowerModeAutoDisableEnabled
             ),
@@ -608,7 +618,8 @@ struct SuggestionSettingsStore {
                 suppressCompletionsOnTypo: resolvedSuppressCompletionsOnTypo,
                 offerTypoCorrections: resolvedOfferTypoCorrections,
                 enabledSpellingDictionaryCodes: resolvedEnabledSpellingDictionaryCodes,
-                automaticallyFixTypos: resolvedAutomaticallyFixTypos
+                automaticallyFixTypos: resolvedAutomaticallyFixTypos,
+                keptSpellings: resolvedKeptSpellings
             ),
             presentation: SuggestionPresentationSettings(
                 showIndicator: resolvedShowIndicator,
@@ -665,6 +676,7 @@ struct SuggestionSettingsStore {
         savePauseState(data.pauseState)
         saveDisabledAppRules(data.disabledAppRules)
         saveSuggestInIntegratedTerminals(data.suggestInIntegratedTerminals)
+        saveSuggestInGhostty(data.suggestInGhostty)
         saveShowIndicator(data.showIndicator)
         saveShowAcceptanceHint(data.showAcceptanceHint)
         saveShowDevelopmentDebugOverlays(data.presentation.showDevelopmentDebugOverlays)
@@ -689,6 +701,7 @@ struct SuggestionSettingsStore {
         saveOfferTypoCorrections(data.offerTypoCorrections)
         saveEnabledSpellingDictionaryCodes(data.enabledSpellingDictionaryCodes)
         saveAutomaticallyFixTypos(data.automaticallyFixTypos)
+        saveKeptSpellings(data.keptSpellings)
         savePerformanceTrackingEnabled(data.isPerformanceTrackingEnabled)
         saveLowPowerModeAutoDisableEnabled(data.isLowPowerModeAutoDisableEnabled)
         saveMenuBarIconVisible(data.isMenuBarIconVisible)
@@ -813,6 +826,10 @@ struct SuggestionSettingsStore {
 
     func saveSuggestInIntegratedTerminals(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.suggestInIntegratedTerminalsDefaultsKey)
+    }
+
+    func saveSuggestInGhostty(_ enabled: Bool) {
+        userDefaults.set(enabled, forKey: Self.suggestInGhosttyDefaultsKey)
     }
 
     func saveDisabledAppRules(_ rules: [DisabledApplicationRule]) {
@@ -983,6 +1000,10 @@ struct SuggestionSettingsStore {
 
     func saveAutomaticallyFixTypos(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.automaticallyFixTyposDefaultsKey)
+    }
+
+    func saveKeptSpellings(_ words: [String]) {
+        userDefaults.set(KeptSpellings.normalize(words), forKey: Self.keptSpellingsDefaultsKey)
     }
 
     func savePerformanceTrackingEnabled(_ enabled: Bool) {

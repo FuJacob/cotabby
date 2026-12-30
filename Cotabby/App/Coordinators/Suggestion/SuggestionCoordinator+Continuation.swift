@@ -15,7 +15,9 @@ extension SuggestionCoordinator {
         // Uncommitted lookahead is new work, so keep it on-device. The coordinator intentionally
         // has no endpoint URL; allowing all configured endpoints here would also send hypothetical
         // corrections to hosted servers. Their already-returned phrases still use the same buffer.
+        // A terminal's line is read back after every change, so lookahead there is never used.
         guard settingsSnapshot.selectedEngine != .openAICompatible,
+              !rawContext.isTerminalCaretLine,
               !userDefaults.bool(forKey: Self.speculativePrefetchDisabledDefaultsKey),
               currentDisabledReason(focusSnapshot: focusModel.snapshot) == nil else { return }
         let plan: SuggestionContinuationPlan?

@@ -335,7 +335,7 @@ extension SuggestionCoordinator {
     /// never matches.
     func prefetchContinuation(after session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot) {
         guard !userDefaults.bool(forKey: Self.continuationPrefetchDisabledDefaultsKey) else { return }
-        guard !hasPrefetchedContinuation, case .continuation = session.kind else { return }
+        guard !hasPrefetchedContinuation, !rawContext.isTerminalCaretLine, case .continuation = session.kind else { return }
         let remaining = session.remainingText
         guard !remaining.isEmpty, remaining.count <= Self.continuationPrefetchRemainingCharacters else { return }
         // The field once the ghost is typed through, from the session's own text: not the live
@@ -641,7 +641,8 @@ extension SuggestionCoordinator {
             settings: TypoGate.Settings(
                 suppressCompletionsOnTypo: settingsSnapshot.suppressCompletionsOnTypo,
                 offerTypoCorrections: settingsSnapshot.offerTypoCorrections,
-                automaticallyFixTypos: settingsSnapshot.automaticallyFixTypos
+                automaticallyFixTypos: settingsSnapshot.automaticallyFixTypos,
+                bundleIdentifier: rawContext.bundleIdentifier
             ),
             isTypo: { spellChecker.isTypo($0) },
             bestCorrection: {
@@ -783,6 +784,9 @@ extension SuggestionCoordinator {
 
         automaticCorrectionMemory.recordCorrection(
             precedingText: rawContext.precedingText, bundleIdentifier: rawContext.bundleIdentifier
+        )
+        automaticCorrectionUndo.recordFix(
+            of: typoWord, with: replacement, in: rawContext, at: ProcessInfo.processInfo.systemUptime
         )
         focusModel.invalidateTransientCaretCaches()
         cancelPredictionWork()

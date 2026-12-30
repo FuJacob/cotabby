@@ -285,6 +285,10 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
             ("secure", makeSnapshot(
                 capability: .blocked("Secure text input is active."),
                 context: CotabbyTestFixtures.focusedInputSnapshot(isSecure: true)
+            )),
+            // Its screenshot would bring the scrollback back that the caret line leaves out.
+            ("terminal caret line", makeSnapshot(
+                context: CotabbyTestFixtures.focusedInputSnapshot(isTerminalCaretLine: true)
             ))
         ]
         for (label, snapshot) in cases {

@@ -92,6 +92,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.setSuppressCompletionsOnTypo(true)
             model.setOfferTypoCorrections(true)
             model.setAutomaticallyFixTypos(true)
+            model.keepSpelling("Cottaby")
             model.setPerformanceTrackingEnabled(true)
             model.setLowPowerModeAutoDisableEnabled(true)
             model.setMenuBarIconVisible(false)
@@ -109,6 +110,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.setFadeInDurationSeconds(SuggestionSettingsStore.maximumFadeInDuration)
             model.setAcceptanceGranularity(.phrase)
             model.setSuggestInIntegratedTerminals(true)
+            model.setSuggestInGhostty(true)
             model.setShowIndicator(false)
             model.setShowAcceptanceHint(false)
             model.setUserName("Ada")
@@ -142,6 +144,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertTrue(reloaded.suppressCompletionsOnTypo)
         XCTAssertTrue(reloaded.offerTypoCorrections)
         XCTAssertTrue(reloaded.automaticallyFixTypos)
+        XCTAssertEqual(reloaded.keptSpellings, ["Cottaby"])
         XCTAssertTrue(reloaded.isPerformanceTrackingEnabled)
         XCTAssertTrue(reloaded.isLowPowerModeAutoDisableEnabled)
         XCTAssertFalse(reloaded.isMenuBarIconVisible)
@@ -159,6 +162,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.fadeInDurationSeconds, SuggestionSettingsStore.maximumFadeInDuration, accuracy: 0.0001)
         XCTAssertEqual(reloaded.acceptanceGranularity, .phrase)
         XCTAssertTrue(reloaded.suggestInIntegratedTerminals)
+        XCTAssertTrue(reloaded.suggestInGhostty)
         XCTAssertFalse(reloaded.showIndicator)
         XCTAssertFalse(reloaded.showAcceptanceHint)
         XCTAssertEqual(reloaded.userName, "Ada")
@@ -173,6 +177,25 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.pluggedInEngine, .llamaOpenSource)
         XCTAssertEqual(reloaded.pluggedInModelFilename, "big.gguf")
         XCTAssertEqual(reloaded.pluggedInEndpointModelName, "big-endpoint")
+    }
+
+    // MARK: - Kept spellings
+
+    func test_keptSpellingsAreSavedWithoutRestartingSuggestions() {
+        let model = makeModel()
+        var published = 0
+        let subscription = model.snapshotPublisher.dropFirst().sink { _ in published += 1 }
+        defer { subscription.cancel() }
+
+        model.keepSpelling("cottaby")
+        model.keepSpelling("nmae")
+        model.keepSpelling("Cottaby")
+        XCTAssertEqual(model.keptSpellings, ["nmae", "Cottaby"])
+        XCTAssertEqual(makeModel().keptSpellings, ["nmae", "Cottaby"])
+
+        model.removeKeptSpelling("nmae")
+        XCTAssertEqual(makeModel().keptSpellings, ["Cottaby"])
+        XCTAssertEqual(published, 0, "a snapshot change cancels the suggestion for the word being typed")
     }
 
     // MARK: - Reset to defaults
@@ -211,6 +234,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setSuppressCompletionsOnTypo(false)
         model.setOfferTypoCorrections(false)
         model.setAutomaticallyFixTypos(true)
+        model.keepSpelling("cottaby")
         model.setPerformanceTrackingEnabled(true)
         model.setLowPowerModeAutoDisableEnabled(true)
         model.setMenuBarWordCountVisible(false)
@@ -228,6 +252,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setPredictAheadWhileTyping(false)
         model.setAcceptanceGranularity(.phrase)
         model.setSuggestInIntegratedTerminals(true)
+        model.setSuggestInGhostty(true)
         model.setShowIndicator(false)
         model.setShowAcceptanceHint(false)
         model.setUserName("Ada")
@@ -264,6 +289,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.suppressCompletionsOnTypo, pristine.suppressCompletionsOnTypo)
         XCTAssertEqual(model.offerTypoCorrections, pristine.offerTypoCorrections)
         XCTAssertEqual(model.automaticallyFixTypos, pristine.automaticallyFixTypos)
+        XCTAssertEqual(model.keptSpellings, pristine.keptSpellings)
         XCTAssertEqual(model.isPerformanceTrackingEnabled, pristine.isPerformanceTrackingEnabled)
         XCTAssertEqual(model.isLowPowerModeAutoDisableEnabled, pristine.isLowPowerModeAutoDisableEnabled)
         XCTAssertEqual(model.isMenuBarWordCountVisible, pristine.isMenuBarWordCountVisible)
@@ -281,6 +307,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.predictAheadWhileTyping, pristine.predictAheadWhileTyping)
         XCTAssertEqual(model.acceptanceGranularity, pristine.acceptanceGranularity)
         XCTAssertEqual(model.suggestInIntegratedTerminals, pristine.suggestInIntegratedTerminals)
+        XCTAssertEqual(model.suggestInGhostty, pristine.suggestInGhostty)
         XCTAssertEqual(model.showIndicator, pristine.showIndicator)
         XCTAssertEqual(model.showAcceptanceHint, pristine.showAcceptanceHint)
         XCTAssertEqual(model.userName, pristine.userName)
@@ -319,6 +346,32 @@ final class SuggestionSettingsModelTests: XCTestCase {
     }
 
     // MARK: - Power profiles
+
+    /// The search for Ghostty's cursor takes pictures of the terminal, so every way to turn suggestions off
+    /// there has to stop it.
+    func test_looksForGhosttyCursorOnlyWhileSuggestionsRunThere() {
+        let ghostty = "com.mitchellh.ghostty"
+        let model = makeModel()
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: false), "off by default")
+        model.setSuggestInGhostty(true)
+        XCTAssertTrue(model.looksForGhosttyCursor(isLowPowerModeEnabled: false))
+
+        model.setGloballyEnabled(false)
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: false), "off")
+        model.setGloballyEnabled(true)
+        model.pauseSuggestions(for: .oneHour)
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: false), "paused")
+        model.clearPause()
+        model.disableApplication(bundleIdentifier: ghostty, displayName: "Ghostty")
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: false), "off in Ghostty")
+        XCTAssertFalse(model.isTurnedOff(forBundleIdentifier: "com.apple.TextEdit"))
+        XCTAssertFalse(model.isTurnedOff(forBundleIdentifier: nil))
+        model.removeDisabledApplication(bundleIdentifier: ghostty)
+        XCTAssertTrue(model.looksForGhosttyCursor(isLowPowerModeEnabled: false))
+
+        model.setLowPowerModeAutoDisableEnabled(true)
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: true), "Low Power Mode")
+    }
 
     func test_powerProfiles_mapEngineAndFilenameIntoProfileValues() {
         let model = makeModel()
@@ -1060,6 +1113,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
             label: "Return"
         )
         model.setSuggestInIntegratedTerminals(true)
+        model.setSuggestInGhostty(true)
         model.setLowPowerModeAutoDisableEnabled(true)
 
         XCTAssertEqual(latest, model.snapshot)
@@ -1840,6 +1894,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
                                      keyCode: 50, modifiers: [], label: "`")
         model.setExtendedContext("notes")
         model.setSuggestInIntegratedTerminals(true)
+        model.setSuggestInGhostty(true)
         model.setSurfaceContextEnabled(false)
         model.setLowPowerModeAutoDisableEnabled(true)
         model.setUsingCustomWordCountRange(true)
@@ -1875,6 +1930,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(published.fullAcceptanceOverrideBundleIdentifiers, ["com.example.own"])
         XCTAssertEqual(published.extendedContext, "notes")
         XCTAssertEqual(published.suggestInIntegratedTerminals, true)
+        XCTAssertEqual(published.suggestInGhostty, true)
         XCTAssertEqual(published.isSurfaceContextEnabled, false)
         XCTAssertEqual(published.isLowPowerModeAutoDisableEnabled, true)
         XCTAssertEqual(published.isUsingCustomWordCountRange, true)

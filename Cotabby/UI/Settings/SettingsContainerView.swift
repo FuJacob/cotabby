@@ -61,10 +61,13 @@ struct SettingsContainerView: View {
                 // the app-wide name instead of the literal "Home".
                 .navigationTitle(navigation.selection == .home ? "Cotabby Settings" : navigation.selection.label)
         }
-        // The row that is actually on screen: some belong to an engine that is not selected.
+        // The row that is actually on screen: some need another engine or power-based switching.
         .environment(
             \.settingsHighlightedItem,
-            navigation.highlightedItem?.visibleItem(selectedEngine: suggestionSettings.selectedEngine)
+            navigation.highlightedItem?.visibleItem(
+                selectedEngine: suggestionSettings.selectedEngine,
+                isPowerSwitchingEnabled: suggestionSettings.isPowerBasedModelSwitchingEnabled
+            )
         )
         // Window-level Cmd-F: jump to the search surface from any pane. The button renders
         // nothing; it exists to host the keyboard shortcut inside this window's responder chain.

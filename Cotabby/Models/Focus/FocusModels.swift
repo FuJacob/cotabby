@@ -458,6 +458,12 @@ nonisolated struct FocusedInputSnapshot: Equatable {
     /// may repair, while native AX bounds are ground truth the estimate must never override.
     let isWebContentField: Bool
 
+    /// True when the text in this snapshot is only what the user typed at a terminal's cursor, or nothing
+    /// while that cursor is not certain (see `TerminalCaretLineSnapshot`). The field on screen holds far
+    /// more, so whatever would read the rest of it another way (a screenshot, the window's title)
+    /// must stay out, and the text is only as new as the last measurement, not as the last key.
+    let isTerminalCaretLine: Bool
+
     /// Monotonic counter that increments every time polling observes a focused-input identity
     /// change.
     ///
@@ -514,6 +520,7 @@ nonisolated struct FocusedInputSnapshot: Equatable {
         isSecure: Bool,
         isIntegratedTerminal: Bool = false,
         isWebContentField: Bool = false,
+        isTerminalCaretLine: Bool = false,
         focusChangeSequence: UInt64 = 0,
         focusedURLString: String? = nil,
         resolvedFieldStyle: ResolvedFieldStyle? = nil,
@@ -542,6 +549,7 @@ nonisolated struct FocusedInputSnapshot: Equatable {
         self.isSecure = isSecure
         self.isIntegratedTerminal = isIntegratedTerminal
         self.isWebContentField = isWebContentField
+        self.isTerminalCaretLine = isTerminalCaretLine
         self.focusChangeSequence = focusChangeSequence
         self.focusedURLString = focusedURLString
         self.resolvedFieldStyle = resolvedFieldStyle

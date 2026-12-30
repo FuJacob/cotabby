@@ -40,6 +40,8 @@ extension EngineAndModelPaneView {
             }
             .settingsItem(.powerBasedModelSwitching)
 
+            hiddenSearchCallout(under: .powerBasedModelSwitching)
+
             if suggestionSettings.isPowerBasedModelSwitchingEnabled {
                 powerProfilePicker(
                     title: "On Battery",
