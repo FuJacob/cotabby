@@ -103,11 +103,12 @@ nonisolated enum TerminalCursorDetector {
         /// the padding is not what the config says, and the column would be a guess either way.
         func cell(paddingLeft: Int, paddingRight: Int) -> TerminalCursorCell? {
             let columns = (imageWidth - paddingLeft - paddingRight) / columnPitch
-            let position = Double(cursorX - paddingLeft) / Double(columnPitch)
+            let position: Double = Double(cursorX - paddingLeft) / Double(columnPitch)
             let column = Int(position.rounded())
-            guard abs(position - Double(column)) <= TerminalCursorDetector.cellEdgeTolerance,
-                  column >= 0, column < columns
-            else { return nil }
+            // Typed step by step: Xcode 26.3, which runs the tests, finds the one-line form ambiguous.
+            let distanceFromEdge: Double = (position - Double(column)).magnitude
+            let tolerance: Double = TerminalCursorDetector.cellEdgeTolerance
+            guard distanceFromEdge <= tolerance, column >= 0, column < columns else { return nil }
             return TerminalCursorCell(column: column, columns: columns, rowsAboveLastInk: rowsFromCursorToLastInk)
         }
     }
@@ -119,7 +120,7 @@ nonisolated enum TerminalCursorDetector {
     static let inkThreshold = 40
     /// How far from a cell's left edge a cursor may start, in cells. A bar cursor straddles the edge by
     /// a pixel or so; a box-drawing line starts at 0.35 of a cell or more.
-    static let cellEdgeTolerance = 0.2
+    static let cellEdgeTolerance: Double = 0.2
     /// Width of a terminal cell as a share of its height (8.5 x 19.5 pt measured). The upper bound is
     /// less than twice the lower one, so two cells can never pass for one.
     static let cellProportions = 0.38...0.74
