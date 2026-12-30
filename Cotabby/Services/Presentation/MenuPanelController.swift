@@ -8,8 +8,8 @@ import SwiftUI
 /// `MenuBarExtra` provided both until now, but the window it creates belongs to macOS: it draws its own
 /// rounded backing around ours, which is the double outline users kept seeing, and each macOS release
 /// changed how. Owning the window means there is only one surface. In return this class handles what the
-/// system did: placing the panel, and closing it on a click elsewhere, on Escape, or on a change of app
-/// or Space.
+/// system did: placing the panel, and closing it on a click elsewhere, on Escape, or on a change of app,
+/// Space or display setup.
 ///
 /// `AppDelegate` owns the single instance for the life of the app.
 @MainActor
@@ -26,6 +26,9 @@ final class MenuPanelController: NSObject {
     /// full screen, takes the icon off screen while the menu is still in use.
     private var anchor: Anchor?
     private var cancellables = Set<AnyCancellable>()
+
+    /// The clicks the icon answers itself, by opening or closing the menu.
+    private static let iconClicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
 
     struct Anchor {
         let icon: CGRect
@@ -63,7 +66,7 @@ final class MenuPanelController: NSObject {
         button.target = self
         button.action = #selector(togglePanel)
         // Menus open on press, not release.
-        button.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        button.sendAction(on: Self.iconClicks)
 
         attentionDot.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(attentionDot)
@@ -238,11 +241,11 @@ final class MenuPanelController: NSObject {
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         // Clicks in other apps arrive at the global monitor, clicks in Cotabby's own windows at the
         // local one. A dropdown opened from the menu tracks its own clicks and reaches neither.
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
-            self?.closeUnlessOnIcon()
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+            self?.closeUnlessIconAnswers(event)
         }) { clickMonitors.append(monitor) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
-            if let self, event.window !== self.panel { self.closeUnlessOnIcon() }
+            if let self, event.window !== self.panel { self.closeUnlessIconAnswers(event) }
             return event
         }) { clickMonitors.append(monitor) }
     }
@@ -252,11 +255,12 @@ final class MenuPanelController: NSObject {
         clickMonitors = []
     }
 
-    /// A click on the icon also runs `togglePanel`, which does the closing. Only the icon's position now
-    /// counts: in full screen it leaves with the menu bar, and a click where it was is a click elsewhere.
+    /// A click on the icon also runs `togglePanel`, which does the closing, except for a middle click,
+    /// which the icon ignores. Only the icon's position now counts: in full screen it leaves with the menu bar, and a click where it was is a click elsewhere.
     /// A click on another display's copy closes here, and is remembered for `togglePanel` to ignore.
-    private func closeUnlessOnIcon() {
-        if iconFrame?.contains(NSEvent.mouseLocation) == true { return }
+    private func closeUnlessIconAnswers(_ click: NSEvent) {
+        let iconAnswers = Self.iconClicks.contains(NSEvent.EventTypeMask(type: click.type))
+        if iconAnswers, iconFrame?.contains(NSEvent.mouseLocation) == true { return }
         closingPressCount = mousePressCount
         close()
     }
@@ -269,6 +273,11 @@ final class MenuPanelController: NSObject {
                 .sink { [weak self] _ in self?.close() }
                 .store(in: &cancellables)
         }
+        // A display was added, removed, moved or resized, so the place the menu hangs from is out of date.
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.close() }
+            .store(in: &cancellables)
     }
 }
 
