@@ -260,7 +260,8 @@ final class MenuPanelController: NSObject {
     private func closeUnlessIconAnswers(_ click: NSEvent) {
         let iconAnswers = Self.iconClicks.contains(NSEvent.EventTypeMask(type: click.type))
         if iconAnswers, iconFrame?.contains(Self.screenLocation(of: click)) == true { return }
-        closingClickTime = click.timestamp
+        // Only a click the icon also answers can reach `togglePanel` a second time.
+        closingClickTime = iconAnswers ? click.timestamp : nil
         close()
     }
 
