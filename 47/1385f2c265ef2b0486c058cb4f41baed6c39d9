@@ -1,0 +1,27 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_bb3004063ef11d 223,509,1808,3863,5370,5839
+Cotabby/UI/DesignSystem/DesignControls.swift
+  s_473c0a288ba360::t_804335817c8de6 68
+Cotabby/UI/DesignSystem/DesignSystemGallery.swift
+  s_473c0a288ba360::t_c6afca5925ade4 16-24,56-57
+Cotabby/UI/DesignSystem/DesignTokens.swift
+  s_473c0a288ba360::t_6a392b92348ccf 14-15,25-26,74
+Cotabby/UI/DesignSystem/StatusBox.swift
+  s_473c0a288ba360::t_c1ffbca5efec75 4-5,7-14,17-26,28-34,36,38-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "471385f2c265ef2b0486c058cb4f41baed6c39d9",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
