@@ -95,76 +95,95 @@ final class DecodeStopPolicyTests: XCTestCase {
     }
 
     func test_verdict_blankLineStopsMultiLineAfterContentEvenBelowMinimumWords() {
-        // Normalizer truncates multi-line completions at the first blank line after content, so
-        // decoding a second paragraph after `\n\n` is always discarded work.
-        XCTAssertEqual(
-            DecodeStopPolicy.verdict(accumulated: " meeting?\n\n", tokensGenerated: 3, minimumWords: 4, singleLine: false),
-            .blankLine
-        )
-        XCTAssertEqual(
-            DecodeStopPolicy.verdict(accumulated: " done\r\n\r\n", tokensGenerated: 2, minimumWords: 4, singleLine: false),
-            .blankLine
-        )
-        // Leading blank lines are stripped before the normalizer's paragraph cut; never stop there.
-        XCTAssertNil(
-            DecodeStopPolicy.verdict(accumulated: "\n\nYes, I can", tokensGenerated: 4, minimumWords: 4, singleLine: false)
-        )
-        // Single-line completions do not use the multi-line blank-line stop.
-        XCTAssertNil(
-            DecodeStopPolicy.verdict(accumulated: " meeting?\n\n", tokensGenerated: 3, minimumWords: 4, singleLine: true)
-        )
-        // Respects minimumTokens (used by decode throughput microbench to disable early stops).
-        XCTAssertNil(
-            DecodeStopPolicy.verdict(accumulated: " meeting?\n\n", tokensGenerated: 3, minimumTokens: 10_000, singleLine: false)
-        )
-        // Does not stop inside think/control-marker text or after a leading scaffolding label.
-        XCTAssertNil(
-            DecodeStopPolicy.verdict(accumulated: "<think>plan\n\nstep 2", tokensGenerated: 5, minimumWords: 4, singleLine: false)
-        )
-        XCTAssertNil(
-            DecodeStopPolicy.verdict(accumulated: "Task:\n\nreal text", tokensGenerated: 4, minimumWords: 4, singleLine: false)
-        )
+        func verdict(_ text: String, minimumTokens: Int = 2, prefix: String? = "Is there a") -> Reason? {
+            DecodeStopPolicy.verdict(
+                accumulated: text, tokensGenerated: 3, minimumTokens: minimumTokens, minimumWords: 4,
+                prompt: prefix ?? "", multiLinePrefixText: prefix
+            )
+        }
+        XCTAssertEqual(verdict(" meeting?\n\n"), .blankLine)
+        XCTAssertEqual(verdict(" done\r\n\r\n"), .blankLine)
+        // A single-line request has no multi-line prefix and never uses this stop.
+        XCTAssertNil(verdict(" meeting?\n\n", prefix: nil))
+        // The latency bench turns the early stops off through the token minimum.
+        XCTAssertNil(verdict(" meeting?\n\n", minimumTokens: 10_000))
+        // Breaks the normalizer removes: leading ones, one inside reasoning, one after a label.
+        for text in ["\n\nYes, I", "<think>plan\n\nstep 2", "Task:\n\nreal", "\u{200B}\n\nreal"] {
+            XCTAssertNil(verdict(text), text.debugDescription)
+        }
     }
 
     /// The stop may only skip text the normalizer throws away. Each case replays a completion as it
-    /// would stream in and checks that cutting it at the stop shows the same suggestion.
+    /// would stream in, in tokens of several sizes because a break often arrives in the same token as
+    /// the words around it, and checks that cutting it at the stop shows the same suggestion.
     @MainActor
     func test_verdict_blankLineStopNeverChangesTheShownSuggestion() {
-        let cases: [(preceding: String, raw: String, stops: Bool)] = [
-            ("Let me know if ", "that works.\n\nBest regards", true),
-            ("Items:\n\nmilk", " and eggs\n\nbread and butter", true),
-            ("Let me know if ", "\n\nthat works for you", false),
-            ("Let me know if ", "Continuation:\n\nthat works for you", false),
-            ("Let me know if ", "<think>plan\n\nmore</think>that works for you", false),
+        let preface = "On the clipboard:\ntomorrow afternoon\n\n"
+        // `skipped` is the text after the break that ends the suggestion; nil when none does.
+        let cases: [(prefix: String, raw: String, skipped: String?)] = [
+            ("Let me know if ", "that works.\n\nBest regards", "Best regards"),
+            ("Items:\n\nmilk", " and eggs\n\nbread and butter", "bread and butter"),
+            ("Let me know if ", "\n\nthat works for you", nil),
+            ("Let me know if ", "\u{200B}\n\nthat works for you", nil),
+            ("Let me know if ", "Continuation:\n\nthat works for you", nil),
+            ("Let me know if ", "Continuation: that works.\n\nBest regards", "Best regards"),
+            ("Let me know if ", "<think>plan\n\nmore</think>that works for you", nil),
+            ("Shopping:\n", "- [ ] milk\n\n- [ ] eggs and bread", "- [ ] eggs and bread"),
+            // The clipboard holds the same word, which is not an echo of the writer's text.
+            ("I can send it", " tomorrow\n\nBest regards", "Best regards"),
             // The model repeats the writer's own two paragraphs before continuing them.
-            ("Hi Sam,\n\nThanks", "Hi Sam,\n\nThanks for the quick reply", false),
-            // The model repeats the writer's text and starts a new paragraph.
-            ("Hi Sam,", "Hi Sam,\n\nThanks for the update", false),
-            ("Let me know if ", "Let me know if \n\nthat works", false),
-            ("Let me know if ", "Let me know if that works.\n\nBest regards", true)
+            ("Hi Sam,\n\nThanks", "Hi Sam,\n\nThanks for the quick reply", nil),
+            ("Hi Sam,\n\n", "Hi Sam,\n\nThanks for the reply\n\nMore details", "More details"),
+            // The model repeats the writer's text and starts a new paragraph, then another.
+            ("Hi Sam,", "Hi Sam,\n\nThanks for the update", nil),
+            ("Hi Sam,", "Hi Sam,\n\nThanks for the update\n\nMore details", "More details"),
+            ("Hi Sam,", "Hi Sam,Continuation:\n\nThanks for the update", nil),
+            ("Let me know if ", "Let me know if \n\nthat works", nil),
+            ("Let me know if ", "Let me know if that works.\n\nBest regards", "Best regards"),
+            // The model repeats the whole prompt first.
+            ("Hi Sam,", preface + "Hi Sam, thanks for the update\n\nMore details", "More details")
         ]
         for testCase in cases {
             let request = CotabbyTestFixtures.suggestionRequest(
-                prefixText: testCase.preceding, prompt: "Format: email\n" + testCase.preceding,
-                precedingText: testCase.preceding, isMultiLineEnabled: true
+                prefixText: testCase.prefix, prompt: preface + testCase.prefix,
+                precedingText: testCase.prefix, isMultiLineEnabled: true
             )
-            var streamed = ""
-            var stopped = false
-            for (index, character) in testCase.raw.enumerated() {
-                streamed.append(character)
-                if DecodeStopPolicy.verdict(
-                    accumulated: streamed, tokensGenerated: index + 1, minimumWords: 100, prompt: request.prompt
-                ) == .blankLine {
-                    stopped = true
-                    break
+            let full = SuggestionTextNormalizer.normalizeDetailed(testCase.raw, for: request).text
+            XCTAssertFalse(full.isEmpty, testCase.raw)
+            for tokenLength in 1...6 {
+                let label = "\(testCase.raw.debugDescription) in tokens of \(tokenLength)"
+                let streamed = Self.streamedUntilBlankLineStop(testCase.raw, tokenLength: tokenLength, request: request)
+                XCTAssertEqual(SuggestionTextNormalizer.normalizeDetailed(streamed, for: request).text, full, label)
+                guard let skipped = testCase.skipped else {
+                    XCTAssertEqual(streamed, testCase.raw, label)
+                    continue
                 }
+                // It stops at the break itself, give or take the token that carried it.
+                let expected = testCase.raw.count - skipped.count
+                XCTAssertTrue((expected ..< expected + tokenLength).contains(streamed.count), label)
             }
-            XCTAssertEqual(stopped, testCase.stops, testCase.raw)
-            let shown = SuggestionTextNormalizer.normalizeDetailed(streamed, for: request).text
-            XCTAssertFalse(shown.isEmpty, testCase.raw)
-            XCTAssertEqual(
-                shown, SuggestionTextNormalizer.normalizeDetailed(testCase.raw, for: request).text, testCase.raw
-            )
         }
+    }
+
+    /// `raw` up to and including the token on which the policy reports the blank-line stop.
+    @MainActor
+    private static func streamedUntilBlankLineStop(
+        _ raw: String, tokenLength: Int, request: SuggestionRequest
+    ) -> String {
+        var streamed = ""
+        var remaining = raw[...]
+        // Counted from 2 so the token minimum, tested above, never delays the stop here.
+        var tokens = 2
+        while !remaining.isEmpty {
+            streamed += remaining.prefix(tokenLength)
+            remaining = remaining.dropFirst(tokenLength)
+            let verdict = DecodeStopPolicy.verdict(
+                accumulated: streamed, tokensGenerated: tokens, minimumWords: 100,
+                prompt: request.prompt, multiLinePrefixText: request.prefixText
+            )
+            if verdict == .blankLine { break }
+            tokens += 1
+        }
+        return streamed
     }
 }

@@ -419,20 +419,20 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             // semantics make late or reordered deliveries harmless downstream.
             if let partial { onPartialRawText?(partial) }
 
-            // Stop at the first natural sentence boundary, or as soon as the text contains a
-            // chat-template stop marker, instead of running the full token budget. Both are
-            // latency-positive (fewer tokens) and add no per-token vocabulary work: they only
-            // inspect the text already accumulated. The boundary classifier ignores decimals,
-            // abbreviations, and list markers, so it will not truncate "e.g." or "3.14"
-            // mid-thought; the marker stop produces identical visible text because the
-            // normalizer truncates at the first marker anyway.
+            // Stop at the first natural sentence boundary, at the blank line that ends a multi-line
+            // suggestion, or as soon as the text contains a chat-template stop marker, instead of
+            // running the full token budget. All are latency-positive (fewer tokens) and add no
+            // per-token vocabulary work: they only inspect the text already accumulated. The
+            // boundary classifier ignores decimals, abbreviations, and list markers, so it will not
+            // truncate "e.g." or "3.14" mid-thought; the marker and blank-line stops produce identical visible text because
+            // the normalizer truncates there anyway.
             if let earlyStop = DecodeStopPolicy.verdict(
                 accumulated: generatedText,
                 tokensGenerated: tokensGenerated,
                 minimumTokens: options.sentenceStopMinimumTokens,
                 minimumWords: options.sentenceStopMinimumWords,
-                singleLine: options.singleLine,
-                prompt: prompt
+                prompt: prompt,
+                multiLinePrefixText: options.multiLinePrefixText
             ) {
                 stopReason = earlyStop.rawValue
                 break
