@@ -8,6 +8,9 @@ import SwiftUI
 struct DesignSystemGallery: View {
     @State private var isOn = true
     @State private var isOff = false
+    @State private var choice = 0
+    @State private var strength = 60.0
+    @State private var name = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSpacing.edge) {
@@ -44,11 +47,30 @@ struct DesignSystemGallery: View {
             }
 
             HairlineDivider()
+            settingControls
+            HairlineDivider()
             swatches
         }
         .padding(DesignSpacing.edge)
         .frame(width: 360)
         .background(DesignColor.background)
+    }
+
+    private var settingControls: some View {
+        VStack(alignment: .leading, spacing: DesignSpacing.small) {
+            DesignChoices(
+                accessibilityName: "Each press takes a",
+                options: [.init(value: 0, title: "Word"), .init(value: 1, title: "Phrase")], selection: $choice
+            )
+            DesignSlider(accessibilityName: "Strength", value: $strength, range: 20...100) { "\(Int($0))%" }
+            HStack(spacing: DesignSpacing.small) {
+                DesignKeycap(label: "Tab")
+                DesignKeycap(label: "⌘→", isDimmed: true)
+                DesignHelpTip(text: "How faint a suggestion looks.")
+                Spacer(minLength: 0)
+                DesignTextField(accessibilityName: "Name", text: $name, prompt: "Your name", width: 140)
+            }
+        }
     }
 
     private var swatches: some View {

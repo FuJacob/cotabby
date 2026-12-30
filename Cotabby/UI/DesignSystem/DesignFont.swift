@@ -13,6 +13,9 @@ enum DesignFont {
     static let pageTitle = display(size: 20)
     static let body = Font.system(size: 13)
     static let bodyEmphasized = Font.system(size: 13, weight: .medium)
+    /// The example or status at the top of a settings page, and the sentence under it.
+    static let summary = Font.system(size: 15, weight: .medium)
+    static let summaryLine = Font.system(size: 14)
     static let caption = Font.system(size: 12)
     static let footnote = Font.system(size: 11)
 

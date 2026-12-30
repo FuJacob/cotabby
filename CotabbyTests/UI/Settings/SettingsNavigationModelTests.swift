@@ -36,6 +36,15 @@ final class SettingsNavigationModelTests: XCTestCase {
         XCTAssertFalse(model.pendingSearchFocus)
     }
 
+    func test_revealAlsoOpensTheRedesignedPage_andShowingAPageDropsTheHighlight() {
+        let model = makeModel()
+        model.reveal(.ghostTextColor)
+        XCTAssertEqual(model.page, .look)
+        model.show(.about)
+        XCTAssertEqual(model.page, .about)
+        XCTAssertNil(model.highlightedItem)
+    }
+
     func test_revealSelectsTheItemsPaneAndHighlightsIt() {
         let model = makeModel()
 
