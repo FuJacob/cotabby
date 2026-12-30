@@ -1,0 +1,31 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_ce6be6e606085f 550,1732,3276,6744
+Cotabby/UI/Settings/Components/Controls/ContextLivePreviewField.swift
+  s_7e9c23c5ca70ec::t_7129b003cfc95a 74-80
+Cotabby/UI/Settings/SettingsNavigationModel.swift
+  s_7e9c23c5ca70ec::t_d108205aa9fabc 123-134
+Cotabby/UI/Settings/Window/SettingsRowText.swift
+  s_7e9c23c5ca70ec::t_520d8c02e632b6 117,129,132-147,149,160,217-240,245,248-249
+Cotabby/UI/Settings/Window/SettingsWindowView.swift
+  s_7e9c23c5ca70ec::t_905156ffe1e4ae 36,41,43-52,63,71-77,85-86,89-91,113,115-123,282,296,308,316,318
+CotabbyTests/UI/Settings/Window/SettingsRowTextTests.swift
+  s_7e9c23c5ca70ec::t_a1f145444a027b 13,44-45,48-67
+CotabbyTests/UI/Settings/Window/SettingsWindowViewTests.swift
+  s_7e9c23c5ca70ec::t_8ac629fed11fac 1-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a4a94fb6dedc9db67dfc7467338372d257784ac1",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
