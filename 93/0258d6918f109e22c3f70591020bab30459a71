@@ -1,0 +1,23 @@
+Cotabby/UI/DesignSystem/DesignControls.swift
+  s_473c0a288ba360::t_f3c9393f1453ed 20,74-82,92,94,173-174
+Cotabby/UI/DesignSystem/DesignTokens.swift
+  s_473c0a288ba360::t_e1c4b32af09d96 29-32
+CotabbyTests/UI/DesignSystem/DesignSystemTests.swift
+  s_473c0a288ba360::t_2f7a0ffe4f30bf 28-29,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "930258d6918f109e22c3f70591020bab30459a71",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
