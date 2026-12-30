@@ -206,7 +206,6 @@ final class EndpointEditor: ObservableObject {
     func connect() {
         // Return in a field lands here too, and a second Connect would cut off the first one's test.
         guard !isBusy else { return }
-        useTypedModel()
         let address = self.address
         let owner = self.owner
         // Read again: the key may have been saved elsewhere, or could not be read before.
@@ -227,6 +226,8 @@ final class EndpointEditor: ObservableObject {
             }
             typedKey = nil
         }
+        // Only now, so saying no to the question above changes nothing.
+        useTypedModel()
         let connector = self.connector
         // Nothing to approve or save, so this is a check of the server in use. Unlike Connect it goes on
         // to the test when the models cannot be listed: such a server may still write suggestions.

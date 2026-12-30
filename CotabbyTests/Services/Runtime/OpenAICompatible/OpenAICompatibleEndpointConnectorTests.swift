@@ -241,8 +241,13 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         while connection.state != .connecting { await Task.yield() }
 
         let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
-        let fromThePage = Task { await connector.refreshApproved() }
-        await Task.yield()
+        // Nothing between the flag and joining the first request suspends, so once it is set they share it.
+        var hasJoined = false
+        let fromThePage = Task {
+            hasJoined = true
+            await connector.refreshApproved()
+        }
+        while !hasJoined { await Task.yield() }
         release()
         await fromThePage.value
         let isShown = await fromTheApp.value
@@ -250,6 +255,23 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertTrue(isShown)
         XCTAssertEqual(ConnectorStubURLProtocol.requests.compactMap { $0.url?.path }, ["/v1/models"])
         XCTAssertEqual(settings.openAICompatibleModelName, "gpt-6-luna")
+    }
+
+    /// The app forgets what it knows about health when the model changes, also when Cotabby fills in the
+    /// first one. The test still has to follow.
+    func test_retry_testsTheModelItJustFilledIn() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        try settings.approveOpenAICompatibleEndpoint(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        let modelChanges = settings.$openAICompatibleModelName.dropFirst().removeDuplicates()
+            .sink { _ in connection.resetHealth() }
+        XCTAssertEqual(settings.openAICompatibleModelName, "")
+
+        await OpenAICompatibleEndpointConnector(settings: settings, connection: connection).retry()
+
+        XCTAssertEqual(settings.openAICompatibleModelName, "gpt-6-luna")
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
+        modelChanges.cancel()
     }
 
     func test_retry_testsTheSavedModelEvenWhenTheServerWillNotListModels() async throws {

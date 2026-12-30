@@ -122,6 +122,8 @@ final class EndpointEditorTests: XCTestCase {
         try settings.saveOpenAICompatibleAPIKey("secret", for: editor.owner)
         // Typed and taken out again before the saved key was ever read, so the field looks as it did.
         editor.setKey("s")
+        let model = settings.openAICompatibleModelName
+        editor.typeModel("half-typed")
         for emptied in ["", "  "] {
             editor.setKey(emptied)
             editor.connect()
@@ -131,6 +133,7 @@ final class EndpointEditorTests: XCTestCase {
             editor.isConfirmingKeyRemoval = false
             editor.keepKey()
             XCTAssertEqual(editor.key, "secret")
+            XCTAssertEqual(settings.openAICompatibleModelName, model, "Saying no changes nothing")
         }
 
         editor.setKey("")

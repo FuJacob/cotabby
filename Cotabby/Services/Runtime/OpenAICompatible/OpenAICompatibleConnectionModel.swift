@@ -106,7 +106,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     /// The server or credentials changed: forget the catalog and everything known about health.
     func invalidate() {
-        refreshGeneration &+= 1
+        abandonListing()
         lacksModelList = false
         phase = .idle
         resetHealth()
@@ -128,10 +128,17 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     /// Nothing could be sent, for a reason on this Mac.
     func setFailure(_ error: Error) {
-        refreshGeneration &+= 1
+        abandonListing()
         let failure = Self.failure(for: error)
         lacksModelList = false
         phase = .failed(failure.message, kind: failure.kind)
+    }
+
+    /// Whatever the latest listing answers no longer counts, so it is stopped instead of left to time out.
+    private func abandonListing() {
+        refreshGeneration &+= 1
+        listing?.cancel()
+        listing = nil
     }
 
     /// Returns whether this call's own catalog is now the one shown. False when listing failed or
@@ -153,14 +160,18 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             if connectGeneration == refreshGeneration { return false }
             if let listing { return await listing.value }
         }
-        refreshGeneration &+= 1
+        abandonListing()
         let generation = refreshGeneration
         if isConnect { connectGeneration = generation }
         phase = .connecting(retained: models)
         lacksModelList = false
         let listing = Task { await listModels(configuration: configuration, apiKey: apiKey, generation: generation) }
         self.listing = listing
-        return await listing.value
+        // A task of its own does not hear about the caller being cancelled.
+        let isShown = await withTaskCancellationHandler { await listing.value } onCancel: { listing.cancel() }
+        // Over, so it cannot answer for a later refresh, which has to ask again.
+        if refreshGeneration == generation { self.listing = nil }
+        return isShown
     }
 
     private func listModels(
