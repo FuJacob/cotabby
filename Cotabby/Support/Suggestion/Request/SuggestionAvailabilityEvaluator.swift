@@ -142,15 +142,18 @@ enum SuggestionAvailabilityEvaluator {
     /// right back; dropping the prompt there made the next suggestion decode all of it again. It is
     /// kept only when `disabledReason` is the snapshot's own capability state. Environment reasons
     /// (off, paused, disabled app or site, permissions) and password or sign-in fields drop it: no
-    /// suggestion is due, so no earlier text should stay loaded.
+    /// suggestion is due, so no earlier text should stay loaded. So does a block without a field: the
+    /// tracker publishes those for a locked or sleeping Mac, a password dialog or an excluded app.
     static func shouldKeepPromptWhileDisabled(disabledReason: String, focusSnapshot: FocusSnapshot) -> Bool {
         switch focusSnapshot.capability {
         case .supported:
             return false
-        case let .blocked(reason), let .unsupported(reason):
+        case let .blocked(reason):
             return reason == disabledReason
-                && reason != SystemAuthenticationDialogDetector.blockedReason
+                && focusSnapshot.context != nil
                 && !excludesFieldFromVisualContext(focusSnapshot)
+        case let .unsupported(reason):
+            return reason == disabledReason && !excludesFieldFromVisualContext(focusSnapshot)
         }
     }
 

@@ -453,6 +453,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
         let secure = CotabbyTestFixtures.focusedInputSnapshot(isSecure: true)
         let selected = FocusCapability.blocked(Self.textSelected)
         let noField = "No focused text input."
+        let locked = "Screen is locked."
         let cases: [(label: String, reason: String, snapshot: FocusSnapshot, keeps: Bool)] = [
             ("text selected", Self.textSelected, makeSnapshot(capability: selected, context: field), true),
             ("no field", noField, makeSnapshot(capability: .unsupported(noField)), true),
@@ -462,7 +463,8 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
             ("sign-in", CredentialFieldDetector.blockedReason,
              makeSnapshot(capability: .blocked(CredentialFieldDetector.blockedReason), context: field), false),
             ("password dialog", SystemAuthenticationDialogDetector.blockedReason,
-             makeSnapshot(capability: .blocked(SystemAuthenticationDialogDetector.blockedReason)), false)
+             makeSnapshot(capability: .blocked(SystemAuthenticationDialogDetector.blockedReason)), false),
+            ("locked screen", locked, makeSnapshot(capability: .blocked(locked)), false)
         ]
         for testCase in cases {
             XCTAssertEqual(
