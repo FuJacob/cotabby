@@ -13,6 +13,8 @@ final class SuggestionCoordinatorAutomaticCorrectionUndoTests: SuggestionCoordin
         let rig: CoordinatorRig
         var text: String
         var appliesReplacements = true
+        /// While false the app handles keys and edits but shows none of it yet.
+        var publishesText = true
         var keyboard = AutomaticCorrectionUndo.Keyboard(isBackspaceHeld: false, keyDownCount: 0)
         private var publishedText: String?
 
@@ -47,7 +49,7 @@ final class SuggestionCoordinatorAutomaticCorrectionUndoTests: SuggestionCoordin
         }
 
         func publish() {
-            guard text != publishedText else { return }
+            guard publishesText, text != publishedText else { return }
             publishedText = text
             rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: text))
         }
@@ -112,6 +114,15 @@ final class SuggestionCoordinatorAutomaticCorrectionUndoTests: SuggestionCoordin
             app.publish()
             assertOnlyTheFixWasSent(to: app, leaving: "Please recieve i", keeping: ["recieve"])
         }
+    }
+
+    func testBackspaceBeforeASlowAppShowsTheFixStillBringsTheWordBack() async {
+        let app = await appWithFixedTypo(publishesText: false)
+        app.pressBackspace()
+        app.rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please receive "))
+        app.publishesText = true
+        await waitUntil { app.text == "Please recieve" }
+        XCTAssertEqual(app.rig.inserter.replacements.last?.deleteCount, 7)
     }
 
     func testHoldingBackspaceDeletesLikeBefore() async {
@@ -213,14 +224,15 @@ final class SuggestionCoordinatorAutomaticCorrectionUndoTests: SuggestionCoordin
 
     /// Runs one automatic fix of `recieve` and waits until Cotabby has read its result.
     private func appWithFixedTypo(
-        appliesReplacements: Bool = true, engine: SuggestionEngineKind = .openAICompatible
+        appliesReplacements: Bool = true, publishesText: Bool = true, engine: SuggestionEngineKind = .openAICompatible
     ) async -> SimulatedApp {
         let rig = makeRig(text: "Please recieve ", automaticallyFixTypos: true, engine: engine)
         let app = TestLifetime.retain(SimulatedApp(rig: rig, text: "Please recieve "))
         app.appliesReplacements = appliesReplacements
+        app.publishesText = publishesText
         rig.coordinator.schedulePrediction()
         await waitUntil { !rig.inserter.replacements.isEmpty }
-        if appliesReplacements {
+        if appliesReplacements, publishesText {
             await waitUntil { rig.focusProvider.snapshot.context?.precedingText == "Please receive " }
         } else {
             let refreshes = rig.focusProvider.refreshCount

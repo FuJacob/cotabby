@@ -67,6 +67,22 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         XCTAssertEqual(observe("I use cottaby ", &undo), "cottaby")
     }
 
+    /// A slow app is still deleting the word or typing the fix when Backspace comes.
+    func test_backspaceBeforeASlowAppShowsTheFixStillTakesItBack() {
+        var undo = appliedFix()
+        undo.noteKey(.backspace, at: 1)
+        XCTAssertTrue(undo.isWaitingForApp)
+        for text in ["I use cottaby ", "I use cotta", "I use "] {
+            observe(text, &undo)
+            for _ in 0..<2 { XCTAssertNil(restoration(&undo, text), text) }
+        }
+        observe("I use cottony ", &undo)
+        XCTAssertNil(restoration(&undo, "I use cottony "))
+        observe("I use cottony", &undo)
+        XCTAssertNil(restoration(&undo, "I use cottony"))
+        XCTAssertEqual(restoration(&undo, "I use cottony"), restoring)
+    }
+
     /// macOS shows its inline prediction behind the caret in most native text fields.
     func test_theAppsOwnPredictionBehindTheCaretDoesNotHideTheText() {
         var undo = appliedFix()

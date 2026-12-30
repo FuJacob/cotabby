@@ -134,7 +134,9 @@ nonisolated struct AutomaticCorrectionUndo {
     /// Follows one key the user pressed. The app has not handled it yet.
     mutating func noteKey(_ key: Key, at uptime: TimeInterval) {
         guard let current = fix else { return }
-        if current.phase == .applied, current.wasShown, key == .backspace, current.canRestore, uptime - current.appliedAt <= Self.armedDuration {
+        // A slow app may not have shown the fix by now. Waiting for it is safe: `restoration` still
+        // needs to see the fix, and then its space gone.
+        if current.phase == .applied, key == .backspace, current.canRestore, uptime - current.appliedAt <= Self.armedDuration {
             fix?.phase = .deletingSpace(until: uptime + Self.deletionDuration, keyDownCount: nil)
         } else if current.isEdited(by: key) {
             fix?.phase = .editing
@@ -195,7 +197,7 @@ nonisolated struct AutomaticCorrectionUndo {
     mutating func restoration(
         in snapshot: FocusedInputSnapshot?, keyboard: Keyboard, at uptime: TimeInterval
     ) -> TypoCorrectionReplacement? {
-        guard let current = fix, case let .deletingSpace(deadline, keyDownCount) = current.phase, uptime <= deadline,
+        guard let current = fix, current.wasShown, case let .deletingSpace(deadline, keyDownCount) = current.phase, uptime <= deadline,
               let snapshot, !snapshot.hasHostMarkedText, current.fixedWithoutSpace.matches(snapshot) else { return nil }
         guard keyDownCount == keyboard.keyDownCount else {
             fix?.phase = .deletingSpace(until: deadline, keyDownCount: keyboard.keyDownCount)
