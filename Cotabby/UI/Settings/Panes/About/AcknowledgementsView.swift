@@ -16,12 +16,13 @@ struct AcknowledgementsView: View {
                     ForEach(Self.entries) { entry in
                         AcknowledgementRow(entry: entry)
                     }
-                    Text(
-                        "Each project ships under its own license; see the linked repository for the "
-                        + "verbatim text."
-                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Each project ships under its own license.").foregroundStyle(.secondary)
+                        if let licenses = URL(string: Self.licenseTexts) {
+                            Link("Read the license texts", destination: licenses)
+                        }
+                    }
                     .font(.caption)
-                    .foregroundStyle(.secondary)
                 }
                 .padding(20)
             }
@@ -42,6 +43,9 @@ struct AcknowledgementsView: View {
         .padding(.vertical, 12)
     }
 
+    private static let licenseTexts =
+        "https://github.com/FuJacob/cotabby/tree/main/Cotabby/Resources/ThirdPartyLicenses"
+
     private static let entries: [AcknowledgementEntry] = [
         AcknowledgementEntry(
             name: "Cotabby",
@@ -54,7 +58,7 @@ struct AcknowledgementsView: View {
         AcknowledgementEntry(
             name: "This build’s source & license",
             summary: "Source code, build instructions, and the GNU Affero General Public License v3.0.",
-            url: "https://github.com/FuJacob/cotabby"
+            url: "https://github.com/FuJacob/cotabby/blob/main/LICENSE"
         ),
         AcknowledgementEntry(
             name: "Sparkle",
