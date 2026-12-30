@@ -22,6 +22,8 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     private let modelDownloadManager: ModelDownloadManager
     private let suggestionSettings: SuggestionSettingsModel
     private let foundationModelAvailabilityService: FoundationModelAvailabilityService
+    /// Shared with Settings so a server connected during onboarding shows as connected there too.
+    private let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
     private let userDefaults: UserDefaults
 
     private var welcomeWindowController: NSWindowController?
@@ -34,6 +36,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         modelDownloadManager: ModelDownloadManager,
         suggestionSettings: SuggestionSettingsModel,
         foundationModelAvailabilityService: FoundationModelAvailabilityService,
+        openAICompatibleConnectionModel: OpenAICompatibleConnectionModel,
         userDefaults: UserDefaults = .standard
     ) {
         self.permissionManager = permissionManager
@@ -42,6 +45,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         self.modelDownloadManager = modelDownloadManager
         self.suggestionSettings = suggestionSettings
         self.foundationModelAvailabilityService = foundationModelAvailabilityService
+        self.openAICompatibleConnectionModel = openAICompatibleConnectionModel
         self.userDefaults = userDefaults
     }
 
@@ -95,6 +99,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
                 modelDownloadManager: modelDownloadManager,
                 suggestionSettings: suggestionSettings,
                 foundationModelAvailabilityService: foundationModelAvailabilityService,
+                openAICompatibleConnectionModel: openAICompatibleConnectionModel,
                 permissionGuidanceController: permissionGuidanceController,
                 onPreferredWindowSizeChange: { [weak self] size in
                     self?.resizeWelcomeWindow(to: size)

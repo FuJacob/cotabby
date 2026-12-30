@@ -24,7 +24,7 @@ struct SystemKeyboardSettingsLabels: Equatable {
     let edit: String
     let showInlinePredictiveText: String
 
-    /// The sentence both the onboarding callout and the week-later reminder use.
+    /// The sentence the onboarding callout uses, where there is room to explain.
     var turnOffInstruction: String {
         "In Keyboard settings, choose \(textInput) \u{203A} \(edit) and turn off "
             + "\u{201C}\(showInlinePredictiveText)\u{201D} so only Cotabby suggests."

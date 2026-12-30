@@ -1,18 +1,22 @@
 import SwiftUI
 
 /// File overview:
-/// The onboarding step where the user picks one of three starting points (Quick / Everyday /
-/// Powerful). Selecting a card applies its settings and, for local-model templates, kicks off the
-/// model download in the background so it can finish while the user completes the rest of
-/// onboarding.
+/// The onboarding step where the user picks an engine (Apple Intelligence, Open Source, or Server
+/// or API) and one of three starting points (Quick / Everyday / Powerful). Selecting a card applies
+/// its settings and, for local-model templates, kicks off the model download in the background so
+/// it can finish while the user completes the rest of onboarding. Choosing Endpoint shows
+/// `WelcomeEndpointSetupView` under the engine cards, where the user picks a provider and connects.
 ///
 /// This view is intentionally render-only: it reports the chosen template upward via `onSelect` and
 /// the parent (`WelcomeView`) owns applying settings and starting downloads. Per-card
-/// recommendation, gating, and warning copy come from `OnboardingTemplateRecommender` so the
-/// product rules live in one testable place.
+/// recommendation, gating, and warning copy come from `OnboardingTemplateRecommender`, and the
+/// endpoint wording from `OnboardingEndpointSetupRules`, so the product rules live in one testable
+/// place.
 struct WelcomeTemplateStepView: View {
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
+    @ObservedObject var suggestionSettings: SuggestionSettingsModel
+    @ObservedObject var openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
 
     let hardware: HardwareCapability
     let selectedEngine: SuggestionEngineKind
@@ -32,6 +36,14 @@ struct WelcomeTemplateStepView: View {
             engineSelector
                 .onboardingReveal(1)
 
+            if selectedEngine == .openAICompatible {
+                WelcomeEndpointSetupView(
+                    suggestionSettings: suggestionSettings,
+                    connectionModel: openAICompatibleConnectionModel
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
             VStack(spacing: 10) {
                 ForEach(Array(OnboardingTemplate.curatedTiers.enumerated()), id: \.element) { index, template in
                     let availability = OnboardingTemplateRecommender.availability(
@@ -47,6 +59,7 @@ struct WelcomeTemplateStepView: View {
                     TemplateCard(
                         template: template,
                         plan: plan,
+                        engineLabel: engineLabel(for: plan),
                         availability: availability,
                         isSelected: selectedTemplate == template,
                         downloadState: downloadState(for: plan),
@@ -56,11 +69,15 @@ struct WelcomeTemplateStepView: View {
                 }
             }
         }
+        // Animates the Endpoint setup card in and out when the engine changes, so the tier
+        // cards slide down to make room instead of jumping.
+        .animation(.easeInOut(duration: 0.2), value: selectedEngine)
     }
 
-    /// The top-level engine choice: the two cards that decide whether every tier below runs on
-    /// Apple Intelligence or a local open-source model. Apple Intelligence is disabled (with the
-    /// availability reason as its subtitle) when the Mac cannot run it.
+    /// The top-level engine choice: the three cards that decide whether every tier below runs on
+    /// Apple Intelligence, a local open-source model, or a server the user connects to. Apple
+    /// Intelligence is disabled (with the availability reason as its subtitle) when the Mac cannot
+    /// run it.
     private var engineSelector: some View {
         let appleAvailable = foundationModelAvailabilityService.isAvailable
         return HStack(spacing: 10) {
@@ -83,6 +100,40 @@ struct WelcomeTemplateStepView: View {
                 isDisabled: false,
                 onTap: { onSelectEngine(.llamaOpenSource) }
             )
+
+            EngineChoiceCard(
+                title: SuggestionEngineKind.openAICompatible.displayLabel,
+                subtitle: "Ollama, LM Studio, OpenAI, and more",
+                systemImageName: SuggestionEngineKind.openAICompatible.systemImageName,
+                isSelected: selectedEngine == .openAICompatible,
+                isDisabled: false,
+                onTap: { onSelectEngine(.openAICompatible) }
+            )
+        }
+    }
+
+    /// The engine line at the bottom of each tier card. Endpoint names the connected provider
+    /// and model once there is one, so the cards confirm what Connect set up.
+    private func engineLabel(for plan: ResolvedTemplatePlan) -> String {
+        switch plan.engine {
+        case .appleIntelligence:
+            return "Apple Intelligence · built into macOS"
+        case .llamaOpenSource:
+            guard let model = plan.modelToDownload else { return "Local model" }
+            return "\(model.displayName) · \(model.approximateSizeLabel) download"
+        case .openAICompatible:
+            let modelName = suggestionSettings.openAICompatibleModelName
+            return OnboardingEndpointSetupRules.planLabel(
+                provider: suggestionSettings.openAICompatibleProvider,
+                modelName: modelName,
+                isReady: OnboardingEndpointSetupRules.isEndpointReady(
+                    state: openAICompatibleConnectionModel.state,
+                    catalog: openAICompatibleConnectionModel.models.map(\.id),
+                    modelName: modelName,
+                    profile: suggestionSettings.openAICompatibleProvider.profile,
+                    health: openAICompatibleConnectionModel.health
+                )
+            )
         }
     }
 
@@ -100,13 +151,13 @@ struct WelcomeTemplateStepView: View {
 
 extension OnboardingTemplate {
     /// Per-tier tile tint, defined in the UI layer so the model type stays free of SwiftUI.
-    /// Green / brand blue / purple gives the three cards distinct, scannable identities.
+    /// Green / royal ink / purple gives the three cards distinct, scannable identities.
     var onboardingTint: Color {
         switch self {
         case .quick:
             .green
         case .everyday:
-            CotabbyBrand.accent
+            CotabbyBrand.ink
         case .powerful:
             .purple
         case .custom:
@@ -120,6 +171,7 @@ extension OnboardingTemplate {
 private struct TemplateCard: View {
     let template: OnboardingTemplate
     let plan: ResolvedTemplatePlan
+    let engineLabel: String
     let availability: OnboardingTemplateAvailability
     let isSelected: Bool
     let downloadState: ModelDownloadState?
@@ -144,7 +196,7 @@ private struct TemplateCard: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(.regularMaterial)
                     .shadow(
-                        color: isActive ? CotabbyBrand.accent.opacity(0.18) : .black.opacity(0.07),
+                        color: isActive ? CotabbyBrand.ink.opacity(0.18) : .black.opacity(0.07),
                         radius: isActive ? 7 : 3,
                         y: 1
                     )
@@ -324,18 +376,6 @@ private struct TemplateCard: View {
         plan.engine.systemImageName
     }
 
-    private var engineLabel: String {
-        switch plan.engine {
-        case .appleIntelligence:
-            return "Apple Intelligence · built into macOS"
-        case .llamaOpenSource:
-            guard let model = plan.modelToDownload else { return "Local model" }
-            return "\(model.displayName) · \(model.approximateSizeLabel) download"
-        case .openAICompatible:
-            return "Local endpoint · configure later in Settings"
-        }
-    }
-
     @ViewBuilder
     private func downloadStatusView(_ state: ModelDownloadState) -> some View {
         switch state {
@@ -344,7 +384,7 @@ private struct TemplateCard: View {
             Text("Preparing download…")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-        case .downloading(let progress, _, _):
+        case .downloading(let progress):
             VStack(alignment: .leading, spacing: 4) {
                 if let progress {
                     ProgressView(value: progress)
@@ -385,7 +425,7 @@ private struct TemplateCard: View {
 
 // MARK: - Engine Choice Card
 
-/// One of the two top-level engine cards (Apple Intelligence / Open Source). Visually lighter than
+/// One of the three top-level engine cards (Apple Intelligence / Open Source / Endpoint). Visually lighter than
 /// `TemplateCard` so the tier cards below stay the primary focus, but selectable in the same way.
 private struct EngineChoiceCard: View {
     let title: String
@@ -460,17 +500,9 @@ private struct RecommendedBadge: View {
     var body: some View {
         Text("Recommended")
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(CotabbyBrand.onAccent)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(
-                Capsule().fill(
-                    LinearGradient(
-                        colors: [CotabbyBrand.accentSoft, CotabbyBrand.accent],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            )
+            .background(CotabbyBrand.accent, in: Capsule())
     }
 }

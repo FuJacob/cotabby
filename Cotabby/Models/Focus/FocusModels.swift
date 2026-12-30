@@ -458,6 +458,12 @@ nonisolated struct FocusedInputSnapshot: Equatable {
     /// may repair, while native AX bounds are ground truth the estimate must never override.
     let isWebContentField: Bool
 
+    /// True when the text in this snapshot is only what the user typed at a terminal's cursor, or nothing
+    /// while that cursor is not certain (see `TerminalCaretLineSnapshot`). The field on screen holds far
+    /// more, so whatever would read the rest of it another way (a screenshot, the window's title)
+    /// must stay out, and the text is only as new as the last measurement, not as the last key.
+    let isTerminalCaretLine: Bool
+
     /// Monotonic counter that increments every time polling observes a focused-input identity
     /// change.
     ///
@@ -514,6 +520,7 @@ nonisolated struct FocusedInputSnapshot: Equatable {
         isSecure: Bool,
         isIntegratedTerminal: Bool = false,
         isWebContentField: Bool = false,
+        isTerminalCaretLine: Bool = false,
         focusChangeSequence: UInt64 = 0,
         focusedURLString: String? = nil,
         resolvedFieldStyle: ResolvedFieldStyle? = nil,
@@ -542,6 +549,7 @@ nonisolated struct FocusedInputSnapshot: Equatable {
         self.isSecure = isSecure
         self.isIntegratedTerminal = isIntegratedTerminal
         self.isWebContentField = isWebContentField
+        self.isTerminalCaretLine = isTerminalCaretLine
         self.focusChangeSequence = focusChangeSequence
         self.focusedURLString = focusedURLString
         self.resolvedFieldStyle = resolvedFieldStyle
@@ -572,14 +580,34 @@ nonisolated struct FocusedInputSnapshot: Equatable {
         )
     }
 
-    /// Focus capture keeps at most this many UTF-16 units on each side of the caret. Longer text
-    /// before the caret arrives as a window whose front slides with every edit.
+    /// Focus capture keeps about this many UTF-16 units on each side of the caret. Longer text
+    /// before the caret arrives as a window whose front moves in steps (see `capturedTextStart`),
+    /// so it holds at least this many units and less than one more step.
     ///
-    /// The prompt builder uses a much smaller suffix of `precedingText`, and autocomplete only needs
-    /// a short trailing window for normalization. Keeping the snapshot bounded prevents a large
-    /// editor buffer from flowing through equality checks, Combine publishes, and stale-result
-    /// signatures on every AX refresh.
+    /// Autocomplete only needs a short trailing window for normalization. Keeping the snapshot
+    /// bounded prevents a large editor buffer from flowing through equality checks, Combine
+    /// publishes, and stale-result signatures on every AX refresh.
     nonisolated static let textWindowUTF16 = 4096
+
+    /// How far the captured window's front moves at a time, in UTF-16 units.
+    nonisolated static let textWindowStepUTF16 = textWindowUTF16 / 8
+
+    /// The document offset where captured text before a caret at `caretOffset` starts.
+    ///
+    /// The window becomes the caret text of the llama prompt, and the runtime keeps its KV cache only
+    /// up to the first changed token; on hybrid models (Qwen3.5, LFM2) any change before the
+    /// near-caret checkpoint re-decodes the entire prompt. A front that tracked the caret exactly
+    /// would change the start of that text on every keystroke in a long document, so it moves in
+    /// whole steps of an eighth of the window, counted from the document start. While the user
+    /// types, the front then holds for a step's worth of text. Rounding down only ever adds text, so
+    /// a cut window still holds at least `window` units and `precedingTextMayBeTruncated` keeps its
+    /// meaning.
+    nonisolated static func capturedTextStart(caretOffset: Int, window: Int = textWindowUTF16) -> Int {
+        let overflow = caretOffset - window
+        guard overflow > 0 else { return 0 }
+        let step = max(1, window / 8)
+        return (overflow / step) * step
+    }
 
     /// True when capture may have cut the start of `precedingText` to fit that window.
     nonisolated var precedingTextMayBeTruncated: Bool {
@@ -612,6 +640,9 @@ struct FocusSnapshot: Equatable {
     let bundleIdentifier: String?
     let capability: FocusCapability
     let context: FocusedInputSnapshot?
+    /// A text field has focus but could not be read, so there is no `context`. Without this, that looks
+    /// the same as no field having focus at all.
+    var isFieldUnreadable = false
 
     static let inactive = FocusSnapshot(
         applicationName: "No active application",
@@ -636,4 +667,13 @@ struct FocusPollingEvent: Equatable {
     var changeSummary: String {
         didChangeFocusedInput ? "changed" : "unchanged"
     }
+}
+
+/// Names the app a per-app control acts on, published by `ExternalApplicationMonitor`.
+///
+/// The two fields are what `SuggestionSettingsModel.disableApplication` stores in a rule. This is a
+/// value rather than an `NSRunningApplication` so it stays valid after the app quits.
+struct ExternalApplicationIdentity: Equatable {
+    let bundleIdentifier: String
+    let displayName: String
 }

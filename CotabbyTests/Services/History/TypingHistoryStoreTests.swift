@@ -99,7 +99,7 @@ final class TypingHistoryStoreTests: XCTestCase {
     private func signOffRows(count: Int) -> [[String: Any]] {
         (0..<count).map { index in
             ["appBundleIdentifier": "com.microsoft.Outlook",
-             "textUpToCursor": "Topic \(index): the Imperum POC with Sentinel is going well.\nThanks!\nBest regards, Senad"]
+             "textUpToCursor": "Topic \(index): the Contoso POC with Sentinel is going well.\nThanks!\nBest regards, Robin"]
         }
     }
 
@@ -109,7 +109,7 @@ final class TypingHistoryStoreTests: XCTestCase {
         let vault = makeVault()
         let record = TypingHistoryRecord(
             id: UUID(), bundleIdentifier: "com.apple.mail", domain: nil, createdAt: Date(), updatedAt: Date(),
-            text: "A very private sentence about the Imperum POC.", source: .recorded
+            text: "A very private sentence about the Contoso POC.", source: .recorded
         )
 
         try vault.save([record])
@@ -159,11 +159,11 @@ final class TypingHistoryStoreTests: XCTestCase {
 
         let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
         await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
-        XCTAssertEqual(store.phraseContinuation(for: request, engine: .appleIntelligence), "Senad")
+        XCTAssertEqual(store.phraseContinuation(for: request, engine: .appleIntelligence), "Robin")
 
         let context = CotabbyTestFixtures.focusedInputContext(
             bundleIdentifier: "com.microsoft.Outlook",
-            precedingText: "Topic update: the Imperum POC with Sentinel is going well, the connectors look fine and stable today "
+            precedingText: "Topic update: the Contoso POC with Sentinel is going well, the connectors look fine and stable today "
         )
         XCTAssertFalse(store.historyExamples(for: context, engine: .llamaOpenSource).isEmpty)
     }
@@ -176,7 +176,7 @@ final class TypingHistoryStoreTests: XCTestCase {
         await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
         let context = CotabbyTestFixtures.focusedInputContext(
             bundleIdentifier: "com.microsoft.Outlook",
-            precedingText: "Topic update: the Imperum POC with Sentinel is going well, the connectors look fine and stable today "
+            precedingText: "Topic update: the Contoso POC with Sentinel is going well, the connectors look fine and stable today "
         )
 
         XCTAssertNil(store.phraseContinuation(for: request, engine: .openAICompatible))
@@ -226,12 +226,206 @@ final class TypingHistoryStoreTests: XCTestCase {
         let store = makeStore()
         store.setRecording(true)
 
-        store.observe(focus("Hi Arnaud, the Imperum POC")) { true }
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready for review.")) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC")) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready for review.")) { true }
         XCTAssertEqual(store.recordCount, 0, "The field being typed in is not committed yet")
 
         store.observe(focus("", element: "other")) { true }
         XCTAssertEqual(store.recordCount, 1)
+    }
+
+    /// Leaving a field asks for a debounced rebuild rather than an immediate one; after a burst of
+    /// field switches the recorded writing still becomes searchable once the debounce passes.
+    func test_aBurstOfRecordedFieldsBecomesSearchableAfterTheDebounce() async {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(), userDefaults: defaults, loadsArchive: false, rebuildDebounce: .milliseconds(100)
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        for field in 0..<6 {
+            store.observe(focus(
+                "Topic \(field): the pilot with Sentinel is going well.\nThanks!\nBest regards, Alex", element: "field-\(field)"
+            )) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+        XCTAssertEqual(store.recordCount, 6)
+
+        let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
+        XCTAssertNil(store.phraseContinuation(for: request, engine: .appleIntelligence), "Not rebuilt before the debounce")
+        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
+        XCTAssertEqual(store.phraseContinuation(for: request, engine: .appleIntelligence), "Alex")
+    }
+
+    /// Once a full build exists, leaving a field patches it instead of rebuilding everything: the
+    /// new writing becomes searchable even though the full-build debounce never ends in this test.
+    func test_afterTheFirstBuildNewWritingIsPatchedInWithoutAFullRebuild() async throws {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(), userDefaults: defaults, loadsArchive: false, rebuildDebounce: .seconds(600)
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
+        let signOff = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
+        await waitUntil { store.phraseContinuation(for: signOff, engine: .appleIntelligence) != nil }
+
+        for field in 0..<4 {
+            store.observe(focus("Note \(field). Ping me before the Lisbon offsite starts.", element: "note-\(field)")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+
+        let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Sure. Ping me before the ")
+        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
+        XCTAssertEqual(store.phraseContinuation(for: request, engine: .appleIntelligence), "Lisbon offsite starts.")
+        XCTAssertEqual(store.phraseContinuation(for: signOff, engine: .appleIntelligence), "Robin", "The full build still answers")
+    }
+
+    /// Excluding an app while typing in a field it already recorded takes that writing out of
+    /// search before `setExcluded` returns, not after a background patch or rebuild.
+    func test_excludingAnAppRemovesItsResumedFieldFromSearchAtOnce() async throws {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(), userDefaults: defaults, loadsArchive: false, rebuildDebounce: .seconds(600)
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
+        let signOff = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
+        await waitUntil { store.phraseContinuation(for: signOff, engine: .appleIntelligence) != nil }
+
+        for field in 0..<3 {
+            store.observe(focus("Note \(field). Ping me before the Lisbon offsite starts.", element: "note-\(field)")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+        let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Sure. Ping me before the ")
+        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
+
+        // Back in the first note, then its app is excluded: two of three records are left.
+        store.observe(focus("Note 0. Ping me before the Lisbon offsite starts.", element: "note-0")) { true }
+        store.setExcluded("com.apple.mail", excluded: true)
+        XCTAssertEqual(store.recordCount, 8)
+        XCTAssertNil(store.phraseContinuation(for: request, engine: .appleIntelligence))
+    }
+
+    // MARK: - Removed writing leaves search
+
+    /// A store whose first full build has landed with sign-offs in it, and three notes patched in
+    /// over that build. The sign-offs are dated later than the notes, so a full history drops the
+    /// notes first. `rebuildDebounce` is far longer than a test, so only a patch or a build the
+    /// store starts at once can change what search answers.
+    private func makeStoreOfferingThreeNotes(
+        vault: TypingHistoryVault? = nil,
+        saveDelayNanoseconds: UInt64 = 600_000_000_000,
+        recordCapacity: Int = TypingHistoryStore.maximumRecords
+    ) async throws -> TypingHistoryStore {
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: vault ?? makeVault(), userDefaults: defaults, loadsArchive: false,
+            saveDelayNanoseconds: saveDelayNanoseconds, rebuildDebounce: .seconds(600), recordCapacity: recordCapacity
+        ))
+        store.setUsingHistory(true)
+        store.setRecording(true)
+        await store.importCotypistExport(from: try writeExport(laterRows(signOffRows(count: 6))))
+        await waitUntil { self.phrase(store, after: "Thanks!\nBest regards, ") != nil }
+        for note in 0..<3 {
+            store.observe(focus("Note \(note). Ping me before the Lisbon offsite starts.", element: "note-\(note)")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+        await waitUntil { self.phrase(store, after: "Sure. Ping me before the ") != nil }
+        XCTAssertEqual(phrase(store, after: "Sure. Ping me before the "), "Lisbon offsite starts.")
+        XCTAssertFalse(noteExamples(store).isEmpty)
+        return store
+    }
+
+    private func laterRows(_ rows: [[String: Any]]) -> [[String: Any]] {
+        rows.map { $0.merging(["createdAt": "2099-01-01 00:00:00"]) { _, later in later } }
+    }
+
+    private func phrase(_ store: TypingHistoryStore, after text: String) -> String? {
+        store.phraseContinuation(for: CotabbyTestFixtures.suggestionRequest(precedingText: text), engine: .appleIntelligence)
+    }
+
+    /// The past notes search would put in a prompt about the same thing.
+    private func noteExamples(_ store: TypingHistoryStore) -> [String] {
+        store.historyExamples(for: CotabbyTestFixtures.focusedInputContext(
+            bundleIdentifier: "com.apple.mail",
+            precedingText: "Note to ping me before the Lisbon offsite starts in "
+        ), engine: .llamaOpenSource).filter { $0.contains("Lisbon") }
+    }
+
+    /// An import into a full history can trim the very record being typed in. Excluding its app
+    /// then finds nothing left to remove from the records, but search still holds the text.
+    func test_excludingAnAppClearsItsFieldFromSearchEvenWhenAnImportAlreadyTrimmedIt() async throws {
+        let store = try await makeStoreOfferingThreeNotes(recordCapacity: 10)
+        store.observe(focus("Note 0. Ping me before the Lisbon offsite starts.", element: "note-0")) { true }
+
+        // Nine records plus four newer ones is three too many: the three notes go.
+        let errands = (0..<4).map { ["textUpToCursor": "Errand \($0). Remember to water the balcony plants tonight."] }
+        await store.importCotypistExport(from: try writeExport(laterRows(errands)))
+        XCTAssertEqual(store.recordCount, 10, "The cap holds")
+        XCTAssertNotNil(phrase(store, after: "Sure. Ping me before the "), "The import's full build is still running")
+
+        store.setExcluded("com.apple.mail", excluded: true)
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertEqual(noteExamples(store), [])
+
+        // The build that was in flight is discarded; the one that replaces it brings the import in.
+        await waitUntil { self.phrase(store, after: "Sure. Remember to water ") != nil }
+        XCTAssertNotNil(phrase(store, after: "Sure. Remember to water "))
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertEqual(noteExamples(store), [])
+    }
+
+    /// Deleting a stored field's text down to nothing removes its record, and with it everything
+    /// search knew from it, before the store returns. The rest of the history then comes back.
+    func test_emptyingAStoredFieldTakesItOutOfSearchAtOnce() async throws {
+        let store = try await makeStoreOfferingThreeNotes()
+
+        for text in ["Note 0. Ping me before the Lisbon offsite starts.", "Note 0. Ping me before the", "Note 0. Ping me"] {
+            store.observe(focus(text, element: "note-0")) { true }
+        }
+        store.observe(focus("", element: "elsewhere")) { true }
+
+        XCTAssertEqual(store.recordCount, 8)
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertEqual(noteExamples(store), [])
+        await waitUntil { self.phrase(store, after: "Thanks!\nBest regards, ") != nil }
+        XCTAssertEqual(phrase(store, after: "Thanks!\nBest regards, "), "Robin")
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "), "Two notes are left, three are needed")
+        XCTAssertFalse(noteExamples(store).contains { $0.contains("Note 0") })
+    }
+
+    /// A background save commits the field being typed in, so nothing is left to commit when focus
+    /// leaves it. The edit still has to replace the older version search answers from.
+    func test_anEditSavedInTheBackgroundReachesSearchOnceTheFieldIsLeft() async throws {
+        let vault = makeVault()
+        let store = try await makeStoreOfferingThreeNotes(vault: vault, saveDelayNanoseconds: 50_000_000)
+
+        store.observe(focus("Note 0. Ping me before the Lisbon offsite starts.", element: "note-0")) { true }
+        store.observe(focus("Note 0. Ping me before the team offsite starts.", element: "note-0")) { true }
+        await waitUntil { (try? vault.load())?.contains { $0.text.contains("team offsite") } == true }
+        XCTAssertNotNil(phrase(store, after: "Sure. Ping me before the "), "Not left yet")
+
+        store.observe(focus("", element: "elsewhere")) { true }
+        await waitUntil { self.phrase(store, after: "Sure. Ping me before the ") == nil }
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+    }
+
+    /// Delete All with a full build in flight over patched notes: nothing comes back when that build
+    /// ends. The later import can only become searchable after it has.
+    func test_deleteAllDiscardsTheBuildInFlight() async throws {
+        let store = try await makeStoreOfferingThreeNotes()
+        await store.importCotypistExport(from: try writeExport(
+            (0..<4).map { ["textUpToCursor": "Errand \($0). Remember to water the balcony plants tonight."] }
+        ))
+
+        store.deleteAll()
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertEqual(noteExamples(store), [])
+
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
+        await waitUntil { self.phrase(store, after: "Thanks!\nBest regards, ") != nil }
+        XCTAssertEqual(phrase(store, after: "Thanks!\nBest regards, "), "Robin")
+        XCTAssertNil(phrase(store, after: "Sure. Ping me before the "))
+        XCTAssertNil(phrase(store, after: "Sure. Remember to water "))
+        XCTAssertEqual(noteExamples(store), [])
     }
 
     func test_recordingSkipsSecureFieldsExcludedAppsAndDisallowedContexts() {
@@ -252,7 +446,7 @@ final class TypingHistoryStoreTests: XCTestCase {
     func test_recordingOffRecordsNothing() {
         let store = makeStore()
 
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready for review.")) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready for review.")) { true }
         store.observe(focus("", element: "other")) { true }
 
         XCTAssertEqual(store.recordCount, 0)
@@ -263,9 +457,9 @@ final class TypingHistoryStoreTests: XCTestCase {
         store.setRecording(true)
         let unsupported = FocusSnapshot(applicationName: "Mail", bundleIdentifier: "com.apple.mail", capability: .unsupported("blip"), context: nil)
 
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready")) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready")) { true }
         store.observe(unsupported) { true }
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready for review.")) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready for review.")) { true }
         store.observe(focus("", element: "other")) { true }
 
         XCTAssertEqual(store.recordCount, 1)
@@ -282,6 +476,38 @@ final class TypingHistoryStoreTests: XCTestCase {
 
         XCTAssertEqual(store.recordCount, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.fileURL.path))
+    }
+
+    func test_deleteAllAlsoClearsTheDebugArtifacts() async throws {
+        // Debug logs and captures can hold the same typing, so Delete All removes them too.
+        var artifactDeletions = 0
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(), userDefaults: defaults, loadsArchive: false,
+            deletesDebugArtifacts: { artifactDeletions += 1 }
+        ))
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 3)))
+
+        store.deleteAll()
+
+        XCTAssertEqual(artifactDeletions, 1)
+        XCTAssertEqual(store.recordCount, 0)
+    }
+
+    func test_aFailedDeleteAllStillClearsTheDebugArtifacts() async throws {
+        let keyStore = InMemoryKeyStore()
+        var artifactDeletions = 0
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: makeVault(keyStore: keyStore), userDefaults: defaults, loadsArchive: false,
+            deletesDebugArtifacts: { artifactDeletions += 1 }
+        ))
+        await store.importCotypistExport(from: try writeExport(signOffRows(count: 3)))
+        store.flush()
+        keyStore.setDeletionFails(true)
+
+        store.deleteAll()
+
+        XCTAssertNotNil(store.deletionError)
+        XCTAssertEqual(artifactDeletions, 1, "A Keychain failure is no reason to keep the debug copies")
     }
 
     // MARK: - Review fixes
@@ -327,9 +553,9 @@ final class TypingHistoryStoreTests: XCTestCase {
         let store = makeStore()
         store.setRecording(true)
 
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready", element: "body", sequence: 1)) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready", element: "body", sequence: 1)) { true }
         store.observe(focus("", element: "search", sequence: 2)) { true }
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready for review.", element: "body", sequence: 3)) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready for review.", element: "body", sequence: 3)) { true }
         store.observe(focus("", element: "search", sequence: 4)) { true }
 
         XCTAssertEqual(store.recordCount, 1)
@@ -339,7 +565,7 @@ final class TypingHistoryStoreTests: XCTestCase {
         let store = makeStore()
         store.setRecording(true)
 
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready for review.", element: "body", sequence: 1)) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready for review.", element: "body", sequence: 1)) { true }
         store.observe(focus("", element: "other", sequence: 2)) { true }
         store.observe(focus("A completely different message about lunch plans today.", element: "body", sequence: 3)) { true }
         store.observe(focus("", element: "other", sequence: 4)) { true }
@@ -363,6 +589,20 @@ final class TypingHistoryStoreTests: XCTestCase {
         store.observe(focus("", element: "x", sequence: 5)) { true }
 
         XCTAssertEqual(store.recordCount, 0)
+    }
+
+    func test_passwordManagersAreNeverRecordedAndTheUsersListIsLeftAlone() {
+        let store = makeStore()
+        store.setRecording(true)
+
+        store.observe(focus("recovery codes for the bank account, keep these safe", element: "n", sequence: 1,
+                            app: "com.1password.1password")) { true }
+        store.observe(focus("secure note with the alarm code and the wifi details", element: "k", sequence: 2,
+                            app: "com.apple.Passwords")) { true }
+        store.observe(focus("", element: "x", sequence: 3)) { true }
+
+        XCTAssertEqual(store.recordCount, 0)
+        XCTAssertEqual(store.preferences.excludedBundleIdentifiers, [], "The built-in rule is not written into the user's list")
     }
 
     // MARK: - Storage lifecycle
@@ -402,8 +642,8 @@ final class TypingHistoryStoreTests: XCTestCase {
         )
         TestLifetime.retain(store)
         store.setRecording(true)
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready", element: "body", sequence: 1)) { true }
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready for review.", element: "body", sequence: 1)) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready", element: "body", sequence: 1)) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready for review.", element: "body", sequence: 1)) { true }
         await waitUntil { keyStore.isHoldingAWrite }
         // The background write finishes only after the quit has started waiting for it.
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { keyStore.release() }
@@ -411,6 +651,32 @@ final class TypingHistoryStoreTests: XCTestCase {
         store.flush()
 
         XCTAssertEqual(keyStore.keyLookups, 2, "The quit must not trust a write that hasn't finished")
+    }
+
+    /// The background save runs a fixed delay after the first unsaved change; later keystrokes ride
+    /// along instead of pushing it back, so steady typing cannot keep history unsaved indefinitely.
+    func test_steadyTypingDoesNotPostponeTheBackgroundSave() async throws {
+        let vault = makeVault()
+        let store = TestLifetime.retain(TypingHistoryStore(
+            vault: vault, userDefaults: defaults, loadsArchive: false, saveDelayNanoseconds: 200_000_000
+        ))
+        store.setRecording(true)
+        var text = "Hi Alex, the pilot with Sentinel is ready"
+        store.observe(focus(text, element: "body")) { true }
+        // A keystroke every 50 ms, never pausing anywhere near the save delay, until the archive
+        // can be read back (bounded at 5 s). A save that every keystroke pushed back would never
+        // land while this loop runs; how soon the detached write finishes is the runner's business.
+        var savedRecords: [TypingHistoryRecord]?
+        for _ in 0..<100 where savedRecords == nil {
+            text += " and more"
+            store.observe(focus(text, element: "body")) { true }
+            try await Task.sleep(nanoseconds: 50_000_000)
+            if FileManager.default.fileExists(atPath: vault.fileURL.path) {
+                savedRecords = try? vault.load()
+            }
+        }
+
+        XCTAssertEqual(savedRecords?.count, 1, "Saved while typing continued")
     }
 
     func test_aFailedDeleteAllKeepsShowingTheHistoryAndCanBeRetried() async throws {
@@ -512,7 +778,7 @@ final class TypingHistoryStoreTests: XCTestCase {
         let store = makeStore(vault: vault)
         store.setRecording(true)
 
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready for review.", element: "body", sequence: 1)) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready for review.", element: "body", sequence: 1)) { true }
         store.observe(focus("", element: "other", sequence: 2)) { true }
         // A new compose window that got the old body's element identifier, empty at first.
         store.observe(focus("", element: "body", sequence: 3)) { true }
@@ -520,7 +786,7 @@ final class TypingHistoryStoreTests: XCTestCase {
         store.observe(focus("", element: "other", sequence: 4)) { true }
 
         XCTAssertEqual(try storedTexts(store, vault: vault), [
-            "Hi Arnaud, the Imperum POC is ready for review.",
+            "Hi Marcel, the Contoso POC is ready for review.",
             "Lunch at noon tomorrow works for me, see you."
         ])
     }
@@ -530,18 +796,18 @@ final class TypingHistoryStoreTests: XCTestCase {
         let store = makeStore(vault: vault)
         store.setRecording(true)
 
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready", element: "body", sequence: 1)) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready", element: "body", sequence: 1)) { true }
         store.observe(focus("", element: "body", sequence: 1)) { true }
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready for review.", element: "body", sequence: 1)) { true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready for review.", element: "body", sequence: 1)) { true }
         store.observe(focus("", element: "other", sequence: 2)) { true }
 
-        XCTAssertEqual(try storedTexts(store, vault: vault), ["Hi Arnaud, the Imperum POC is ready for review."])
+        XCTAssertEqual(try storedTexts(store, vault: vault), ["Hi Marcel, the Contoso POC is ready for review."])
     }
 
     func test_deletingAFieldsTextKeyByKeyStillDiscardsIt() {
         let store = makeStore()
         store.setRecording(true)
-        let text = "Hi Arnaud, the Imperum POC is ready for review."
+        let text = "Hi Marcel, the Contoso POC is ready for review."
         store.observe(focus(text, element: "body", sequence: 1)) { true }
         store.flush()
         XCTAssertEqual(store.recordCount, 1)
@@ -611,10 +877,10 @@ final class TypingHistoryStoreTests: XCTestCase {
     }
 
     func test_keepsMostOfTellsEditsFromReplacements() {
-        let draft = "Hi Arnaud, the Imperum POC is ready for review."
+        let draft = "Hi Marcel, the Contoso POC is ready for review."
 
         XCTAssertTrue(TypingHistoryStore.keepsMostOf(draft, in: draft + " Thanks"), "Typing at the end")
-        XCTAssertTrue(TypingHistoryStore.keepsMostOf(draft, in: "Hello Arnaud, the Imperum POC is ready for review."),
+        XCTAssertTrue(TypingHistoryStore.keepsMostOf(draft, in: "Hello Marcel, the Contoso POC is ready for review."),
                       "Fixing the first word")
         XCTAssertTrue(TypingHistoryStore.keepsMostOf(draft, in: String(draft.dropLast(5))), "Deleting a few characters")
         XCTAssertFalse(TypingHistoryStore.keepsMostOf(draft, in: ""), "A sent message cleared from the composer")
@@ -628,10 +894,10 @@ final class TypingHistoryStoreTests: XCTestCase {
         store.setUsingHistory(true)
         await store.importCotypistExport(from: try writeExport([[
             "appBundleIdentifier": "com.example.TestApp",
-            "textUpToCursor": "we will review the Imperum connector plan with the SOC team on Monday morning, then ship it."
+            "textUpToCursor": "we will review the Contoso connector plan with the SOC team on Monday morning, then ship it."
         ]]))
         // 16 words: the query block for both lookups below.
-        let opening = "Draft notes for Friday about unrelated budget items we will review the Imperum connector plan with "
+        let opening = "Draft notes for Friday about unrelated budget items we will review the Contoso connector plan with "
         let earlier = CotabbyTestFixtures.focusedInputContext(precedingText: opening)
         // Five more words, still inside the same 8-word block, and now the field holds the past text.
         let later = CotabbyTestFixtures.focusedInputContext(precedingText: opening + "the SOC team on Monday")
@@ -652,13 +918,13 @@ final class TypingHistoryStoreTests: XCTestCase {
     /// first store kept its examples on purpose rather than by coincidence.
     func test_shownExamplesStayWhileTheyRemainHighlyRanked() async throws {
         let rows: [[String: Any]] = [
-            ["appBundleIdentifier": "com.example.TestApp", "textUpToCursor": "The Imperum connector plan review moved to Monday with the steering group."],
-            ["appBundleIdentifier": "com.example.TestApp", "textUpToCursor": "Connector plan notes are ready for the Imperum steering group on Monday."],
+            ["appBundleIdentifier": "com.example.TestApp", "textUpToCursor": "The Contoso connector plan review moved to Monday with the steering group."],
+            ["appBundleIdentifier": "com.example.TestApp", "textUpToCursor": "Connector plan notes are ready for the Contoso steering group on Monday."],
             ["appBundleIdentifier": "com.example.TestApp", "textUpToCursor": "Detections rollout for the SOC analysts starts after the dashboard migration."]
         ]
         // Exactly 8 words, then exactly 16: each is one whole query block. The second block's new
         // words all belong to the third passage, so a fresh ranking puts it first.
-        let opening = "Notes for Monday about the Imperum connector plan "
+        let opening = "Notes for Monday about the Contoso connector plan "
         let later = opening + "SOC analysts detections rollout after the dashboard migration "
 
         let sticky = makeStore()
@@ -693,16 +959,16 @@ final class TypingHistoryStoreTests: XCTestCase {
     func test_anExampleHiddenByTheFieldsLatestWordsComesBackWhenTheWordingMovesOn() async throws {
         let store = makeStore()
         store.setUsingHistory(true)
-        let earlier = "we will review the Imperum connector plan with the SOC team on Monday morning, then ship it."
+        let earlier = "we will review the Contoso connector plan with the SOC team on Monday morning, then ship it."
         await store.importCotypistExport(from: try writeExport([[
             "appBundleIdentifier": "com.example.TestApp", "textUpToCursor": earlier
         ]]))
         let probe = CotabbyTestFixtures.focusedInputContext(
-            elementIdentifier: "probe", precedingText: "Imperum connector plan review notes for the steering group "
+            elementIdentifier: "probe", precedingText: "Contoso connector plan review notes for the steering group "
         )
         await waitUntil { !store.historyExamples(for: probe, engine: .llamaOpenSource).isEmpty }
         // The field's latest words are inside the earlier passage, so it is withheld for now.
-        let echoing = "Budget notes for Friday and several other items: please review the Imperum connector plan with "
+        let echoing = "Budget notes for Friday and several other items: please review the Contoso connector plan with "
             + "the SOC team on Monday"
         XCTAssertEqual(
             store.historyExamples(for: CotabbyTestFixtures.focusedInputContext(precedingText: echoing), engine: .llamaOpenSource), []
@@ -721,8 +987,8 @@ final class TypingHistoryStoreTests: XCTestCase {
         store.setRecording(true)
         var gateCalls = 0
 
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready", element: "body", sequence: 1)) { gateCalls += 1; return true }
-        store.observe(focus("Hi Arnaud, the Imperum POC is ready", element: "body", sequence: 1)) { gateCalls += 1; return true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready", element: "body", sequence: 1)) { gateCalls += 1; return true }
+        store.observe(focus("Hi Marcel, the Contoso POC is ready", element: "body", sequence: 1)) { gateCalls += 1; return true }
 
         XCTAssertEqual(gateCalls, 1)
     }

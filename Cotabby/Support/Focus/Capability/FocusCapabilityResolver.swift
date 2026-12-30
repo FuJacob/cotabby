@@ -12,6 +12,17 @@ struct FocusCapabilityCandidate: Equatable {
     let hasTextValue: Bool
     let hasSelectionRange: Bool
     let hasCaretBounds: Bool
+
+    /// An element with no sign of being editable (`NearbyFieldSearch.verdict`). Its text, selection and
+    /// caret are never read, so it misses every capability.
+    static let notAField = FocusCapabilityCandidate(
+        editableHintScore: 0,
+        hasStrongEditabilitySignal: false,
+        isKnownReadOnlyRole: false,
+        hasTextValue: false,
+        hasSelectionRange: false,
+        hasCaretBounds: false
+    )
 }
 
 /// The derived score and missing-capability breakdown for one candidate element.

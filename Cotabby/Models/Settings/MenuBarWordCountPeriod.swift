@@ -8,7 +8,7 @@ import Foundation
 /// choices are named periods a user picks between, and a named enum keeps the stored raw value
 /// readable in `defaults read` and leaves room for another period without a migration.
 /// `SuggestionSettingsStore` persists the raw value under a flat key, `SuggestionSettingsModel`
-/// publishes it for Settings and `MenuBarStatusLabelView`, and it never enters the suggestion
+/// publishes it for Settings and `MenuPanelController`, and it never enters the suggestion
 /// pipeline's snapshot because it changes only what the badge draws.
 nonisolated enum MenuBarWordCountPeriod: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
     /// The lifetime total. The default, so the badge an existing install shows does not change.

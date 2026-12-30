@@ -73,6 +73,26 @@ final class InlineCommandCoordinatorTests: XCTestCase {
         XCTAssertEqual(rig.monitor.captureActiveCalls.last, false)
     }
 
+    /// A suggestion that had to wait for the capture is looked at again when it closes, however it does.
+    func test_theEndOfACaptureIsReportedOnce() {
+        let ends: [(String, (Rig) -> Void)] = [
+            ("a commit", { _ = $0.coordinator.observe(InlineFeatureKeys.key(InlineFeatureKeys.tab)) }),
+            ("a focus change", { $0.focus.publish(focusChangeSequence: 2) })
+        ]
+        for (name, end) in ends {
+            let rig = makeRig()
+            var reports: [Bool] = []
+            rig.coordinator.onCaptureEnded = { [unowned rig] in reports.append(rig.coordinator.isCapturing) }
+            rig.type("hi ")
+            XCTAssertFalse(rig.coordinator.isCapturing)
+            rig.type(":smile")
+            XCTAssertTrue(rig.coordinator.isCapturing)
+            XCTAssertEqual(reports, [], name)
+            end(rig)
+            XCTAssertEqual(reports, [false], name)
+        }
+    }
+
     func test_stopClearsDeciderAndInterception() {
         let rig = makeRig()
         rig.type(":smi")

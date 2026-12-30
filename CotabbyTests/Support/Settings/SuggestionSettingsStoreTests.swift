@@ -65,6 +65,20 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertNotEqual(defaults.object(forKey: "cotabbyTabLeavesSingleLineFields") as? Bool, true)
     }
 
+    /// The feature takes pictures of the terminal, so nobody gets it without asking: not a new install,
+    /// and not one that already suggests in other terminals.
+    func test_suggestInGhostty_isOffUntilTurnedOnAlsoForExistingInstalls() async {
+        let defaults = IsolatedUserDefaults.make()
+        defaults.set(true, forKey: "cotabbySuggestInIntegratedTerminals")
+        defaults.set(true, forKey: "cotabbyGloballyEnabled")
+        let store = SuggestionSettingsStore(userDefaults: defaults)
+        XCTAssertFalse(store.load(configuration: .standard).suggestInGhostty)
+
+        store.saveSuggestInGhostty(true)
+        XCTAssertTrue(store.load(configuration: .standard).suggestInGhostty)
+        XCTAssertFalse(store.resetToDefaults(configuration: .standard).suggestInGhostty)
+    }
+
     // MARK: - Suggestion timing
 
     func test_suggestWithinWords_preservesDefaultUserChoiceAndReset() async {
@@ -296,12 +310,12 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertTrue(data.isMenuBarIconVisible)
     }
 
-    func test_load_lowPowerModeAutoDisableDefaultsOn() async {
+    func test_load_lowPowerModeAutoDisableDefaultsOff() async {
         let defaults = IsolatedUserDefaults.make()
 
         let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
 
-        XCTAssertTrue(data.isLowPowerModeAutoDisableEnabled)
+        XCTAssertFalse(data.isLowPowerModeAutoDisableEnabled)
     }
 
     func test_saveThenLoad_roundTripsScalarFields() async {
@@ -318,7 +332,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveMenuBarWordCountVisible(false)
         store.saveFadeInSuggestions(false)
         store.saveFadeInDurationSeconds(0.25)
-        store.saveLowPowerModeAutoDisableEnabled(false)
+        store.saveLowPowerModeAutoDisableEnabled(true)
 
         let data = store.load(configuration: .standard)
 
@@ -332,7 +346,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertFalse(data.isMenuBarWordCountVisible)
         XCTAssertFalse(data.fadeInSuggestions)
         XCTAssertEqual(data.fadeInDurationSeconds, 0.25, accuracy: 0.0001)
-        XCTAssertFalse(data.isLowPowerModeAutoDisableEnabled)
+        XCTAssertTrue(data.isLowPowerModeAutoDisableEnabled)
     }
 
     func test_saveThenLoad_roundTripsIndefinitePause() async {
@@ -841,6 +855,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
             [DisabledApplicationRule(bundleIdentifier: "com.example.app", displayName: "Example")]
         )
         store.saveSuggestInIntegratedTerminals(true)
+        store.saveSuggestInGhostty(true)
         store.saveShowIndicator(false)
         store.saveShowAcceptanceHint(false)
         store.saveCustomSuggestionTextColorHex("A1B2C3")
@@ -860,8 +875,9 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveOfferTypoCorrections(false)
         store.saveEnabledSpellingDictionaryCodes([])
         store.saveAutomaticallyFixTypos(true)
+        store.saveKeptSpellings(["cottaby"])
         store.savePerformanceTrackingEnabled(true)
-        store.saveLowPowerModeAutoDisableEnabled(false)
+        store.saveLowPowerModeAutoDisableEnabled(true)
         store.saveMenuBarWordCountVisible(false)
         store.saveMirrorPreference(.alwaysMirror)
         store.saveUserName("Ada")

@@ -67,6 +67,16 @@ final class FocusCapabilityResolverTests: XCTestCase {
         XCTAssertEqual(FocusCapabilityResolver.unsupportedReason(bestPartial: evaluation), "Missing editable target.")
     }
 
+    /// An element ruled out before its snapshot must read as a snapshot of it would have: every
+    /// capability missing, behind any candidate that has one.
+    func test_evaluate_anElementRuledOutUnreadMissesEverything() {
+        let evaluation = FocusCapabilityResolver.evaluate(.notAField)
+
+        XCTAssertEqual(evaluation.missingCapabilities, FocusCapabilityRequirement.allCases)
+        XCTAssertEqual(evaluation.score, 0)
+        XCTAssertEqual(FocusCapabilityResolver.unsupportedReason(bestPartial: evaluation), "Missing text value.")
+    }
+
     func test_unsupportedReason_withoutACandidateIsGeneric() {
         XCTAssertEqual(
             FocusCapabilityResolver.unsupportedReason(bestPartial: nil),

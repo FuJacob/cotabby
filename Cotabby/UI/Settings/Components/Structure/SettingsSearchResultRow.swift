@@ -6,7 +6,7 @@ import SwiftUI
 /// tint with the item's own symbol, so a result simultaneously says what it is and where it lives.
 struct SettingsSearchResultRow: View {
     enum Style {
-        /// Single line for the narrow sidebar: tile, title, pane name.
+        /// For the narrow sidebar: tile, title, pane name.
         case compact
         /// Two lines for the Home hero search: tile, title plus summary, trailing pane chip.
         case full
@@ -25,7 +25,7 @@ struct SettingsSearchResultRow: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
-                    .lineLimit(1)
+                    .lineLimit(item.titleLineLimit)
                 if style == .full {
                     Text(item.summary)
                         .font(.caption)

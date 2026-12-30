@@ -29,6 +29,8 @@ nonisolated enum TerminalAppDetector {
         return terminalBundleIdentifiers.contains(bundleIdentifier)
     }
 
+    static let ghosttyBundleIdentifier = "com.mitchellh.ghostty"
+
     /// Hosts whose terminal is one Accessibility text area holding the whole screen (HerdrM, and
     /// Ghostty, whose surface HerdrM's terminal view is modelled on). Unlike the emulators above,
     /// Cotabby suggests there, by the user's choice, but only the caret's own line is the user's
@@ -36,12 +38,25 @@ nonisolated enum TerminalAppDetector {
     /// the user types.
     private static let terminalScreenFieldBundleIdentifiers: Set<String> = [
         "dev.bybee.herdrm",
-        "com.mitchellh.ghostty"
+        ghosttyBundleIdentifier
     ]
 
     static func isTerminalScreenField(bundleIdentifier: String?) -> Bool {
         guard let bundleIdentifier else { return false }
         return terminalScreenFieldBundleIdentifiers.contains(bundleIdentifier)
+    }
+
+    /// Terminal screen hosts whose text area reports no cursor at all: the insertion point is
+    /// always 0 of the whole scrollback and no character bounds are answered (Ghostty, measured
+    /// 2026-10-02). Their cursor is measured from their pixels (`TerminalCursorTracker`). HerdrM is
+    /// not listed: its text area reports the terminal cursor as the insertion point.
+    private static let noCursorBundleIdentifiers: Set<String> = [
+        ghosttyBundleIdentifier
+    ]
+
+    static func reportsNoCursor(bundleIdentifier: String?) -> Bool {
+        guard let bundleIdentifier else { return false }
+        return noCursorBundleIdentifiers.contains(bundleIdentifier)
     }
 
     /// DOM class prefix xterm.js stamps on every node of its terminal subtree — most importantly the

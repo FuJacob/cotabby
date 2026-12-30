@@ -71,6 +71,19 @@ struct AppsPaneView: View {
                 .settingsItem(.suggestInIntegratedTerminals)
             }
 
+            Section("Ghostty") {
+                Toggle(isOn: suggestionSettings.binding(\.suggestInGhostty) { $0.setSuggestInGhostty($1) }) {
+                    SettingsRowLabel(
+                        title: "Suggest in Ghostty (Experimental)",
+                        description: "Uses Screen Recording to find the cursor, and only completes the "
+                            + "line you're typing. Suggestions appear after a short pause. If you use a "
+                            + "Ghostty theme, set cursor-color in its config file.",
+                        systemImage: "terminal.fill"
+                    )
+                }
+                .settingsItem(.suggestInGhostty)
+            }
+
             if !filteredRunningAppSuggestions.isEmpty {
                 Section("Suggestions") {
                     Text("Currently running apps you can disable with one click.")

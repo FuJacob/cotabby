@@ -60,6 +60,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case offerTypoCorrections
     case spellingDictionaries
     case automaticallyFixTypos
+    case keptSpellings
     // Context
     case extendedContext
     case typingHistory
@@ -80,8 +81,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case huggingFaceBrowser
     case modelsFolder
     case lmStudio
+    case endpointProvider
     case endpointBaseURL
     case endpointAPIMode
+    case endpointExtraParameters
     case endpointAPIKey
     case endpointStatus
     case endpointModel
@@ -94,6 +97,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     // Apps
     case disabledApps
     case suggestInIntegratedTerminals
+    case suggestInGhostty
     // Permissions
     case accessibility
     case screenRecording
@@ -158,6 +162,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .offerTypoCorrections: return "Offer Corrections on Typo"
         case .spellingDictionaries: return "Spelling Dictionaries"
         case .automaticallyFixTypos: return "Automatically Fix Typos"
+        case .keptSpellings: return "Words Left Alone"
         case .extendedContext: return "Extended Context"
         case .typingHistory: return "Typing History"
         case .contextLivePreview: return "Live Preview"
@@ -176,8 +181,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "Hugging Face Model Browser"
         case .modelsFolder: return "Models Folder"
         case .lmStudio: return "LM Studio Models"
-        case .endpointBaseURL: return "Endpoint Server URL"
+        case .endpointProvider: return "Endpoint Provider"
+        case .endpointBaseURL: return "Endpoint Address"
         case .endpointAPIMode: return "Endpoint API Format"
+        case .endpointExtraParameters: return "Extra Request Parameters"
         case .endpointAPIKey: return "Endpoint API Key"
         case .endpointStatus: return "Endpoint Status"
         case .endpointModel: return "Endpoint Model"
@@ -188,7 +195,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "Toggle Cotabby"
         case .disabledApps: return "Disabled Apps"
         case .suggestInIntegratedTerminals: return "Suggest in Integrated Terminals"
-        case .accessibility: return "Accessibility"
+        case .suggestInGhostty: return "Suggest in Ghostty (Experimental)"
+        case .accessibility: return CotabbyPermissionKind.accessibility.title
         case .screenRecording: return "Screen Recording"
         case .performanceTracking: return "Enable Performance Tracking"
         case .suggestionQualityStats: return "Suggestion Quality"
@@ -201,6 +209,15 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .acknowledgements: return "Acknowledgements"
         case .uninstall: return "Uninstall"
         }
+    }
+
+    /// How many lines a search result may use for the title.
+    ///
+    /// The Accessibility row is named after the list macOS keeps the grant in, and the user has to find
+    /// that exact name in System Settings. From macOS 27 it is too long for the narrow sidebar, so it
+    /// wraps instead of being cut off.
+    var titleLineLimit: Int {
+        self == .accessibility ? 2 : 1
     }
 
     var systemImage: String {
@@ -249,6 +266,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .offerTypoCorrections: return "checkmark.bubble"
         case .spellingDictionaries: return "character.book.closed"
         case .automaticallyFixTypos: return "checkmark.circle"
+        case .keptSpellings: return "arrow.uturn.backward.circle"
         case .extendedContext: return "doc.text"
         case .typingHistory: return "clock.arrow.circlepath"
         case .contextLivePreview: return "text.cursor"
@@ -267,8 +285,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "magnifyingglass"
         case .modelsFolder: return "folder"
         case .lmStudio: return "square.stack.3d.up"
+        case .endpointProvider: return "square.grid.2x2"
         case .endpointBaseURL: return "network"
         case .endpointAPIMode: return "arrow.left.arrow.right"
+        case .endpointExtraParameters: return "curlybraces"
         case .endpointAPIKey: return "key"
         case .endpointStatus: return "info.circle"
         case .endpointModel: return "shippingbox"
@@ -279,6 +299,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "power.circle"
         case .disabledApps: return "nosign"
         case .suggestInIntegratedTerminals: return "terminal"
+        case .suggestInGhostty: return "terminal.fill"
         case .accessibility: return "accessibility"
         case .screenRecording: return "camera.viewfinder"
         case .performanceTracking: return "stopwatch"
@@ -310,7 +331,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
             return .emoji
         case .length, .acceptPunctuation, .addSpaceAfterAccept, .name, .languages, .customRules,
-             .hideSuggestionsOnTypo, .offerTypoCorrections, .spellingDictionaries, .automaticallyFixTypos:
+             .hideSuggestionsOnTypo, .offerTypoCorrections, .spellingDictionaries, .automaticallyFixTypos,
+             .keptSpellings:
             return .writing
         case .extendedContext, .contextLivePreview, .typingHistory:
             return .context
@@ -318,11 +340,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .appleLanguageFallbackModel, .modelStatus, .selectedModel, .lowPowerModeAutoDisable,
              .powerBasedModelSwitching, .batteryModel, .pluggedInModel,
              .downloadModels, .huggingFaceBrowser, .modelsFolder, .lmStudio,
-             .endpointBaseURL, .endpointAPIMode, .endpointAPIKey, .endpointStatus, .endpointModel:
+             .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointExtraParameters, .endpointAPIKey,
+             .endpointStatus, .endpointModel:
             return .engineAndModel
         case .acceptanceMode, .acceptWord, .acceptEntireSuggestion, .tabLeavesSingleLineFields, .toggleTabby:
             return .shortcuts
-        case .disabledApps, .suggestInIntegratedTerminals:
+        case .disabledApps, .suggestInIntegratedTerminals, .suggestInGhostty:
             return .apps
         case .accessibility, .screenRecording:
             return .permissions
@@ -332,6 +355,43 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .acknowledgements, .uninstall:
             return .about
         }
+    }
+
+    /// The engine whose controls include this row, for rows the Engine & Model pane renders only then.
+    private var requiredEngine: SuggestionEngineKind? {
+        switch self {
+        case .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointExtraParameters, .endpointAPIKey,
+             .endpointStatus, .endpointModel:
+            return .openAICompatible
+        default:
+            return nil
+        }
+    }
+
+    /// Whether the Engine & Model pane renders this row only while power-based switching is on.
+    private var requiresPowerSwitching: Bool {
+        self == .batteryModel || self == .pluggedInModel
+    }
+
+    /// The row search should scroll to and highlight. A row that belongs to another engine, or to
+    /// power-based switching while that is off, is not on screen, so search lands on the control that
+    /// reveals it instead. It never changes that control itself: looking for a setting is not a
+    /// decision about where typed text goes.
+    func visibleItem(selectedEngine: SuggestionEngineKind, isPowerSwitchingEnabled: Bool) -> SettingsItem {
+        if let requiredEngine, requiredEngine != selectedEngine { return .engine }
+        if requiresPowerSwitching, !isPowerSwitchingEnabled { return .powerBasedModelSwitching }
+        return self
+    }
+
+    /// Why search landed on another control, or nil when the row itself is on screen.
+    func hiddenExplanation(selectedEngine: SuggestionEngineKind, isPowerSwitchingEnabled: Bool) -> String? {
+        if let requiredEngine, requiredEngine != selectedEngine {
+            return "\(title) belongs to the \(requiredEngine.displayLabel) engine. Choose that engine above to see it."
+        }
+        if requiresPowerSwitching, !isPowerSwitchingEnabled {
+            return "Turn on \(SettingsItem.powerBasedModelSwitching.title) above to see \(title)."
+        }
+        return nil
     }
 
     /// One-line caption shown under the title in search results, and searched for descriptive
@@ -384,10 +444,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .offerTypoCorrections: return "Offer a green replacement for the misspelled word."
         case .spellingDictionaries: return "Dictionaries used to detect typos."
         case .automaticallyFixTypos: return "Replace a misspelled word right after you press Space."
+        case .keptSpellings: return "Words you put back after a fix. Listed under Writing once there is one."
         case .extendedContext: return "A glossary or notes sent with every suggestion."
         case .typingHistory: return "Learn from what you type, and import Cotypist history."
         case .contextLivePreview: return "A real field that exercises the full pipeline."
-        case .engine: return "Apple Intelligence, bundled Open Source, or a local endpoint."
+        case .engine: return "Apple Intelligence, bundled Open Source, or an endpoint you choose."
         case .appleIntelligenceAvailability: return "Whether this Mac can run Apple Intelligence."
         case .appleLanguageFallback: return "Use the local model for languages Apple Intelligence doesn't support."
         case .keepFallbackModelLoaded: return "Preload the fallback model so its first suggestion is fast."
@@ -402,10 +463,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .huggingFaceBrowser: return "Search Hugging Face for GGUF models."
         case .modelsFolder: return "Where downloaded model files live on this Mac."
         case .lmStudio: return "Also load models from your LM Studio library."
-        case .endpointBaseURL: return "The OpenAI-compatible server address; /v1 is added when omitted."
+        case .endpointProvider: return "Ollama, LM Studio, llama.cpp, OpenAI, OpenRouter, DeepSeek, Groq, or a custom endpoint."
+        case .endpointBaseURL: return "The OpenAI-compatible endpoint address; /v1 is added when omitted."
         case .endpointAPIMode: return "Choose Chat Completions or Text Completions for this model."
+        case .endpointExtraParameters: return "JSON added to every request, for example to turn off a model's thinking."
         case .endpointAPIKey: return "Optional bearer token stored securely in Keychain."
-        case .endpointStatus: return "Whether Cotabby can reach the server and list its models."
+        case .endpointStatus: return "Whether suggestions from the endpoint work, tested when you connect."
         case .endpointModel: return "The model identifier sent to the configured endpoint."
         case .acceptanceMode: return "Whether the accept key takes a word or a phrase."
         case .acceptWord: return "The key that inserts the next word."
@@ -414,6 +477,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "A global hotkey that turns Cotabby on or off."
         case .disabledApps: return "Apps where Cotabby never autocompletes."
         case .suggestInIntegratedTerminals: return "Ghost text in VS Code and Cursor terminals."
+        case .suggestInGhostty: return "Ghost text on the line you are typing in Ghostty."
         case .accessibility: return "Required to read the focused field, typing, and the accept key."
         case .screenRecording: return "Optional visual context from the focused window."
         case .performanceTracking: return "Record timing for every model request."
@@ -560,10 +624,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .spellingDictionaries:
             return ["dictionary", "dictionaries", "spelling", "language", "multilingual",
                     "english", "german", "spanish", "french", "hebrew", "italian",
-                    "russian", "symspell", "autocorrect"]
+                    "russian", "turkish", "macedonian", "ukrainian", "symspell", "autocorrect"]
         case .automaticallyFixTypos:
             return ["typo", "automatic", "automatically", "autocorrect", "fix", "spelling",
                     "replace", "space", "instant", "without accepting"]
+        case .keptSpellings:
+            return ["typo", "autocorrect", "ignore", "learned", "remembered", "kept", "undo", "backspace",
+                    "names", "custom dictionary", "personal dictionary"]
         case .extendedContext:
             return ["context", "glossary", "reference", "notes", "jargon", "instructions",
                     "memory", "background", "system prompt", "vocabulary"]
@@ -577,7 +644,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["engine", "apple intelligence", "open source", "llama", "backend",
                     "provider", "runtime", "foundation models", "oss", "local", "endpoint",
                     "ollama", "openai compatible", "lm studio", "vllm",
-                    "on-device", "model engine"]
+                    "on-device", "model engine", "server or api"]
         case .appleLanguageFallbackModel:
             return ["fallback model", "fallback", "model", "gemma", "gguf", "local model", "choose model"]
         case .appleLanguageFallback:
@@ -600,10 +667,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .powerBasedModelSwitching:
             return ["power", "battery", "plugged", "energy", "ac", "charger",
                     "switch model", "power source", "auto switch", "adaptive",
-                    "battery model", "plugged in"]
+                    "plugged in"]
         case .batteryModel:
             return ["battery", "unplugged", "low power", "energy saver", "on battery",
-                    "model", "power"]
+                    "battery model", "model", "power"]
         case .pluggedInModel:
             return ["plugged", "plugged in", "ac", "charger", "wall power", "wired",
                     "model", "power", "performance model"]
@@ -619,17 +686,23 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .lmStudio:
             return ["lm studio", "lmstudio", "import", "library", "external", "source",
                     "third party"]
+        case .endpointProvider:
+            return ["endpoint", "provider", "ollama", "lm studio", "llama.cpp", "openai", "openrouter", "deepseek",
+                    "groq", "cloud", "api", "server", "custom", "remote", "hosted", "server or api"]
         case .endpointBaseURL:
-            return ["endpoint", "url", "server", "host", "ollama", "localhost", "openai", "v1"]
+            return ["endpoint", "url", "server", "host", "ollama", "localhost", "openai", "v1", "address"]
+        case .endpointExtraParameters:
+            return ["json", "thinking", "reasoning", "extra", "parameters", "fields", "body", "options",
+                    "endpoint", "server", "deepseek"]
         case .endpointAPIMode:
-            return ["completion", "chat completion", "text completion", "api", "format",
-                    "mode", "request", "openai"]
+            return ["endpoint", "completion", "chat completion", "text completion", "api", "format",
+                    "mode", "request", "openai", "server"]
         case .endpointAPIKey:
-            return ["api key", "token", "bearer", "credential", "keychain", "authentication"]
+            return ["endpoint", "api key", "token", "bearer", "credential", "keychain", "authentication", "provider"]
         case .endpointStatus:
-            return ["connect", "connection", "server", "status", "refresh", "health", "models"]
+            return ["endpoint", "connect", "connection", "server", "status", "refresh", "health", "models"]
         case .endpointModel:
-            return ["model", "identifier", "ollama", "lm studio", "vllm", "endpoint"]
+            return ["model", "identifier", "ollama", "lm studio", "vllm", "endpoint", "server"]
         case .acceptanceMode:
             return ["acceptance", "word", "phrase", "mode", "tap", "hold", "behavior",
                     "how to accept"]
@@ -653,8 +726,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["terminal", "terminals", "integrated terminal", "vscode", "vs code",
                     "cursor", "shell", "xterm", "command line", "cli", "console",
                     "ghost text in terminal"]
+        case .suggestInGhostty:
+            return ["ghostty", "terminal", "shell", "command line", "cli", "console", "experimental",
+                    "screen recording", "ghost text in terminal"]
         case .accessibility:
-            return ["accessibility", "ax", "permission", "access", "system settings",
+            return ["accessibility", "system & app protection override",
+                    "device control and data access", "ax", "permission", "access", "system settings",
                     "privacy", "grant", "allow", "input", "monitoring", "keystrokes", "keyboard"]
         case .screenRecording:
             return ["screen", "recording", "screenshot", "permission", "ocr", "vision",

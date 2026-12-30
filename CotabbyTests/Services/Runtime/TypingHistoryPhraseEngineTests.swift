@@ -36,11 +36,11 @@ final class TypingHistoryPhraseEngineTests: XCTestCase {
     }
 
     func test_confidentPhraseAnswersWithoutCallingTheModel() async throws {
-        let (engine, base, _) = makeEngine(phrase: " Senad")
+        let (engine, base, _) = makeEngine(phrase: " Robin")
 
         let result = try await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
 
-        XCTAssertEqual(result.text, " Senad")
+        XCTAssertEqual(result.text, " Robin")
         XCTAssertTrue(result.spacingIsExact)
         XCTAssertEqual(base.calls, 0)
     }
@@ -71,5 +71,19 @@ final class TypingHistoryPhraseEngineTests: XCTestCase {
         _ = try await engine.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
 
         XCTAssertEqual(history.engines, [.openAICompatible])
+    }
+
+    func test_aTerminalsCaretLineIsNeverCompletedFromHistory() async throws {
+        let (engine, base, history) = makeEngine(phrase: " Robin")
+        let request = SuggestionRequestFactory.buildRequest(
+            context: CotabbyTestFixtures.focusedInputContext(precedingText: "$ ssh", isTerminalCaretLine: true),
+            settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
+        ).request
+
+        let result = try await engine.generateSuggestion(for: request)
+
+        XCTAssertEqual(result.text, " model")
+        XCTAssertEqual(base.calls, 1)
+        XCTAssertEqual(history.engines, [], "history is not even asked")
     }
 }

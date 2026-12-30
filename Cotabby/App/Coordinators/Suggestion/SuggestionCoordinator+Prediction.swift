@@ -335,7 +335,7 @@ extension SuggestionCoordinator {
     /// never matches.
     func prefetchContinuation(after session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot) {
         guard !userDefaults.bool(forKey: Self.continuationPrefetchDisabledDefaultsKey) else { return }
-        guard !hasPrefetchedContinuation, case .continuation = session.kind else { return }
+        guard !hasPrefetchedContinuation, !rawContext.isTerminalCaretLine, case .continuation = session.kind else { return }
         let remaining = session.remainingText
         guard !remaining.isEmpty, remaining.count <= Self.continuationPrefetchRemainingCharacters else { return }
         // The field once the ghost is typed through, from the session's own text: not the live
@@ -641,7 +641,8 @@ extension SuggestionCoordinator {
             settings: TypoGate.Settings(
                 suppressCompletionsOnTypo: settingsSnapshot.suppressCompletionsOnTypo,
                 offerTypoCorrections: settingsSnapshot.offerTypoCorrections,
-                automaticallyFixTypos: settingsSnapshot.automaticallyFixTypos
+                automaticallyFixTypos: settingsSnapshot.automaticallyFixTypos,
+                bundleIdentifier: rawContext.bundleIdentifier
             ),
             isTypo: { spellChecker.isTypo($0) },
             bestCorrection: {
@@ -675,6 +676,19 @@ extension SuggestionCoordinator {
             )
             return true
         case let .applyCorrection(word, correctedWord):
+            // The user undid this fix. Like a dismissed offer, the word stays and nothing is suggested
+            // until the next one.
+            guard !automaticCorrectionMemory.alreadyCorrected(
+                precedingText: rawContext.precedingText, bundleIdentifier: rawContext.bundleIdentifier
+            ) else {
+                retireSuggestion(reason: "Overlay hidden because the user undid this automatic correction.")
+                logStage(
+                    "typo-auto-correction-undone",
+                    workID: workID,
+                    message: "Kept a word the user put back after an automatic correction."
+                )
+                return true
+            }
             applyAutomaticCorrection(
                 typoWord: word,
                 correctedWord: correctedWord,
@@ -750,7 +764,8 @@ extension SuggestionCoordinator {
 
         guard suggestionInserter.replace(
             deletingUTF16Count: replacement.deletingUTF16Count,
-            with: replacement.replacementText
+            with: replacement.replacementText,
+            in: InsertionTarget(snapshot: rawContext)
         ) else {
             let message = suggestionInserter.lastErrorMessage ?? "Automatic correction insertion failed."
             cancelPredictionWork()
@@ -767,6 +782,12 @@ extension SuggestionCoordinator {
             return
         }
 
+        automaticCorrectionMemory.recordCorrection(
+            precedingText: rawContext.precedingText, bundleIdentifier: rawContext.bundleIdentifier
+        )
+        automaticCorrectionUndo.recordFix(
+            of: typoWord, with: replacement, in: rawContext, at: ProcessInfo.processInfo.systemUptime
+        )
         focusModel.invalidateTransientCaretCaches()
         cancelPredictionWork()
         retireSuggestion(reason: "Overlay hidden because Cotabby automatically fixed a typo.")
@@ -1064,11 +1085,10 @@ extension SuggestionCoordinator {
             normalizedOutput: visibleText
         )
 
-        // If the user pressed Tab while this continuation was still regenerating, accept its first
-        // word now so rapid Tabbing keeps inserting words across the exhaustion boundary instead of
-        // stalling once the previous suggestion ran out. No-op when nothing was queued.
+        // A fresh suggestion ends any post-exhaustion Tab window. A Tab swallowed during that window
+        // is dropped rather than accepting this continuation, which did not exist when it was pressed.
         prepareContinuation(after: session, rawContext: rawContext)
-        flushQueuedPostExhaustionAcceptIfNeeded()
+        endPostExhaustionWindowForFreshSuggestion()
     }
 
     /// Shows a fresh session's ghost. A host prediction that appeared while the model was thinking

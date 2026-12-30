@@ -109,6 +109,11 @@ final class RigOverlayController: SuggestionOverlayControlling {
 
     var heldPresentationText: String? { heldPresentation?.text }
 
+    /// Set by a test to simulate a one-row host that painted only this head of the visible text.
+    /// Every applied present and every hide clears it, as the real controller recomputes it from
+    /// each new layout; a held present leaves it describing the previous one, as the real one does.
+    var truncatedDisplayText: String?
+
     init(state: OverlayState = .hidden(reason: "initial")) {
         self.state = state
     }
@@ -125,6 +130,7 @@ final class RigOverlayController: SuggestionOverlayControlling {
             return
         }
         heldPresentation = nil
+        truncatedDisplayText = nil
         state = .visible(text: text, geometry: geometry, mode: .inline)
         onStateChange?(state)
     }
@@ -133,6 +139,7 @@ final class RigOverlayController: SuggestionOverlayControlling {
     func landHeldPresentation() {
         guard let held = heldPresentation else { return }
         heldPresentation = nil
+        truncatedDisplayText = nil
         state = .visible(text: held.text, geometry: held.geometry, mode: .inline)
         onStateChange?(state)
     }
@@ -140,6 +147,7 @@ final class RigOverlayController: SuggestionOverlayControlling {
     func hide(reason: String) {
         hideReasons.append(reason)
         heldPresentation = nil
+        truncatedDisplayText = nil
         state = .hidden(reason: reason)
         onStateChange?(state)
     }
@@ -150,15 +158,22 @@ final class RigInserter: SuggestionInserting {
     var lastErrorMessage: String?
     var insertedChunks: [String] = []
     var replacements: [(deleteCount: Int, text: String)] = []
+    /// The validated target handed over with each insert or replace, in call order.
+    var targets: [InsertionTarget] = []
     var shouldInsert = true
+    /// Lets a test play the app that receives a replacement.
+    var onReplace: ((_ deleteCount: Int, _ text: String) -> Void)?
 
-    func insert(_ suggestion: String) -> Bool {
+    func insert(_ suggestion: String, into target: InsertionTarget) -> Bool {
         insertedChunks.append(suggestion)
+        targets.append(target)
         return shouldInsert
     }
 
-    func replace(deletingUTF16Count: Int, with text: String) -> Bool {
+    func replace(deletingUTF16Count: Int, with text: String, in target: InsertionTarget) -> Bool {
         replacements.append((deletingUTF16Count, text))
+        targets.append(target)
+        if shouldInsert { onReplace?(deletingUTF16Count, text) }
         return shouldInsert
     }
 }
@@ -208,8 +223,14 @@ final class RigSettingsProvider: SuggestionSettingsProviding {
         snapshotSubject.eraseToAnyPublisher()
     }
 
+    private(set) var keptSpellings: [String] = []
+
     init(snapshot: SuggestionSettingsSnapshot) {
         self.snapshot = snapshot
+    }
+
+    func keepSpelling(_ word: String) {
+        keptSpellings = KeptSpellings.adding(word, to: keptSpellings)
     }
 }
 
@@ -334,7 +355,9 @@ func makeCoordinatorRig(
         configuration: configuration,
         // Pinned to English: the replays assert English corrections, which must not follow the
         // locale of the machine running the tests.
-        spellChecker: CurrentWordSpellChecker(language: "en"),
+        spellChecker: CurrentWordSpellChecker(language: "en") { [weak settingsProvider] word in
+            KeptSpellings.contains(word, in: settingsProvider?.keptSpellings ?? [])
+        },
         symSpellCorrector: SymSpellCorrector(preloadLanguage: nil),
         qualityMetricsStore: SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make()),
         userDefaults: userDefaults,

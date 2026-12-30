@@ -138,12 +138,12 @@ final class FocusSnapshotResolverSelectionTests: XCTestCase {
 
     // MARK: - Line-content-edge paragraph key
 
-    /// Builds the paragraph from the same before-caret window `nativeTextWindow` produces: at most
-    /// `FocusedInputSnapshot.textWindowUTF16` units ending at the caret. Text after the caret never affects
+    /// Builds the paragraph from the same before-caret window `nativeTextWindow` produces: the text
+    /// from `FocusedInputSnapshot.capturedTextStart` to the caret. Text after the caret never affects
     /// the result, so it is omitted.
     private func paragraph(document: String, caret: Int) -> FocusSnapshotResolver.LineEdgeParagraph {
         let doc = document as NSString
-        let before = min(caret, FocusedInputSnapshot.textWindowUTF16)
+        let before = caret - FocusedInputSnapshot.capturedTextStart(caretOffset: caret)
         let window = doc.substring(with: NSRange(location: caret - before, length: before))
         return FocusSnapshotResolver.lineContentEdgesParagraph(
             windowText: window,
@@ -159,8 +159,8 @@ final class FocusSnapshotResolverSelectionTests: XCTestCase {
     private let window = FocusedInputSnapshot.textWindowUTF16
 
     func testParagraphKeyUsesVisibleParagraphStartInDocumentCoordinates() {
-        // The window [3904, 8000) contains the newline at 6000, so the paragraph starts at 6001 in
-        // document coordinates even though the window itself starts at 3904.
+        // The window [3584, 8000) contains the newline at 6000, so the paragraph starts at 6001 in
+        // document coordinates even though the window itself starts at 3584.
         let document = String(repeating: "a", count: 6000) + "\n" + String(repeating: "b", count: 3000)
         XCTAssertEqual(paragraphKey(document: document, caret: 8000), "p6001")
     }
@@ -206,10 +206,13 @@ final class FocusSnapshotResolverSelectionTests: XCTestCase {
     func testParagraphKeyNeverMergesTwoParagraphsLongerThanTheWindow() {
         // Both carets have their paragraph start out of view. The second caret sits more than one
         // window past its paragraph's start, which lies past the first caret, so the two window
-        // origins differ by more than a bucket and the keys cannot coincide.
+        // origins differ by more than a bucket and the keys cannot coincide. The capture window holds
+        // up to one step more than `window`, so the paragraph start leaves view a step later.
         let document = String(repeating: "a", count: 30_000) + "\n" + String(repeating: "b", count: 30_000)
         let endOfFirst = paragraphKey(document: document, caret: 30_000)
-        let justPastViewInSecond = paragraphKey(document: document, caret: 30_001 + window + 1)
+        let justPastViewInSecond = paragraphKey(
+            document: document, caret: 30_001 + window + FocusedInputSnapshot.textWindowStepUTF16
+        )
 
         XCTAssertTrue(endOfFirst.hasPrefix("u"))
         XCTAssertTrue(justPastViewInSecond.hasPrefix("u"))

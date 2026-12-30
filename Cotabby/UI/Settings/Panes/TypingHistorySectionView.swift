@@ -27,7 +27,7 @@ struct TypingHistorySectionView: View {
                 SettingsRowLabel(
                     title: "Record What I Type",
                     description: "Saves the text of fields where Cotabby is active, encrypted on this Mac. " +
-                        "Password fields, terminals, and disabled apps are never recorded.",
+                        "Password fields, password managers, terminals, and disabled apps are never recorded.",
                     systemImage: "record.circle"
                 )
             }
@@ -68,7 +68,10 @@ struct TypingHistorySectionView: View {
             ) {
                 Button(deleteAllConfirmationTitle, role: .destructive) { store.deleteAll() }
             } message: {
-                Text("This removes every recorded and imported entry and its encryption key. It can't be undone.")
+                Text(
+                    "This removes every recorded and imported entry, its encryption key, and any diagnostic " +
+                        "logs Cotabby saved. It can't be undone."
+                )
             }
         }
     }

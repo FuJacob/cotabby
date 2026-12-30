@@ -48,6 +48,11 @@ final class SuggestionSettingsModel: ObservableObject {
     /// surfaces). Off by default: a terminal's own completion/history conflicts with ghost text and
     /// overlaps command output. Power users who want it can opt back in from the Apps settings pane.
     @Published private(set) var suggestInIntegratedTerminals: Bool
+    /// Whether Cotabby should suggest in Ghostty, which reports no cursor, by finding the cursor in a
+    /// picture of its window. Off by default for everyone, because it needs those pictures and a
+    /// suggestion on the wrong line would be typed into a live shell. `TerminalCursorTracker` reads it
+    /// live and does nothing while it is off.
+    @Published private(set) var suggestInGhostty: Bool
     @Published private(set) var customSuggestionTextColorHex: String?
     @Published private(set) var ghostTextOpacity: Double
     /// Multiplier the overlay applies on top of the caret-approximated ghost-text size. Read live by
@@ -60,12 +65,21 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var ghostFontSizeFloor: Double
     @Published private(set) var ghostFontSizeCeiling: Double
     @Published private(set) var selectedEngine: SuggestionEngineKind
+    /// The endpoint's provider; it chooses which provider's API key is sent. Only Connect changes
+    /// it, together with the base URL (see `approveOpenAICompatibleEndpoint`).
+    @Published private(set) var openAICompatibleProvider: OpenAICompatibleProvider
     @Published private(set) var openAICompatibleBaseURL: String
     @Published private(set) var openAICompatibleModelName: String
     @Published private(set) var openAICompatibleAPIMode: OpenAICompatibleAPIMode
+    /// Validated extra request JSON per server; see `OpenAICompatibleExtraParameters.storageKey`.
+    @Published private(set) var endpointExtraParametersByServer: [String: String]
     /// Non-secret change token that lets lifecycle observers react to Keychain updates without
     /// publishing the credential itself.
     @Published private(set) var endpointCredentialRevision: UInt64 = 0
+    /// The endpoint server the user approved with Connect, mirrored from the Keychain. It starts at
+    /// `.nothingApproved` and only `restoreOpenAICompatibleOriginApproval()` loads the stored record,
+    /// so a model that never restored (tests, previews, the XCTest host) sends nothing to any endpoint.
+    @Published private(set) var openAICompatibleOriginApproval: OpenAICompatibleOriginApproval = .nothingApproved
     @Published private(set) var selectedWordCountPreset: SuggestionWordCountPreset
     /// When true, the active length budget reads `customWordCountLowWords...HighWords` and the
     /// curated `selectedWordCountPreset` is ignored for generation (but preserved as the value the
@@ -90,6 +104,10 @@ final class SuggestionSettingsModel: ObservableObject {
     /// When on (and typo suppression is on), pressing Space after a misspelled word applies the best
     /// local correction immediately. Kept opt-in because this changes text without confirmation.
     @Published private(set) var automaticallyFixTypos: Bool
+    /// Words the user took back from an automatic fix, oldest first (see `KeptSpellings`). Not part of
+    /// `SuggestionSettingsSnapshot`: a snapshot change restarts the suggestion pipeline, and this list
+    /// changes while the user is typing. `CurrentWordSpellChecker` asks for it directly instead.
+    @Published private(set) var keptSpellings: [String]
     /// Whether the Performance pane is recording per-request latency. Defaults to false so the
     /// default user never pays any extra storage or write cost — recording only kicks in once the
     /// user opts in from Settings.
@@ -222,15 +240,18 @@ final class SuggestionSettingsModel: ObservableObject {
         showDevelopmentDebugOverlays = data.presentation.showDevelopmentDebugOverlays
         disabledAppRules = data.disabledAppRules
         suggestInIntegratedTerminals = data.suggestInIntegratedTerminals
+        suggestInGhostty = data.suggestInGhostty
         customSuggestionTextColorHex = data.customSuggestionTextColorHex
         ghostTextOpacity = data.ghostTextOpacity
         ghostTextSizeMultiplier = data.ghostTextSizeMultiplier
         ghostFontSizeFloor = data.ghostFontSizeFloor
         ghostFontSizeCeiling = data.ghostFontSizeCeiling
         selectedEngine = data.selectedEngine
+        openAICompatibleProvider = data.openAICompatibleProvider
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
+        endpointExtraParametersByServer = data.endpointExtraParametersByServer
         selectedWordCountPreset = data.selectedWordCountPreset
         isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
         customWordCountLowWords = data.customWordCountLowWords
@@ -242,6 +263,7 @@ final class SuggestionSettingsModel: ObservableObject {
         offerTypoCorrections = data.offerTypoCorrections
         enabledSpellingDictionaryCodes = data.enabledSpellingDictionaryCodes
         automaticallyFixTypos = data.automaticallyFixTypos
+        keptSpellings = data.keptSpellings
         isPerformanceTrackingEnabled = data.isPerformanceTrackingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
@@ -307,15 +329,18 @@ final class SuggestionSettingsModel: ObservableObject {
         showDevelopmentDebugOverlays = data.presentation.showDevelopmentDebugOverlays
         disabledAppRules = data.disabledAppRules
         suggestInIntegratedTerminals = data.suggestInIntegratedTerminals
+        suggestInGhostty = data.suggestInGhostty
         customSuggestionTextColorHex = data.customSuggestionTextColorHex
         ghostTextOpacity = data.ghostTextOpacity
         ghostTextSizeMultiplier = data.ghostTextSizeMultiplier
         ghostFontSizeFloor = data.ghostFontSizeFloor
         ghostFontSizeCeiling = data.ghostFontSizeCeiling
         selectedEngine = data.selectedEngine
+        openAICompatibleProvider = data.openAICompatibleProvider
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
+        endpointExtraParametersByServer = data.endpointExtraParametersByServer
         selectedWordCountPreset = data.selectedWordCountPreset
         isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
         customWordCountLowWords = data.customWordCountLowWords
@@ -327,6 +352,7 @@ final class SuggestionSettingsModel: ObservableObject {
         offerTypoCorrections = data.offerTypoCorrections
         enabledSpellingDictionaryCodes = data.enabledSpellingDictionaryCodes
         automaticallyFixTypos = data.automaticallyFixTypos
+        keptSpellings = data.keptSpellings
         isPerformanceTrackingEnabled = data.isPerformanceTrackingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
@@ -370,11 +396,16 @@ final class SuggestionSettingsModel: ObservableObject {
         pluggedInEngine = data.pluggedInEngine
         pluggedInModelFilename = data.pluggedInModelFilename
         pluggedInEndpointModelName = data.pluggedInEndpointModelName
+        deleteEveryEndpointAPIKey()
+        // Withdraw the approval in memory even if the Keychain write fails, so the reset never
+        // leaves a server approved. The sentinel (not a delete) keeps the upgrade adoption one-shot.
+        openAICompatibleOriginApproval = .nothingApproved
         do {
-            try endpointCredentialStore.deleteAPIKey()
-            endpointCredentialRevision &+= 1
+            try endpointCredentialStore.saveApprovedOriginRecord(OpenAICompatibleOriginApproval.nothingApproved.record)
         } catch {
-            CotabbyLogger.app.error("Failed to clear endpoint API key during settings reset: \(error.localizedDescription)")
+            CotabbyLogger.app.error(
+                "Failed to clear endpoint server approval during settings reset: \(error.localizedDescription)"
+            )
         }
         schedulePauseExpirationIfNeeded()
     }
@@ -391,14 +422,17 @@ final class SuggestionSettingsModel: ObservableObject {
                 pauseState: pauseState,
                 disabledAppRules: disabledAppRules,
                 suggestInIntegratedTerminals: suggestInIntegratedTerminals,
+                suggestInGhostty: suggestInGhostty,
                 isPerformanceTrackingEnabled: isPerformanceTrackingEnabled,
                 isLowPowerModeAutoDisableEnabled: isLowPowerModeAutoDisableEnabled
             ),
             engine: SuggestionEngineSettings(
                 selectedEngine: selectedEngine,
+                openAICompatibleProvider: openAICompatibleProvider,
                 openAICompatibleBaseURL: openAICompatibleBaseURL,
                 openAICompatibleModelName: openAICompatibleModelName,
                 openAICompatibleAPIMode: openAICompatibleAPIMode,
+                endpointExtraParametersByServer: endpointExtraParametersByServer,
                 isPowerBasedModelSwitchingEnabled: isPowerBasedModelSwitchingEnabled,
                 batteryEngine: batteryEngine,
                 batteryModelFilename: batteryModelFilename,
@@ -438,7 +472,8 @@ final class SuggestionSettingsModel: ObservableObject {
                 suppressCompletionsOnTypo: suppressCompletionsOnTypo,
                 offerTypoCorrections: offerTypoCorrections,
                 enabledSpellingDictionaryCodes: enabledSpellingDictionaryCodes,
-                automaticallyFixTypos: automaticallyFixTypos
+                automaticallyFixTypos: automaticallyFixTypos,
+                keptSpellings: keptSpellings
             ),
             presentation: SuggestionPresentationSettings(
                 showIndicator: showIndicator,
@@ -482,6 +517,7 @@ final class SuggestionSettingsModel: ObservableObject {
             isTemporarilyPaused: settings.general.pauseState?.isActive() == true,
             disabledAppBundleIdentifiers: Set(settings.general.disabledAppRules.map(\.bundleIdentifier)),
             suggestInIntegratedTerminals: settings.general.suggestInIntegratedTerminals,
+            suggestInGhostty: settings.general.suggestInGhostty,
             isLowPowerModeAutoDisableEnabled: settings.general.isLowPowerModeAutoDisableEnabled,
             selectedEngine: settings.engine.selectedEngine,
             selectedWordCountPreset: settings.completion.selectedWordCountPreset,
@@ -547,22 +583,80 @@ final class SuggestionSettingsModel: ObservableObject {
         store.saveOpenAICompatibleAPIMode(mode)
     }
 
+    /// The stored endpoint fields, validated. This answers "is the URL well formed?" only; anything
+    /// that sends a request must use `openAICompatibleApprovedConfiguration` instead.
     var openAICompatibleConfiguration: OpenAICompatibleEndpointConfiguration {
         get throws {
             try OpenAICompatibleEndpointConfiguration(
                 baseURLString: openAICompatibleBaseURL,
                 modelName: openAICompatibleModelName,
-                apiMode: openAICompatibleAPIMode
+                apiMode: openAICompatibleAPIMode,
+                // Only this server's fields: another provider's, or another Custom server's, never leak.
+                extraParameters: Self.extraParameters(
+                    in: endpointExtraParametersByServer,
+                    for: Self.apiKeyOwner(provider: openAICompatibleProvider, baseURLString: openAICompatibleBaseURL)
+                )
             )
         }
     }
 
+    /// The saved extra-parameters text for exactly the server in `owner`, empty when it has none.
+    func openAICompatibleExtraParameters(for owner: OpenAICompatibleAPIKeyOwner) -> String {
+        Self.extraParametersText(in: endpointExtraParametersByServer, for: owner)
+    }
+
+    private static func extraParametersText(
+        in entries: [String: String],
+        for owner: OpenAICompatibleAPIKeyOwner
+    ) -> String {
+        OpenAICompatibleExtraParameters.storageKey(for: owner).flatMap { entries[$0] } ?? ""
+    }
+
+    private static func extraParameters(
+        in entries: [String: String],
+        for owner: OpenAICompatibleAPIKeyOwner
+    ) -> OpenAICompatibleExtraParameters {
+        (try? OpenAICompatibleExtraParameters(text: extraParametersText(in: entries, for: owner))) ?? .none
+    }
+
+    /// Fires when the fields sent with the connected server's requests change. Saving fields for a
+    /// server the user is only looking at, or reformatting the JSON, changes no request, so neither may
+    /// clear the connected server's status or lift its pause; hence the parsed values are compared, not
+    /// the text. Built from the emitted values because `@Published` publishes from `willSet`, when the
+    /// properties still hold the old ones.
+    var connectedExtraParametersChanges: AnyPublisher<Void, Never> {
+        Publishers.CombineLatest3($openAICompatibleProvider, $openAICompatibleBaseURL, $endpointExtraParametersByServer)
+            .map { provider, baseURL, entries in
+                Self.extraParameters(in: entries, for: Self.apiKeyOwner(provider: provider, baseURLString: baseURL))
+            }
+            .removeDuplicates()
+            .dropFirst()
+            .map { _ in () }
+            .eraseToAnyPublisher()
+    }
+
+    /// Validates and saves the extra request fields for exactly the server in `owner`. Invalid text or
+    /// an address Cotabby would not call throws and changes nothing, so a half-typed object never
+    /// reaches a request; blank text removes the fields.
+    func setOpenAICompatibleExtraParameters(_ text: String, for owner: OpenAICompatibleAPIKeyOwner) throws {
+        let parameters = try OpenAICompatibleExtraParameters(text: text)
+        guard let key = OpenAICompatibleExtraParameters.storageKey(for: owner) else {
+            throw OpenAICompatibleEndpointError.invalidBaseURL
+        }
+        var updated = endpointExtraParametersByServer
+        updated[key] = parameters.isEmpty ? nil : text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard updated != endpointExtraParametersByServer else { return }
+        endpointExtraParametersByServer = updated
+        store.saveOpenAICompatibleExtraParameters(updated)
+    }
+
     /// Why the endpoint cannot be used as configured, or nil when it can. The sidebar's attention
     /// dot and the Engine & Model pane's callout both read this, so a dot always has a callout
-    /// explaining it. An empty model name passes URL validation but still cannot serve a request.
+    /// explaining it. An empty model name passes URL validation but still cannot serve a request,
+    /// and a server the user has not approved with Connect receives nothing, so both are reported.
     var openAICompatibleConfigurationError: String? {
         do {
-            let configuration = try openAICompatibleConfiguration
+            let configuration = try openAICompatibleApprovedConfiguration
             return configuration.modelName.isEmpty
                 ? OpenAICompatibleEndpointError.emptyModelName.localizedDescription
                 : nil
@@ -571,13 +665,350 @@ final class SuggestionSettingsModel: ObservableObject {
         }
     }
 
-    func openAICompatibleAPIKey() throws -> String? {
-        try endpointCredentialStore.readAPIKey()
+    /// The endpoint configuration, only when its server and provider are the ones the user approved
+    /// with Connect.
+    ///
+    /// Generation, Ollama warmup, and model discovery all read this, so a server URL or provider that
+    /// changed outside Settings (any same-user process can write the defaults) receives neither the
+    /// user's text nor the API key. It throws `unapprovedServer` instead, which Settings shows as a
+    /// request to confirm the server.
+    var openAICompatibleApprovedConfiguration: OpenAICompatibleEndpointConfiguration {
+        get throws {
+            let configuration = try openAICompatibleConfiguration
+            guard isApproved(configuration) else {
+                throw OpenAICompatibleEndpointError.unapprovedServer(configuration.baseURL.absoluteString)
+            }
+            return configuration
+        }
     }
 
-    func saveOpenAICompatibleAPIKey(_ apiKey: String?) throws {
-        try endpointCredentialStore.saveAPIKey(apiKey)
+    /// True when the configured address is valid but its server or provider is not the approved one,
+    /// the state in which Settings asks the user to press Connect.
+    var openAICompatibleServerNeedsApproval: Bool {
+        guard let configuration = try? openAICompatibleConfiguration else { return false }
+        return !isApproved(configuration)
+    }
+
+    private func isApproved(_ configuration: OpenAICompatibleEndpointConfiguration) -> Bool {
+        OpenAICompatibleOriginApprovalPolicy.allows(
+            configuration,
+            provider: openAICompatibleProvider,
+            approval: openAICompatibleOriginApproval
+        )
+    }
+
+    /// Connect: validate the typed address, record its server as approved, then make it (and its
+    /// provider) the configured endpoint. Writing the Keychain record first means a failure leaves
+    /// the approval, the address, and the provider exactly as they were. The provider changes only
+    /// here, together with the address, so a provider's key is never sent to another provider's
+    /// server. With no provider given it is detected from the address. Returns the configuration to
+    /// connect with.
+    @discardableResult
+    func approveOpenAICompatibleEndpoint(
+        baseURLString: String,
+        provider: OpenAICompatibleProvider? = nil
+    ) throws -> OpenAICompatibleEndpointConfiguration {
+        let configuration = try endpointConfiguration(baseURLString: baseURLString)
+        guard let origin = OpenAICompatibleEndpointOrigin(url: configuration.baseURL) else {
+            throw OpenAICompatibleEndpointError.invalidBaseURL
+        }
+        let resolvedProvider = provider ?? OpenAICompatibleProvider.detect(baseURLString: baseURLString)
+        let approval = OpenAICompatibleOriginApproval.approved(origin: origin.serialized, provider: resolvedProvider)
+        try rememberLegacyAPIKeyOwner()
+        try endpointCredentialStore.saveApprovedOriginRecord(approval.record)
+        // Another server or provider means another key goes out with the next request.
+        let changesCredential = openAICompatibleOriginApproval != approval || openAICompatibleProvider != resolvedProvider
+        openAICompatibleOriginApproval = approval
+        // Saved even when unchanged: the current value may only have been derived from the old address,
+        // and a different derivation at the next launch would no longer match the approval.
+        store.saveOpenAICompatibleProvider(resolvedProvider)
+        if openAICompatibleProvider != resolvedProvider {
+            openAICompatibleProvider = resolvedProvider
+        }
+        if changesCredential { endpointCredentialRevision &+= 1 }
+        setOpenAICompatibleBaseURL(baseURLString)
+        return configuration
+    }
+
+    private func endpointConfiguration(baseURLString: String) throws -> OpenAICompatibleEndpointConfiguration {
+        try OpenAICompatibleEndpointConfiguration(
+            baseURLString: baseURLString,
+            modelName: openAICompatibleModelName,
+            apiMode: openAICompatibleAPIMode
+        )
+    }
+
+    /// Connect with the key field's content. `typedAPIKey` is nil when the user typed nothing, and the
+    /// key saved for this very server is used; "" removes it. Returns the configuration and the key to
+    /// connect with, so the caller never handles a key that belongs to another server.
+    ///
+    /// Everything about the key happens before the switch, so a Keychain that fails leaves the
+    /// previous endpoint in use. If the switch itself then fails, the key it replaced is put back: the
+    /// provider has one key, and it may be the one the previous endpoint is using.
+    func connectOpenAICompatibleEndpoint(
+        baseURLString: String,
+        provider: OpenAICompatibleProvider,
+        typedAPIKey: String?
+    ) throws -> (configuration: OpenAICompatibleEndpointConfiguration, apiKey: String?) {
+        _ = try endpointConfiguration(baseURLString: baseURLString)
+        let owner = Self.apiKeyOwner(provider: provider, baseURLString: baseURLString)
+        let previousKey = try endpointCredentialStore.readAPIKey(for: provider)
+        var apiKey = previousKey?.key(for: owner.origin)
+        // Signalled only once the outcome is known: a switch that fails and puts the key back has
+        // changed nothing, and must not lift the previous endpoint's refusal pause.
+        var changesKeyInUse = false
+        if let typedAPIKey {
+            (apiKey, changesKeyInUse) = try writeAPIKey(typedAPIKey, for: owner)
+        }
+        do {
+            let revision = endpointCredentialRevision
+            let configuration = try approveOpenAICompatibleEndpoint(baseURLString: baseURLString, provider: provider)
+            if changesKeyInUse, endpointCredentialRevision == revision { endpointCredentialRevision &+= 1 }
+            return (configuration, apiKey)
+        } catch {
+            if typedAPIKey != nil {
+                do {
+                    _ = try replaceAPIKey(with: previousKey, for: provider)
+                } catch {
+                    if changesKeyInUse { endpointCredentialRevision &+= 1 }
+                    CotabbyLogger.app.error("Failed to restore the endpoint API key: \(error.localizedDescription)")
+                }
+            }
+            throw error
+        }
+    }
+
+    /// Loads the approval record once at launch. The first launch of a build that knows about
+    /// approvals finds no record: an existing endpoint user then adopts the server already
+    /// configured (see `OpenAICompatibleOriginApprovalPolicy.restore`). Then moves a key saved before
+    /// keys were per provider, which needs the approval to know its owner. Any Keychain failure leaves
+    /// nothing approved and writes nothing, so an unreadable record is never replaced by a guess.
+    func restoreOpenAICompatibleOriginApproval() {
+        do {
+            let storedRecord = try endpointCredentialStore.readApprovedOriginRecord()
+            let restoration = OpenAICompatibleOriginApprovalPolicy.restore(
+                storedRecord: storedRecord,
+                configuredBaseURL: openAICompatibleBaseURL,
+                endpointInUse: OpenAICompatibleOriginApprovalPolicy.endpointInUse(
+                    selectedEngine: selectedEngine,
+                    isPowerBasedModelSwitchingEnabled: isPowerBasedModelSwitchingEnabled,
+                    batteryEngine: batteryEngine,
+                    pluggedInEngine: pluggedInEngine
+                )
+            )
+            if let record = restoration.recordToPersist {
+                do {
+                    // While there is no record, the configured address is still what the old key was
+                    // saved for. Once a record exists that can no longer be told, so this goes first.
+                    if storedRecord == nil { try rememberLegacyAPIKeyOwner() }
+                    try endpointCredentialStore.saveApprovedOriginRecord(record)
+                    CotabbyLogger.app.info(
+                        "Recorded the endpoint server approval",
+                        metadata: ["adopted_configured_server": .stringConvertible(restoration.approval != .nothingApproved)]
+                    )
+                } catch where storedRecord != nil {
+                    // The record that was read already proves the approval; only its format is old, and
+                    // the next launch rewrites it. An adoption has no such proof, so it fails closed.
+                    CotabbyLogger.app.error("Failed to update the endpoint approval record: \(error.localizedDescription)")
+                }
+            }
+            openAICompatibleOriginApproval = restoration.approval
+            migrateLegacyEndpointAPIKey()
+        } catch {
+            openAICompatibleOriginApproval = .nothingApproved
+            CotabbyLogger.app.error("Failed to restore the endpoint server approval: \(error.localizedDescription)")
+        }
+    }
+
+    /// The configured provider's API key: the one sent with every endpoint request. Throws
+    /// `unapprovedServer` unless the server and provider are the approved pair, so no caller can read
+    /// a key for a provider that was only named in the defaults.
+    func openAICompatibleAPIKey() throws -> String? {
+        _ = try openAICompatibleApprovedConfiguration
+        let origin = OpenAICompatibleOriginApprovalPolicy.origin(forBaseURL: openAICompatibleBaseURL)
+        return try endpointCredentialStore.readAPIKey(for: openAICompatibleProvider)?.key(for: origin)
+    }
+
+    /// A provider's saved key with the server it belongs to, for the key field of an address the user
+    /// is looking at but has not connected to yet.
+    func savedOpenAICompatibleAPIKey(for provider: OpenAICompatibleProvider) throws -> OpenAICompatibleSavedAPIKey? {
+        try endpointCredentialStore.readAPIKey(for: provider)
+    }
+
+    /// The server a key for this address belongs to.
+    static func apiKeyOwner(provider: OpenAICompatibleProvider, baseURLString: String) -> OpenAICompatibleAPIKeyOwner {
+        OpenAICompatibleAPIKeyOwner(
+            provider: provider,
+            origin: OpenAICompatibleOriginApprovalPolicy.origin(forBaseURL: baseURLString)
+        )
+    }
+
+    /// The saved server, for telling whether an address on screen is another one.
+    var openAICompatibleServerOwner: OpenAICompatibleAPIKeyOwner {
+        Self.apiKeyOwner(provider: openAICompatibleProvider, baseURLString: openAICompatibleBaseURL)
+    }
+
+    /// Connect switched to another server: a model name saved for the previous one means nothing there.
+    /// Clearing it at the switch is what lets everything else trust a saved name as the user's for the
+    /// connected server: never replace it, and fill in an empty one. The power profiles hold names for
+    /// the endpoint too, and would bring the old one back. They go first, because observers of a
+    /// `@Published` value run before it changes and may still write a profile's old name.
+    func forgetOpenAICompatibleModelNames() {
+        for source in PowerSource.allCases {
+            setPowerProfileEndpointModelName("", for: source)
+        }
+        setOpenAICompatibleModelName("")
+    }
+
+    /// Saves a key for exactly the server in `owner`; nil or blank clears that server's key and leaves
+    /// a key saved for another one alone. Returns the key as saved.
+    @discardableResult
+    func saveOpenAICompatibleAPIKey(_ apiKey: String?, for owner: OpenAICompatibleAPIKeyOwner) throws -> String? {
+        let (key, changesKeyInUse) = try writeAPIKey(apiKey, for: owner)
+        if changesKeyInUse { endpointCredentialRevision &+= 1 }
+        return key
+    }
+
+    /// `saveOpenAICompatibleAPIKey` without the signal: also returns whether the approved endpoint's
+    /// own key changed, for the caller to signal.
+    private func writeAPIKey(
+        _ apiKey: String?,
+        for owner: OpenAICompatibleAPIKeyOwner
+    ) throws -> (key: String?, changesKeyInUse: Bool) {
+        let key = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !key.isEmpty else {
+            // The old key goes first: if either step fails the error is accurate, because the saved key
+            // is still there, and a success means nothing is left to bring it back at the next launch.
+            try retireLegacyAPIKey(ownedBy: owner)
+            if let origin = owner.origin, try endpointCredentialStore.readAPIKey(for: owner.provider)?.origin == origin {
+                return (nil, try replaceAPIKey(with: nil, for: owner.provider))
+            }
+            return (nil, false)
+        }
+        guard let origin = owner.origin else { throw OpenAICompatibleEndpointError.invalidBaseURL }
+        let savedKey = OpenAICompatibleSavedAPIKey(origin: origin, key: key)
+        return (key, try replaceAPIKey(with: savedKey, for: owner.provider))
+    }
+
+    /// The only place that writes a provider's key. Returns whether the approved endpoint's own key
+    /// changed, in which case the caller bumps `endpointCredentialRevision`: that drops the connection's
+    /// model list, health and refusal pause, which another server's key has no bearing on.
+    private func replaceAPIKey(
+        with newKey: OpenAICompatibleSavedAPIKey?,
+        for provider: OpenAICompatibleProvider
+    ) throws -> Bool {
+        let oldKey = try endpointCredentialStore.readAPIKey(for: provider)
+        guard oldKey != newKey else { return false }
+        if let newKey {
+            try endpointCredentialStore.saveAPIKey(newKey, for: provider)
+        } else {
+            try endpointCredentialStore.deleteAPIKey(for: provider)
+        }
+        guard case .approved(let origin, provider) = openAICompatibleOriginApproval else { return false }
+        return oldKey?.key(for: origin) != newKey?.key(for: origin)
+    }
+
+    /// Reset: one key that cannot be deleted must not keep the others.
+    private func deleteEveryEndpointAPIKey() {
+        for provider in OpenAICompatibleProvider.allCases {
+            do {
+                try endpointCredentialStore.deleteAPIKey(for: provider)
+            } catch {
+                CotabbyLogger.app.error(
+                    "Failed to delete an endpoint API key during settings reset: \(error.localizedDescription)",
+                    metadata: ["provider": .string(provider.rawValue)]
+                )
+            }
+        }
+        do {
+            try endpointCredentialStore.deleteLegacyAPIKey()
+        } catch {
+            CotabbyLogger.app.error("Failed to delete the old endpoint API key during settings reset: \(error.localizedDescription)")
+            do {
+                // The user asked for it to be gone, so if it cannot be deleted, give it no owner: no
+                // later launch may bring it back.
+                try endpointCredentialStore.saveLegacyAPIKeyOwnerRecord(OpenAICompatibleOriginApproval.nothingApproved.record)
+            } catch {
+                CotabbyLogger.app.error("Failed to disown the old endpoint API key: \(error.localizedDescription)")
+            }
+        }
         endpointCredentialRevision &+= 1
+    }
+
+    /// Moves the single key saved before keys were per provider to the server it was saved for, at
+    /// launch. A key already saved for that server wins. Any Keychain failure leaves the legacy key in
+    /// place to retry next launch, still bound to its recorded owner.
+    func migrateLegacyEndpointAPIKey() {
+        do {
+            guard let legacyKey = try endpointCredentialStore.readLegacyAPIKey() else {
+                try endpointCredentialStore.deleteLegacyAPIKey()
+                return
+            }
+            guard case .approved(let origin, let provider) = try legacyAPIKeyOwner() else { return }
+            if let savedKey = try endpointCredentialStore.readAPIKey(for: provider) {
+                // Another Custom server's key holds the place; it must not be overwritten.
+                guard savedKey.origin == origin else { return }
+            } else {
+                let savedKey = OpenAICompatibleSavedAPIKey(origin: origin, key: legacyKey)
+                if try replaceAPIKey(with: savedKey, for: provider) { endpointCredentialRevision &+= 1 }
+            }
+            try endpointCredentialStore.deleteLegacyAPIKey()
+            CotabbyLogger.app.info(
+                "Moved the endpoint API key to its provider",
+                metadata: ["provider": .string(provider.rawValue)]
+            )
+        } catch {
+            CotabbyLogger.app.error("Failed to migrate the endpoint API key: \(error.localizedDescription)")
+        }
+    }
+
+    /// The server the legacy key was saved for, recorded in the Keychain the first time it is asked.
+    /// That has to happen before anything changes the approval or the address, because afterwards
+    /// nothing says where the key belonged.
+    ///
+    /// The approval record is read here rather than taken from memory, where "could not be read" looks
+    /// like "nothing approved": a read that fails throws, and no guess is recorded. The approved server
+    /// is the only one the key was sent to. With no record at all, this is the first launch that knows
+    /// about approvals, and the configured address is what the key was saved with. With a record that
+    /// approves nothing, the owner cannot be told, so the key is given none and is never used.
+    private func legacyAPIKeyOwner() throws -> OpenAICompatibleOriginApproval {
+        if let record = try endpointCredentialStore.readLegacyAPIKeyOwnerRecord() {
+            return OpenAICompatibleOriginApproval(record: record)
+        }
+        let owner: OpenAICompatibleOriginApproval
+        if let record = try endpointCredentialStore.readApprovedOriginRecord() {
+            owner = OpenAICompatibleOriginApproval(record: record)
+        } else if let origin = OpenAICompatibleOriginApprovalPolicy.origin(forBaseURL: openAICompatibleBaseURL) {
+            owner = .approved(origin: origin, provider: .detect(baseURLString: openAICompatibleBaseURL))
+        } else {
+            owner = .nothingApproved
+        }
+        try endpointCredentialStore.saveLegacyAPIKeyOwnerRecord(owner.record)
+        return owner
+    }
+
+    /// Records the legacy key's owner if a legacy key may still exist. A read that fails counts as
+    /// "may exist".
+    private func rememberLegacyAPIKeyOwner() throws {
+        var mayExist = true
+        do {
+            mayExist = try endpointCredentialStore.readLegacyAPIKey() != nil
+        } catch {
+            CotabbyLogger.app.error("Could not read the old endpoint API key: \(error.localizedDescription)")
+        }
+        if mayExist { _ = try legacyAPIKeyOwner() }
+    }
+
+    /// Deletes a not yet migrated legacy key if it belongs to `owner`; one owned by another server stays.
+    /// The recorded owner decides, without reading the key itself: another server's key that cannot be
+    /// read must not keep this one from being cleared.
+    private func retireLegacyAPIKey(ownedBy owner: OpenAICompatibleAPIKeyOwner) throws {
+        guard let origin = owner.origin else { return }
+        if try endpointCredentialStore.readLegacyAPIKeyOwnerRecord() == nil { try rememberLegacyAPIKeyOwner() }
+        guard let record = try endpointCredentialStore.readLegacyAPIKeyOwnerRecord(),
+              OpenAICompatibleOriginApproval(record: record) == .approved(origin: origin, provider: owner.provider)
+        else { return }
+        try endpointCredentialStore.deleteLegacyAPIKey()
     }
 
     func setAppleLanguageFallbackEnabled(_ enabled: Bool) {
@@ -832,6 +1263,23 @@ final class SuggestionSettingsModel: ObservableObject {
 
         automaticallyFixTypos = enabled
         store.saveAutomaticallyFixTypos(enabled)
+    }
+
+    func keepSpelling(_ word: String) {
+        updateKeptSpellings(KeptSpellings.adding(word, to: keptSpellings))
+    }
+
+    func removeKeptSpelling(_ word: String) {
+        updateKeptSpellings(KeptSpellings.removing(word, from: keptSpellings))
+    }
+
+    private func updateKeptSpellings(_ words: [String]) {
+        guard keptSpellings != words else {
+            return
+        }
+
+        keptSpellings = words
+        store.saveKeptSpellings(words)
     }
 
     func setPerformanceTrackingEnabled(_ enabled: Bool) {
@@ -1139,10 +1587,6 @@ final class SuggestionSettingsModel: ObservableObject {
         pauseState?.isActive() == true
     }
 
-    var pauseStatusText: String? {
-        pauseState?.statusText()
-    }
-
     func pauseSuggestions(for duration: SuggestionPauseDuration) {
         let newState = duration.pauseState()
         guard pauseState != newState else { return }
@@ -1152,8 +1596,8 @@ final class SuggestionSettingsModel: ObservableObject {
         schedulePauseExpirationIfNeeded()
     }
 
-    /// Clears both disable mechanisms used by the menu-bar recovery action. This makes the single
-    /// "Enable Cotabby" button reliable whether a pause or the older global switch disabled it.
+    /// Clears both ways Cotabby can be stopped, so the menu's "Resume" and "Turn On" always start it
+    /// again, whether a pause, the global switch, or both stopped it.
     func enableCotabby() {
         clearPause()
         setGloballyEnabled(true)
@@ -1199,6 +1643,15 @@ final class SuggestionSettingsModel: ObservableObject {
         store.saveSuggestInIntegratedTerminals(enabled)
     }
 
+    func setSuggestInGhostty(_ enabled: Bool) {
+        guard suggestInGhostty != enabled else {
+            return
+        }
+
+        suggestInGhostty = enabled
+        store.saveSuggestInGhostty(enabled)
+    }
+
     func disableApplication(
         bundleIdentifier: String,
         displayName: String
@@ -1241,6 +1694,26 @@ final class SuggestionSettingsModel: ObservableObject {
 
         disabledAppRules = updatedRules
         store.saveDisabledAppRules(updatedRules)
+    }
+
+    /// Whether the user has Cotabby off in this app: everywhere, for a while, or for the app alone.
+    func isTurnedOff(forBundleIdentifier bundleIdentifier: String?) -> Bool {
+        !isGloballyEnabled || isTemporarilyPaused || isApplicationDisabled(bundleIdentifier: bundleIdentifier)
+    }
+
+    /// Whether the user's settings let Cotabby suggest in this app. Ghostty also needs its own switch,
+    /// which is off until the user turns it on; without it no suggestion can appear there.
+    func suggests(inApplication bundleIdentifier: String) -> Bool {
+        !isApplicationDisabled(bundleIdentifier: bundleIdentifier)
+            && (suggestInGhostty || bundleIdentifier != TerminalAppDetector.ghosttyBundleIdentifier)
+    }
+
+    /// Whether Ghostty's cursor may be looked for right now (`TerminalCursorTracker`). That takes
+    /// pictures of the terminal which serve only suggestions, so it stops with them.
+    func looksForGhosttyCursor(isLowPowerModeEnabled: Bool) -> Bool {
+        suggestInGhostty
+            && !isTurnedOff(forBundleIdentifier: TerminalAppDetector.ghosttyBundleIdentifier)
+            && !(isLowPowerModeAutoDisableEnabled && isLowPowerModeEnabled)
     }
 
     func isApplicationDisabled(bundleIdentifier: String?) -> Bool {
@@ -1775,7 +2248,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
             acceptance,
             Publishers.CombineLatest4(
                 $extendedContext,
-                $suggestInIntegratedTerminals,
+                Publishers.CombineLatest($suggestInIntegratedTerminals, $suggestInGhostty),
                 $isSurfaceContextEnabled,
                 $isLowPowerModeAutoDisableEnabled
             ),
@@ -1794,13 +2267,14 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (isCustomActive, customLow, customHigh) = customRangeTuple
                 let (granularity, doubleTapAcceptsEntireSuggestion, perAppOverrides, tabLeavesSingleLineFields) =
                     acceptanceTuple
-                let (extendedContext, suggestInIntegratedTerminals, surfaceContextEnabled, lowPowerModeAutoDisableEnabled) =
-                    extendedContextTuple
+                let (extendedContext, terminals, surfaceContextEnabled, lowPowerModeAutoDisableEnabled) = extendedContextTuple
+                let (suggestInIntegratedTerminals, suggestInGhostty) = terminals
                 return SuggestionSettingsSnapshot(
                     isGloballyEnabled: globallyEnabled,
                     isTemporarilyPaused: pauseState?.isActive() == true,
                     disabledAppBundleIdentifiers: Set(disabledAppRules.map(\.bundleIdentifier)),
                     suggestInIntegratedTerminals: suggestInIntegratedTerminals,
+                    suggestInGhostty: suggestInGhostty,
                     isLowPowerModeAutoDisableEnabled: lowPowerModeAutoDisableEnabled,
                     selectedEngine: engine,
                     selectedWordCountPreset: wordCountPreset,

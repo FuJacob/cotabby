@@ -54,7 +54,9 @@ you type, your suggestions, or anything from your screen.
 
 For the technically curious: a normal install never writes your typed text to
 disk. Only special developer debug builds write local diagnostic logs, and even
-those stay on your Mac and are never transmitted.
+those stay on your Mac and are never transmitted. One exception is yours to turn on:
+with **Automatically Fix Typos**, a word you put back after a fix is saved on your Mac
+so that Cotabby leaves it alone. You can remove it under **Settings > Writing**.
 
 ## 4. What are the system requirements?
 
@@ -71,11 +73,8 @@ those stay on your Mac and are never transmitted.
 
 There are three ways:
 
-- **Homebrew (recommended):**
-  ```sh
-  brew tap FuJacob/cotabby
-  brew install --cask cotabby
-  ```
+- **Homebrew (recommended):** follow the [Homebrew install instructions](README.md#homebrew),
+  including the cask trust step for Homebrew 6.
   Update later with `brew upgrade --cask cotabby`.
 - **Direct download:** get the latest release from
   [cotabby.app](https://cotabby.app) (or the GitHub Releases page) and drag

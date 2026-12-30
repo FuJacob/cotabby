@@ -41,7 +41,9 @@ final class TypingHistoryPhraseEngine: SuggestionGenerating {
         // the user's own typing, but it can also come from an imported archive or from text pasted
         // into a field, and an invisible or reordering scalar in it would make the ghost differ from
         // what Tab types. A refused phrase falls through to the model like a phrase history lacks.
-        if let phrase = history.phraseContinuation(for: request, engine: engineKind()),
+        // A terminal's caret line is never completed from what was written elsewhere.
+        if !request.context.isTerminalCaretLine,
+           let phrase = history.phraseContinuation(for: request, engine: engineKind()),
            InsertionSafetyGate.isSafeToInsert(phrase) {
             CotabbyLogger.suggestion.debug(
                 "Answered from typing history",
