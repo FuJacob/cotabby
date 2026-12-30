@@ -1,0 +1,81 @@
+Cotabby/Models/Context/VisualContextModels.swift
+  s_473c0a288ba360::t_a7bbf7985db482 52
+Cotabby/Models/Focus/FocusModels.swift
+  s_473c0a288ba360::t_e1d21302b701b7 175,637
+Cotabby/Models/Permissions/PermissionModels.swift
+  s_473c0a288ba360::t_5279d2cc505160 35
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_473c0a288ba360::t_c50bad593fa6b0 2093
+Cotabby/Models/Suggestion/Request/FocusedInputContext.swift
+  s_473c0a288ba360::t_6943a99bca7ef5 128-129
+Cotabby/Models/Suggestion/Session/SuggestionPresentationModels.swift
+  s_473c0a288ba360::t_6beaf3567ac0e9 32-34,36,38
+Cotabby/Models/Suggestion/SuggestionSubsystemContracts.swift
+  s_473c0a288ba360::t_107f3cbd3d7caf 11
+Cotabby/Services/ModelManagement/ModelFileValidator.swift
+  s_473c0a288ba360::t_6dff9d07ea713a 18
+Cotabby/Services/Permission/PermissionManager.swift
+  s_473c0a288ba360::t_1f26b4dde7feaa 231
+Cotabby/Services/Presentation/EmojiPickerPanelController.swift
+  s_473c0a288ba360::t_1f7e3857798783 7
+Cotabby/Services/Presentation/HostBundledFontRegistry.swift
+  s_473c0a288ba360::t_2e6c16d09eaf3f 28
+Cotabby/Services/Suggestion/State/SuggestionInteractionState.swift
+  s_473c0a288ba360::t_63646259b1725c 31-32
+Cotabby/Services/Suggestion/SuggestionDebugLogger.swift
+  s_473c0a288ba360::t_2dceef55dd834a 48
+Cotabby/Services/Suggestion/SuggestionInserter.swift
+  s_473c0a288ba360::t_3a306ae2c2cc2b 72
+Cotabby/Services/Visual/VisualContextCoordinator.swift
+  s_473c0a288ba360::t_78801e2edc58cb 280-281
+Cotabby/Support/Logging/CotabbyDebugArtifacts.swift
+  s_473c0a288ba360::t_58849c8cb3c409 67
+Cotabby/Support/Onboarding/OnboardingProgress.swift
+  s_473c0a288ba360::t_3a5dac7b957fee 70
+Cotabby/Support/Presentation/Policy/CompletionRenderModePolicy.swift
+  s_473c0a288ba360::t_5ad9db8f963df6 9,18
+Cotabby/Support/Prompting/SignOffCue.swift
+  s_473c0a288ba360::t_c7c560bb220603 41-42
+Cotabby/Support/Settings/NewInterfaceFlag.swift
+  s_473c0a288ba360::t_75372c679fed2c 13-14
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_473c0a288ba360::t_b00c7c33177170 428
+Cotabby/UI/Components/PopupChrome.swift
+  s_473c0a288ba360::t_265da368f570cb 44,46-48,55-57
+Cotabby/UI/DesignSystem/StatusBox.swift
+  s_473c0a288ba360::t_8574704dff3eac 5
+Cotabby/UI/Settings/Panes/AppearancePaneView.swift
+  s_473c0a288ba360::t_79b5d52eb9f901 6
+Cotabby/UI/Settings/Panes/AppsPaneView.swift
+  s_473c0a288ba360::t_662a27b370820b 446
+Cotabby/UI/Settings/SettingsNavigationModel.swift
+  s_473c0a288ba360::t_7a973fd8ba9810 7
+CotabbyTests/Models/Runtime/Metrics/SystemMetricsStoreTests.swift
+  s_473c0a288ba360::t_16295fa94180e7 173,327
+CotabbyTests/Models/Settings/CompletionRenderModeTests.swift
+  s_473c0a288ba360::t_d5cf9ef22da987 5
+CotabbyTests/Services/Focus/Chromium/ChromiumAccessibilityEnablerTests.swift
+  s_473c0a288ba360::t_429987f02ef66b 26
+CotabbyTests/Services/Presentation/MenuPanelControllerTests.swift
+  s_473c0a288ba360::t_c47ea8885f8d30 10-11
+CotabbyTests/Support/Settings/NewInterfaceFlagTests.swift
+  s_473c0a288ba360::t_5bd5befa051a44 10-11
+CotabbyTests/TestSupport/SuggestionCoordinatorTestSupport.swift
+  s_473c0a288ba360::t_a2805e9123e482 279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0faf14868898f8c8d010766e2dc6622a9e1f74c6",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
