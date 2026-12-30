@@ -489,6 +489,31 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.resetCount, 0)
     }
 
+    /// A button and an unreadable password box can be disabled with the same words. The repeated
+    /// reason skips the teardown, but must not skip dropping the prompt kept for the button.
+    func test_unreadableFieldWithTheSameReason_stillDropsAKeptPromptOnce() async {
+        let rig = retained(makeCoordinatorRig())
+        func snapshot(isFieldUnreadable: Bool) -> FocusSnapshot {
+            FocusSnapshot(
+                applicationName: "TestApp", bundleIdentifier: "com.example.TestApp",
+                capability: .unsupported("Missing caret bounds."), context: nil,
+                isFieldUnreadable: isFieldUnreadable
+            )
+        }
+
+        rig.coordinator.handleFocusSnapshotChange(snapshot(isFieldUnreadable: false))
+        await rig.coordinator.awaitCachedGenerationContextResetIfNeeded()
+        XCTAssertEqual(rig.engine.leaveCount, 1)
+        XCTAssertEqual(rig.engine.resetCount, 0)
+
+        for _ in 0 ..< 2 {
+            rig.coordinator.handleFocusSnapshotChange(snapshot(isFieldUnreadable: true))
+            await rig.coordinator.awaitCachedGenerationContextResetIfNeeded()
+        }
+        XCTAssertEqual(rig.engine.resetCount, 1, "Dropped once, not again on every later key")
+        XCTAssertEqual(rig.engine.leaveCount, 1)
+    }
+
     func test_resetKeepingThePrompt_neverReplacesAFullResetThatHasNotRun() async {
         let rig = retained(makeCoordinatorRig())
 

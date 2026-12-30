@@ -454,6 +454,8 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
         let selected = FocusCapability.blocked(Self.textSelected)
         let noField = "No focused text input."
         let locked = "Screen is locked."
+        let excluded = "Cotabby is disabled for this app."
+        let unreadable = "Missing caret bounds."
         let cases: [(label: String, reason: String, snapshot: FocusSnapshot, keeps: Bool)] = [
             ("text selected", Self.textSelected, makeSnapshot(capability: selected, context: field), true),
             ("no field", noField, makeSnapshot(capability: .unsupported(noField)), true),
@@ -464,7 +466,17 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
              makeSnapshot(capability: .blocked(CredentialFieldDetector.blockedReason), context: field), false),
             ("password dialog", SystemAuthenticationDialogDetector.blockedReason,
              makeSnapshot(capability: .blocked(SystemAuthenticationDialogDetector.blockedReason)), false),
-            ("locked screen", locked, makeSnapshot(capability: .blocked(locked)), false)
+            ("locked screen", locked, makeSnapshot(capability: .blocked(locked)), false),
+            ("search box", SearchFieldDetector.blockedReason,
+             makeSnapshot(capability: .blocked(SearchFieldDetector.blockedReason), context: field), false),
+            ("Mail header", MailHeaderFieldDetector.blockedReason,
+             makeSnapshot(capability: .blocked(MailHeaderFieldDetector.blockedReason), context: field), false),
+            ("excluded app", excluded, makeSnapshot(capability: .blocked(excluded)), false),
+            // Could be a password box: the resolver has no context to carry that fact in.
+            ("unreadable field", unreadable, FocusSnapshot(
+                applicationName: "TestApp", bundleIdentifier: "app.test",
+                capability: .unsupported(unreadable), context: nil, isFieldUnreadable: true
+            ), false)
         ]
         for testCase in cases {
             XCTAssertEqual(

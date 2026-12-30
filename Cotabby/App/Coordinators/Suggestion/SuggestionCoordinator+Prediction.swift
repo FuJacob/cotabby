@@ -1387,19 +1387,25 @@ extension SuggestionCoordinator {
         reason: String, preservingVisualContext: Bool = false, focusSnapshot: FocusSnapshot? = nil
     ) {
         suggestionPresentationTiming.clear()
+        let keepsPrompt = SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
+            disabledReason: reason, focusSnapshot: focusSnapshot ?? focusModel.snapshot
+        )
         // In a field that stays blocked (capability, per-app, per-domain), every keystroke routes
         // here. Once the pipeline is already torn down for this exact reason there is nothing
         // left to cancel or hide; re-running the teardown only spawns a redundant engine-reset
         // task and republishes identical UI state on each key.
         if isAlreadyDisabled(for: reason) {
+            // The same words can describe another field: a button and a password box may both be
+            // "Missing caret bounds.". A prompt kept for the first must still go for the second.
+            if lastCacheResetKeptPrompt, !keepsPrompt {
+                resetCachedGenerationContext()
+            }
             return
         }
 
         CotabbyLogger.suggestion.debug("Predictions disabled: \(reason)")
         cancelPredictionWork()
-        resetCachedGenerationContext(keepingPrompt: SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
-            disabledReason: reason, focusSnapshot: focusSnapshot ?? focusModel.snapshot
-        ))
+        resetCachedGenerationContext(keepingPrompt: keepsPrompt)
         if !preservingVisualContext,
            !shouldKeepVisualContextWhileDisabled(reason: reason, focusSnapshot: focusModel.snapshot) {
             visualContextCoordinator.cancel()
@@ -1489,6 +1495,7 @@ extension SuggestionCoordinator {
         let suggestionEngine = suggestionEngine
         let dropsPrompt = pendingCacheResetDropsPrompt || !keepingPrompt
         pendingCacheResetDropsPrompt = dropsPrompt
+        lastCacheResetKeptPrompt = !dropsPrompt
         pendingCacheReset = Task { @MainActor [weak self] in
             guard !Task.isCancelled else {
                 return

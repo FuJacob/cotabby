@@ -141,9 +141,11 @@ enum SuggestionAvailabilityEvaluator {
     /// Selecting text or briefly losing the field blocks predictions, and often the same text comes
     /// right back; dropping the prompt there made the next suggestion decode all of it again. It is
     /// kept only when `disabledReason` is the snapshot's own capability state. Environment reasons
-    /// (off, paused, disabled app or site, permissions) and password or sign-in fields drop it: no
-    /// suggestion is due, so no earlier text should stay loaded. So does a block without a field: the
-    /// tracker publishes those for a locked or sleeping Mac, a password dialog or an excluded app.
+    /// (off, paused, disabled app or site, permissions) and password, sign-in, search or Mail header
+    /// fields drop it: no suggestion is due, so no earlier text should stay loaded. So does a block
+    /// without a field: the tracker publishes those for a locked or sleeping Mac, a password dialog or
+    /// an excluded app. And so does a field that could not be read: its snapshot has no context to say
+    /// whether it is one of those fields, so it is treated as if it were.
     static func shouldKeepPromptWhileDisabled(disabledReason: String, focusSnapshot: FocusSnapshot) -> Bool {
         switch focusSnapshot.capability {
         case .supported:
@@ -153,7 +155,9 @@ enum SuggestionAvailabilityEvaluator {
                 && focusSnapshot.context != nil
                 && !excludesFieldFromVisualContext(focusSnapshot)
         case let .unsupported(reason):
-            return reason == disabledReason && !excludesFieldFromVisualContext(focusSnapshot)
+            return reason == disabledReason
+                && !focusSnapshot.isFieldUnreadable
+                && !excludesFieldFromVisualContext(focusSnapshot)
         }
     }
 
