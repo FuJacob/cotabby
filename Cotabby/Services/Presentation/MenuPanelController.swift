@@ -211,24 +211,15 @@ final class MenuPanelController: NSObject {
     /// another app's icon, so it is only believed after a real click.
     private func clickedAnchor() -> Anchor? {
         guard let icon = iconFrame else { return nil }
-        let pointer = NSEvent.mouseLocation
-        guard let click = NSApp.currentEvent, isMouseDown(click),
-              let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else {
-            let iconScreen = NSScreen.screens.first { $0.frame.intersects(icon) } ?? NSScreen.main
-            return iconScreen.map { Anchor(icon: icon, visibleFrame: $0.visibleFrame) }
-        }
-        let menuBarHeight = max(icon.height, NSStatusBar.system.thickness)
-        let isPointerInMenuBar = pointer.y >= screen.frame.maxY - menuBarHeight
-        // With the icon itself in this menu bar there is no copy: the pointer has only moved since the click.
-        let isIconInMenuBar = MenuPanelPlacement.isInMenuBar(icon, of: screen.frame, height: menuBarHeight)
-        if isPointerInMenuBar, !isIconInMenuBar {
-            let copy = CGRect(
-                x: pointer.x - icon.width / 2, y: screen.frame.maxY - icon.height, width: icon.width, height: icon.height
-            )
-            return Anchor(icon: copy, visibleFrame: screen.visibleFrame)
-        }
-        let iconScreen = NSScreen.screens.first { $0.frame.intersects(icon) } ?? screen
-        return Anchor(icon: icon, visibleFrame: iconScreen.visibleFrame)
+        let isClick = NSApp.currentEvent.map(isMouseDown) ?? false
+        let screens = NSScreen.screens
+        guard let place = MenuPanelPlacement.iconPlace(
+            icon: icon,
+            click: isClick ? NSEvent.mouseLocation : nil,
+            screens: screens.map(\.frame),
+            menuBarHeight: max(icon.height, NSStatusBar.system.thickness)
+        ) else { return NSScreen.main.map { Anchor(icon: icon, visibleFrame: $0.visibleFrame) } }
+        return Anchor(icon: place.icon, visibleFrame: screens[place.screenIndex].visibleFrame)
     }
 
     private var iconFrame: CGRect? {
