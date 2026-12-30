@@ -35,14 +35,15 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
         }
     }
 
-    /// Native-script label shown in Settings so speakers can identify their language quickly.
+    /// Native-script label shown in Settings so speakers can identify their language quickly. Hebrew
+    /// starts with an invisible left-to-right mark, as `LanguageOption.nativeLabel` explains.
     var settingsLabel: String {
         switch self {
         case .english: return "English"
         case .german: return "Deutsch (German)"
         case .spanish: return "Español (Spanish)"
         case .french: return "Français (French)"
-        case .hebrew: return "עברית (Hebrew)"
+        case .hebrew: return "\u{200E}עברית (Hebrew)"
         case .italian: return "Italiano (Italian)"
         case .russian: return "Русский (Russian)"
         case .turkish: return "Türkçe (Turkish)"
