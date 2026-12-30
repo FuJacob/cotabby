@@ -18,24 +18,20 @@ struct CotabbyApp: App {
     /// Defines the menu bar extra that surfaces Cotabby's activation, engine, and permission state.
     var body: some Scene {
         MenuBarExtra(isInserted: menuBarIconVisibilityBinding) {
-            if NewInterfaceFlag.isEnabled {
-                MenuPanelPopover(services: appDelegate.menuPanelServices)
-            } else {
-                MenuBarView(
-                    permissionManager: appDelegate.permissionManager,
-                    runtimeModel: appDelegate.runtimeModel,
-                    modelDownloadManager: appDelegate.modelDownloadManager,
-                    permissionGuidanceController: appDelegate.permissionGuidanceController,
-                    suggestionSettings: appDelegate.suggestionSettings,
-                    foundationModelAvailabilityService: appDelegate.foundationModelAvailabilityService,
-                    powerSourceMonitor: appDelegate.powerSourceMonitor,
-                    appUpdateManager: appDelegate.appUpdateManager,
-                    onOpenSettings: {
-                        appDelegate.settingsCoordinator.showSettings()
-                    },
-                    onReportFeedback: BugReportPage.open
-                )
-            }
+            MenuBarView(
+                permissionManager: appDelegate.permissionManager,
+                runtimeModel: appDelegate.runtimeModel,
+                modelDownloadManager: appDelegate.modelDownloadManager,
+                permissionGuidanceController: appDelegate.permissionGuidanceController,
+                suggestionSettings: appDelegate.suggestionSettings,
+                foundationModelAvailabilityService: appDelegate.foundationModelAvailabilityService,
+                powerSourceMonitor: appDelegate.powerSourceMonitor,
+                appUpdateManager: appDelegate.appUpdateManager,
+                onOpenSettings: {
+                    appDelegate.settingsCoordinator.showSettings()
+                },
+                onReportFeedback: BugReportPage.open
+            )
         } label: {
             MenuBarStatusLabelView(
                 suggestionCoordinator: appDelegate.suggestionCoordinator,
@@ -69,8 +65,10 @@ struct CotabbyApp: App {
     /// ever added).
     private var menuBarIconVisibilityBinding: Binding<Bool> {
         Binding(
-            get: { isMenuBarIconVisible },
-            set: { appDelegate.suggestionSettings.setMenuBarIconVisible($0) }
+            // The redesigned menu brings its own icon (`MenuPanelController`), so this one stays out,
+            // and SwiftUI reporting that must not be saved as the user hiding the icon.
+            get: { isMenuBarIconVisible && !NewInterfaceFlag.isEnabled },
+            set: { if !NewInterfaceFlag.isEnabled { appDelegate.suggestionSettings.setMenuBarIconVisible($0) } }
         )
     }
 }

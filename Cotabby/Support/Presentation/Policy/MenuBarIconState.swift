@@ -1,0 +1,31 @@
+import Foundation
+
+/// File overview:
+/// What the menu bar icon shows before the menu is opened: normal, faded, or with an amber dot.
+nonisolated enum MenuBarIconState: Equatable {
+    case normal
+    case resting
+    case needsAttention
+
+    init(status: MenuBarStatus, input: MenuBarStatusInput) {
+        switch status.tone {
+        case .needsAttention:
+            self = .needsAttention
+        case .working:
+            self = .normal
+        case .resting:
+            // Fades only for a choice that lasts. Loading ends by itself, and a password or search field
+            // comes and goes as the user moves around, which would make the icon flicker.
+            let isResting = !input.isGloballyEnabled || input.pauseState?.isActive() == true
+                || input.isPausedForLowPowerMode || input.disabledAppName != nil || input.isTerminalApp
+            self = isResting ? .resting : .normal
+        }
+    }
+
+    /// What VoiceOver reads: the menu's own sentence, unless there is nothing to report.
+    func accessibilityLabel(for status: MenuBarStatus) -> String {
+        guard self != .normal else { return "Cotabby" }
+        let sentence = [status.lead, status.completion].compactMap { $0 }.joined(separator: " ")
+        return "Cotabby, \(sentence)"
+    }
+}
