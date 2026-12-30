@@ -54,7 +54,9 @@ you type, your suggestions, or anything from your screen.
 
 For the technically curious: a normal install never writes your typed text to
 disk. Only special developer debug builds write local diagnostic logs, and even
-those stay on your Mac and are never transmitted.
+those stay on your Mac and are never transmitted. One exception is yours to turn on:
+with **Automatically Fix Typos**, a word you put back after a fix is saved on your Mac
+so that Cotabby leaves it alone. You can remove it under **Settings > Writing**.
 
 ## 4. What are the system requirements?
 

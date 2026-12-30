@@ -82,6 +82,7 @@ struct SuggestionCorrectionSettings: Equatable {
     var offerTypoCorrections: Bool
     var enabledSpellingDictionaryCodes: [String]
     var automaticallyFixTypos: Bool
+    var keptSpellings: [String]
 }
 
 /// Overlay, indicator, menu-bar, and transition presentation.
@@ -251,6 +252,8 @@ extension SuggestionSettingsData {
     var enabledSpellingDictionaryCodes: [String] { correction.enabledSpellingDictionaryCodes }
 
     var automaticallyFixTypos: Bool { correction.automaticallyFixTypos }
+
+    var keptSpellings: [String] { correction.keptSpellings }
 
     var showIndicator: Bool { presentation.showIndicator }
 

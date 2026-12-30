@@ -79,6 +79,7 @@ final class SettingsIndexTests: XCTestCase {
             ("terminal", .suggestInGhostty),
             ("ghostty", .suggestInGhostty),
             ("typo", .automaticallyFixTypos),
+            ("custom dictionary", .keptSpellings),
             ("model status", .modelStatus),
             ("battery", .batteryModel),
             ("plugged", .pluggedInModel),

@@ -154,6 +154,7 @@ struct SuggestionSettingsStore {
     private static let offerTypoCorrectionsDefaultsKey = "cotabbyOfferTypoCorrections"
     private static let spellingDictionaryCodesDefaultsKey = "cotabbyEnabledSpellingDictionaryCodes"
     private static let automaticallyFixTyposDefaultsKey = "cotabbyAutomaticallyFixTypos"
+    private static let keptSpellingsDefaultsKey = "cotabbyKeptSpellings"
     private static let performanceTrackingEnabledDefaultsKey = "cotabbyPerformanceTrackingEnabled"
     private static let lowPowerModeAutoDisableDefaultsKey = "cotabbyLowPowerModeAutoDisableEnabled"
     /// Shared with `CotabbyApp` because SwiftUI's scene-level `@AppStorage` is what invalidates the
@@ -251,6 +252,7 @@ struct SuggestionSettingsStore {
         offerTypoCorrectionsDefaultsKey,
         spellingDictionaryCodesDefaultsKey,
         automaticallyFixTyposDefaultsKey,
+        keptSpellingsDefaultsKey,
         performanceTrackingEnabledDefaultsKey,
         lowPowerModeAutoDisableDefaultsKey,
         menuBarWordCountVisibleDefaultsKey,
@@ -408,6 +410,9 @@ struct SuggestionSettingsStore {
             )
         }()
         let resolvedAutomaticallyFixTypos = bool(forKey: Self.automaticallyFixTyposDefaultsKey, default: false)
+        let resolvedKeptSpellings = KeptSpellings.normalize(
+            userDefaults.stringArray(forKey: Self.keptSpellingsDefaultsKey) ?? []
+        )
         // Defaults to false so the metrics ring buffer stays empty until the user explicitly opts
         // in from the Performance pane.
         let resolvedPerformanceTrackingEnabled = bool(forKey: Self.performanceTrackingEnabledDefaultsKey, default: false)
@@ -613,7 +618,8 @@ struct SuggestionSettingsStore {
                 suppressCompletionsOnTypo: resolvedSuppressCompletionsOnTypo,
                 offerTypoCorrections: resolvedOfferTypoCorrections,
                 enabledSpellingDictionaryCodes: resolvedEnabledSpellingDictionaryCodes,
-                automaticallyFixTypos: resolvedAutomaticallyFixTypos
+                automaticallyFixTypos: resolvedAutomaticallyFixTypos,
+                keptSpellings: resolvedKeptSpellings
             ),
             presentation: SuggestionPresentationSettings(
                 showIndicator: resolvedShowIndicator,
@@ -695,6 +701,7 @@ struct SuggestionSettingsStore {
         saveOfferTypoCorrections(data.offerTypoCorrections)
         saveEnabledSpellingDictionaryCodes(data.enabledSpellingDictionaryCodes)
         saveAutomaticallyFixTypos(data.automaticallyFixTypos)
+        saveKeptSpellings(data.keptSpellings)
         savePerformanceTrackingEnabled(data.isPerformanceTrackingEnabled)
         saveLowPowerModeAutoDisableEnabled(data.isLowPowerModeAutoDisableEnabled)
         saveMenuBarIconVisible(data.isMenuBarIconVisible)
@@ -993,6 +1000,10 @@ struct SuggestionSettingsStore {
 
     func saveAutomaticallyFixTypos(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.automaticallyFixTyposDefaultsKey)
+    }
+
+    func saveKeptSpellings(_ words: [String]) {
+        userDefaults.set(KeptSpellings.normalize(words), forKey: Self.keptSpellingsDefaultsKey)
     }
 
     func savePerformanceTrackingEnabled(_ enabled: Bool) {

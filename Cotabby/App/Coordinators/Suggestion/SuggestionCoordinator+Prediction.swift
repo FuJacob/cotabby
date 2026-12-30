@@ -785,6 +785,9 @@ extension SuggestionCoordinator {
         automaticCorrectionMemory.recordCorrection(
             precedingText: rawContext.precedingText, bundleIdentifier: rawContext.bundleIdentifier
         )
+        automaticCorrectionUndo.recordFix(
+            of: typoWord, with: replacement, in: rawContext, at: ProcessInfo.processInfo.systemUptime
+        )
         focusModel.invalidateTransientCaretCaches()
         cancelPredictionWork()
         retireSuggestion(reason: "Overlay hidden because Cotabby automatically fixed a typo.")

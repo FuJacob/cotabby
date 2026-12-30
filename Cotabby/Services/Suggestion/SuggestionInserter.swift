@@ -310,7 +310,8 @@ final class SuggestionInserter {
                 NSRunningApplication(processIdentifier: $0)?.bundleIdentifier
             },
             frontmostProcessIdentifier: frontmost?.processIdentifier,
-            frontmostBundleIdentifier: frontmost?.bundleIdentifier
+            frontmostBundleIdentifier: frontmost?.bundleIdentifier,
+            keyDownCount: KeyboardStateReader.keyDownCount
         )
     }
 

@@ -91,9 +91,6 @@ final class CotabbyAppEnvironment {
             suppressionController: suppressionController
         )
         let calendarAccessibilityCaptureGuard = CalendarAccessibilityCaptureGuard()
-        inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard] point in
-            calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)
-        }
         inputMonitor.globalToggleKeyCodeProvider = { suggestionSettings.globalToggleKeyCode }
         inputMonitor.globalToggleKeyModifiersProvider = { suggestionSettings.globalToggleKeyModifiers }
         inputMonitor.onGlobalToggleHotkey = { [weak suggestionSettings] in
@@ -304,7 +301,9 @@ final class CotabbyAppEnvironment {
         let workController = SuggestionWorkController()
         // Constructed once at app scope so the underlying `NSSpellChecker` document tag survives
         // across coordinator state transitions instead of churning per keystroke.
-        let spellChecker = CurrentWordSpellChecker()
+        let spellChecker = CurrentWordSpellChecker { [weak suggestionSettings] word in
+            KeptSpellings.contains(word, in: suggestionSettings?.keptSpellings ?? [])
+        }
         // No launch-time preload: a fully built index costs tens of MB resident for a feature that
         // is only consulted once the typo gate actually finds a misspelling, and the first
         // consultation triggers the same background build (`cachedIndexOrRequestLoad`) with the
@@ -335,6 +334,11 @@ final class CotabbyAppEnvironment {
             qualityMetricsStore: qualityMetricsStore,
             historyProvider: typingHistoryStore
         )
+
+        inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard, weak suggestionCoordinator] point in
+            calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)
+            suggestionCoordinator?.handlePointerDown()
+        }
 
         // The emoji picker is a sibling to the suggestion coordinator. It reuses the input monitor,
         // focus model, and inserter, but owns its own trigger state machine and floating panel.
