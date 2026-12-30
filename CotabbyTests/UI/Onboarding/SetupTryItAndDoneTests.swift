@@ -103,7 +103,10 @@ final class SetupTryItAndDoneTests: XCTestCase {
             XCTAssertTrue(line(readiness).contains("off in its own windows"))
             XCTAssertFalse(line(readiness).contains("endpoint"), "Nothing is sent from here")
         }
-        XCTAssertEqual(SetupReadiness.turnedOff.whereTurnedOff, .turnedOff)
+        // Until a model is there, no app gets suggestions, so that is what the page says.
+        for readiness in [SetupReadiness.turnedOff, .loadingModel, .downloading(percent: 64)] {
+            XCTAssertEqual(readiness.whereTurnedOff, readiness)
+        }
     }
 
     // MARK: - Finishing

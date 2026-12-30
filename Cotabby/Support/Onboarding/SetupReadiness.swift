@@ -40,7 +40,8 @@ enum SetupReadiness: Equatable {
     /// The same, in an app the user turned Cotabby off in. Whatever keeps it from working anywhere comes first.
     var whereTurnedOff: SetupReadiness {
         switch self {
-        case .ready, .downloading, .loadingModel, .connecting: .turnedOffHere
+        // A connecting endpoint counts as well, because nothing typed here goes to it.
+        case .ready, .connecting: .turnedOffHere
         case .trouble(let message, _): .trouble(message, isAsked: false)
         default: self
         }
