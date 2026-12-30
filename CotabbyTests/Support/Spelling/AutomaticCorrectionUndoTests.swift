@@ -316,6 +316,15 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         XCTAssertEqual(observe("A cafv ", &undo), "cafv")
     }
 
+    /// macOS turns a straight apostrophe into a curly one as the word is typed again.
+    func test_aCurlyApostropheIsTheSameWord() {
+        var undo = Undo()
+        undo.recordFix(of: "could'nt", with: .init(deletingUTF16Count: 9, replacementText: "couldn't "), in: field("I could'nt "), at: 0)
+        observe("I couldn't ", &undo)
+        undo.noteKey(.otherEdit, at: 1)
+        XCTAssertEqual(observe("I could\u{2019}nt ", &undo), "could'nt")
+    }
+
     // MARK: - Long documents
 
     /// A long field reports only the text near the caret, and the start of that window moves.

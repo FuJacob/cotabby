@@ -43,7 +43,8 @@ nonisolated enum KeptSpellings {
         return words.contains { key($0) == wanted }
     }
 
-    private static func key(_ word: String) -> String {
+    /// Two spellings with the same key are the same word.
+    static func key(_ word: String) -> String {
         SpellingApostrophe.folded(word).lowercased()
     }
 }

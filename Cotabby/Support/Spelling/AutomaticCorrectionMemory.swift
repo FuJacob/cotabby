@@ -22,7 +22,8 @@ nonisolated struct AutomaticCorrectionMemory {
         /// A field that starts empty (a chat box after sending) has no such text, so the same typo
         /// opening the next message is left alone too. Missing a fix there costs less than undoing one.
         let textBeforeWord: String
-        /// Lowercased: typing the word again with a capital is still insisting on it.
+        /// In the form `KeptSpellings` compares: typing the word again with a capital, or with the curly
+        /// apostrophe macOS puts in for a straight one, is still insisting on it.
         let word: String
 
         private static let textBeforeWordLength = 64
@@ -33,7 +34,7 @@ nonisolated struct AutomaticCorrectionMemory {
             let textBeforeWord = precedingText.dropLast(committed.word.count + committed.delimiter.count)
             self.bundleIdentifier = bundleIdentifier
             self.textBeforeWord = String(textBeforeWord.suffix(Self.textBeforeWordLength))
-            word = committed.word.lowercased()
+            word = KeptSpellings.key(committed.word)
         }
     }
 
