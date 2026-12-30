@@ -1,0 +1,29 @@
+Cotabby/Support/Spelling/TypoGate.swift
+  s_7e9c23c5ca70ec::t_8b2ea7fa784f5a 30-32,38
+Cotabby/Support/Suggestion/Acceptance/InsertionSafetyGate.swift
+  s_7e9c23c5ca70ec::t_e11dde90a9ed3a 66
+Cotabby/Support/Suggestion/Request/SuggestionRequestFactory.swift
+  s_7e9c23c5ca70ec::t_d98e4dd08466ca 106-107
+CotabbyTests/Support/Spelling/TypoGateTests.swift
+  s_7e9c23c5ca70ec::t_5b11a33f5a33ae 147-149,151
+CotabbyTests/Support/Suggestion/Acceptance/InsertionSafetyGateTests.swift
+  s_7e9c23c5ca70ec::t_5583fbe0d33cb2 163,166
+CotabbyTests/Support/Suggestion/Request/SuggestionRequestFactoryTests.swift
+  s_7e9c23c5ca70ec::t_ddc55d9372352b 785-788,791-793
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c4501ee2c25d588583867ab6de80bd0a9bdfdc65",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
