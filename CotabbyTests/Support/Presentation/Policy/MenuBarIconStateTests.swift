@@ -20,6 +20,8 @@ final class MenuBarIconStateTests: XCTestCase {
         XCTAssertEqual(icon { $0.isPausedForLowPowerMode = true }, .resting)
         XCTAssertEqual(icon { $0.disabledAppName = "Slack" }, .resting)
         XCTAssertEqual(icon { $0.isTerminalApp = true }, .resting)
+        XCTAssertEqual(icon { $0.disabledSiteHost = "github.com" }, .resting)
+        XCTAssertEqual(icon { $0.isDisabledIntegratedTerminal = true }, .resting)
     }
 
     func test_passingStates_leaveTheIconAlone() {

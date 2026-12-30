@@ -26,12 +26,13 @@ final class MenuBarStatusSourcesTests: XCTestCase {
 
     func test_failedListing_saysWhetherTheServerAnswered() {
         XCTAssertEqual(endpoint(.failed("offline")), .unreachable("offline"))
-        XCTAssertEqual(endpoint(.failed("bad key"), isListingRefused: true), .refused("bad key"))
+        XCTAssertEqual(endpoint(.failed("bad key"), listingFailure: .rejected), .refused("bad key"))
+        XCTAssertEqual(endpoint(.failed("busy"), listingFailure: .errored), .returnedError("busy"))
     }
 
     func test_failedSuggestions_winOverAWorkingModelList() {
         let expected: [(OpenAICompatibleEndpointFailure.Kind, Endpoint)] = [
-            (.unavailable, .unreachable("why")), (.rejected, .refused("why")),
+            (.unavailable, .unreachable("why")), (.errored, .returnedError("why")), (.rejected, .refused("why")),
             (.noVisibleText, .returnedNoText("why")), (.paused, .pausedAfterRefusals("why"))
         ]
         for (kind, result) in expected {
@@ -67,6 +68,14 @@ final class MenuBarStatusSourcesTests: XCTestCase {
         XCTAssertEqual(ExternalFieldSummary(snapshot, ownBundleIdentifier: "own")?.field, .available)
     }
 
+    func test_field_thatHasFocusButCannotBeRead_isReported() {
+        let snapshot = FocusSnapshot(
+            applicationName: "Notes", bundleIdentifier: "com.apple.Notes",
+            capability: .unsupported("Caret bounds are unavailable."), context: nil, isFieldUnreadable: true
+        )
+        XCTAssertEqual(ExternalFieldSummary(snapshot, ownBundleIdentifier: "own")?.field, .unsupported)
+    }
+
     func test_ownFieldsAndUnnamedApps_areIgnored() {
         let snapshot = CotabbyTestFixtures.focusSnapshot(for: CotabbyTestFixtures.focusedInputSnapshot())
         XCTAssertNil(ExternalFieldSummary(snapshot, ownBundleIdentifier: "com.example.TestApp"))
@@ -84,10 +93,10 @@ final class MenuBarStatusSourcesTests: XCTestCase {
 
     private func endpoint(
         error: String? = nil, _ connection: OpenAICompatibleConnectionState,
-        isListingRefused: Bool = false, health: OpenAICompatibleEndpointHealth = .unknown
+        listingFailure: OpenAICompatibleEndpointFailure.Kind? = nil, health: OpenAICompatibleEndpointHealth = .unknown
     ) -> Endpoint {
         Endpoint(
-            configurationError: error, connection: connection, isListingRefused: isListingRefused, health: health
+            configurationError: error, connection: connection, listingFailure: listingFailure, health: health
         )
     }
 

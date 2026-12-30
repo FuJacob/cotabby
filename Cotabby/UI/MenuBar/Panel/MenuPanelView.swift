@@ -39,7 +39,7 @@ struct MenuPanelView: View {
         HStack(spacing: DesignSpacing.small) {
             logo
             HStack(alignment: .firstTextBaseline, spacing: DesignSpacing.small) {
-                Text("Cotabby").font(DesignFont.brand).foregroundStyle(DesignColor.text)
+                Text(content.appName).font(DesignFont.brand).foregroundStyle(DesignColor.text)
                 if let version = content.version {
                     Text(version)
                         .font(DesignFont.footnote)
