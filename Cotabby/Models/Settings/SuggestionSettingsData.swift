@@ -10,6 +10,8 @@ struct SuggestionGeneralSettings: Equatable {
     var pauseState: SuggestionPauseState?
     var disabledAppRules: [DisabledApplicationRule]
     var suggestInIntegratedTerminals: Bool
+    /// Whether Cotabby finds Ghostty's cursor on screen and suggests at it. Off unless turned on.
+    var suggestInGhostty: Bool
     var isPerformanceTrackingEnabled: Bool
     /// Whether suggestions pause while Low Power Mode is active.
     var isLowPowerModeAutoDisableEnabled: Bool
@@ -164,6 +166,8 @@ extension SuggestionSettingsData {
     var disabledAppRules: [DisabledApplicationRule] { general.disabledAppRules }
 
     var suggestInIntegratedTerminals: Bool { general.suggestInIntegratedTerminals }
+
+    var suggestInGhostty: Bool { general.suggestInGhostty }
 
     var isPerformanceTrackingEnabled: Bool { general.isPerformanceTrackingEnabled }
 

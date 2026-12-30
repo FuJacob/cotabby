@@ -16,6 +16,12 @@ final class InlineCommandCoordinator {
     private let macro: MacroController
     private let inputMonitor: any InlineCommandInputIntercepting
 
+    /// Whether the emoji picker or the macro preview owns the keys right now.
+    var isCapturing: Bool { emoji.isCapturing || macro.isCapturing }
+    /// Called when the last open capture closes, by a key or by itself after a while.
+    var onCaptureEnded: (() -> Void)?
+    private var wasCapturing = false
+
     init(
         emoji: EmojiPickerController,
         macro: MacroController,
@@ -62,6 +68,10 @@ final class InlineCommandCoordinator {
     }
 
     private func updateInterception() {
-        inputMonitor.setCaptureInterceptionActive(emoji.isCapturing || macro.isCapturing)
+        let isCapturing = isCapturing
+        inputMonitor.setCaptureInterceptionActive(isCapturing)
+        let hasEnded = wasCapturing && !isCapturing
+        wasCapturing = isCapturing
+        if hasEnded { onCaptureEnded?() }
     }
 }

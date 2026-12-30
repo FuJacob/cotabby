@@ -309,4 +309,72 @@ final class InputMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: Self.tab)), .consume)
         XCTAssertEqual(monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: 125)), .notHandled)
     }
+
+    // MARK: - Keys reaching the app
+
+    /// Records keys reported to `onKeyReachingApp` and to `onEvent`, in the order they were reported.
+    private func recordReports(on monitor: InputMonitor, accepts: Bool) -> () -> [String] {
+        var reports: [String] = []
+        monitor.onKeyReachingApp = { reports.append("app:\($0.kind.rawValue):\($0.characters)") }
+        monitor.onOrdinaryKeyAtAcceptTap = { reports.append("ordinary") }
+        monitor.onEvent = { event in
+            reports.append("event:\(event.kind.rawValue)")
+            return accepts
+        }
+        return { reports }
+    }
+
+    func test_aTypedKeyIsReportedBeforeAnythingCanActOnIt() {
+        let monitor = makeMonitor()
+        let reports = recordReports(on: monitor, accepts: false)
+        _ = monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 1, characters: "s"))
+        XCTAssertEqual(reports(), ["app:textMutation:s", "event:textMutation"])
+    }
+
+    func test_anAcceptKeyIsReportedOnlyWhenItGoesThroughToTheApp() {
+        for accepts in [true, false] {
+            let monitor = makeMonitor()
+            monitor.shouldConsumeAcceptKeyProvider = { true }
+            let reports = recordReports(on: monitor, accepts: accepts)
+            _ = monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: Self.tab))
+            XCTAssertEqual(reports(), accepts ? ["event:acceptance"] : ["event:acceptance", "app:other:"])
+        }
+        let monitor = makeMonitor()
+        monitor.shouldConsumeAcceptKeyProvider = { false }
+        let reports = recordReports(on: monitor, accepts: true)
+        _ = monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: Self.tab))
+        _ = monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: 125))
+        XCTAssertEqual(reports(), ["app:other:", "ordinary"], "what the arrow key is comes from the observer")
+    }
+
+    /// Paused or off in this app: a Left Arrow then moves the cursor without changing any text, so nothing
+    /// else would tell that the line known before the pause no longer holds.
+    func test_aKeyCotabbyDoesNotActOnIsReportedWithoutWhatItIs() {
+        let monitor = makeMonitor()
+        monitor.shouldProcessEventsProvider = { false }
+        let reports = recordReports(on: monitor, accepts: false)
+        XCTAssertNil(monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 1, characters: "s")))
+        XCTAssertEqual(reports(), ["app:other:"])
+    }
+
+    /// While macOS keeps a tap disabled, keys go to the app unseen. Either tap may have missed one: the
+    /// accept tap a Tab, which the observer leaves to it.
+    func test_aTapTheSystemDisabledReportsAKeyNobodyRead() throws {
+        let event = try XCTUnwrap(CGEvent(source: nil))
+        for type in [CGEventType.tapDisabledByTimeout, .tapDisabledByUserInput] {
+            let observer = makeMonitor()
+            let observed = recordReports(on: observer, accepts: false)
+            _ = observer.handleObserverTap(type: type, event: event)
+            XCTAssertEqual(observed(), ["app:other:"])
+
+            let monitor = makeMonitor()
+            let reports = recordReports(on: monitor, accepts: false)
+            _ = monitor.handleAcceptTap(type: type, event: event)
+            XCTAssertEqual(reports(), [], "a tap that Cotabby itself paused has missed nothing")
+
+            _ = monitor.acceptTapLifecycle.setReason(.suggestion, active: true, hasPermission: true)
+            _ = monitor.handleAcceptTap(type: type, event: event)
+            XCTAssertEqual(reports(), ["app:other:"])
+        }
+    }
 }
