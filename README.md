@@ -130,7 +130,7 @@ Cotabby works inside other apps, so it needs your permission. It walks you throu
 
 ## Contributing
 
-Contributions are welcome. You'll need Xcode with Command Line Tools and an Apple ID added to Xcode (a free one works). Apple Silicon is strongly recommended for running local models.
+Contributions are welcome. You'll need Xcode with Command Line Tools and an Apple Development certificate. To get the certificate, add your Apple ID in Xcode under **Settings > Accounts** (a free account works) and let Xcode create one. Apple Silicon is strongly recommended for running local models.
 
 ```bash
 git clone https://github.com/FuJacob/cotabby.git Cotabby
@@ -140,7 +140,7 @@ scripts/prepare_cotabby_workspace.sh
 open build/cotabby-dependencies/Cotabby.xcworkspace
 ```
 
-`dev-setup.sh` sets up code signing and only needs to run once. In Xcode, build the **Cotabby Dev** scheme. Packages are pinned to the versions that CI and releases use.
+`dev-setup.sh` sets up code signing with your certificate and only needs to run once. Skip it if you're on Cotabby's development team. In Xcode, build the **Cotabby Dev** scheme. Packages are pinned to the versions that CI and releases use.
 
 Before you open a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). [ARCHITECTURE.md](ARCHITECTURE.md) explains how Cotabby works inside.
 
