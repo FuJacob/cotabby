@@ -1,96 +1,155 @@
 import Foundation
 
 // File overview:
-// What the Context page says about the current settings. Plain functions from values to words, because
-// a wrong claim here ("stays on this Mac") would be a broken promise and has to be tested.
+// What the Context page, and Home in short, say about what goes into a suggestion. Plain functions from
+// values to words, because a wrong claim here ("stays on this Mac") would be a broken promise and has to
+// be tested. What really goes in is decided by `SuggestionRequestFactory` and the prompt renderers.
 
-/// What suggestions are based on besides the text being typed.
+/// What a suggestion is made from. The text being typed always goes in, so it is not a choice here.
 struct ContextSources: Equatable {
-    var screen = false
-    var clipboard = false
-    var appName = false
-    var typingHistory = false
-
-    /// One sentence on what is read, then where it goes. `destination` is `textDestination`: nil while
-    /// everything stays on this Mac.
-    func sentence(destination: String?) -> [SettingsSentencePart] {
-        guard let destination else { return reads + [.plain(" Stays on this Mac.")] }
-        return reads + [.plain(" Sent to "), .strong(destination), .plain(".")]
+    /// What is said about where the user is typing.
+    enum Place: Equatable {
+        case nothing
+        /// Apple Intelligence gets this even with the switch off (`FoundationModelPromptRenderer.prompt`).
+        case appName
+        /// The names of the app, window, website and field (`SurfaceContextComposer`).
+        case names
     }
 
-    private var reads: [SettingsSentencePart] {
-        let names = [
-            screen ? "your screen" : nil,
-            clipboard ? "what you copied" : nil,
-            appName ? "the app and window name" : nil,
-            typingHistory ? "your typing history" : nil
-        ].compactMap { $0 }
-        guard !names.isEmpty else { return [.plain("Only reads the text you're typing.")] }
-        var parts: [SettingsSentencePart] = [.plain("Reads ")]
-        for (index, name) in names.enumerated() {
-            if index > 0 { parts.append(.plain(index == names.count - 1 ? " and " : ", ")) }
-            parts.append(.strong(name))
+    var screen = false
+    var clipboard = false
+    var place = Place.nothing
+    var name = false
+    var notes = false
+    var typingHistory = false
+
+    /// One sentence: everything that goes in, and where it goes.
+    func sentence(_ destination: ContextDestination) -> [SettingsSentencePart] {
+        switch destination {
+        case .thisMac:
+            return subject + [.plain(isOne ? " stays on this Mac." : " stay on this Mac.")]
+        case .endpoint(let host):
+            return subject + [.plain(isOne ? " is sent to " : " are sent to "), .strong(host), .plain(".")]
+        case .endpointLater(let host):
+            // An endpoint never gets these two, and "until" would say that it will.
+            var sent = self
+            sent.typingHistory = false
+            if sent.place == .appName { sent.place = .nothing }
+            let stay = sent.isOne ? " stays" : " stay"
+            return sent.subject + [
+                .plain(stay + " on this Mac until your battery settings switch to "), .strong(host), .plain(".")
+            ]
+        case .notConnected:
+            return [.plain("Nothing is sent to your endpoint until you connect.")]
         }
-        return parts + [.plain(".")]
+    }
+
+    /// The same in a few words, for Home. The screen and the clipboard are always named. Anything else is
+    /// named only when it is alone, because the Context page lists everything.
+    var summary: String {
+        var named = ["what you type"]
+        if screen { named.append(Self.screenName) }
+        if clipboard { named.append(Self.clipboardName) }
+        let others = names.count - named.count
+        if others > 0 { named = names.count == 2 ? names : named + ["more"] }
+        return Self.list(named).map(\.text).joined()
     }
 
     /// The end of the example in the gray box, which changes with what Cotabby may read.
     var exampleSuggestion: String {
         (screen ? "send the Q3 budget" : "get back to you") + (clipboard ? " by Friday at noon" : " soon")
     }
+
+    // MARK: - The list
+
+    private static let screenName = "text on your screen"
+    private static let clipboardName = "what you copied"
+
+    private var names: [String] {
+        var names = ["what you type"]
+        if screen { names.append(Self.screenName) }
+        if clipboard { names.append(Self.clipboardName) }
+        switch place {
+        case .nothing: break
+        case .appName: names.append("the app's name")
+        case .names: names.append("where you're typing")
+        }
+        if name { names.append("your name") }
+        if notes { names.append("your notes") }
+        if typingHistory { names.append("your typing history") }
+        return names
+    }
+
+    private var isOne: Bool { names.count == 1 }
+
+    /// The list as the start of a sentence.
+    private var subject: [SettingsSentencePart] {
+        Self.list(["What you type"] + names.dropFirst())
+    }
+
+    private static func list(_ names: [String]) -> [SettingsSentencePart] {
+        var parts: [SettingsSentencePart] = []
+        for (index, name) in names.enumerated() {
+            if index > 0 { parts.append(.plain(index == names.count - 1 ? " and " : ", ")) }
+            parts.append(.strong(name))
+        }
+        return parts
+    }
 }
 
 extension ContextSources {
-    init(settings: SuggestionSettingsModel, canReadScreen: Bool, history: TypingHistoryPreferences) {
+    @MainActor
+    init(settings: SuggestionSettingsModel, history: TypingHistoryStore, canReadScreen: Bool) {
+        let isApple = settings.selectedEngine == .appleIntelligence
         self.init(
             screen: canReadScreen && !settings.isFastModeEnabled,
             clipboard: settings.isClipboardContextEnabled,
-            appName: settings.isSurfaceContextEnabled,
+            place: settings.isSurfaceContextEnabled ? .names : (isApple ? .appName : .nothing),
+            name: !settings.userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            notes: !settings.extendedContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             // Never used with an endpoint, even one on this Mac.
-            typingHistory: history.isUsingHistory && settings.selectedEngine != .openAICompatible
+            typingHistory: history.isRead && settings.selectedEngine != .openAICompatible
         )
     }
 }
 
+/// Where the text in a suggestion goes.
+enum ContextDestination: Equatable {
+    case thisMac
+    case endpoint(String)
+    /// On this Mac for now. A battery setting will switch to the endpoint.
+    case endpointLater(String)
+    /// Endpoint is chosen, but its server was never approved with Connect.
+    case notConnected
+}
+
+extension ContextDestination {
+    /// Taken from the Engine page's sentence, so the two pages cannot disagree about it.
+    @MainActor
+    init(services: SettingsServices) {
+        let engine = EngineSentence(services: services)
+        if engine.engine == .openAICompatible, !engine.isEndpointApproved {
+            self = .notConnected
+        } else if let host = engine.destination {
+            self = .endpoint(host)
+        } else if let host = engine.laterDestination {
+            self = .endpointLater(host)
+        } else {
+            self = .thisMac
+        }
+    }
+}
+
 enum ReferenceNotesWording {
-    static func count(_ current: Int, of maximum: Int) -> String {
+    /// Said only within a tenth of the limit, so a long paste is not cut off unnoticed.
+    static func limit(_ current: Int, of maximum: Int) -> String? {
+        guard current >= maximum * 9 / 10 else { return nil }
         let count = "\(current.formatted()) of \(maximum.formatted()) characters"
-        if current >= maximum { return count + ". Anything more is cut off" }
-        return isNearLimit(current, of: maximum) ? count + ". Almost full" : count
-    }
-
-    /// Within a tenth of the limit, so a long paste is not cut off unnoticed.
-    static func isNearLimit(_ current: Int, of maximum: Int) -> Bool {
-        current >= Int(Double(maximum) * 0.9)
-    }
-
-    static func cost(destination: String?) -> String {
-        "Sent to the model with every suggestion, so shorter is faster. "
-            + (destination.map { "Your notes go to \($0) too." } ?? "Your notes stay on this Mac.")
+        return current >= maximum ? count + ". Anything more is cut off" : count
     }
 }
 
 enum TypingHistoryWording {
-    struct Summary: Equatable {
-        let text: String
-        var needsAttention = false
-    }
-
-    /// The state shown on the Context page, beside the button that opens the details.
-    static func summary(status: TypingHistoryStore.Status, preferences: TypingHistoryPreferences) -> Summary {
-        switch status {
-        case .loading: return Summary(text: "Opening…")
-        case .unavailable: return Summary(text: "Can't be opened", needsAttention: true)
-        case .ready: break
-        }
-        switch (preferences.isUsingHistory, preferences.isRecording) {
-        case (true, true): return Summary(text: "On")
-        case (true, false): return Summary(text: "On, not recording")
-        case (false, true): return Summary(text: "Only recording")
-        case (false, false): return Summary(text: "Off")
-        }
-    }
-
     static func entries(status: TypingHistoryStore.Status, count: Int) -> String {
         switch status {
         case .loading: return "Opening typing history…"

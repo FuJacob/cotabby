@@ -125,20 +125,6 @@ private struct SettingsSheetRowName: View {
     }
 }
 
-/// Small print under a group.
-struct SettingsSheetNote: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(DesignFont.caption)
-            .foregroundStyle(DesignColor.textSecondary)
-            .lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, DesignSpacing.small)
-    }
-}
-
 /// A switch without a visible name, for places where the name is already beside or above it.
 struct UnnamedSwitch: View {
     let accessibilityName: String

@@ -2,20 +2,13 @@ import SwiftUI
 
 /// File overview:
 /// What Cotabby may read besides the text being typed, and what the user tells it about themselves. The
-/// sentence at the top always says where that text goes, for the engine in use.
+/// sentence at the top always says what goes into a suggestion and where it goes, for the engine in use.
 struct ContextPage: View {
-    private enum Sheet: String, Identifiable {
-        case languages, rules, notes, history
-
-        var id: String { rawValue }
-    }
-
     private let services: SettingsServices
     @ObservedObject private var settings: SuggestionSettingsModel
     @ObservedObject private var permissions: PermissionManager
     @ObservedObject private var history: TypingHistoryStore
 
-    @State private var sheet: Sheet?
     @State private var allowButtonFrame = CGRect.zero
 
     init(services: SettingsServices) {
@@ -27,22 +20,14 @@ struct ContextPage: View {
 
     var body: some View {
         let sources = ContextSources(
-            settings: settings, canReadScreen: permissions.screenRecordingGranted, history: history.preferences
+            settings: settings, history: history, canReadScreen: permissions.screenRecordingGranted
         )
-        SettingsPageLayout(page: .context, sentence: sources.sentence(destination: settings.textDestination)) {
+        SettingsPageLayout(page: .context, sentence: sources.sentence(ContextDestination(services: services))) {
             SettingsExample(typed: "Hi Maya, I'll", suggestion: sources.exampleSuggestion)
         } groups: {
             readingGroup
             aboutYouGroup
-            historyGroup
-        }
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .languages: LanguagesSheet(settings: settings)
-            case .rules: WritingRulesSheet(settings: settings)
-            case .notes: ReferenceNotesSheet(settings: settings)
-            case .history: TypingHistorySheet(store: history)
-            }
+            TypingHistoryGroup(store: history)
         }
     }
 
@@ -56,10 +41,16 @@ struct ContextPage: View {
                 isOn: settings.binding(\.isClipboardContextEnabled) { $0.setClipboardContextEnabled($1) }
             )
             SettingsSwitchRow(
-                item: .includeAppContext,
+                item: .includeAppContext, note: appNameNote,
                 isOn: settings.binding(\.isSurfaceContextEnabled) { $0.setSurfaceContextEnabled($1) }
             )
         }
+    }
+
+    /// Its prompt always names the app, so with this engine "off" does not mean "nothing".
+    private var appNameNote: String? {
+        guard settings.selectedEngine == .appleIntelligence, !settings.isSurfaceContextEnabled else { return nil }
+        return "Apple Intelligence still gets the app's name"
     }
 
     /// Without Screen Recording the switch shows off, but the saved choice is left alone and comes back
@@ -101,51 +92,41 @@ struct ContextPage: View {
                     prompt: "Optional"
                 )
             }
-            SettingsRow(item: .languages) { languages }
-            if CustomRulesCatalog.isUserFacingEnabled {
-                SettingsRow(item: .customRules) {
-                    openButton(settings.customRules.isEmpty ? "Add…" : "Edit…", .rules, "Edit writing rules")
-                }
-            }
-            SettingsRow(item: .extendedContext) {
-                openButton(settings.extendedContext.isEmpty ? "Add…" : "Edit…", .notes, "Edit reference notes")
-            }
+            languages
+            // Hidden while Cotabby's models cannot follow rules; see the catalog.
+            if CustomRulesCatalog.isUserFacingEnabled { WritingRulesRow(settings: settings) }
+            ReferenceNotesRow(settings: settings)
         }
     }
 
     private var languages: some View {
-        // Three fit beside the name; the rest are in the sheet.
-        let shown = settings.responseLanguages.prefix(3)
-        let hidden = settings.responseLanguages.count - shown.count
-        return HStack(spacing: 6) {
-            ForEach(shown, id: \.self) { language in Text(language).contextValueChip() }
-            if hidden > 0 { Text("+\(hidden)").foregroundStyle(DesignColor.textSecondary) }
-            openButton(
-                settings.responseLanguages.count < LanguageCatalog.maxLanguages ? "Add…" : "Edit…",
-                .languages, "Edit languages"
-            )
-            .padding(.leading, 6)
-        }
+        ContextTagRow(
+            item: .languages,
+            tags: settings.responseLanguages,
+            limit: LanguageCatalog.maxLanguages,
+            // With none left, the model would not know what to write in.
+            canRemove: settings.responseLanguages.count > 1,
+            ideas: LanguageCatalog.commonLanguages.map { ContextTagIdea(value: $0.name, label: $0.nativeLabel) },
+            prompt: "Add a language",
+            add: settings.addLanguage,
+            remove: settings.removeLanguage
+        )
     }
+}
 
-    // MARK: - Typing history
+/// Reached only while `CustomRulesCatalog.isUserFacingEnabled`.
+struct WritingRulesRow: View {
+    @ObservedObject var settings: SuggestionSettingsModel
 
-    private var historyGroup: some View {
-        let summary = TypingHistoryWording.summary(status: history.status, preferences: history.preferences)
-        return SettingsGroup(title: "What you've typed before") {
-            SettingsRow(item: .typingHistory, note: "Encrypted on this Mac. Never sent to an endpoint") {
-                HStack(spacing: DesignSpacing.medium) {
-                    Text(summary.text)
-                        .foregroundStyle(summary.needsAttention ? DesignColor.attentionText : DesignColor.textSecondary)
-                    openButton("Open…", .history, "Open typing history")
-                }
-            }
-        }
-    }
-
-    private func openButton(_ title: String, _ sheet: Sheet, _ accessibilityLabel: String) -> some View {
-        Button(title) { self.sheet = sheet }
-            .buttonStyle(.designQuiet)
-            .accessibilityLabel(accessibilityLabel)
+    var body: some View {
+        ContextTagRow(
+            item: .customRules,
+            tags: settings.customRules,
+            limit: CustomRulesCatalog.maxRules,
+            ideas: CustomRulesCatalog.suggestedPalette.map { ContextTagIdea(value: $0, label: $0) },
+            prompt: "Add a rule",
+            add: settings.addRule,
+            remove: settings.removeRule
+        )
     }
 }
