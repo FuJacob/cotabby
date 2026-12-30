@@ -1,0 +1,90 @@
+Cotabby.xcodeproj/project.pbxproj
+  h_016505e5d8597d 21,507,561,633,1156,1162,1395,1733,1787,1869,2045,2753,2757,3384,4042,5544,5936,6020,6088,6480,6564,6908
+Cotabby/Services/Presentation/HostTypefaceResolver.swift
+  h_016505e5d8597d 127-133,141,143
+Cotabby/Services/Presentation/OverlayController.swift
+  h_016505e5d8597d 900,909-910
+Cotabby/Support/Macros/MacroModels.swift
+  h_016505e5d8597d 42-44
+Cotabby/Support/Presentation/Geometry/MirrorOverlayLayout.swift
+  h_016505e5d8597d 85-86,98-100,104-106
+Cotabby/Support/Presentation/Style/GhostFontSizeLimits.swift
+  h_016505e5d8597d 11-13
+Cotabby/Support/Presentation/Style/GhostTextColorPreset.swift
+  h_016505e5d8597d 48-56
+Cotabby/UI/DesignSystem/DesignSettingControls.swift
+  h_016505e5d8597d 161-193,201,205,213-215,217,219,221,223
+Cotabby/UI/Settings/Components/Controls/ContextLivePreviewField.swift
+  h_016505e5d8597d 74-80
+Cotabby/UI/Settings/Pages/Keys/AddAppDropdown.swift
+  h_016505e5d8597d 1-2,6-11,13,16-19,21-22,24-28,31-36,38-40,43-54
+Cotabby/UI/Settings/Pages/Keys/AppRules.swift
+  h_016505e5d8597d 34-41
+Cotabby/UI/Settings/Pages/Keys/AppRulesTable.swift
+  h_016505e5d8597d 7-8,25-29,32,41,43-47
+Cotabby/UI/Settings/Pages/Keys/KeyShortcutControl.swift
+  h_016505e5d8597d 71-73
+Cotabby/UI/Settings/Pages/Keys/KeysWording.swift
+  h_016505e5d8597d 51-65
+Cotabby/UI/Settings/Pages/KeysPage.swift
+  h_016505e5d8597d 1,11,14-15,18,29-30,34-39
+Cotabby/UI/Settings/Pages/Look/LookExample.swift
+  h_016505e5d8597d 53-54,67,75-79,82-84,86-88,107,115-121
+Cotabby/UI/Settings/Pages/Look/LookGroups.swift
+  h_016505e5d8597d 34,36,90-95,98
+Cotabby/UI/Settings/Pages/Suggestions/MisspellingChoice.swift
+  h_016505e5d8597d 7-8,49-59
+Cotabby/UI/Settings/Pages/Suggestions/SpellingGroup.swift
+  h_016505e5d8597d 19-31,34-37
+Cotabby/UI/Settings/Pages/Suggestions/SpellingLists.swift
+  h_016505e5d8597d 4,6,12-18,21-22,26,30-37,39
+Cotabby/UI/Settings/Pages/Suggestions/SuggestionsSummary.swift
+  h_016505e5d8597d 10,13-14,17-22,35-52
+Cotabby/UI/Settings/Pages/Suggestions/TryItField.swift
+  h_016505e5d8597d 7-8,20,49-63,67,69-85,88-89,93-94,97-115,121-122
+Cotabby/UI/Settings/Pages/Suggestions/TypeToInsertGroup.swift
+  h_016505e5d8597d 10-11,24-28,41-45
+Cotabby/UI/Settings/Pages/Suggestions/TypedCommandExamples.swift
+  h_016505e5d8597d 4-5,7-10,12,14-15,17-21,30,34,38-42,44-45,47
+Cotabby/UI/Settings/Pages/SuggestionsPage.swift
+  h_016505e5d8597d 6,11,13-14,20-21,26-28,31-33,39-40
+Cotabby/UI/Settings/SettingsNavigationModel.swift
+  h_016505e5d8597d 123-134
+Cotabby/UI/Settings/Window/SettingsPageLayout.swift
+  h_016505e5d8597d 103-104,108-109
+Cotabby/UI/Settings/Window/SettingsPhrases.swift
+  h_016505e5d8597d 13,17,19
+Cotabby/UI/Settings/Window/SettingsRowText.swift
+  h_016505e5d8597d 44,50,117,129,132-147,149,160,217-242,246-247,250-251
+Cotabby/UI/Settings/Window/SettingsRows.swift
+  h_016505e5d8597d 26,46-103,122-123,154-157,160-165
+Cotabby/UI/Settings/Window/SettingsWindowView.swift
+  h_016505e5d8597d 36,41,43-52,63,71-77,85-86,89-91,113,115-123,282,296,308,316,318
+CotabbyTests/Support/Presentation/Geometry/MirrorOverlayLayoutTests.swift
+  h_016505e5d8597d 30-31,50-51,346-353
+CotabbyTests/Support/Presentation/Style/GhostTextColorPresetTests.swift
+  h_016505e5d8597d 53-60
+CotabbyTests/UI/DesignSystem/DesignSystemTests.swift
+  h_016505e5d8597d 26-59
+CotabbyTests/UI/Settings/Pages/KeysPageTests.swift
+  h_016505e5d8597d 99-185,205,236-264
+CotabbyTests/UI/Settings/Pages/LookPageTests.swift
+  h_016505e5d8597d 31-56,81-84
+CotabbyTests/UI/Settings/Pages/SuggestionsPageTests.swift
+  h_016505e5d8597d 9-21,37,54-62,95-105,117-120,122-136,140-163,172-186,189-211,215-244,264-270,273-275,278-286
+CotabbyTests/UI/Settings/Window/SettingsRowTextTests.swift
+  h_016505e5d8597d 13,44-45,48-73
+CotabbyTests/UI/Settings/Window/SettingsWindowViewTests.swift
+  h_016505e5d8597d 1-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "be4838cc6256d3c659bbfb20bb687942dab12dff",
+  "prompts": {},
+  "humans": {
+    "h_016505e5d8597d": {
+      "author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
