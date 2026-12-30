@@ -19,13 +19,15 @@ final class FocusTrackingModel: ObservableObject {
         ignoredBundleIdentifier: String?,
         selfCaptureAllowedElementIdentifier: String? = nil,
         isCaptureSuppressedForBundle: @escaping @MainActor (String?) -> Bool = { _ in false },
-        publishesPollingEvents: Bool = false
+        publishesPollingEvents: Bool = false,
+        terminalCaretProvider: (any TerminalCaretProviding)? = nil
     ) {
         tracker = FocusTracker(
             permissionProvider: permissionProvider,
             ignoredBundleIdentifier: ignoredBundleIdentifier,
             selfCaptureAllowedElementIdentifier: selfCaptureAllowedElementIdentifier,
-            isCaptureSuppressedForBundle: isCaptureSuppressedForBundle
+            isCaptureSuppressedForBundle: isCaptureSuppressedForBundle,
+            terminalCaretProvider: terminalCaretProvider
         )
         snapshot = tracker.snapshot
 

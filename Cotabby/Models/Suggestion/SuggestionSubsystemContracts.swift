@@ -177,6 +177,8 @@ protocol LlamaRuntimeGenerating: AnyObject {
 protocol SuggestionSettingsProviding: AnyObject {
     var snapshot: SuggestionSettingsSnapshot { get }
     var snapshotPublisher: AnyPublisher<SuggestionSettingsSnapshot, Never> { get }
+    /// Remembers a word the user took back from an automatic fix, so it no longer counts as a typo.
+    func keepSpelling(_ word: String)
 }
 
 @MainActor

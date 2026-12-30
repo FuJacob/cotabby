@@ -166,8 +166,10 @@ and cohesive mutable sub-state to smaller boundaries:
 
 A native correction path runs before model generation. NSSpellChecker and bundled SymSpell indexes
 can suppress completion while a likely typo is forming, offer a green atomic replacement, or apply
-an opt-in automatic fix after Space. A word the checker can still complete ("apprec") is treated as
-in progress rather than misspelled, so the continuation finishes it.
+an opt-in automatic fix after Space. Backspace as the next key takes that fix back; Space
+behind the restored word then saves it as a kept spelling, which no longer counts as a typo.
+A word the checker can still complete ("apprec") is treated as in progress rather than misspelled, so
+the continuation finishes it.
 
 Engines can stream cumulative partials. SuggestionStreamingState coalesces token-rate callbacks into
 latest-wins UI work, accepts only monotonic extensions, and lets a displayed partial become an active
@@ -225,6 +227,13 @@ than exposing partial acceptance.
   of streaming display; disabling it cancels retained work through the settings snapshot lifecycle.
 - `Support/Suggestion/Session/SuggestionDismissalMemory.swift` remembers explicit dismissal for at
   most 15 seconds in the same field and text context. It is bounded and never persisted.
+- `Support/Spelling/AutomaticCorrectionUndo.swift` follows the latest automatic fix through the user's
+  keys and the published text. It decides when Backspace puts the original word back, and when the
+  field shows that the user wants to keep that word.
+  `SuggestionCoordinator+AutomaticCorrectionUndo.swift` feeds it and performs the edit.
+  `KeptSpellings` holds the rules of the saved word list; `CurrentWordSpellChecker` applies it to
+  every typo judgment. The list is left out of `SuggestionSettingsSnapshot` because a snapshot change
+  restarts the pipeline.
 - `App/Coordinators/Suggestion/SuggestionCoordinator+WordCompletion.swift` adapts these pure values
   to the existing spell checker, dictionaries, settings, and cancellable presentation work.
 

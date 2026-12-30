@@ -127,6 +127,13 @@ final class SuggestionInserter {
             return false
         }
 
+        // The one place every accepted text passes, so it holds however the text was made.
+        guard !InsertionSafetyGate.wouldRunInTerminal(normalized, bundleIdentifier: target.bundleIdentifier) else {
+            lastErrorMessage = "Suggestion had a line break, which a terminal would run."
+            CotabbyLogger.suggestion.warning("Insertion skipped: a line break would run the line in a terminal")
+            return false
+        }
+
         // Last check before anything leaves the process. Every path below (paste, menu press,
         // keystroke) delivers to the current keyboard focus, so this one gate covers all of them.
         guard isStillFocused(target, operation: "insert") else {
@@ -303,7 +310,8 @@ final class SuggestionInserter {
                 NSRunningApplication(processIdentifier: $0)?.bundleIdentifier
             },
             frontmostProcessIdentifier: frontmost?.processIdentifier,
-            frontmostBundleIdentifier: frontmost?.bundleIdentifier
+            frontmostBundleIdentifier: frontmost?.bundleIdentifier,
+            keyDownCount: KeyboardStateReader.keyDownCount
         )
     }
 

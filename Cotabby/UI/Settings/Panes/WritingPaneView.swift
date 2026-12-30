@@ -100,13 +100,21 @@ struct WritingPaneView: View {
                     Toggle(isOn: suggestionSettings.binding(\.automaticallyFixTypos) { $0.setAutomaticallyFixTypos($1) }) {
                         SettingsRowLabel(
                             title: "Automatically Fix Typos",
-                            description: "After you press Space, replaces a misspelled word without requiring your accept key.",
+                            description: "After you press Space, replaces a misspelled word without requiring your accept key. "
+                                + "Press Backspace right away to get your word back.",
                             systemImage: "checkmark.circle"
                         )
                     }
                     .settingsItem(.automaticallyFixTypos)
                 }
 
+            }
+
+            if !suggestionSettings.keptSpellings.isEmpty {
+                Section("Words Left Alone") {
+                    KeptSpellingsList(suggestionSettings: suggestionSettings)
+                        .settingsItem(.keptSpellings)
+                }
             }
 
             // These local dictionaries also supply exact-prefix word endings when model output is

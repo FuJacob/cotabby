@@ -76,7 +76,10 @@ final class SettingsIndexTests: XCTestCase {
             ("largest ghost text", .ghostTextSizeCeiling),
             ("terminal", .suggestInIntegratedTerminals),
             ("vscode", .suggestInIntegratedTerminals),
+            ("terminal", .suggestInGhostty),
+            ("ghostty", .suggestInGhostty),
             ("typo", .automaticallyFixTypos),
+            ("custom dictionary", .keptSpellings),
             ("model status", .modelStatus),
             ("battery", .batteryModel),
             ("plugged", .pluggedInModel),
@@ -115,6 +118,16 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(results.contains(.engine))
     }
 
+    /// A phrase keyword outranks rows matching its words separately, so it belongs on the row the
+    /// phrase names: the picker, not the toggle that reveals it.
+    func test_powerSourceModelSearchesOpenTheirPickers() {
+        for (query, item) in [("battery model", SettingsItem.batteryModel), ("plugged in model", .pluggedInModel)] {
+            let results = SettingsItem.results(for: query)
+            XCTAssertEqual(results.first, item, query)
+            XCTAssertTrue(results.contains(.powerBasedModelSwitching), query)
+        }
+    }
+
     /// The endpoint rows exist only while their engine is selected; otherwise search must land on
     /// something that is on screen and say why.
     func test_endpointRowsLandOnTheEnginePickerUnderAnotherEngine() throws {
@@ -122,14 +135,31 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(endpointItems.count, 7)
         for item in endpointItems {
             for engine in [SuggestionEngineKind.appleIntelligence, .llamaOpenSource] {
-                XCTAssertEqual(item.visibleItem(selectedEngine: engine), .engine)
-                let explanation = try XCTUnwrap(item.hiddenExplanation(selectedEngine: engine))
+                XCTAssertEqual(item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: false), .engine)
+                let explanation = try XCTUnwrap(item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: false))
                 XCTAssertTrue(explanation.contains(item.title), explanation)
             }
-            XCTAssertEqual(item.visibleItem(selectedEngine: .openAICompatible), item)
-            XCTAssertNil(item.hiddenExplanation(selectedEngine: .openAICompatible))
+            XCTAssertEqual(item.visibleItem(selectedEngine: .openAICompatible, isPowerSwitchingEnabled: false), item)
+            XCTAssertNil(item.hiddenExplanation(selectedEngine: .openAICompatible, isPowerSwitchingEnabled: false))
         }
-        XCTAssertEqual(SettingsItem.ghostTextSize.visibleItem(selectedEngine: .llamaOpenSource), .ghostTextSize)
+        XCTAssertEqual(SettingsItem.ghostTextSize.visibleItem(selectedEngine: .llamaOpenSource, isPowerSwitchingEnabled: false), .ghostTextSize)
+    }
+
+    /// The two pickers exist only while switching is on, and it is off by default.
+    func test_powerPickersLandOnTheirToggleWhileSwitchingIsOff() throws {
+        for item in [SettingsItem.batteryModel, .pluggedInModel] {
+            for engine in SuggestionEngineKind.allCases {
+                XCTAssertEqual(
+                    item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: false), .powerBasedModelSwitching
+                )
+                let explanation = try XCTUnwrap(
+                    item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: false)
+                )
+                XCTAssertTrue(explanation.contains(item.title), explanation)
+                XCTAssertEqual(item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: true), item)
+                XCTAssertNil(item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: true))
+            }
+        }
     }
 
     func test_blankQueryReturnsNothing() {

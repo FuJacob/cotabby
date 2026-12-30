@@ -59,6 +59,14 @@ enum InsertionSafetyGate {
         return sawVisibleContent
     }
 
+    /// Whether typing `text` into this app would press Return in a terminal, which runs whatever is on
+    /// the line. Checked against every newline character, not only the line feed `isSafeToInsert`
+    /// allows for multi-line completions elsewhere.
+    static func wouldRunInTerminal(_ text: String, bundleIdentifier: String?) -> Bool {
+        TerminalAppDetector.reportsNoCursor(bundleIdentifier: bundleIdentifier)
+            && text.unicodeScalars.contains { CharacterSet.newlines.contains($0) }
+    }
+
     /// Scalars that are never content in an inline completion.
     ///
     /// Kept on purpose, because real text needs them: U+200C ZERO WIDTH NON-JOINER (Persian, Urdu,

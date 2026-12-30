@@ -59,6 +59,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case offerTypoCorrections
     case spellingDictionaries
     case automaticallyFixTypos
+    case keptSpellings
     // Context
     case extendedContext
     case typingHistory
@@ -95,6 +96,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     // Apps
     case disabledApps
     case suggestInIntegratedTerminals
+    case suggestInGhostty
     // Permissions
     case accessibility
     case screenRecording
@@ -158,6 +160,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .offerTypoCorrections: return "Offer Corrections on Typo"
         case .spellingDictionaries: return "Spelling Dictionaries"
         case .automaticallyFixTypos: return "Automatically Fix Typos"
+        case .keptSpellings: return "Words Left Alone"
         case .extendedContext: return "Extended Context"
         case .typingHistory: return "Typing History"
         case .contextLivePreview: return "Live Preview"
@@ -190,6 +193,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "Toggle Cotabby"
         case .disabledApps: return "Disabled Apps"
         case .suggestInIntegratedTerminals: return "Suggest in Integrated Terminals"
+        case .suggestInGhostty: return "Suggest in Ghostty (Experimental)"
         case .accessibility: return CotabbyPermissionKind.accessibility.title
         case .screenRecording: return "Screen Recording"
         case .performanceTracking: return "Enable Performance Tracking"
@@ -259,6 +263,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .offerTypoCorrections: return "checkmark.bubble"
         case .spellingDictionaries: return "character.book.closed"
         case .automaticallyFixTypos: return "checkmark.circle"
+        case .keptSpellings: return "arrow.uturn.backward.circle"
         case .extendedContext: return "doc.text"
         case .typingHistory: return "clock.arrow.circlepath"
         case .contextLivePreview: return "text.cursor"
@@ -291,6 +296,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "power.circle"
         case .disabledApps: return "nosign"
         case .suggestInIntegratedTerminals: return "terminal"
+        case .suggestInGhostty: return "terminal.fill"
         case .accessibility: return "accessibility"
         case .screenRecording: return "camera.viewfinder"
         case .performanceTracking: return "stopwatch"
@@ -322,7 +328,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
             return .emoji
         case .length, .acceptPunctuation, .addSpaceAfterAccept, .name, .languages, .customRules,
-             .hideSuggestionsOnTypo, .offerTypoCorrections, .spellingDictionaries, .automaticallyFixTypos:
+             .hideSuggestionsOnTypo, .offerTypoCorrections, .spellingDictionaries, .automaticallyFixTypos,
+             .keptSpellings:
             return .writing
         case .extendedContext, .contextLivePreview, .typingHistory:
             return .context
@@ -335,7 +342,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return .engineAndModel
         case .acceptanceMode, .acceptWord, .acceptEntireSuggestion, .tabLeavesSingleLineFields, .toggleTabby:
             return .shortcuts
-        case .disabledApps, .suggestInIntegratedTerminals:
+        case .disabledApps, .suggestInIntegratedTerminals, .suggestInGhostty:
             return .apps
         case .accessibility, .screenRecording:
             return .permissions
@@ -358,18 +365,30 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The row search should scroll to and highlight. A row that belongs to another engine is not on
-    /// screen, so search lands on the engine picker instead. It never switches the engine itself:
-    /// looking for a setting is not a decision about where typed text goes.
-    func visibleItem(selectedEngine: SuggestionEngineKind) -> SettingsItem {
-        guard let requiredEngine, requiredEngine != selectedEngine else { return self }
-        return .engine
+    /// Whether the Engine & Model pane renders this row only while power-based switching is on.
+    private var requiresPowerSwitching: Bool {
+        self == .batteryModel || self == .pluggedInModel
     }
 
-    /// Why search landed on the engine picker, or nil when the row itself is on screen.
-    func hiddenExplanation(selectedEngine: SuggestionEngineKind) -> String? {
-        guard let requiredEngine, requiredEngine != selectedEngine else { return nil }
-        return "\(title) belongs to the \(requiredEngine.displayLabel) engine. Choose that engine above to see it."
+    /// The row search should scroll to and highlight. A row that belongs to another engine, or to
+    /// power-based switching while that is off, is not on screen, so search lands on the control that
+    /// reveals it instead. It never changes that control itself: looking for a setting is not a
+    /// decision about where typed text goes.
+    func visibleItem(selectedEngine: SuggestionEngineKind, isPowerSwitchingEnabled: Bool) -> SettingsItem {
+        if let requiredEngine, requiredEngine != selectedEngine { return .engine }
+        if requiresPowerSwitching, !isPowerSwitchingEnabled { return .powerBasedModelSwitching }
+        return self
+    }
+
+    /// Why search landed on another control, or nil when the row itself is on screen.
+    func hiddenExplanation(selectedEngine: SuggestionEngineKind, isPowerSwitchingEnabled: Bool) -> String? {
+        if let requiredEngine, requiredEngine != selectedEngine {
+            return "\(title) belongs to the \(requiredEngine.displayLabel) engine. Choose that engine above to see it."
+        }
+        if requiresPowerSwitching, !isPowerSwitchingEnabled {
+            return "Turn on \(SettingsItem.powerBasedModelSwitching.title) above to see \(title)."
+        }
+        return nil
     }
 
     /// One-line caption shown under the title in search results, and searched for descriptive
@@ -421,6 +440,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .offerTypoCorrections: return "Offer a green replacement for the misspelled word."
         case .spellingDictionaries: return "Dictionaries used to detect typos."
         case .automaticallyFixTypos: return "Replace a misspelled word right after you press Space."
+        case .keptSpellings: return "Words you put back after a fix. Listed under Writing once there is one."
         case .extendedContext: return "A glossary or notes sent with every suggestion."
         case .typingHistory: return "Learn from what you type, and import Cotypist history."
         case .contextLivePreview: return "A real field that exercises the full pipeline."
@@ -453,6 +473,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .toggleTabby: return "A global hotkey that turns Cotabby on or off."
         case .disabledApps: return "Apps where Cotabby never autocompletes."
         case .suggestInIntegratedTerminals: return "Ghost text in VS Code and Cursor terminals."
+        case .suggestInGhostty: return "Ghost text on the line you are typing in Ghostty."
         case .accessibility: return "Required to read the focused field, typing, and the accept key."
         case .screenRecording: return "Optional visual context from the focused window."
         case .performanceTracking: return "Record timing for every model request."
@@ -600,6 +621,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .automaticallyFixTypos:
             return ["typo", "automatic", "automatically", "autocorrect", "fix", "spelling",
                     "replace", "space", "instant", "without accepting"]
+        case .keptSpellings:
+            return ["typo", "autocorrect", "ignore", "learned", "remembered", "kept", "undo", "backspace",
+                    "names", "custom dictionary", "personal dictionary"]
         case .extendedContext:
             return ["context", "glossary", "reference", "notes", "jargon", "instructions",
                     "memory", "background", "system prompt", "vocabulary"]
@@ -636,10 +660,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .powerBasedModelSwitching:
             return ["power", "battery", "plugged", "energy", "ac", "charger",
                     "switch model", "power source", "auto switch", "adaptive",
-                    "battery model", "plugged in"]
+                    "plugged in"]
         case .batteryModel:
             return ["battery", "unplugged", "low power", "energy saver", "on battery",
-                    "model", "power"]
+                    "battery model", "model", "power"]
         case .pluggedInModel:
             return ["plugged", "plugged in", "ac", "charger", "wall power", "wired",
                     "model", "power", "performance model"]
@@ -695,6 +719,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["terminal", "terminals", "integrated terminal", "vscode", "vs code",
                     "cursor", "shell", "xterm", "command line", "cli", "console",
                     "ghost text in terminal"]
+        case .suggestInGhostty:
+            return ["ghostty", "terminal", "shell", "command line", "cli", "console", "experimental",
+                    "screen recording", "ghost text in terminal"]
         case .accessibility:
             return ["accessibility", "system & app protection override",
                     "device control and data access", "ax", "permission", "access", "system settings",
