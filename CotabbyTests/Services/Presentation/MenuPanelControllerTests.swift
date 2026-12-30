@@ -7,7 +7,7 @@ import XCTest
 /// real one off screen whenever the menu bar is hidden.
 @MainActor
 final class MenuPanelControllerTests: XCTestCase {
-    func test_opensUnderItsIcon_staysThereWhenItsContentGrows_andClosesOnEscape() throws {
+    func test_opensUnderItsIcon_staysThereWhenItsContentGrows_andCloses() throws {
         let screen = try XCTUnwrap(NSScreen.screens.first)
         let environment = CotabbyAppEnvironment()
         let controller = MenuPanelController(
@@ -36,5 +36,11 @@ final class MenuPanelControllerTests: XCTestCase {
         controller.open(at: anchor)
         panel.cancelOperation(nil)
         XCTAssertFalse(panel.isVisible)
+
+        controller.open(at: anchor)
+        XCTAssertTrue(panel.isVisible)
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertFalse(panel.isVisible, "Its place on screen is out of date")
     }
 }
