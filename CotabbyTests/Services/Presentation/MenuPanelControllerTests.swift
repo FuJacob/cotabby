@@ -44,6 +44,12 @@ final class MenuPanelControllerTests: XCTestCase {
         XCTAssertFalse(panel.isVisible, "Its place on screen is out of date")
     }
 
+    func test_onlyTheClickThatClosedTheMenu_isIgnoredByTheIcon() {
+        XCTAssertTrue(MenuPanelController.isSamePress(100, 100))
+        XCTAssertFalse(MenuPanelController.isSamePress(100.1, 100), "A quick second click opens the menu")
+        XCTAssertFalse(MenuPanelController.isSamePress(100, nil), "No click has closed the menu yet")
+    }
+
     /// Clicks in other apps arrive without a window, clicks in Cotabby's own windows relative to theirs.
     func test_aClicksLocationIsWhereItLanded_notWhereThePointerIs() throws {
         let point = CGPoint(x: 12, y: 34)

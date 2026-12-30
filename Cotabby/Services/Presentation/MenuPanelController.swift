@@ -20,8 +20,8 @@ final class MenuPanelController: NSObject {
     private let attentionDot = AttentionDotView()
     private(set) lazy var panel: NSPanel = makePanel()
     private var clickMonitors: [Any] = []
-    /// `mousePressCount` at the click that last closed the menu. The same click can also press the icon.
-    private var closingPressCount: UInt32?
+    /// When the click that last closed the menu was pressed. The same click can also press the icon.
+    private var closingClickTime: TimeInterval?
     /// Where the menu hangs from while it is open. Fixed at opening: a menu bar that hides itself, as in
     /// full screen, takes the icon off screen while the menu is still in use.
     private var anchor: Anchor?
@@ -130,7 +130,8 @@ final class MenuPanelController: NSObject {
 
     @objc private func togglePanel() {
         // This very click already closed the menu, so it must not open it again.
-        if let click = NSApp.currentEvent, isMouseDown(click), closingPressCount == mousePressCount { return }
+        if let click = NSApp.currentEvent, isMouseDown(click),
+           Self.isSamePress(click.timestamp, closingClickTime) { return }
         if panel.isVisible {
             close()
         } else if let anchor = clickedAnchor() {
@@ -198,13 +199,11 @@ final class MenuPanelController: NSObject {
         [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
     }
 
-    /// How many times a mouse button has been pressed since login. macOS may deliver one click to the
-    /// monitor and the icon as two events; the count is the same for both, however far the pointer moves
-    /// in between, and differs for a second click, however quick.
-    private var mousePressCount: UInt32 {
-        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].reduce(0) { count, press in
-            count &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: press)
-        }
+    /// macOS may deliver one click to the monitor and the icon as two events. Both carry the time of the
+    /// press itself, however late they arrive, so clicks waiting in line are still told apart. The
+    /// allowance is far shorter than anyone needs to move to the icon and press again.
+    static func isSamePress(_ time: TimeInterval, _ other: TimeInterval?) -> Bool {
+        other.map { abs(time - $0) < 0.05 } ?? false
     }
 
     /// Every display has its own copy of the icon, but the app is only told about one. The pointer says
@@ -261,7 +260,7 @@ final class MenuPanelController: NSObject {
     private func closeUnlessIconAnswers(_ click: NSEvent) {
         let iconAnswers = Self.iconClicks.contains(NSEvent.EventTypeMask(type: click.type))
         if iconAnswers, iconFrame?.contains(Self.screenLocation(of: click)) == true { return }
-        closingPressCount = mousePressCount
+        closingClickTime = click.timestamp
         close()
     }
 
