@@ -28,6 +28,11 @@ nonisolated struct OpenAICompatibleAPIKeyDrafts: Equatable {
         return text.isEmpty && typed[owner] == nil && needsSavedKey(for: owner.provider) ? nil : text
     }
 
+    /// The key saved for `owner`, without the user's edits. Nil also while it has not been read.
+    func savedKey(for owner: OpenAICompatibleAPIKeyOwner) -> String? {
+        saved[owner.provider]?.key(for: owner.origin)
+    }
+
     /// The user's edit for `owner`, or nil when they changed nothing. An emptied field is an edit
     /// ("" removes the key), which is why nil and "" must stay distinct: a saved key that could not
     /// be read also shows as empty, and Connect must not delete that one.
