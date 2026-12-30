@@ -125,8 +125,6 @@ nonisolated struct MenuBarStatusInput: Sendable {
     var selectedEngine: SuggestionEngineKind
     var appleIntelligence: FoundationModelAvailabilityState
     var hasInstalledModel: Bool
-    /// The selected Open Source model's display name, if one is selected.
-    var modelName: String?
     var modelState: RuntimeBootstrapState
     var endpoint: Endpoint
 

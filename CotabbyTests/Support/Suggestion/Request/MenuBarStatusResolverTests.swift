@@ -34,7 +34,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve { $0.accessibility = .missing },
             MenuBarStatus(
                 tone: .needsAttention,
-                message: "Accessibility is off",
+                message: "Needs permission",
                 detail: "Cotabby needs Accessibility to see where you type.",
                 action: .allowAccessibility
             )
@@ -43,7 +43,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
             $0.accessibility = .missing
             $0.accessibilityPaneName = "Renamed Pane"
         }
-        XCTAssertEqual(renamed.message, "Renamed Pane is off")
+        XCTAssertEqual(renamed.detail, "Cotabby needs Renamed Pane to see where you type.")
     }
 
     func test_accessibilityLimitedToSomeApps() {
@@ -52,6 +52,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
             MenuBarStatus(
                 tone: .needsAttention,
                 message: "Can't access every app",
+                detail: "Cotabby can only see the apps chosen in System Settings.",
                 action: .fixAccessibility
             )
         )
@@ -62,7 +63,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve { $0.appleIntelligence = .unavailable("Apple Intelligence is turned off.") },
             MenuBarStatus(
                 tone: .needsAttention,
-                message: "Apple Intelligence unavailable",
+                message: "Engine unavailable",
                 detail: "Apple Intelligence is turned off.",
                 action: .chooseEngine
             )
@@ -88,16 +89,11 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve(failed),
             MenuBarStatus(
                 tone: .needsAttention,
-                message: "Couldn't load Qwen Small",
+                message: "Couldn't load model",
                 detail: "Not enough memory.",
                 action: .retryModel
             )
         )
-        let unnamed = resolve {
-            failed(&$0)
-            $0.modelName = nil
-        }
-        XCTAssertEqual(unnamed.message, "Couldn't load model")
     }
 
     func test_endpointNotSetUp_offersSetupInsteadOfRetrying() {
@@ -235,7 +231,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
         let steps: [(message: String, fix: (inout MenuBarStatusInput) -> Void)] = [
             ("Cotabby is off", { $0.isGloballyEnabled = true }),
             ("Paused", { $0.pauseState = nil }),
-            ("Accessibility is off", { $0.accessibility = .limitedToSomeApps }),
+            ("Needs permission", { $0.accessibility = .limitedToSomeApps }),
             ("Can't access every app", { $0.accessibility = .granted }),
             ("Can't reach endpoint", { $0.endpoint = .connecting }),
             ("Connecting", { $0.endpoint = .available }),
@@ -331,7 +327,6 @@ final class MenuBarStatusResolverTests: XCTestCase {
         selectedEngine: .appleIntelligence,
         appleIntelligence: .available,
         hasInstalledModel: true,
-        modelName: "Qwen Small",
         modelState: .ready("Loaded Qwen Small in-process."),
         endpoint: .available,
         isPausedForLowPowerMode: false,

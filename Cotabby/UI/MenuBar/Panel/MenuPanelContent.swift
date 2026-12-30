@@ -42,7 +42,6 @@ struct MenuPanelContent {
     var screenReading: ScreenReading
     var readsClipboard: Bool
     var app: AppSwitch?
-    var showsPredictionTip = false
 }
 
 enum MenuPanelIntent: Equatable {
@@ -55,8 +54,6 @@ enum MenuPanelIntent: Equatable {
     case allowScreenRecording
     case setClipboardReading(Bool)
     case setAppEnabled(Bool)
-    case openKeyboardSettings
-    case dismissPredictionTip
     case openSettings
     case checkForUpdates
     case reportBug

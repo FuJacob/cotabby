@@ -68,7 +68,7 @@ nonisolated enum MenuBarStatusResolver {
         case .missing:
             return MenuBarStatus(
                 tone: .needsAttention,
-                message: "\(input.accessibilityPaneName) is off",
+                message: "Needs permission",
                 detail: "Cotabby needs \(input.accessibilityPaneName) to see where you type.",
                 action: .allowAccessibility
             )
@@ -76,6 +76,7 @@ nonisolated enum MenuBarStatusResolver {
             return MenuBarStatus(
                 tone: .needsAttention,
                 message: "Can't access every app",
+                detail: "Cotabby can only see the apps chosen in System Settings.",
                 action: .fixAccessibility
             )
         }
@@ -89,7 +90,7 @@ nonisolated enum MenuBarStatusResolver {
             guard case let .unavailable(reason) = input.appleIntelligence else { return nil }
             return MenuBarStatus(
                 tone: .needsAttention,
-                message: "Apple Intelligence unavailable",
+                message: "Engine unavailable",
                 detail: reason,
                 action: .chooseEngine
             )
@@ -110,7 +111,7 @@ nonisolated enum MenuBarStatusResolver {
         case let .failed(message):
             return MenuBarStatus(
                 tone: .needsAttention,
-                message: "Couldn't load \(input.modelName ?? "model")",
+                message: "Couldn't load model",
                 detail: message,
                 action: .retryModel
             )

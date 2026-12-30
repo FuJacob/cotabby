@@ -246,7 +246,11 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         await connector.retry()
 
         XCTAssertEqual(connection.listingFailure, .rejected)
+        XCTAssertTrue(connection.lacksModelList, "Not a problem to report before a suggestion fails")
         XCTAssertTrue(connection.health.provesTextGeneration(by: "my-finetune"), "\(connection.health)")
+
+        connection.setFailure(URLError(.notConnectedToInternet))
+        XCTAssertFalse(connection.lacksModelList, "Describes only the latest listing")
     }
 
     func test_retry_testsTheSavedModelEvenWhenListingModelsTimesOut() async throws {

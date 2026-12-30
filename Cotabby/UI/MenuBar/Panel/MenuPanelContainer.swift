@@ -33,7 +33,6 @@ extension MenuPanelServices {
         let app = applicationMonitor.latestExternalApplication
         // The field may belong to an app the user has since left, and then says nothing about this one.
         let field = fieldMonitor.latestField.flatMap { $0.bundleIdentifier == app?.bundleIdentifier ? $0 : nil }
-        let selectedModel = runtimeModel.availableModels.first { $0.filename == runtimeModel.selectedModelFilename }
         return MenuBarStatusInput(
             isGloballyEnabled: suggestionSettings.isGloballyEnabled,
             pauseState: suggestionSettings.pauseState,
@@ -42,18 +41,17 @@ extension MenuPanelServices {
             selectedEngine: suggestionSettings.selectedEngine,
             appleIntelligence: appleIntelligence.state,
             hasInstalledModel: !runtimeModel.availableModels.isEmpty,
-            modelName: selectedModel?.displayName,
             modelState: runtimeModel.state,
             endpoint: .init(
                 configurationError: suggestionSettings.openAICompatibleConfigurationError,
-                connection: connectionModel.state,
+                connection: connectionModel.lacksModelList ? .idle : connectionModel.state,
                 listingFailure: connectionModel.listingFailure,
                 health: connectionModel.health
             ),
             isPausedForLowPowerMode: lowPowerModeMonitor.isLowPowerModeEnabled
                 && suggestionSettings.isLowPowerModeAutoDisableEnabled,
             disabledAppName: app.flatMap {
-                suggestionSettings.isApplicationDisabled(bundleIdentifier: $0.bundleIdentifier) ? $0.displayName : nil
+                suggestionSettings.suggests(inApplication: $0.bundleIdentifier) ? nil : $0.displayName
             },
             disabledSiteHost: field?.siteHost.flatMap {
                 BrowserDomain.isHostDisabled($0, disabledDomains: PerDomainDisableSettings.disabledDomains()) ? $0 : nil
@@ -80,7 +78,6 @@ struct MenuPanelContainer: View {
     @ObservedObject private var lowPowerMode: LowPowerModeMonitor
     @ObservedObject private var applications: ExternalApplicationMonitor
     @ObservedObject private var fields: ExternalFieldMonitor
-    @StateObject private var predictionNudge = InlinePredictionNudge()
     @State private var isPresented = false
 
     init(services: MenuPanelServices, dismiss: @escaping () -> Void) {
@@ -111,7 +108,6 @@ struct MenuPanelContainer: View {
         permissions.refresh()
         runtime.refreshAvailableModels()
         appleIntelligence.refresh()
-        predictionNudge.refresh()
     }
 
     // MARK: - Reading
@@ -127,8 +123,7 @@ struct MenuPanelContainer: View {
             length: lengthPicker,
             screenReading: screenReading,
             readsClipboard: settings.isClipboardContextEnabled,
-            app: appSwitch,
-            showsPredictionTip: predictionNudge.isVisible
+            app: appSwitch
         )
     }
 
@@ -138,7 +133,7 @@ struct MenuPanelContainer: View {
               !TerminalAppDetector.isTerminal(bundleIdentifier: app.bundleIdentifier) else { return nil }
         return .init(
             name: app.displayName,
-            isOn: !settings.isApplicationDisabled(bundleIdentifier: app.bundleIdentifier)
+            isOn: settings.suggests(inApplication: app.bundleIdentifier)
         )
     }
 
@@ -235,13 +230,12 @@ struct MenuPanelContainer: View {
             }
         // The stored setting is the inverse, "fast mode", which reads nothing from the screen.
         case .setScreenReading(let isOn): settings.setFastModeEnabled(!isOn)
-        case .allowScreenRecording: requestAccess(.screenRecording, sourceFrame: sourceFrame)
+        case .allowScreenRecording:
+            // Asking for the permission from this row means wanting the screen read.
+            settings.setFastModeEnabled(false)
+            requestAccess(.screenRecording, sourceFrame: sourceFrame)
         case .setClipboardReading(let isOn): settings.setClipboardContextEnabled(isOn)
         case .setAppEnabled(let isOn): setCurrentAppEnabled(isOn)
-        case .openKeyboardSettings:
-            dismiss()
-            predictionNudge.openKeyboardSettings()
-        case .dismissPredictionTip: predictionNudge.dismiss()
         case .openSettings: openSettings(nil)
         case .checkForUpdates:
             dismiss()
@@ -287,6 +281,7 @@ struct MenuPanelContainer: View {
         guard let app = applications.latestExternalApplication else { return }
         if isOn {
             settings.removeDisabledApplication(bundleIdentifier: app.bundleIdentifier)
+            if app.bundleIdentifier == TerminalAppDetector.ghosttyBundleIdentifier { settings.setSuggestInGhostty(true) }
         } else {
             settings.disableApplication(bundleIdentifier: app.bundleIdentifier, displayName: app.displayName)
         }
@@ -313,7 +308,11 @@ struct MenuPanelContainer: View {
         switch engine {
         case .appleIntelligence: applyProfile(.appleIntelligence)
         case .llamaOpenSource: applyProfile(.llama(filename: runtime.selectedModelFilename ?? ""))
-        case .openAICompatible: applyProfile(.openAICompatible(modelName: settings.openAICompatibleModelName))
+        case .openAICompatible:
+            applyProfile(.openAICompatible(modelName: settings.openAICompatibleModelName))
+            // The switcher skips an endpoint without a model. The user asked for this one, so select it and
+            // let the status offer to set it up.
+            if settings.openAICompatibleModelName.isEmpty { settings.selectEngine(engine) }
         }
     }
 
