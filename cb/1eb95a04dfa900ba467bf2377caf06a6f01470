@@ -1,0 +1,45 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_27efa561619c33 206,237,355,578,1680,1980,2618-2619,5089-5090,5149-5150
+Cotabby/UI/Components/CotabbyBrand.swift
+  s_473c0a288ba360::t_8076283cb44381 4-10,12-14,16-57
+Cotabby/UI/DesignSystem/DesignTokens.swift
+  s_473c0a288ba360::t_bcc8749b09a18f 52-58
+Cotabby/UI/MenuBar/Panel/MenuPanelView.swift
+  s_473c0a288ba360::t_02fe5956ca3019 65
+Cotabby/UI/Onboarding/OnboardingPermissionCard.swift
+  s_473c0a288ba360::t_d0581c509cdbca 27,169
+Cotabby/UI/Onboarding/OnboardingStyle.swift
+  s_473c0a288ba360::t_51fda80316528f 23,37,44,155,182,203,227,257
+Cotabby/UI/Onboarding/Welcome/WelcomeEndpointSetupView.swift
+  s_473c0a288ba360::t_bbe494c4f740a8 185
+Cotabby/UI/Onboarding/Welcome/WelcomeKeybindStepView.swift
+  s_473c0a288ba360::t_dee742bd2d26c2 196
+Cotabby/UI/Onboarding/Welcome/WelcomeTemplateStepView.swift
+  s_473c0a288ba360::t_4e03e61334ddf5 154,160,199,503,506
+Cotabby/UI/Onboarding/Welcome/WelcomeView.swift
+  s_473c0a288ba360::t_21f33a33ac61cb 10,308
+Cotabby/UI/Settings/ModelManagement/ModelDownloadTransferControls.swift
+  s_473c0a288ba360::t_0d7ac9bca985b1 81,95,143,152
+Cotabby/UI/Settings/Panes/About/AboutPaneView.swift
+  s_473c0a288ba360::t_99c56068025613 83
+Cotabby/UI/Settings/Panes/HomePaneView.swift
+  s_473c0a288ba360::t_b8fa57f6b3f696 82,86,103,105
+CotabbyTests/UI/DesignSystem/DesignSystemTests.swift
+  s_473c0a288ba360::t_902d3f8f83cde3 25-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cb1eb95a04dfa900ba467bf2377caf06a6f01470",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
