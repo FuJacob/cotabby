@@ -146,6 +146,8 @@ nonisolated enum MenuBarStatusResolver {
             (lead, detail) = ("Your endpoint refused the request", message)
         case let .returnedNoText(message):
             (lead, detail) = ("Your endpoint sent back no text", message)
+        case let .keyUnreadable(message):
+            (lead, detail) = ("Can't read your API key", message)
         case let .pausedAfterRefusals(message):
             (lead, detail) = ("Your endpoint keeps refusing requests", message)
         }

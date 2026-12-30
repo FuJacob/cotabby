@@ -103,14 +103,14 @@ struct OpenAICompatibleEndpointConnector {
                 adoptPreferredModel()
             }
         } catch {
-            connection.setFailure(error.localizedDescription)
+            connection.setFailure(error)
         }
     }
 
     /// "Try Again" for the approved server: lists its models, then sends the test generation.
     ///
-    /// Unlike Connect, the test also runs when the server answered but would not list models. Some
-    /// servers never do, and still write suggestions with a model typed by hand.
+    /// Unlike Connect, the test also runs when models could not be listed. Some servers never list them,
+    /// or take too long to, and still write suggestions with a model typed by hand.
     func retry() async {
         // Cotabby stops asking after repeated refusals; forgetting them is what lets this try again.
         connection.resetHealth()
@@ -122,7 +122,6 @@ struct OpenAICompatibleEndpointConnector {
         // A real suggestion arrived while the models were listed. That is better proof than the tiny
         // test, which a reasoning model can fail by spending its few tokens thinking.
         if case .working = connection.health { return }
-        if case .failed = connection.state, connection.listingFailure == .unavailable { return }
         guard let configuration = try? settings.openAICompatibleApprovedConfiguration,
               !configuration.modelName.isEmpty else { return }
         await connection.runTest(configuration: configuration, apiKey: try settings.openAICompatibleAPIKey())

@@ -119,9 +119,11 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         hasSeenVisibleText = false
     }
 
-    func setFailure(_ message: String) {
+    /// Nothing could be sent, for a reason on this Mac.
+    func setFailure(_ error: Error) {
         refreshGeneration &+= 1
-        phase = .failed(message, kind: .unavailable)
+        let failure = Self.failure(for: error)
+        phase = .failed(failure.message, kind: failure.kind)
     }
 
     /// Returns whether this call's own catalog is now the one shown. False when listing failed or
@@ -314,7 +316,9 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     private static func failure(for error: Error) -> OpenAICompatibleEndpointFailure {
         let kind: OpenAICompatibleEndpointFailure.Kind
-        if OpenAICompatibleFailureStreak.refusalSignature(for: error) != nil {
+        if error is KeychainCredentialError {
+            kind = .keyUnreadable
+        } else if OpenAICompatibleFailureStreak.refusalSignature(for: error) != nil {
             kind = .rejected
         } else if error is OpenAICompatibleClientError || error is DecodingError {
             // Both describe a reply, so there was one.

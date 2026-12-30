@@ -33,7 +33,7 @@ final class MenuBarStatusSourcesTests: XCTestCase {
     func test_failedSuggestions_winOverAWorkingModelList() {
         let expected: [(OpenAICompatibleEndpointFailure.Kind, Endpoint)] = [
             (.unavailable, .unreachable("why")), (.errored, .returnedError("why")), (.rejected, .refused("why")),
-            (.noVisibleText, .returnedNoText("why")), (.paused, .pausedAfterRefusals("why"))
+            (.noVisibleText, .returnedNoText("why")), (.keyUnreadable, .keyUnreadable("why")), (.paused, .pausedAfterRefusals("why"))
         ]
         for (kind, result) in expected {
             let health = OpenAICompatibleEndpointHealth.failing(.init(kind: kind, message: "why"))

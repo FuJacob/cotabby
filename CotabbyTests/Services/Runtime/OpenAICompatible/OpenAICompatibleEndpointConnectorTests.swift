@@ -246,6 +246,23 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertTrue(connection.health.provesTextGeneration(by: "my-finetune"), "\(connection.health)")
     }
 
+    func test_retry_testsTheSavedModelEvenWhenListingModelsTimesOut() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let answer = try XCTUnwrap(ConnectorStubURLProtocol.handler)
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        ConnectorStubURLProtocol.handler = { request in
+            guard request.url?.path.hasSuffix("/models") == true else { return try answer(request) }
+            throw URLError(.timedOut)
+        }
+
+        await connector.retry()
+
+        XCTAssertEqual(connection.listingFailure, .unavailable)
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
+    }
+
     func test_retry_leavesAServerChosenMeanwhileAlone() async throws {
         let (settings, connection, _) = makeRig()
         stubOpenAI()
