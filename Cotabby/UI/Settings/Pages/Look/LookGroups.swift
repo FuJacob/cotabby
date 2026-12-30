@@ -31,9 +31,9 @@ struct LookTextGroup: View {
         }
     }
 
-    /// The other colors are readable on light and dark; white is there for dark editors only.
+    /// The palette's other colors are readable on light and dark; white is there for dark editors only.
     private var colorNote: String? {
-        settings.lookColor.id == "white" ? "Hard to see on a light background" : nil
+        settings.lookColor.isNearlyWhite ? "Hard to see on a light background" : nil
     }
 }
 
@@ -87,9 +87,15 @@ struct LookColorSwatches: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    /// A saved color that is not in the palette gets a swatch for as long as it is in use, so the ring is
+    /// always around the color suggestions have.
+    private var presets: [GhostTextColorPreset] {
+        GhostTextColorPreset.all.contains(selection) ? GhostTextColorPreset.all : GhostTextColorPreset.all + [selection]
+    }
+
     var body: some View {
         HStack(spacing: DesignSpacing.small) {
-            ForEach(GhostTextColorPreset.all) { preset in
+            ForEach(presets) { preset in
                 let isSelected = preset == selection
                 Button { selection = preset } label: {
                     Circle()
