@@ -1,0 +1,19 @@
+Cotabby/Services/Presentation/MenuPanelController.swift
+  s_473c0a288ba360::t_07aeba537da5ea 54-57,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5da7c95d6a4f3f0bea89e61d085ac058c7b51d09",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
