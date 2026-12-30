@@ -27,15 +27,15 @@ enum TypoGate {
         let offerTypoCorrections: Bool
         let automaticallyFixTypos: Bool
 
-        /// `bundleIdentifier` is the app being typed in. Terminals are never judged for spelling,
-        /// whatever the user's settings: a command, a flag or a file name is not a misspelled word, and
-        /// replacing one changes what a live shell runs.
+        /// `bundleIdentifier` is the app being typed in. Ghostty is never judged for spelling, whatever
+        /// the user's settings: a command, a flag or a file name is not a misspelled word, and replacing
+        /// one changes what a live shell runs.
         init(
             suppressCompletionsOnTypo: Bool, offerTypoCorrections: Bool, automaticallyFixTypos: Bool,
             bundleIdentifier: String? = nil
         ) {
             self.suppressCompletionsOnTypo = suppressCompletionsOnTypo
-                && !TerminalAppDetector.isTerminalScreenField(bundleIdentifier: bundleIdentifier)
+                && !TerminalAppDetector.reportsNoCursor(bundleIdentifier: bundleIdentifier)
             self.offerTypoCorrections = offerTypoCorrections
             self.automaticallyFixTypos = automaticallyFixTypos
         }

@@ -160,10 +160,10 @@ final class InsertionSafetyGateTests: XCTestCase {
 
     // MARK: - Terminals
 
-    func test_aLineBreakIsRefusedInTerminalsOnly() {
+    func test_aLineBreakIsRefusedInGhosttyOnly() {
         for text in ["ls\nrm x", "ls\n", "ls\r", "a\u{2028}b", "a\u{0B}b"] {
             XCTAssertTrue(InsertionSafetyGate.wouldRunInTerminal(text, bundleIdentifier: "com.mitchellh.ghostty"))
-            XCTAssertTrue(InsertionSafetyGate.wouldRunInTerminal(text, bundleIdentifier: "dev.bybee.herdrm"))
+            XCTAssertFalse(InsertionSafetyGate.wouldRunInTerminal(text, bundleIdentifier: "dev.bybee.herdrm"))
             XCTAssertFalse(InsertionSafetyGate.wouldRunInTerminal(text, bundleIdentifier: "com.apple.TextEdit"))
         }
         XCTAssertFalse(InsertionSafetyGate.wouldRunInTerminal("ls -la", bundleIdentifier: "com.mitchellh.ghostty"))

@@ -103,9 +103,8 @@ enum SuggestionRequestFactory {
         // passes through.
         let activeHistoryExamples = settings.selectedEngine == .openAICompatible || isTerminalCaretLine
             ? [] : historyExamples
-        // A second line in a terminal would be a second command.
-        let isMultiLineEnabled = settings.isMultiLineEnabled
-            && !TerminalAppDetector.isTerminalScreenField(bundleIdentifier: context.bundleIdentifier)
+        // A second line in a shell would be a second command.
+        let isMultiLineEnabled = settings.isMultiLineEnabled && !isTerminalCaretLine
         let maxPredictionTokens = activeMaxPredictionTokens(
             configuration: configuration,
             wordRange: settings.effectiveWordRange,

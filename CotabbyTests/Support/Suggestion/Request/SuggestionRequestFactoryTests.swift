@@ -782,12 +782,15 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         ))
     }
 
-    func test_multiLineIsOffInTerminalsAndFollowsTheSettingElsewhere() {
-        for (bundleIdentifier, expected) in [
-            ("com.mitchellh.ghostty", false), ("dev.bybee.herdrm", false), ("com.apple.TextEdit", true)
+    /// HerdrM reports its caret, so everything there follows the settings, as in any other app.
+    func test_multiLineIsOffAtATerminalsCaretLineAndFollowsTheSettingElsewhere() {
+        for (bundleIdentifier, isTerminalCaretLine, expected) in [
+            ("com.mitchellh.ghostty", true, false), ("dev.bybee.herdrm", false, true), ("com.apple.TextEdit", false, true)
         ] {
             let request = SuggestionRequestFactory.buildRequest(
-                context: CotabbyTestFixtures.focusedInputContext(bundleIdentifier: bundleIdentifier),
+                context: CotabbyTestFixtures.focusedInputContext(
+                    bundleIdentifier: bundleIdentifier, isTerminalCaretLine: isTerminalCaretLine
+                ),
                 settings: CotabbyTestFixtures.settingsSnapshot(isMultiLineEnabled: true), configuration: .standard
             ).request
             XCTAssertEqual(request.isMultiLineEnabled, expected, bundleIdentifier)

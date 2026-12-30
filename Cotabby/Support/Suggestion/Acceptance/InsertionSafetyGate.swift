@@ -63,7 +63,7 @@ enum InsertionSafetyGate {
     /// the line. Checked against every newline character, not only the line feed `isSafeToInsert`
     /// allows for multi-line completions elsewhere.
     static func wouldRunInTerminal(_ text: String, bundleIdentifier: String?) -> Bool {
-        TerminalAppDetector.isTerminalScreenField(bundleIdentifier: bundleIdentifier)
+        TerminalAppDetector.reportsNoCursor(bundleIdentifier: bundleIdentifier)
             && text.unicodeScalars.contains { CharacterSet.newlines.contains($0) }
     }
 
