@@ -8,7 +8,8 @@ enum SettingsServicesFixture {
     static func make(
         directory: URL,
         accessibility: AccessibilityGrant = .full,
-        appleIntelligence: FoundationModelAvailabilityState = .available
+        appleIntelligence: FoundationModelAvailabilityState = .available,
+        endpointAnswers: Bool = false
     ) throws -> SettingsServices {
         let defaults = IsolatedUserDefaults.make()
         let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
@@ -18,7 +19,7 @@ enum SettingsServicesFixture {
             permissionManager: permissions,
             runtimeModel: RuntimeBootstrapModel(runtimeManager: manager, userDefaults: defaults),
             suggestionSettings: settings,
-            connectionModel: OpenAICompatibleConnectionModel(client: OpenAICompatibleAPIClient()),
+            connectionModel: OpenAICompatibleConnectionModel(client: endpointClient(answers: endpointAnswers)),
             appleIntelligence: FoundationModelAvailabilityService(
                 provider: FakeFoundationModelAvailabilityProvider(current: appleIntelligence)
             ),
@@ -39,4 +40,34 @@ enum SettingsServicesFixture {
             checkForUpdates: {}, showWelcome: {}, clearEmojiHistory: {}, quit: {}
         ))
     }
+
+    /// Opening Engine asks the approved endpoint for its models. Nothing here reaches a network: requests
+    /// either fail at once or get a list with one model.
+    private static func endpointClient(answers: Bool) -> OpenAICompatibleAPIClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [answers ? OneModelURLProtocol.self : OfflineURLProtocol.self]
+        return OpenAICompatibleAPIClient(session: URLSession(configuration: configuration))
+    }
+}
+
+final class OfflineURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost)) }
+    override func stopLoading() {}
+}
+
+final class OneModelURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                  url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+              ) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"data":[{"id":"gemma3:4b"}]}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
