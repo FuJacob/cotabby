@@ -39,6 +39,13 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// front truncation). With `lastReusedPromptTokens` it gives the tokens actually decoded,
     /// which is what a latency benchmark has to attribute a slow request to.
     private(set) var lastPromptTokenCount = 0
+    /// Prompt tokens the cached sequence is known to hold right now (0 when nothing is cached). After
+    /// a cancelled prompt decode this is the part that was kept, which integration tests need to
+    /// prove that a cancel landed mid-prompt: one that lands before the first batch keeps nothing
+    /// and makes the next request an ordinary fresh build. Waits for an operation in flight.
+    var cachedPromptTokenCount: Int {
+        autocompleteLock.withLock { cachedSequence?.promptTokens.count ?? 0 }
+    }
     /// Tokens the most recent generate sampled, the end-of-generation token excepted. This is what a
     /// benchmark divides decode time by, so it includes tokens that only replayed the healing prefix:
     /// each cost a full sampling step although it added no visible text and is not charged to the
