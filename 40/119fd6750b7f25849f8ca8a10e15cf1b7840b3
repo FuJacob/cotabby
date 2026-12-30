@@ -1,0 +1,25 @@
+Cotabby/Support/Spelling/AutomaticCorrectionMemory.swift
+  s_7e9c23c5ca70ec::t_fa2dd5fba4870e 25-26,37
+Cotabby/Support/Spelling/KeptSpellings.swift
+  s_7e9c23c5ca70ec::t_617f2e11e03786 46-47
+CotabbyTests/Support/Spelling/AutomaticCorrectionMemoryTests.swift
+  s_7e9c23c5ca70ec::t_e03b79b12eb3ef 17-19
+CotabbyTests/Support/Spelling/AutomaticCorrectionUndoTests.swift
+  s_7e9c23c5ca70ec::t_93ac00ed97bc9a 319-327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "40119fd6750b7f25849f8ca8a10e15cf1b7840b3",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
