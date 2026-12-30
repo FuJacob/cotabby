@@ -56,6 +56,14 @@ final class MenuPanelPlacementTests: XCTestCase {
         }
     }
 
+    func test_aPointerThatSlippedBelowTheMenuBar_stillNamesTheClickedDisplay() {
+        let copy = icon(x: 283, y: upper.maxY - 24)
+        let click = CGPoint(x: 300, y: upper.maxY - 60)
+        assertPlace(icon(x: 9000, y: 0), click: click, is: copy, on: 0, "Reported on no screen")
+        assertPlace(icon(y: 982), click: click, is: copy, on: 0, "Parked above the lower display")
+        assertPlace(icon(y: 982 - 24), click: click, is: copy, on: 0, "Settled on the lower display")
+    }
+
     func test_anIconOnNoScreen_hasNoPlace() {
         XCTAssertNil(MenuPanelPlacement.iconPlace(
             icon: icon(x: 9000, y: 0), click: nil, screens: [upper, lower], menuBarHeight: 24
