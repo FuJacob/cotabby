@@ -1172,19 +1172,6 @@ extension SuggestionCoordinator {
             return
         }
 
-        // If AX published a token that starts with a suppressed trigger (for example after a
-        // Backspace back into `@alice` or a paste), retire the overlay immediately so Tab returns
-        // to the host app's popover.
-        if TriggerPrefixSuppressionPolicy.isSuppressed(
-            precedingText: rawContext.precedingText,
-            prefixes: settingsSnapshot.suppressedTriggerPrefixes
-        ) {
-            invalidateActiveSuggestion(
-                reason: "Overlay hidden because the active token starts with a suppressed trigger prefix."
-            )
-            return
-        }
-
         guard let reconciliation = interactionState.reconcileActiveSession(with: rawContext) else {
             invalidateActiveSuggestion(reason: "Overlay hidden because no ready suggestion remains.")
             return
@@ -1192,6 +1179,20 @@ extension SuggestionCoordinator {
 
         switch reconciliation {
         case let .valid(liveContext, reconciledSession, advancement):
+            // The suggestion itself can carry the caret into a suppressed token (`@alice` accepted or
+            // published from `@alice can you`), where Tab belongs to the host app's popover. Judge the
+            // text the session vouches for, not the raw snapshot: a host that has not published the
+            // space of an accepted `@alice ` yet still reads as inside the mention. Edits that leave
+            // the suggestion, such as deleting back into a mention, are `.invalid` and retire it below.
+            if TriggerPrefixSuppressionPolicy.isSuppressed(
+                precedingText: reconciledSession.precedingTextThroughConsumed,
+                prefixes: settingsSnapshot.suppressedTriggerPrefixes
+            ) {
+                invalidateActiveSuggestion(
+                    reason: "Overlay hidden because the active token starts with a suppressed trigger prefix."
+                )
+                return
+            }
             applyValidReconciliation(
                 liveContext: liveContext,
                 reconciledSession: reconciledSession,

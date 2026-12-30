@@ -115,6 +115,15 @@ extension SuggestionCoordinator {
               let raw = focusModel.snapshot.context,
               currentDisabledReason(focusSnapshot: focusModel.snapshot) == nil,
               preparedTextAdjustment(prepared, for: raw) != nil else { return false }
+        // Finishing a word can complete a longer configured prefix (`todo` from `tod`). This runs ahead
+        // of the ordinary generation gate, so it has to decline by itself; that gate then settles the
+        // cycle. Checked before the running-request branch, which would make the poll stand down.
+        guard !TriggerPrefixSuppressionPolicy.isSuppressed(
+            precedingText: raw.precedingText, prefixes: settingsSnapshot.suppressedTriggerPrefixes
+        ) else {
+            cancelPreparedContinuation()
+            return false
+        }
         guard case let .ready(text, latency) = prepared.answer else {
             // The caller (usually the publication poll) stands down for the running request.
             preparedContinuation?.markTargetPublished()

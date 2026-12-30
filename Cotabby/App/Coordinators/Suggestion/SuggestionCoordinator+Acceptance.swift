@@ -239,7 +239,12 @@ extension SuggestionCoordinator {
         focusModel.invalidateTransientCaretCaches()
 
         if rawContext.isTerminalCaretLine {
-            finishTerminalAcceptance(of: sessionForAcceptance, insertedText: insertionText, keyName: keyName)
+            finishTerminalAcceptance(
+                of: sessionForAcceptance,
+                insertedText: insertionText,
+                precedingText: liveContext.precedingText + insertionText,
+                keyName: keyName
+            )
             return true
         }
 
@@ -329,8 +334,11 @@ extension SuggestionCoordinator {
     /// Ends an accept in a terminal. Elsewhere the rest of the suggestion stays on screen for the next
     /// press; here the line has to be read back first, because what the shell makes of the inserted
     /// text is not known until then. The rest is remembered under the text it continues, so it comes
-    /// back by itself once the line reads as expected.
-    private func finishTerminalAcceptance(of session: ActiveSuggestionSession, insertedText: String, keyName: String) {
+    /// back by itself once the line reads as expected. `precedingText` is the line up to the caret with
+    /// the insertion in it.
+    private func finishTerminalAcceptance(
+        of session: ActiveSuggestionSession, insertedText: String, precedingText: String, keyName: String
+    ) {
         suggestionAnchorCache.record(
             identityKey: session.baseContext.suggestionSessionIdentityKey,
             precedingText: session.baseContext.precedingText,
@@ -342,8 +350,13 @@ extension SuggestionCoordinator {
             onTerminalTextInserted?(insertedText)
         }
         // A quick second Tab was meant for the rest of the suggestion. In a shell it would complete a
-        // file name instead.
-        armPostExhaustionAcceptance()
+        // file name instead. After a trigger token such as `@README.md` it was meant for the menu the
+        // program opened, so there it is left alone.
+        if !TriggerPrefixSuppressionPolicy.isSuppressed(
+            precedingText: precedingText, prefixes: settingsSnapshot.suppressedTriggerPrefixes
+        ) {
+            armPostExhaustionAcceptance()
+        }
         let workID = currentWorkID
         let generation = session.baseContext.generation
         deferAcceptanceBookkeeping { [weak self] in

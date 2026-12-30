@@ -127,6 +127,61 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " how")
     }
 
+    // MARK: - Trigger prefix suppression
+
+    private let triggerSuppressedReason = "Overlay hidden because the active token starts with a suppressed trigger prefix."
+
+    private func makeMentionRig(addSpaceAfterAccept: Bool) -> CoordinatorRig {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hey "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                debounceMilliseconds: 1, suppressedTriggerPrefixes: ["@"], addSpaceAfterAccept: addSpaceAfterAccept
+            )
+        ))
+        startVisibleSession(in: rig, fullText: "@alice something")
+        return rig
+    }
+
+    private func publish(_ precedingText: String, in rig: CoordinatorRig) {
+        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: precedingText))
+        rig.coordinator.reconcileActiveSession(with: rig.focusProvider.snapshot)
+    }
+
+    func test_anAcceptedMentionKeepsItsTailWhileTheHostStillOwesTheSpace() {
+        let rig = makeMentionRig(addSpaceAfterAccept: true)
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        XCTAssertEqual(rig.inserter.insertedChunks, ["@alice "])
+
+        // The host published the insert without its last character, so the raw text still reads as
+        // inside the mention. The caret is already past it.
+        publish("Hey @alice", in: rig)
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "something")
+
+        publish("Hey @alice ", in: rig)
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "something")
+        XCTAssertTrue(rig.coordinator.overlayState.isVisible)
+    }
+
+    func test_anAcceptEndingInsideAMentionReturnsTabToTheHost() {
+        let rig = makeMentionRig(addSpaceAfterAccept: false)
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        XCTAssertEqual(rig.inserter.insertedChunks, ["@alice"])
+
+        publish("Hey @alice", in: rig)
+        XCTAssertNil(rig.interactionState.activeSession)
+        XCTAssertEqual(rig.overlayController.hideReasons.last, triggerSuppressedReason)
+        XCTAssertFalse(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+    }
+
+    func test_aMentionPublishedWithoutAKeyEventRetiresTheMatchingSuggestion() {
+        let rig = makeMentionRig(addSpaceAfterAccept: false)
+
+        publish("Hey @a", in: rig)
+        XCTAssertNil(rig.interactionState.activeSession)
+        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
+        XCTAssertEqual(rig.overlayController.hideReasons.last, triggerSuppressedReason)
+    }
+
     // MARK: - Rapid successive accepts
 
     func test_rapidTabsAcceptEachWordWhileTheOverlayIsStillHoldingThePreviousPresent() {

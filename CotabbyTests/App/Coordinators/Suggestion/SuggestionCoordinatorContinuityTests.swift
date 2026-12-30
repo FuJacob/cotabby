@@ -158,6 +158,48 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 2, "Acceptance should reveal the prepared tail without a third request")
     }
 
+    /// Accepting the word ending completes the configured prefix, so the words prepared for after it must
+    /// not appear: neither from a request still running, nor from one already attached to the session.
+    func testPreparedContinuationStaysHiddenWhenTheAcceptedWordCompletesATriggerPrefix() async {
+        for isStillRunning in [true, false] {
+            let rig = retained(makeCoordinatorRig(
+                snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please schedu"),
+                settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                    debounceMilliseconds: 1, suppressedTriggerPrefixes: ["schedule"]
+                )
+            ))
+            let gate = ResultGate()
+            defer { gate.resume(text: "a meeting") }
+            rig.engine.resultProvider = { request in
+                if request.prefixText == "Please schedu" {
+                    return SuggestionResult(generation: request.generation, rawText: "le", text: "le", latency: 0.01)
+                }
+                return await gate.wait(for: request)
+            }
+            rig.coordinator.schedulePrediction()
+            await waitUntil { gate.isWaiting }
+            if !isStillRunning {
+                gate.resume(text: "a meeting")
+                await waitUntil { rig.interactionState.activeSession?.fullText == "le a meeting" }
+            }
+
+            XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+            XCTAssertEqual(rig.inserter.insertedChunks, ["le"])
+            publishText("Please schedule", in: rig)
+            await waitUntil { rig.coordinator.preparedContinuation == nil && rig.interactionState.activeSession == nil }
+            if isStillRunning {
+                gate.resume(text: "a meeting")
+                await waitUntil { gate.didReturn }
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+
+            XCTAssertNil(rig.coordinator.preparedContinuation)
+            XCTAssertNil(rig.interactionState.activeSession)
+            XCTAssertFalse(rig.coordinator.overlayState.isVisible)
+            XCTAssertEqual(rig.engine.requests.map(\.prefixText), ["Please schedu", "Please schedule "])
+        }
+    }
+
     func testAXOnlyWordExhaustionPreservesTheInflightContinuation() async {
         let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please schedu")))
         let gate = ResultGate()
