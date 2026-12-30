@@ -28,6 +28,18 @@ final class MenuPanelPlacementTests: XCTestCase {
         XCTAssertEqual(place(icon: CGRect(x: 900, y: 949, width: 34, height: 33), in: screen).maxY, 944)
     }
 
+    func test_anIconParkedAboveALowerDisplay_isNotInTheUpperOnesMenuBar() {
+        let lower = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let upper = CGRect(x: 0, y: 982, width: 1920, height: 1080)
+        func isInMenuBar(y: CGFloat, of screen: CGRect) -> Bool {
+            MenuPanelPlacement.isInMenuBar(CGRect(x: 900, y: y, width: 34, height: 24), of: screen, height: 24)
+        }
+        XCTAssertTrue(isInMenuBar(y: lower.maxY - 24, of: lower))
+        XCTAssertTrue(isInMenuBar(y: upper.maxY - 24, of: upper))
+        XCTAssertFalse(isInMenuBar(y: lower.maxY, of: upper), "Hidden above the lower display")
+        XCTAssertFalse(isInMenuBar(y: lower.maxY, of: lower))
+    }
+
     private func place(icon: CGRect, in visibleFrame: CGRect) -> CGRect {
         MenuPanelPlacement.frame(size: size, icon: icon, visibleFrame: visibleFrame)
     }
