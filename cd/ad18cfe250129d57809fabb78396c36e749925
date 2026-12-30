@@ -1,0 +1,35 @@
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_7e9c23c5ca70ec::t_42e123a5ed5c27 161-165,176-177,179
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_473c0a288ba360::t_9cc53e6710487b 99-100,102,111,114-116,125-126,132,185-192
+Cotabby/UI/Settings/Pages/Engine/EndpointEditor.swift
+  s_7e9c23c5ca70ec::t_895e01e4c1e2ff 197,199,234-235,265,267,269
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_7e9c23c5ca70ec::t_e6219e9510dcc0 454-455
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnectorTests.swift
+  s_7e9c23c5ca70ec::t_984c2112b982bc 388-390,396-440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cdad18cfe250129d57809fabb78396c36e749925",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
