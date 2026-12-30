@@ -39,7 +39,6 @@ final class MenuPanelController: NSObject {
     init(services: MenuPanelServices, coordinator: SuggestionCoordinator) {
         self.services = services
         self.coordinator = coordinator
-        Self.setStartingPosition()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
         // Lets macOS remember where the user dragged the icon.
@@ -61,7 +60,7 @@ final class MenuPanelController: NSObject {
     ///
     /// The key is the one AppKit itself saves a dragged icon's position under. It is not documented; if
     /// macOS ever ignores it, the icon only goes back to the left end. It is written once, so an icon the
-    /// user has moved stays where they put it.
+    /// user has moved stays where they put it. Call it before creating the controller, which adds the icon.
     static func setStartingPosition(in defaults: UserDefaults = .standard) {
         let key = "NSStatusItem Preferred Position \(iconName)"
         guard defaults.object(forKey: key) == nil else { return }
@@ -69,10 +68,16 @@ final class MenuPanelController: NSObject {
         defaults.set(260, forKey: key)
     }
 
-    /// Whether the user can see the icon. `isVisible` stays true for an icon macOS has hidden behind the
-    /// notch, so this asks the icon's own window.
-    var isIconOnScreen: Bool {
-        statusItem.isVisible && statusItem.button?.window?.occlusionState.contains(.visible) == true
+    /// Whether the user can get to the icon. `isVisible` stays true for an icon macOS has hidden behind
+    /// the notch.
+    var isIconReachable: Bool {
+        guard statusItem.isVisible else { return false }
+        guard let icon = iconFrame, let window = statusItem.button?.window else { return true }
+        return !MenuBarRecoveryPolicy.isHiddenByNotch(
+            icon: icon,
+            isWindowVisible: window.occlusionState.contains(.visible),
+            rightOfNotch: window.screen?.auxiliaryTopRightArea
+        )
     }
 
     private func configureButton() {
