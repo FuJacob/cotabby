@@ -21,8 +21,8 @@ struct TypingHistoryGroup: View {
                 if store.showsOptions {
                     recording
                     excludedApps
-                    importing
                 }
+                if store.showsImport { importing }
                 if store.showsSavedEntries { savedEntries }
             }
             .padding(.leading, SettingsRowMetrics.nestedInset)
@@ -124,6 +124,9 @@ extension TypingHistoryStore {
 
     /// The old window can record without using the history, and that must not go on unseen.
     var showsOptions: Bool { preferences.isUsingHistory || preferences.isRecording }
+
+    /// An import goes on when typing history is turned off, so how it went has to stay in sight.
+    var showsImport: Bool { showsOptions || importState != .idle }
 
     /// Turning typing history off keeps what was saved, so what is there, and the way to delete it, stay.
     var showsSavedEntries: Bool {

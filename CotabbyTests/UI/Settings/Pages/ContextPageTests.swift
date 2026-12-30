@@ -13,6 +13,13 @@ final class ContextPageTests: XCTestCase {
             text(ContextSources(notes: true).sentence(.endpoint("api.example.com"))),
             "What you type and your notes are sent to api.example.com."
         )
+        let languages = ContextSources(languages: true)
+        XCTAssertEqual(
+            text(languages.sentence(.endpoint("api.example.com"))),
+            "What you type and your languages are sent to api.example.com."
+        )
+        XCTAssertEqual(text(languages.sentence(.thisMac)), "What you type stays on this Mac.")
+        XCTAssertEqual(languages.summary, "what you type")
         let everything = ContextSources(
             screen: true, clipboard: true, place: .names, name: true, notes: true, typingHistory: true
         )
@@ -61,6 +68,7 @@ final class ContextPageTests: XCTestCase {
         try settings.approveOpenAICompatibleEndpoint(baseURLString: "https://api.example.com/v1", provider: .custom)
         for engine in SuggestionEngineKind.allCases {
             settings.selectEngine(engine)
+            settings.setLanguages(["LANGUAGEMARK"])
             for combination in 0..<32 {
                 settings.setClipboardContextEnabled(combination & 1 != 0)
                 settings.setSurfaceContextEnabled(combination & 2 != 0)
@@ -81,6 +89,9 @@ final class ContextPageTests: XCTestCase {
                     if engine == .openAICompatible {
                         XCTAssertEqual(sentence.contains(words), prompt.contains(mark), context)
                     }
+                }
+                if engine == .openAICompatible {
+                    XCTAssertTrue(prompt.contains("LANGUAGEMARK") && sentence.contains("your languages"), sentence)
                 }
                 if prompt.contains("APPMARK") {
                     XCTAssertTrue(sentence.contains("where you're typing") || sentence.contains("the app's name"), sentence)
@@ -120,7 +131,11 @@ final class ContextPageTests: XCTestCase {
     func test_aLanguageTypedButNotEnteredIsKeptWhenTheWindowCloses() throws {
         let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
         let window = host(ContextTagField(prompt: "Add a language", add: settings.addLanguage, close: {}))
+        let other = host(Text("Another window of Cotabby's"))
         try type("Swedish", in: window)
+        other.close()
+        settle()
+        XCTAssertEqual(settings.responseLanguages, ["English"], "Still being typed")
         window.close()
         settle()
         XCTAssertEqual(settings.responseLanguages, ["English", "Swedish"])
@@ -145,7 +160,7 @@ final class ContextPageTests: XCTestCase {
         let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
         let limit = SuggestionSettingsStore.maximumExtendedContextCharacters
         settings.setExtendedContext(String(repeating: "a", count: limit - 1))
-        let window = host(ReferenceNotesRow(settings: settings).frame(width: 600))
+        let window = host(ReferenceNotesRow(settings: settings, destination: .thisMac).frame(width: 600))
         let editor = try XCTUnwrap(find(NSTextView.self, in: window.contentView))
         window.makeFirstResponder(editor)
         for letter in ["b", "c"] {
@@ -154,6 +169,14 @@ final class ContextPageTests: XCTestCase {
             XCTAssertEqual(editor.string, String(repeating: "a", count: limit - 1) + "b")
             XCTAssertEqual(settings.extendedContext, editor.string)
         }
+    }
+
+    func test_theNotesSayWhereTheyGoBeforeAnythingIsTyped() {
+        XCTAssertNil(ReferenceNotesWording.destination(.thisMac))
+        for destination in [ContextDestination.endpoint("api.example.com"), .endpointLater("api.example.com")] {
+            XCTAssertTrue(ReferenceNotesWording.destination(destination)?.hasPrefix("Sent to api.example.com") == true)
+        }
+        XCTAssertNotNil(ReferenceNotesWording.destination(.notConnected))
     }
 
     func test_theNotesLimitIsOnlyMentionedNearIt() {
@@ -175,6 +198,17 @@ final class ContextPageTests: XCTestCase {
         store.turn(on: false)
         XCTAssertFalse(store.preferences.isRecording, "Its switch is gone, so it must not go on")
         XCTAssertFalse(store.showsOptions)
+    }
+
+    func test_anImportStaysInSightWhenTypingHistoryIsTurnedOff() async throws {
+        let store = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).typingHistoryStore
+        XCTAssertFalse(store.showsImport)
+        store.turn(on: true)
+        await store.importCotypistExport(from: try makeTemporaryDirectory().appendingPathComponent("missing.json"))
+        store.turn(on: false)
+        XCTAssertFalse(store.showsOptions)
+        XCTAssertNotEqual(store.importState, .idle)
+        XCTAssertTrue(store.showsImport, "It failed, and only this row says so")
     }
 
     func test_recordingTurnedOnInTheOldWindowIsNotHidden() throws {

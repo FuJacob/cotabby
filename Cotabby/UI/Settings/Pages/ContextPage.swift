@@ -95,7 +95,7 @@ struct ContextPage: View {
             languages
             // Hidden while Cotabby's models cannot follow rules; see the catalog.
             if CustomRulesCatalog.isUserFacingEnabled { WritingRulesRow(settings: settings) }
-            ReferenceNotesRow(settings: settings)
+            ReferenceNotesRow(settings: settings, destination: ContextDestination(services: services))
         }
     }
 

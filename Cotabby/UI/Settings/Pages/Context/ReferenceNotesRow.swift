@@ -5,13 +5,14 @@ import SwiftUI
 /// to lose on closing. The settings model cuts off anything past the limit, which is said beside the name.
 struct ReferenceNotesRow: View {
     @ObservedObject var settings: SuggestionSettingsModel
+    let destination: ContextDestination
 
     /// Off while search results cover the page.
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsRow(item: .extendedContext) {
+            SettingsRow(item: .extendedContext, note: ReferenceNotesWording.destination(destination)) {
                 if let limit = ReferenceNotesWording.limit(
                     settings.extendedContext.count, of: SuggestionSettingsStore.maximumExtendedContextCharacters
                 ) {

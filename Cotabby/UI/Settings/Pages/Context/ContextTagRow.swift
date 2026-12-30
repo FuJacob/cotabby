@@ -99,6 +99,7 @@ struct ContextTagField: View {
     let close: () -> Void
 
     @State private var text = ""
+    @State private var host = HostWindow()
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -114,6 +115,7 @@ struct ContextTagField: View {
             )
             .frame(width: 170)
             .accessibilityLabel(prompt)
+            .background(HostWindowReader(host: host))
             // Not in `onAppear`, when there is no field to focus yet.
             .task { isFocused = true }
             .onSubmit(finish)
@@ -126,7 +128,10 @@ struct ContextTagField: View {
             }
             .onDisappear(perform: save)
             // SwiftUI does not promise `onDisappear` for a window that closes or an app that quits.
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in save() }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { closing in
+                // Any window of Cotabby's is announced here, and another one says nothing about this field.
+                if let window = host.window, closing.object as? NSWindow === window { save() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in save() }
     }
 
@@ -139,6 +144,36 @@ struct ContextTagField: View {
         let entry = text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         text = ""
         if !entry.isEmpty { add(entry) }
+    }
+}
+
+/// The window a view is in, which SwiftUI does not tell. Held weakly: the window owns the view.
+private final class HostWindow {
+    weak var window: NSWindow?
+}
+
+private struct HostWindowReader: NSViewRepresentable {
+    let host: HostWindow
+
+    func makeNSView(context: Context) -> TrackingView { TrackingView(host: host) }
+    func updateNSView(_ view: TrackingView, context: Context) {}
+
+    final class TrackingView: NSView {
+        private let host: HostWindow
+
+        init(host: HostWindow) {
+            self.host = host
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("Not used from a nib") }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // Leaving the window comes before `onDisappear`, and the field may still have to save by then.
+            if let window { host.window = window }
+        }
     }
 }
 

@@ -22,12 +22,16 @@ struct ContextSources: Equatable {
     var name = false
     var notes = false
     var typingHistory = false
+    /// Named only for an endpoint. Everyone has at least one, and on this Mac it says nothing worth reading.
+    var languages = false
 
     /// One sentence: everything that goes in, and where it goes.
     func sentence(_ destination: ContextDestination) -> [SettingsSentencePart] {
         switch destination {
         case .thisMac:
-            return subject + [.plain(isOne ? " stays on this Mac." : " stay on this Mac.")]
+            var kept = self
+            kept.languages = false
+            return kept.subject + [.plain(kept.isOne ? " stays on this Mac." : " stay on this Mac.")]
         case .endpoint(let host):
             return subject + [.plain(isOne ? " is sent to " : " are sent to "), .strong(host), .plain(".")]
         case .endpointLater(let host):
@@ -47,6 +51,9 @@ struct ContextSources: Equatable {
     /// The same in a few words, for Home. The screen and the clipboard are always named. Anything else is
     /// named only when it is alone, because the Context page lists everything.
     var summary: String {
+        var sources = self
+        sources.languages = false
+        let names = sources.names
         var named = ["what you type"]
         if screen { named.append(Self.screenName) }
         if clipboard { named.append(Self.clipboardName) }
@@ -75,6 +82,7 @@ struct ContextSources: Equatable {
         case .names: names.append("where you're typing")
         }
         if name { names.append("your name") }
+        if languages { names.append("your languages") }
         if notes { names.append("your notes") }
         if typingHistory { names.append("your typing history") }
         return names
@@ -108,7 +116,8 @@ extension ContextSources {
             name: !settings.userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             notes: !settings.extendedContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             // Never used with an endpoint, even one on this Mac.
-            typingHistory: history.isRead && settings.selectedEngine != .openAICompatible
+            typingHistory: history.isRead && settings.selectedEngine != .openAICompatible,
+            languages: LanguageCatalog.promptInstruction(for: settings.responseLanguages) != nil
         )
     }
 }
@@ -141,6 +150,16 @@ extension ContextDestination {
 }
 
 enum ReferenceNotesWording {
+    /// Said before anything is typed, because every letter is saved and goes out with the next suggestion.
+    static func destination(_ destination: ContextDestination) -> String? {
+        switch destination {
+        case .thisMac: return nil
+        case .endpoint(let host): return "Sent to \(host) with every suggestion"
+        case .endpointLater(let host): return "Sent to \(host) once your battery settings switch to it"
+        case .notConnected: return "Sent to your endpoint once you connect"
+        }
+    }
+
     /// Said only within a tenth of the limit, so a long paste is not cut off unnoticed.
     static func limit(_ current: Int, of maximum: Int) -> String? {
         guard current >= maximum * 9 / 10 else { return nil }
