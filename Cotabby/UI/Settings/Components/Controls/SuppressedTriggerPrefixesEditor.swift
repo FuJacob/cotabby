@@ -34,8 +34,10 @@ struct SuppressedTriggerPrefixesEditor: View {
                 .map { TagListEditor.Suggestion(value: $0, label: $0) },
             footnote: "Cotabby pauses while typing a word that starts with one of these prefixes so "
                 + "host menus (such as Slack @mentions) can use Tab, then resumes after a space. "
+                + "A prefix can't contain spaces. "
                 + "Adding : or / also pauses Cotabby's inline emoji picker or macros.",
             canReset: prefixes != TriggerPrefixSuppressionPolicy.defaultPrefixes,
+            commaEndsEntry: false,
             onAdd: { suggestionSettings.addSuppressedTriggerPrefix($0) },
             onRemove: { suggestionSettings.removeSuppressedTriggerPrefix($0) },
             onReset: { suggestionSettings.resetSuppressedTriggerPrefixes() }

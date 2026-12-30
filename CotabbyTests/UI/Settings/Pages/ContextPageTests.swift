@@ -99,6 +99,12 @@ final class ContextPageTests: XCTestCase {
         XCTAssertEqual(ContextTagIdea.remaining(ideas, without: ["german"]).map(\.value), ["French"])
     }
 
+    func test_aCommaStaysInAnEntryOnlyWhereItCanBePartOfOne() {
+        XCTAssertEqual(TagListEditor.entry(from: " German, ", commaEndsEntry: true), "German")
+        XCTAssertEqual(TagListEditor.entry(from: " a,b ", commaEndsEntry: false), "a,b")
+        XCTAssertEqual(TagListEditor.entry(from: ",", commaEndsEntry: false), ",")
+    }
+
     // MARK: - Drawing
 
     func test_thePageDraws() throws {
@@ -116,6 +122,7 @@ final class ContextPageTests: XCTestCase {
         ] {
             try draw(LanguagesSheet(settings: services.settings), "context-languages-\(name)")
             try draw(WritingRulesSheet(settings: services.settings), "context-rules-\(name)")
+            try draw(PauseTriggersSheet(settings: services.settings), "context-triggers-\(name)")
             try draw(ReferenceNotesSheet(settings: services.settings), "context-notes-\(name)")
             try draw(TypingHistorySheet(store: services.typingHistoryStore), "context-history-\(name)")
         }
@@ -128,6 +135,7 @@ final class ContextPageTests: XCTestCase {
         settings.setOpenAICompatibleBaseURL("https://api.example.com/v1")
         settings.setClipboardContextEnabled(true)
         settings.setUserName("Maya")
+        settings.setSuppressedTriggerPrefixes(["@", "#", "/", ":", "[[", "a,b"])
         settings.setLanguages(["English", "German", "Simplified Chinese", "Portuguese"])
         settings.setRules(["Use British spelling", "Keep it casual"])
         settings.setExtendedContext(String(repeating: "Cotabby, never CoTabby\n", count: 50))

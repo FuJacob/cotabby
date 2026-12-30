@@ -27,6 +27,9 @@ struct TagListEditor: View {
     var footnote: String?
     /// Whether the list differs from its default, so Reset has something to do.
     let canReset: Bool
+    /// Whether a comma ends an entry, as in most tag lists. Turn it off where a comma can be part of
+    /// one; it is then kept as typed and only Return adds the entry.
+    var commaEndsEntry = true
     let onAdd: (String) -> Void
     let onRemove: (String) -> Void
     let onReset: () -> Void
@@ -56,7 +59,7 @@ struct TagListEditor: View {
                 .onSubmit(commit)
                 .onChange(of: inputText) { _, newValue in
                     // A trailing comma commits, matching common tag-entry behavior.
-                    if newValue.hasSuffix(",") {
+                    if commaEndsEntry, newValue.hasSuffix(",") {
                         commit()
                     }
                 }
@@ -94,11 +97,15 @@ struct TagListEditor: View {
     }
 
     private func commit() {
-        let trimmed = inputText
-            .replacingOccurrences(of: ",", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = Self.entry(from: inputText, commaEndsEntry: commaEndsEntry)
         inputText = ""
         guard !trimmed.isEmpty else { return }
         onAdd(trimmed)
+    }
+
+    /// The entry in what was typed. The redesigned window's `ContextTagSheet` reads its field the same way.
+    static func entry(from input: String, commaEndsEntry: Bool) -> String {
+        (commaEndsEntry ? input.replacingOccurrences(of: ",", with: "") : input)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

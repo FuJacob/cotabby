@@ -1,9 +1,9 @@
 import SwiftUI
 
 // File overview:
-// The Languages and Writing rules screens. Both are a short list of words to add to and remove from, so
-// one view draws them and two small ones supply the words and the settings calls. Trimming, duplicates
-// and the limit are the settings model's job.
+// The Languages and Writing rules screens, and the Suggestions page's list of what pauses suggestions.
+// Each is a short list of words to add to and remove from, so one view draws them and small ones supply
+// the words and the settings calls. Trimming, duplicates and the limit are the settings model's job.
 
 struct LanguagesSheet: View {
     @ObservedObject var settings: SuggestionSettingsModel
@@ -53,6 +53,33 @@ struct WritingRulesSheet: View {
     }
 }
 
+/// Opened from the Suggestions page.
+struct PauseTriggersSheet: View {
+    @ObservedObject var settings: SuggestionSettingsModel
+
+    var body: some View {
+        let prefixes = settings.suppressedTriggerPrefixes
+        ContextTagSheet(
+            title: SettingsItem.suppressedTriggerPrefixes.row.title,
+            subtitle: "Cotabby stays quiet until you type a space, so Tab works in the app's own menu.",
+            prompt: "Add what a word starts with, like #",
+            items: prefixes,
+            limit: TriggerPrefixSuppressionPolicy.maxPrefixes,
+            canRemove: true,
+            ideasTitle: "Suggested",
+            ideas: TriggerPrefixSuppressionPolicy.suggestedPrefixes.map { ContextTagIdea(value: $0, label: $0) },
+            note: "No spaces. Adding : or / also turns off Cotabby's own emoji or typed commands.",
+            reset: prefixes == TriggerPrefixSuppressionPolicy.defaultPrefixes ? nil : ContextTagSheet.Reset(
+                name: "Back to @ only", button: "Reset", question: "Go back to @ only?",
+                action: settings.resetSuppressedTriggerPrefixes
+            ),
+            commaEndsEntry: false,
+            add: settings.addSuppressedTriggerPrefix,
+            remove: settings.removeSuppressedTriggerPrefix
+        )
+    }
+}
+
 /// Which ideas are still worth offering, ignoring upper and lower case as the settings model does.
 struct ContextTagIdea: Identifiable, Equatable {
     let value: String
@@ -84,6 +111,8 @@ private struct ContextTagSheet: View {
     let ideas: [ContextTagIdea]
     var note: String?
     let reset: Reset?
+    /// Turned off where a comma can be part of an entry.
+    var commaEndsEntry = true
     let add: (String) -> Void
     let remove: (String) -> Void
 
@@ -127,7 +156,7 @@ private struct ContextTagSheet: View {
                 .disabled(isFull)
                 .onSubmit(commit)
                 // A comma ends an entry too, as in most lists like this.
-                .onChange(of: input) { _, text in if text.hasSuffix(",") { commit() } }
+                .onChange(of: input) { _, text in if commaEndsEntry, text.hasSuffix(",") { commit() } }
                 .designPrompt(isFull ? "That's the most you can add" : prompt, isShown: input.isEmpty)
                 .accessibilityLabel(prompt)
             Text("\(items.count) of \(limit)").foregroundStyle(DesignColor.textSecondary)
@@ -185,7 +214,7 @@ private struct ContextTagSheet: View {
     }
 
     private func commit() {
-        let text = input.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = TagListEditor.entry(from: input, commaEndsEntry: commaEndsEntry)
         input = ""
         guard !text.isEmpty else { return }
         add(text)
