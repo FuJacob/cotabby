@@ -16,12 +16,16 @@ struct AcknowledgementsView: View {
                     ForEach(Self.entries) { entry in
                         AcknowledgementRow(entry: entry)
                     }
-                    Text(
-                        "Each project ships under its own license; see the linked repository for the "
-                        + "verbatim text."
-                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Each project ships under its own license.").foregroundStyle(.secondary)
+                        if let licenses = URL(string: Self.licenseTexts) {
+                            Link("Read the license texts", destination: licenses)
+                        }
+                        if let notices = URL(string: Self.spellingNotices) {
+                            Link("Spelling and dictionary notices", destination: notices)
+                        }
+                    }
                     .font(.caption)
-                    .foregroundStyle(.secondary)
                 }
                 .padding(20)
             }
@@ -42,6 +46,11 @@ struct AcknowledgementsView: View {
         .padding(.vertical, 12)
     }
 
+    private static let licenseTexts =
+        "https://github.com/FuJacob/cotabby/tree/main/Cotabby/Resources/ThirdPartyLicenses"
+    /// SymSpell and the word lists, which that folder leaves to this file.
+    private static let spellingNotices = "https://github.com/FuJacob/cotabby/blob/main/THIRD_PARTY_LICENSES.md"
+
     private static let entries: [AcknowledgementEntry] = [
         AcknowledgementEntry(
             name: "Cotabby",
@@ -52,9 +61,9 @@ struct AcknowledgementsView: View {
             url: "https://github.com/FuJacob/cotabby"
         ),
         AcknowledgementEntry(
-            name: "This build’s source & license",
-            summary: "Source code, build instructions, and the GNU Affero General Public License v3.0.",
-            url: "https://github.com/FuJacob/cotabby"
+            name: "Cotabby’s license",
+            summary: "The GNU Affero General Public License v3.0.",
+            url: "https://github.com/FuJacob/cotabby/blob/main/LICENSE"
         ),
         AcknowledgementEntry(
             name: "Sparkle",
