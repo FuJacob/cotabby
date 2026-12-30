@@ -18,6 +18,7 @@ nonisolated enum MenuBarIconState: Equatable {
             // comes and goes as the user moves around, which would make the icon flicker.
             let isResting = !input.isGloballyEnabled || input.pauseState?.isActive() == true
                 || input.isPausedForLowPowerMode || input.disabledAppName != nil || input.isTerminalApp
+                || input.disabledSiteHost != nil || input.isDisabledIntegratedTerminal
             self = isResting ? .resting : .normal
         }
     }

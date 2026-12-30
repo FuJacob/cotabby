@@ -20,6 +20,8 @@ final class MenuPanelController: NSObject {
     private let attentionDot = AttentionDotView()
     private(set) lazy var panel: NSPanel = makePanel()
     private var clickMonitors: [Any] = []
+    /// When the click that last closed the menu happened. The same click can also press the icon.
+    private var closingClickTime: TimeInterval?
     /// Where the menu hangs from while it is open. Fixed at opening: a menu bar that hides itself, as in
     /// full screen, takes the icon off screen while the menu is still in use.
     private var anchor: Anchor?
@@ -84,6 +86,7 @@ final class MenuPanelController: NSObject {
             services.appleIntelligence.objectWillChange.eraseToAnyPublisher(),
             services.lowPowerModeMonitor.objectWillChange.eraseToAnyPublisher(),
             services.applicationMonitor.objectWillChange.eraseToAnyPublisher(),
+            services.fieldMonitor.objectWillChange.eraseToAnyPublisher(),
             coordinator.$totalTabAcceptedWordCount.removeDuplicates().map { _ in () }.eraseToAnyPublisher()
         )
         .throttle(for: .milliseconds(100), scheduler: DispatchQueue.main, latest: true)
@@ -94,7 +97,11 @@ final class MenuPanelController: NSObject {
         statusItem.publisher(for: \.isVisible)
             .dropFirst()
             .filter { !$0 }
-            .sink { [weak self] _ in self?.services.suggestionSettings.setMenuBarIconVisible(false) }
+            .sink { [weak self] _ in
+                // The menu hangs from the icon, so it goes too.
+                self?.close()
+                self?.services.suggestionSettings.setMenuBarIconVisible(false)
+            }
             .store(in: &cancellables)
     }
 
@@ -108,14 +115,19 @@ final class MenuPanelController: NSObject {
         let state = MenuBarIconState(status: status, input: input)
         button.alphaValue = state == .resting ? 0.45 : 1
         attentionDot.isHidden = state != .needsAttention
-        button.setAccessibilityLabel(state.accessibilityLabel(for: status))
-        button.title = settings.isMenuBarWordCountVisible
-            ? WordCountFormatter.compactLabel(for: coordinator.totalTabAcceptedWordCount) ?? "" : ""
+        let wordCount = settings.isMenuBarWordCountVisible
+            ? WordCountFormatter.compactLabel(for: coordinator.totalTabAcceptedWordCount) : nil
+        button.title = wordCount ?? ""
+        // This label replaces the title for VoiceOver, so it has to include the count.
+        let label = state.accessibilityLabel(for: status)
+        button.setAccessibilityLabel(wordCount.map { "\(label), \($0) words accepted" } ?? label)
     }
 
     // MARK: - Panel
 
     @objc private func togglePanel() {
+        // This very click already closed the menu, so it must not open it again.
+        if let click = NSApp.currentEvent, isMouseDown(click), click.timestamp == closingClickTime { return }
         if panel.isVisible {
             close()
         } else if let anchor = clickedAnchor() {
@@ -179,12 +191,21 @@ final class MenuPanelController: NSObject {
         anchor.map { MenuPanelPlacement.frame(size: size, icon: $0.icon, visibleFrame: $0.visibleFrame) }
     }
 
+    private func isMouseDown(_ event: NSEvent) -> Bool {
+        [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+    }
+
     /// Every display has its own copy of the icon, but the app is only told about one. The pointer says
-    /// which was clicked; VoiceOver and other ways to press the button leave it elsewhere.
+    /// which was clicked. VoiceOver presses the button without the pointer, which may then be over
+    /// another app's icon, so it is only believed after a real click.
     private func clickedAnchor() -> Anchor? {
         guard let icon = iconFrame else { return nil }
         let pointer = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else { return nil }
+        guard let click = NSApp.currentEvent, isMouseDown(click),
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else {
+            let iconScreen = NSScreen.screens.first { $0.frame.intersects(icon) } ?? NSScreen.main
+            return iconScreen.map { Anchor(icon: icon, visibleFrame: $0.visibleFrame) }
+        }
         let isInMenuBar = pointer.y >= screen.frame.maxY - max(icon.height, NSStatusBar.system.thickness)
         if isInMenuBar, !icon.contains(pointer) {
             let copy = CGRect(
@@ -205,14 +226,14 @@ final class MenuPanelController: NSObject {
 
     private func startWatchingClicks() {
         stopWatchingClicks()
-        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         // Clicks in other apps arrive at the global monitor, clicks in Cotabby's own windows at the
         // local one. A dropdown opened from the menu tracks its own clicks and reaches neither.
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
-            self?.closeUnlessOnIcon()
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+            self?.closeUnlessOnIcon(event)
         }) { clickMonitors.append(monitor) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
-            if let self, event.window !== self.panel { self.closeUnlessOnIcon() }
+            if let self, event.window !== self.panel { self.closeUnlessOnIcon(event) }
             return event
         }) { clickMonitors.append(monitor) }
     }
@@ -222,9 +243,13 @@ final class MenuPanelController: NSObject {
         clickMonitors = []
     }
 
-    /// A click on the icon also runs `togglePanel`. Closing here as well would make that reopen it.
-    private func closeUnlessOnIcon() {
-        if anchor?.icon.contains(NSEvent.mouseLocation) == true { return }
+    /// A click on the icon also runs `togglePanel`, which does the closing. The icon may have grown since
+    /// the menu opened, or be another display's copy, so a click that is missed here is remembered for
+    /// `togglePanel` to ignore.
+    private func closeUnlessOnIcon(_ click: NSEvent) {
+        let pointer = NSEvent.mouseLocation
+        if anchor?.icon.contains(pointer) == true || iconFrame?.contains(pointer) == true { return }
+        closingClickTime = click.timestamp
         close()
     }
 
