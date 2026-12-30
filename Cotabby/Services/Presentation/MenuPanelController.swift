@@ -51,7 +51,10 @@ final class MenuPanelController: NSObject {
         guard let button = statusItem.button else { return }
         let image = NSImage(named: "MenuBarCatIcon")
         image?.isTemplate = true
-        image?.size = NSSize(width: 18, height: 18)
+        // The cat is taller than it is wide, so a square size would stretch it.
+        if let image, image.size.height > 0 {
+            image.size = NSSize(width: 18 * image.size.width / image.size.height, height: 18)
+        }
         button.image = image
         button.imagePosition = .imageLeading
         button.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
@@ -63,7 +66,7 @@ final class MenuPanelController: NSObject {
         attentionDot.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(attentionDot)
         NSLayoutConstraint.activate([
-            attentionDot.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 17),
+            attentionDot.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 15),
             attentionDot.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: 6),
             attentionDot.widthAnchor.constraint(equalToConstant: 6),
             attentionDot.heightAnchor.constraint(equalToConstant: 6)
