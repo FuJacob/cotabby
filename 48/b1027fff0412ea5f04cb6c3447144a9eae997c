@@ -1,0 +1,53 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_4d39503562d27e 214,246,371,608,1764,2078,2750-2751,5287-5288,5347-5348
+Cotabby/UI/Components/CotabbyBrand.swift
+  s_473c0a288ba360::t_1cf5a12c68e0ec 4-10,12-14,16-57
+Cotabby/UI/DesignSystem/DesignTokens.swift
+  s_473c0a288ba360::t_a666bba8c54a76 52-58
+Cotabby/UI/MenuBar/Panel/MenuPanelView.swift
+  s_473c0a288ba360::t_43ec0fd5a14f09 65
+Cotabby/UI/Onboarding/OnboardingPermissionCard.swift
+  s_473c0a288ba360::t_c9d802e1124396 27,169
+Cotabby/UI/Onboarding/OnboardingStyle.swift
+  s_473c0a288ba360::t_7d65bd4e664ad8 23,37,44,155,182,203,227,257
+Cotabby/UI/Onboarding/Welcome/WelcomeEndpointSetupView.swift
+  s_473c0a288ba360::t_89d5c1372bb5aa 185
+Cotabby/UI/Onboarding/Welcome/WelcomeKeybindStepView.swift
+  s_473c0a288ba360::t_f631bdf7edbe4a 196
+Cotabby/UI/Onboarding/Welcome/WelcomeTemplateStepView.swift
+  s_473c0a288ba360::t_1608a3e39762e1 154,160,199,503,506
+Cotabby/UI/Onboarding/Welcome/WelcomeView.swift
+  s_473c0a288ba360::t_927664e179fc4c 10,308
+Cotabby/UI/Settings/ModelManagement/ModelDownloadTransferControls.swift
+  s_473c0a288ba360::t_d3a5218ad9afed 81,95,143,152
+Cotabby/UI/Settings/Panes/About/AboutPaneView.swift
+  s_473c0a288ba360::t_ed5a6de8880647 83
+Cotabby/UI/Settings/Panes/HomePaneView.swift
+  s_473c0a288ba360::t_1cb2dd2ba76aa9 82,86,103,105
+CotabbyTests/UI/DesignSystem/DesignSystemTests.swift
+  s_473c0a288ba360::t_dbb8921793b915 25-74
+Cotabby/AppIcon.icon/Assets/cat.svg
+  s_473c0a288ba360::t_3331511b77941a 1
+Cotabby/AppIcon.icon/icon.json
+  s_473c0a288ba360::t_03a037622acf0f 1-30
+Cotabby/AppIconDev.icon/Assets/cat.svg
+  s_473c0a288ba360::t_783d4078c6a93f 1
+Cotabby/AppIconDev.icon/icon.json
+  s_473c0a288ba360::t_915857ce612d4c 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "48b1027fff0412ea5f04cb6c3447144a9eae997c",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
