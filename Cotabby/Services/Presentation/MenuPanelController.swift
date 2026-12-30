@@ -203,7 +203,8 @@ final class MenuPanelController: NSObject {
     /// press itself, however late they arrive, so clicks waiting in line are still told apart. The
     /// allowance is far shorter than anyone needs to move to the icon and press again.
     static func isSamePress(_ time: TimeInterval, _ other: TimeInterval?) -> Bool {
-        other.map { abs(time - $0) < 0.05 } ?? false
+        guard let other else { return false }
+        return abs(time - other) < 0.05
     }
 
     /// Every display has its own copy of the icon, but the app is only told about one. The pointer says
