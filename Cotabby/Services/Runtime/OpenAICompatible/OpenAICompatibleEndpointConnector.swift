@@ -95,9 +95,11 @@ struct OpenAICompatibleEndpointConnector {
     /// Lists models from the server the user already approved, without approving anything new.
     /// Used when a view appears; an unapproved server gets no request, and the recorded failure
     /// tells the user to press Connect instead.
-    func refreshApproved() async {
+    ///
+    /// `readKey` supplies the approved server's key when the caller has just read it.
+    func refreshApproved(readKey: (() -> String?)? = nil) async {
         do {
-            _ = try await listApprovedModels()
+            _ = try await listApprovedModels(readKey: readKey)
         } catch {
             connection.setFailure(error)
         }
@@ -105,9 +107,9 @@ struct OpenAICompatibleEndpointConnector {
 
     /// Returns the key it read, so a caller that needs it again does not read it twice: macOS can ask
     /// the user about every read. Throws only before any request is sent.
-    private func listApprovedModels() async throws -> String? {
+    private func listApprovedModels(readKey: (() -> String?)? = nil) async throws -> String? {
         let configuration = try settings.openAICompatibleApprovedConfiguration
-        let apiKey = try settings.openAICompatibleAPIKey()
+        let apiKey = if let readKey { readKey() } else { try settings.openAICompatibleAPIKey() }
         if await connection.refresh(configuration: configuration, apiKey: apiKey) {
             adoptPreferredModel()
         }
