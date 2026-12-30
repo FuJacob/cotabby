@@ -440,4 +440,18 @@ extension EngineAndModelPaneView {
     func refreshApprovedEndpointModels() {
         Task { await endpointConnector.refreshApproved() }
     }
+
+    /// The key field has just read the Keychain, and macOS can ask the user about every read, so the key
+    /// it got is used instead of reading it again.
+    func refreshEndpointModelsOnAppear() {
+        guard suggestionSettings.selectedEngine == .openAICompatible else { return }
+        let owner = suggestionSettings.openAICompatibleServerOwner
+        let hasReadKey = !endpointAPIKeyDrafts.needsSavedKey(for: owner.provider)
+        // A key that could not be read before may be readable now. If it still is not, nothing has changed.
+        guard openAICompatibleConnectionModel.state == .idle
+                || (openAICompatibleConnectionModel.listingFailure == .keyUnreadable && hasReadKey) else { return }
+        guard hasReadKey else { return refreshApprovedEndpointModels() }
+        let key = endpointAPIKeyDrafts.savedKey(for: owner)
+        Task { await endpointConnector.refreshApproved(readKey: { key }) }
+    }
 }

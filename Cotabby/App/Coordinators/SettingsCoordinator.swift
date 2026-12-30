@@ -28,6 +28,8 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
     private let typingHistoryStore: TypingHistoryStore
 
     private var settingsWindowController: NSWindowController?
+    /// Outlives the window, so an item can be requested before the window exists.
+    private let navigation = SettingsNavigationModel()
 
     /// Whether this coordinator currently owns an open Settings window. This intentionally means
     /// "created and not closed" rather than `isVisible`: AppKit reports miniaturized windows as
@@ -73,7 +75,9 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
     /// Shows the settings window, reusing the existing instance if it is already open.
     /// Reusing one window avoids subtle state duplication and matches standard macOS settings
     /// behavior where there is a single shared preferences surface for the app.
-    func showSettings() {
+    /// - Parameter item: a setting to open on and point out, wherever the window was before.
+    func showSettings(revealing item: SettingsItem? = nil) {
+        if let item { navigation.reveal(item) }
         if let window = settingsWindowController?.window {
             // A minimized window is still "open" (it keeps Cotabby in the Dock and switcher), so
             // restore it explicitly; `makeKeyAndOrderFront` alone leaves it in the Dock.
@@ -104,7 +108,8 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
                     onShowWelcome: onShowWelcome,
                     clearEmojiHistory: clearEmojiHistory,
                     typingHistoryStore: typingHistoryStore,
-                    onQuit: { NSApplication.shared.terminate(nil) }
+                    onQuit: { NSApplication.shared.terminate(nil) },
+                    navigation: navigation
                 )
             )
         )
@@ -151,6 +156,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
 
         if closingWindow == settingsWindowController?.window {
             settingsWindowController = nil
+            navigation.windowDidClose()
             // Drop back to a menu-bar-only app so the Dock tile and switcher entry disappear. The
             // status item, input monitor, and focus tracking are independent of activation policy.
             applyActivationPolicy()

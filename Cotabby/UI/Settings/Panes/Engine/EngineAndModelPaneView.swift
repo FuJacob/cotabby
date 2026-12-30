@@ -138,10 +138,7 @@ struct EngineAndModelPaneView: View {
 
             endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
             loadEndpointAPIKey()
-            if suggestionSettings.selectedEngine == .openAICompatible,
-               openAICompatibleConnectionModel.state == .idle {
-                refreshApprovedEndpointModels()
-            }
+            refreshEndpointModelsOnAppear()
         }
         .onChange(of: highlightedItem, initial: true) { _, item in
             openAdvancedIfNeeded(for: item)

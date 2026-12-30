@@ -95,16 +95,55 @@ struct OpenAICompatibleEndpointConnector {
     /// Lists models from the server the user already approved, without approving anything new.
     /// Used when a view appears; an unapproved server gets no request, and the recorded failure
     /// tells the user to press Connect instead.
-    func refreshApproved() async {
+    ///
+    /// `readKey` supplies the approved server's key when the caller has just read it.
+    func refreshApproved(readKey: (() -> String?)? = nil) async {
         do {
-            let configuration = try settings.openAICompatibleApprovedConfiguration
-            let apiKey = try settings.openAICompatibleAPIKey()
-            if await connection.refresh(configuration: configuration, apiKey: apiKey) {
-                adoptPreferredModel()
-            }
+            _ = try await listApprovedModels(readKey: readKey)
         } catch {
-            connection.setFailure(error.localizedDescription)
+            connection.setFailure(error)
         }
+    }
+
+    /// Returns the key it read, so a caller that needs it again does not read it twice: macOS can ask
+    /// the user about every read. Throws only before any request is sent.
+    private func listApprovedModels(readKey: (() -> String?)? = nil) async throws -> String? {
+        let configuration = try settings.openAICompatibleApprovedConfiguration
+        let apiKey = if let readKey { readKey() } else { try settings.openAICompatibleAPIKey() }
+        if await connection.refresh(configuration: configuration, apiKey: apiKey) {
+            adoptPreferredModel()
+        }
+        return apiKey
+    }
+
+    /// "Try Again" for the approved server: lists its models, then sends the test generation.
+    ///
+    /// Unlike Connect, the test also runs when models could not be listed. Some servers never list them,
+    /// or take too long to, and still write suggestions with a model typed by hand.
+    func retry() async {
+        // Cotabby stops asking after repeated refusals; forgetting them is what lets this try again.
+        connection.resetHealth()
+        let generation = connection.healthGeneration
+        let apiKey: String?
+        do {
+            apiKey = try await listApprovedModels()
+        } catch {
+            connection.setFailure(error)
+            return
+        }
+        // The server, key, model or format changed meanwhile, or another test began. This retry was for
+        // the old choice and must not disturb what is known about the new one.
+        guard connection.healthGeneration == generation else { return }
+        // A real suggestion arrived while the models were listed. That is better proof than the tiny
+        // test, which a reasoning model can fail by spending its few tokens thinking.
+        if case .working = connection.health { return }
+        // A suggestion was just refused the key. The test would reuse the key read above and report
+        // "working", while the next suggestion has to read the Keychain and is refused again.
+        if connection.health.failure?.kind == .keyUnreadable { return }
+        guard let configuration = try? settings.openAICompatibleApprovedConfiguration,
+              !configuration.modelName.isEmpty else { return }
+        // Still the right key: changing it would have started a new health generation.
+        await connection.runTest(configuration: configuration, apiKey: apiKey)
     }
 
     /// One tiny generation, so the status says whether suggestions work rather than only whether

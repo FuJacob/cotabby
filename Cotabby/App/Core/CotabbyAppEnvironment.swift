@@ -20,17 +20,19 @@ final class CotabbyAppEnvironment {
     let focusModel: FocusTrackingModel
     /// Remembers the app in front before Cotabby, for per-app controls in Cotabby's own UI.
     let externalApplicationMonitor: ExternalApplicationMonitor
+    /// Remembers the text field in use before Cotabby, for the menu's status.
+    let externalFieldMonitor: ExternalFieldMonitor
     let inputMonitor: InputMonitor
     /// Temporarily pauses Calendar AX traversal only while its date/time editor is active.
     private let calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
     let appUpdateManager: AppUpdateManager
     let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
-    private let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
+    let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
     let foundationModelAvailabilityService: FoundationModelAvailabilityService
     let powerSourceMonitor: PowerSourceMonitor
     /// Process-lifetime Low Power Mode observer shared with suggestion orchestration.
-    private let lowPowerModeMonitor: LowPowerModeMonitor
+    let lowPowerModeMonitor: LowPowerModeMonitor
     /// Detects when a composing input method (Japanese kana, Chinese pinyin, Korean hangul, ...) is
     /// active so `SuggestionInserter` commits accepted text through an IME-safe path instead of a
     /// synthetic keystroke the input method would swallow. See `KeyboardInputSourceMonitor`.
@@ -49,6 +51,23 @@ final class CotabbyAppEnvironment {
     let settingsCoordinator: SettingsCoordinator
     let activationIndicatorController: ActivationIndicatorController
     let focusDebugOverlayController: FocusDebugOverlayController?
+
+    /// What the redesigned menu reads and calls.
+    private(set) lazy var menuPanelServices = MenuPanelServices(
+        permissionManager: permissionManager,
+        permissionGuidanceController: permissionGuidanceController,
+        runtimeModel: runtimeModel,
+        suggestionSettings: suggestionSettings,
+        connectionModel: openAICompatibleConnectionModel,
+        appleIntelligence: foundationModelAvailabilityService,
+        powerSourceMonitor: powerSourceMonitor,
+        lowPowerModeMonitor: lowPowerModeMonitor,
+        applicationMonitor: externalApplicationMonitor,
+        fieldMonitor: externalFieldMonitor,
+        checkForUpdates: { [appUpdateManager] in appUpdateManager.checkForUpdates() },
+        openSettings: { [settingsCoordinator] in settingsCoordinator.showSettings(revealing: $0) },
+        reportBug: BugReportPage.open
+    )
 
     private var cancellables = Set<AnyCancellable>()
 
@@ -402,6 +421,10 @@ final class CotabbyAppEnvironment {
         self.modelDownloadManager = modelDownloadManager
         self.focusModel = focusModel
         externalApplicationMonitor = ExternalApplicationMonitor(ownBundleIdentifier: Bundle.main.bundleIdentifier)
+        externalFieldMonitor = ExternalFieldMonitor(
+            snapshots: focusModel.$snapshot.eraseToAnyPublisher(),
+            ownBundleIdentifier: Bundle.main.bundleIdentifier
+        )
         self.inputMonitor = inputMonitor
         self.calendarAccessibilityCaptureGuard = calendarAccessibilityCaptureGuard
         self.appUpdateManager = appUpdateManager
@@ -510,20 +533,23 @@ final class CotabbyAppEnvironment {
             runtimeModel.$availableModels.map { _ in () }.eraseToAnyPublisher()
         ]
 
+        // Once right away, so the right engine is chosen before the services start.
+        applyCurrentPowerProfile()
+        // `@Published` announces a value before storing it, so the change is read on the next pass of the
+        // main queue. Read at once, it would be the previous profile that is applied.
         Publishers.MergeMany(triggers)
-            .sink { [weak self] _ in
-                guard let self else {
-                    return
-                }
-
-                Self.applyPowerProfile(
-                    isPluggedIn: self.powerSourceMonitor.isPluggedIn,
-                    runtimeModel: self.runtimeModel,
-                    suggestionSettings: self.suggestionSettings,
-                    availability: self.foundationModelAvailabilityService
-                )
-            }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyCurrentPowerProfile() }
             .store(in: &cancellables)
+    }
+
+    private func applyCurrentPowerProfile() {
+        Self.applyPowerProfile(
+            isPluggedIn: powerSourceMonitor.isPluggedIn,
+            runtimeModel: runtimeModel,
+            suggestionSettings: suggestionSettings,
+            availability: foundationModelAvailabilityService
+        )
     }
 
     /// Switches the active engine (and, for Open Source, the model) to the profile configured for the
@@ -599,12 +625,14 @@ final class CotabbyAppEnvironment {
                         )
                     } catch let error as OpenAICompatibleEndpointError {
                         if case .unapprovedServer = error {
-                            self.openAICompatibleConnectionModel.setFailure(error.localizedDescription)
+                            self.openAICompatibleConnectionModel.setFailure(error)
                         } else {
                             self.openAICompatibleConnectionModel.invalidate()
                         }
                     } catch {
+                        // The saved key could not be read. Say so, or the endpoint would look ready.
                         self.openAICompatibleConnectionModel.invalidate()
+                        self.openAICompatibleConnectionModel.setFailure(error)
                     }
                 }
             }
