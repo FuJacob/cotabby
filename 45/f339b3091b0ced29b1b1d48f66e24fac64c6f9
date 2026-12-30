@@ -1,0 +1,23 @@
+Cotabby/Support/Macros/MacroModels.swift
+  s_7e9c23c5ca70ec::t_a131223c7e9012 40,42-44
+Cotabby/UI/Settings/Window/SettingsPhrases.swift
+  s_7e9c23c5ca70ec::t_54638a681f5707 13
+CotabbyTests/UI/Settings/Pages/SuggestionsPageTests.swift
+  s_7e9c23c5ca70ec::t_539e5cbcc1525e 54-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "45f339b3091b0ced29b1b1d48f66e24fac64c6f9",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
