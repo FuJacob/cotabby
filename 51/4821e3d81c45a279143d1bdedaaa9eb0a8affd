@@ -1,0 +1,87 @@
+ARCHITECTURE.md
+  s_7e9c23c5ca70ec::t_cc653b98b03e12 169-172,230-235
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_4cc76d2abd328b 227,290,334,359,373,386,509-510,604,1054,1161,1215,1343,1508,1590,1602,1716,1831,1920,1974,2059,2404,2500,2607,3062,3065,3884,4588,4591,4890,5061-5062,5068,5209,5342,5513-5514,5520,5661,5784,5931,6061
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+AutomaticCorrectionUndo.swift
+  s_7e9c23c5ca70ec::t_74bb85640d0530 1-76
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Input.swift
+  s_7e9c23c5ca70ec::t_25ac5c088b3bf0 56,215,427,432-433,436-437
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Prediction.swift
+  s_7e9c23c5ca70ec::t_9a6533a300eca4 639,788-790
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator.swift
+  s_7e9c23c5ca70ec::t_f61d19960394bd 108-110
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_7e9c23c5ca70ec::t_44e6cbaff2836d 293-295,327-331
+Cotabby/Models/Settings/SuggestionSettingsData.swift
+  s_7e9c23c5ca70ec::t_72fb16e70515a1 83,252-253
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_7e9c23c5ca70ec::t_5044ee96a933b8 102-105,257,344,462-463,1253-1269
+Cotabby/Models/Suggestion/SuggestionSubsystemContracts.swift
+  s_7e9c23c5ca70ec::t_28f95f2ff90220 180-181
+Cotabby/Services/Input/KeyboardStateReader.swift
+  s_7e9c23c5ca70ec::t_35245ba3007159 1-23
+Cotabby/Services/Spelling/CurrentWordSpellChecker.swift
+  s_473c0a288ba360::t_59a5f1c5ac0cc1 26-28,30,32,42-45,59
+Cotabby/Services/Suggestion/SuggestionInserter.swift
+  s_7e9c23c5ca70ec::t_c53b963ab13b62 306-307
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_7e9c23c5ca70ec::t_7bfbc8aea1452d 156,253,409-411,616-617,698,995-998
+Cotabby/Support/Spelling/AutomaticCorrectionUndo.swift
+  s_7e9c23c5ca70ec::t_8f99d73bcdc337 1-249
+Cotabby/Support/Spelling/KeptSpellings.swift
+  s_7e9c23c5ca70ec::t_32879d9fd2adfb 1-49
+Cotabby/Support/Suggestion/Acceptance/InsertionTargetRevalidation.swift
+  s_7e9c23c5ca70ec::t_53070a74fddfe0 22-25,50-51,64-66
+Cotabby/UI/Settings/Components/Controls/KeptSpellingsList.swift
+  s_7e9c23c5ca70ec::t_805e0953990290 1-33
+Cotabby/UI/Settings/Panes/WritingPaneView.swift
+  s_7e9c23c5ca70ec::t_e71fd53c4690d4 103-104,113-119
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_7e9c23c5ca70ec::t_2152fab71bb155 62,162,264,328-329,440,620-622
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorAutomaticCorrectionUndoTests.swift
+  s_7e9c23c5ca70ec::t_f699c25559b197 1-221
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_7e9c23c5ca70ec::t_ba27059e217095 95,146,180-198,235,289
+CotabbyTests/Services/Spelling/CurrentWordSpellCheckerTests.swift
+  s_7e9c23c5ca70ec::t_0e339c91624c0a 25-33
+CotabbyTests/Support/Settings/SuggestionSettingsStoreTests.swift
+  s_7e9c23c5ca70ec::t_3d9fb468d16b8b 847
+CotabbyTests/Support/Spelling/AutomaticCorrectionUndoTests.swift
+  s_7e9c23c5ca70ec::t_7b2aba4fd8357b 1-382
+CotabbyTests/Support/Spelling/KeptSpellingsTests.swift
+  s_7e9c23c5ca70ec::t_f4e9a805fbcd37 1-38
+CotabbyTests/Support/Suggestion/Acceptance/InsertionTargetRevalidationTests.swift
+  s_7e9c23c5ca70ec::t_76a7fece7e2458 43-56
+CotabbyTests/TestSupport/SuggestionCoordinatorTestSupport.swift
+  s_7e9c23c5ca70ec::t_8661c2a569f798 164-165,176,226-227,231-234,356-358
+CotabbyTests/UI/Settings/SettingsIndexTests.swift
+  s_7e9c23c5ca70ec::t_2415e21e1499cf 80
+FAQ.md
+  s_7e9c23c5ca70ec::t_cbaf96283d45ad 57-59
+README.md
+  s_7e9c23c5ca70ec::t_f08b17c18b1cfa 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "514821e3d81c45a279143d1bdedaaa9eb0a8affd",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
