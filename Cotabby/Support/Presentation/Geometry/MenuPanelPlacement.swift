@@ -11,7 +11,8 @@ nonisolated enum MenuPanelPlacement {
     /// its own display, which can be the bottom of another one.
     static func isInMenuBar(_ icon: CGRect, of screen: CGRect, height: CGFloat) -> Bool {
         let menuBar = CGRect(x: screen.minX, y: screen.maxY - height, width: screen.width, height: height)
-        return menuBar.contains(CGPoint(x: icon.midX, y: icon.midY))
+        // Any part counts: while a hidden menu bar slides in, only the icon's lower edge may be showing.
+        return menuBar.intersects(icon)
     }
 
     /// - Parameters:

@@ -38,6 +38,8 @@ final class MenuPanelPlacementTests: XCTestCase {
         XCTAssertTrue(isInMenuBar(y: upper.maxY - 24, of: upper))
         XCTAssertFalse(isInMenuBar(y: lower.maxY, of: upper), "Hidden above the lower display")
         XCTAssertFalse(isInMenuBar(y: lower.maxY, of: lower))
+        XCTAssertTrue(isInMenuBar(y: lower.maxY - 4, of: lower), "Partly slid in")
+        XCTAssertFalse(isInMenuBar(y: lower.maxY - 4, of: upper))
     }
 
     private func place(icon: CGRect, in visibleFrame: CGRect) -> CGRect {
