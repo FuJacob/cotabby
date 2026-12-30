@@ -47,6 +47,63 @@ struct SettingsSwitchRow: View {
     }
 }
 
+/// A setting whose choices open below it on the page, for a list too long to show all the time. It starts
+/// closed, and opens by itself when search leads to it.
+struct SettingsExpandableRow<Details: View>: View {
+    let item: SettingsItem
+    var title: String?
+    var note: String?
+    /// The current choice in a few words, such as "English" or "3 words".
+    let summary: String
+    var isNested = false
+    @ViewBuilder let details: () -> Details
+
+    @State private var isExpanded = false
+    @State private var isHovering = false
+    @Environment(\.settingsHighlightedItem) private var highlightedItem
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DesignSpacing.edge) {
+                SettingsRowName(item: item, title: title, note: note, isHovering: isHovering)
+                Spacer(minLength: 0)
+                expandButton
+            }
+            .settingsRowFrame(item, isNested: isNested, isHovering: $isHovering)
+            // The whole row can be clicked, like a switch's. The button is what the keyboard and VoiceOver use.
+            .onTapGesture(perform: toggle)
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 0) { details() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, SettingsRowMetrics.nestedInset * (isNested ? 2 : 1))
+                    .padding(.bottom, DesignSpacing.small)
+            }
+        }
+        .onChange(of: highlightedItem, initial: true) { _, highlighted in
+            if highlighted == item { isExpanded = true }
+        }
+    }
+
+    private var expandButton: some View {
+        Button(action: toggle) {
+            HStack(spacing: 7) {
+                Text(summary).lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            }
+        }
+        .buttonStyle(.designQuiet)
+        .accessibilityLabel(title ?? item.row.title)
+        .accessibilityValue("\(summary), \(isExpanded ? "expanded" : "collapsed")")
+    }
+
+    private func toggle() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { isExpanded.toggle() }
+    }
+}
+
 enum SettingsRowMetrics {
     static let height: CGFloat = 38
     static let nestedInset: CGFloat = 18
@@ -62,7 +119,8 @@ private struct SettingsRowName: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
                 Text(title ?? item.row.title).font(DesignFont.body).foregroundStyle(DesignColor.text)
-                if let help = item.row.help {
+                // The help is about the whole item, so a row for part of it leaves it to the main row.
+                if title == nil, let help = item.row.help {
                     DesignHelpTip(text: help, isRevealed: isHovering)
                 }
             }

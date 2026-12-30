@@ -6,7 +6,6 @@ import SwiftUI
 /// nothing usable.
 struct SpellingGroup: View {
     @ObservedObject var settings: SuggestionSettingsModel
-    let open: (SuggestionsSheet) -> Void
 
     var body: some View {
         SettingsGroup(title: "Spelling") {
@@ -17,18 +16,23 @@ struct SpellingGroup: View {
                     selection: settings.binding(\.misspellingChoice) { $0.setMisspellingChoice($1) }
                 )
             }
-            SettingsRow(item: .spellingDictionaries) {
-                Button(SpellingPhrases.dictionaries(settings.enabledSpellingDictionaryCodes)) { open(.dictionaries) }
-                    .buttonStyle(.designQuiet)
-                    .accessibilityLabel("Choose spelling dictionaries")
-                    .accessibilityValue(SpellingPhrases.dictionaries(settings.enabledSpellingDictionaryCodes))
+            if settings.misspellingChoice == .fix {
+                // Only Space fixes a word, so one with a comma after it is offered instead, or left as it is.
+                SettingsSwitchRow(
+                    item: .offerTypoCorrections, title: "Offer a fix when a comma follows", isNested: true,
+                    isOn: settings.binding(\.offerTypoCorrections) { $0.setOfferTypoCorrections($1) }
+                )
+            }
+            SettingsExpandableRow(
+                item: .spellingDictionaries, summary: SpellingPhrases.dictionaries(settings.enabledSpellingDictionaryCodes)
+            ) {
+                SpellingDictionaryChecklist(settings: settings)
             }
             if !settings.keptSpellings.isEmpty {
-                SettingsRow(item: .keptSpellings) {
-                    Button(SpellingPhrases.wordCount(settings.keptSpellings.count)) { open(.keptSpellings) }
-                        .buttonStyle(.designQuiet)
-                        .accessibilityLabel("Show words left alone")
-                        .accessibilityValue(SpellingPhrases.wordCount(settings.keptSpellings.count))
+                SettingsExpandableRow(
+                    item: .keptSpellings, summary: SpellingPhrases.wordCount(settings.keptSpellings.count)
+                ) {
+                    KeptSpellingRows(settings: settings)
                 }
             }
         }

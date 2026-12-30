@@ -28,8 +28,32 @@ final class LookPageTests: XCTestCase {
         XCTAssertEqual(inline(false, 1.3, 11, 16), 16)
         // Matching the text sets the size and both limits aside.
         XCTAssertEqual(inline(true, 1.3, 20, 48), LookExampleSize.typed)
-        XCTAssertEqual(LookExampleSize.popup(matchesText: false, multiplier: 1), LookExampleSize.popupBase)
-        XCTAssertEqual(LookExampleSize.popup(matchesText: true, multiplier: 0.7), LookExampleSize.typed)
+        func popup(_ matches: Bool, _ multiplier: Double, _ smallest: Double, _ largest: Double) -> CGFloat {
+            LookExampleSize.popup(matchesText: matches, multiplier: multiplier, smallest: smallest, largest: largest)
+        }
+        XCTAssertEqual(popup(false, 1, 11, 48), LookExampleSize.popupBase)
+        XCTAssertEqual(popup(false, 1, 20, 48), 20)
+        XCTAssertEqual(popup(true, 0.7, 20, 48), LookExampleSize.typed)
+    }
+
+    func test_aSavedColorOutsideThePaletteIsShownAsItself() throws {
+        let settings = try makeServices().settings
+        settings.setCustomSuggestionTextColorHex("8B4513")
+        XCTAssertEqual(settings.lookColor.hex, "8B4513")
+        XCTAssertTrue(sentence(settings).hasPrefix("Custom color text, "), sentence(settings))
+        XCTAssertEqual(
+            NSColor(settings.lookColor.color(isDark: true)).usingColorSpace(.sRGB).flatMap(SuggestionTextColorCodec.hexString),
+            "8B4513"
+        )
+    }
+
+    func test_onlyNearlyWhiteColorsAreHardToSeeOnLight() {
+        let warned = GhostTextColorPreset.all.filter(\.isNearlyWhite).map(\.id)
+        XCTAssertEqual(warned, ["white"])
+        for hex in ["FAFAFA", "FFFFE0", "F0F8FF"] {
+            XCTAssertTrue(GhostTextColorPreset.stored(hex: hex).isNearlyWhite, hex)
+        }
+        XCTAssertFalse(GhostTextColorPreset.stored(hex: "8B4513").isNearlyWhite)
     }
 
     func test_thePageDraws() throws {
@@ -54,6 +78,10 @@ final class LookPageTests: XCTestCase {
         settings.setShowIndicator(false)
         settings.setFadeInSuggestions(false)
         try assertDraws(services, "settings-look-large-white")
+
+        settings.setCustomSuggestionTextColorHex("8B4513")
+        settings.setGhostFontSizeFloor(11)
+        try assertDraws(services, "settings-look-custom-color")
     }
 
     private func makeServices() throws -> SettingsServices {
