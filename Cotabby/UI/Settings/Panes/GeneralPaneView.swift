@@ -67,7 +67,7 @@ struct GeneralPaneView: View {
                     SettingsRowLabel(
                         title: "Include App Context",
                         description: "Include the app and window name in suggestions. " +
-                            "With an endpoint selected, this context is sent to that server.",
+                            "With an endpoint selected, this context is sent there.",
                         systemImage: "macwindow"
                     )
                 }

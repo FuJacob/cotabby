@@ -60,7 +60,7 @@ struct ModelDownloadTransferControls: View {
 
     var body: some View {
         switch state {
-        case .downloading(let progress, _, _):
+        case .downloading(let progress):
             HStack(spacing: 6) {
                 downloadIndicator(progress: progress)
                 actionButton(
@@ -78,7 +78,7 @@ struct ModelDownloadTransferControls: View {
                 }
                 actionButton(
                     systemName: "play.circle.fill",
-                    color: .blue,
+                    color: CotabbyBrand.accent,
                     label: "Resume download",
                     action: onResume
                 )
@@ -92,7 +92,7 @@ struct ModelDownloadTransferControls: View {
     @ViewBuilder
     private func downloadIndicator(progress: Double?) -> some View {
         if let progress {
-            percentageLabel(progress, color: .blue)
+            percentageLabel(progress, color: CotabbyBrand.accent)
         } else {
             ProgressView()
                 .controlSize(.small)
@@ -140,7 +140,7 @@ struct ModelDownloadProgressBar: View {
         if let progress = state.progressFraction {
             ProgressView(value: progress, total: 1)
                 .progressViewStyle(.linear)
-                .tint(state.isPaused ? .secondary : .blue)
+                .tint(state.isPaused ? .secondary : CotabbyBrand.accent)
         } else if state.isPaused {
             // A determinate empty bar communicates a stable pause instead of ongoing activity.
             ProgressView(value: 0, total: 1)
@@ -149,7 +149,7 @@ struct ModelDownloadProgressBar: View {
         } else {
             ProgressView()
                 .progressViewStyle(.linear)
-                .tint(.blue)
+                .tint(CotabbyBrand.accent)
         }
     }
 }

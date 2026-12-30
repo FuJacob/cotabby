@@ -63,7 +63,8 @@ extension SuggestionCoordinator {
               let prefix = CaretWordContext.unfinishedWord(in: context.precedingText) else { return nil }
         let languages = SpellingDictionaryCatalog.languages(for: settingsSnapshot.enabledSpellingDictionaryCodes)
         let language = spellingLanguageResolver.resolve(precedingText: context.precedingText,
-                                                       currentWord: prefix, enabledLanguages: languages)
+                                                       currentWord: prefix, enabledLanguages: languages,
+                                                       currentWordMayBeMisspelled: false)
         let candidates = language.map { symSpellCorrector.completionCandidates(for: prefix, language: $0) } ?? []
         return WordCompletionFallback.suffix(for: prefix, references: completionReferenceWords(context: context),
                                              dictionaryCandidates: candidates, locale: language?.caseLocale)

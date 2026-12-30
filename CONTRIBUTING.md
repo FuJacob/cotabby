@@ -149,9 +149,10 @@ From Xcode:
 2. Choose your Mac as the run destination.
 3. Build and run. The dev build is named "Cotabby Dev" and has its own menu bar icon.
 4. Complete onboarding.
-5. Grant **Accessibility** to "Cotabby Dev" when prompted, and optionally
-   **Screen Recording** for visual context. These map to the features in
-   [README.md](README.md#permissions).
+5. Grant **Accessibility** to "Cotabby Dev" when prompted. macOS 27.3 and later does not prompt for
+   it: add the app with **+** under System & App Protection Override and choose **Override System
+   Protections**. Optionally, also allow **Screen Recording** in its own list for visual context.
+   These map to the features in [README.md](README.md#permissions).
 6. Pick Apple Intelligence if available, or use the Open Source engine with a downloaded GGUF
    model.
 
@@ -184,8 +185,9 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-CI retains upstream’s macOS 15 test runner and latest-stable Xcode selection. Real Apple
-Intelligence drift evaluation remains opt-in and excluded from CI. Run Python tooling tests with
+CI runs tests on macOS 15 with Xcode 26.3, and builds and releases on macOS 26 with Xcode 26.6;
+both versions are pinned in the workflows and bumped on purpose. Real Apple Intelligence drift
+evaluation remains opt-in and excluded from CI. Run Python tooling tests with
 `python3 -m unittest discover -s scripts/tests` and lint with `swiftlint --strict`. Clean
 `build/DerivedData` after validation; do not run concurrent builds in the same checkout.
 
@@ -270,6 +272,26 @@ instrumentation stores no prompts or typed text. Eval reports contain their synt
 generated suggestions; the existing `-cotabby-debug` LLM I/O log still records prompts/completions
 as documented in [AGENTS.md](AGENTS.md). No new background writing-history collection is enabled.
 
+### Latency
+
+Two tools answer "how long does a suggestion take, and why":
+
+- `LlamaLatencyBenchTests` (opt-in, same build and `COTABBY_EVAL_MODEL_PATH` setup as above) types
+  production-sized scenarios one character at a time through the real request factory and llama
+  runtime: a chat reply with a thread on screen, an email body, a 30k-character document with and
+  without screen context, and a mid-document edit. Per keystroke it records time to first text,
+  time to the full suggestion, and how many prompt tokens were decoded versus reused from the KV
+  cache, so a slow keystroke is attributed to the prompt change that caused it. The report goes to
+  `build/eval/latency-bench-<model>.json`. `testReportDecodeThroughput`
+  (`COTABBY_DECODE_MICROBENCH=1`) adds cold-prefill and per-token decode rates.
+- `python3 scripts/latency_report.py` summarizes a real `-cotabby-debug` session from
+  `~/Library/Logs/Cotabby/cotabby.jsonl`: input to first presentation by input kind, engine wall
+  time, and how often a generation had to decode its whole prompt.
+
+Any change that can move bytes near the start of the prompt (context sections, budgets, window
+truncation) should show its miss count in the bench before and after: on hybrid models (Qwen3.5,
+LFM2) any change ahead of the near-caret checkpoint re-decodes the entire prompt.
+
 The Python-driven phrase benchmark, shipping-catalog screen, and candidate-model qualification
 harnesses are documented in [EVALS.md](EVALS.md).
 
@@ -315,8 +337,9 @@ developer-only diagnostics:
   polling events, and visual-context pipeline status.
 - **Suggestion debug logger**: color-coded console output for each generation cycle: prompt sent,
   raw model response, and normalized output.
-- **Screenshot capture**: saves OCR debug screenshots to disk when the visual-context pipeline
-  runs.
+- **Screenshot capture**: saves OCR debug screenshots to `~/Library/Logs/<app>/screenshots/` when
+  the visual-context pipeline runs. Every debug artifact stays in that owner-only log directory,
+  never on the Desktop.
 
 To disable it, uncheck `-cotabby-debug` in the scheme's Run → Arguments tab.
 
@@ -359,3 +382,15 @@ builds the production `Cotabby` scheme, signs, notarizes and staples the DMG, th
 signed Sparkle appcast, GitHub release, Pages site, and Homebrew cask. The version comes from the
 tag and the build number from the workflow run. `Cotabby Dev` has its own identity and never
 ships Sparkle.
+
+A release must come from a commit already on `main`: the workflow fails first if the tag points
+anywhere else, and manual runs must be dispatched from `main`. The signing secrets live in the
+`release` environment (required reviewers, deployment refs limited to `main` and `v*` tags), so
+the build and notarize jobs each wait for approval. Notarize also Sparkle-signs the appcast, so
+publish, which must run in `github-pages`, holds no signing secret.
+
+There is one update feed, and every install polls it with automatic updates on. Only `vX.Y.Z` and
+`vX.Y.Z-beta` (the suffix every release so far has used) update the appcast, Pages, and the Homebrew
+cask; any other pre-release suffix, such as `-rc.1`, `-beta.2` or `-alpha`, publishes a GitHub
+prerelease only, for manual testing. The appcast also carries a Sparkle signature over the whole
+feed; installs do not require it until `SURequireSignedFeed` is set in `CotabbyInfo.plist`.

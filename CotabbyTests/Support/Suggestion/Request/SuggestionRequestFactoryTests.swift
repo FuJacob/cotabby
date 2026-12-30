@@ -110,10 +110,36 @@ final class SuggestionRequestFactoryTests: XCTestCase {
 
     func test_truncatedPromptPrefix_preservesSeparatorsWhenWordBudgetDropsOldText() {
         // Sized from the shipped word budget so the window binds on words, not characters.
-        let retainedText = String(repeating: "w\n\t", count: SuggestionConfiguration.standard.maxPrefixWords - 1) + "last  \n"
+        let maxWords = SuggestionConfiguration.standard.maxPrefixWords
+        let step = maxWords / SuggestionRequestFactory.prefixWindowStepDivisor
+        let retainedText = String(repeating: "w\n\t", count: maxWords - 1) + "last  \n"
         let text = "discard this " + retainedText
         let prefix = SuggestionRequestFactory.truncatedPromptPrefix(from: text, configuration: .standard)
-        XCTAssertEqual(prefix, retainedText)
+        // Two words over budget drop one whole step of the oldest words, cut at a word start.
+        XCTAssertEqual(prefix, String(repeating: "w\n\t", count: maxWords - step + 1) + "last  \n")
+        XCTAssertTrue(retainedText.hasSuffix(prefix))
+    }
+
+    /// A field past the prefix window must keep the window's first character while the user
+    /// types at the caret, or every keystroke re-decodes the whole prefix from the KV cache.
+    func test_truncatedPromptPrefix_windowStartHoldsWhileTypingAtTheCaret() {
+        let configuration = SuggestionConfiguration.standard
+        let sentence = "The vendor renewed the contract after a long review. "
+        let document = String(repeating: sentence, count: configuration.maxPrefixCharacters / sentence.count + 40)
+        let typed = String(repeating: "We should revisit pricing next month. ", count: 4)
+        var starts: [Int] = []
+        for count in 0 ... typed.count {
+            let text = document + typed.prefix(count)
+            let prefix = SuggestionRequestFactory.truncatedPromptPrefix(from: text, configuration: configuration)
+            XCTAssertTrue(text.hasSuffix(prefix))
+            XCTAssertLessThanOrEqual(prefix.count, configuration.maxPrefixCharacters)
+            XCTAssertGreaterThan(
+                prefix.count,
+                configuration.maxPrefixCharacters - configuration.maxPrefixCharacters / SuggestionRequestFactory.prefixWindowStepDivisor
+            )
+            starts.append(text.count - prefix.count)
+        }
+        XCTAssertEqual(Set(starts).count, 1, "typing \(typed.count) characters moved the window start")
     }
 
     func test_truncatedPromptPrefix_characterWindowKeepsUnicodeAndTrailingWhitespace() {
@@ -598,9 +624,13 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             let freeTokens = contextWindow
                 - SuggestionConfiguration.llamaPromptSafetyMarginTokens
                 - TokenCountEstimator.estimate(request.prompt)
-            XCTAssertEqual(
-                freeTokens,
-                max(SuggestionConfiguration.llamaPromptOutputCeilingTokens, request.maxPredictionTokens),
+            // The caret prefix is cut in whole `prefixTruncationStride` steps so it stays stable
+            // while the user types; this fixture is two characters per estimated token, so a step
+            // frees at most half its characters in tokens beyond the reserve.
+            let reserve = max(SuggestionConfiguration.llamaPromptOutputCeilingTokens, request.maxPredictionTokens)
+            XCTAssertGreaterThanOrEqual(freeTokens, reserve, "\(testCase.outputTokens) output tokens")
+            XCTAssertLessThan(
+                freeTokens, reserve + BaseCompletionPromptRenderer.prefixTruncationStride / 2,
                 "\(testCase.outputTokens) output tokens"
             )
         }
@@ -731,5 +761,68 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             SuggestionRequestFactory.truncatedPromptPrefix(from: text, configuration: .standard, engine: .llamaOpenSource),
             text
         )
+    }
+
+    // MARK: - Terminals
+
+    /// The whole way from what Ghostty's text area holds to a request: only what the user typed at the
+    /// cursor may be in it, for every engine and in every part of it. The rest of the row is not theirs.
+    func test_aTerminalRequestHoldsOnlyWhatWasTyped() throws {
+        let field = CotabbyTestFixtures.focusedInputSnapshot(
+            applicationName: "Ghostty", bundleIdentifier: "com.mitchellh.ghostty", role: "AXTextArea",
+            precedingText: "$ export TOKEN=LEAK-before\nnotes: LEAK|git sta         LEAK", trailingText: "\nLEAK-after",
+            focusedURLString: nil, windowTitle: "LEAK-title", fieldPlaceholder: "LEAK-placeholder"
+        )
+        let typed = try TerminalScreenTextMapper.typedText(
+            in: field.precedingText, isCompleteText: true,
+            cursor: TerminalCursorCell(column: 19, columns: 80, rowsAboveLastInk: 0), typedRun: "git sta"
+        ).get().text
+        let caret = TerminalCaret(text: typed, caretRect: .zero, cellWidth: 8)
+        let snapshot = TerminalCaretLineSnapshot.reducing(field, to: caret, caretRect: CGRect(x: 72, y: 20, width: 0, height: 18))
+
+        for engine in SuggestionEngineKind.allCases {
+            let result = SuggestionRequestFactory.buildRequest(
+                context: FocusedInputContext(snapshot: snapshot, generation: 1),
+                settings: CotabbyTestFixtures.settingsSnapshot(
+                    selectedEngine: engine, isClipboardContextEnabled: true, isSurfaceContextEnabled: true, isMultiLineEnabled: true
+                ),
+                configuration: .standard,
+                clipboardContext: "git sta LEAK-clipboard", visualContextSummary: "LEAK-screen git output",
+                historyExamples: ["git LEAK-history"]
+            )
+
+            // `dump` walks every stored property, so a field added to the request later is covered too.
+            var everything = ""
+            dump(result, to: &everything)
+            XCTAssertFalse(everything.contains("LEAK"), "\(engine): \(everything)")
+            XCTAssertEqual(result.request.prefixText, "git sta")
+            XCTAssertTrue(result.request.prompt.hasSuffix("git sta"), "\(engine)")
+            XCTAssertFalse(result.request.isMultiLineEnabled, "a second line would be a second command")
+        }
+    }
+
+    func test_aTerminalWhoseCursorIsNotCertainGetsNoRequest() {
+        let field = CotabbyTestFixtures.focusedInputSnapshot(
+            bundleIdentifier: "com.mitchellh.ghostty", precedingText: "$ git sta", trailingText: "output"
+        )
+        let snapshot = TerminalCaretLineSnapshot.reducing(field, to: nil, caretRect: nil)
+        XCTAssertFalse(SuggestionRequestFactory.shouldGenerateSuggestion(
+            for: snapshot.precedingText, trailingText: snapshot.trailingText
+        ))
+    }
+
+    /// HerdrM reports its caret, so everything there follows the settings, as in any other app.
+    func test_multiLineIsOffAtATerminalsCaretLineAndFollowsTheSettingElsewhere() {
+        for (bundleIdentifier, isTerminalCaretLine, expected) in [
+            ("com.mitchellh.ghostty", true, false), ("dev.bybee.herdrm", false, true), ("com.apple.TextEdit", false, true)
+        ] {
+            let request = SuggestionRequestFactory.buildRequest(
+                context: CotabbyTestFixtures.focusedInputContext(
+                    bundleIdentifier: bundleIdentifier, isTerminalCaretLine: isTerminalCaretLine
+                ),
+                settings: CotabbyTestFixtures.settingsSnapshot(isMultiLineEnabled: true), configuration: .standard
+            ).request
+            XCTAssertEqual(request.isMultiLineEnabled, expected, bundleIdentifier)
+        }
     }
 }

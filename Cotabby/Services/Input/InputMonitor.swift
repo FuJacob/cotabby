@@ -98,6 +98,16 @@ private enum ClassifiedKeyCodes {
     /// A, Z, X, V: with Command held these select-all, undo, cut, and paste, all of which change
     /// the field's text or selection.
     static let commandMutations: Set<CGKeyCode> = [0, 6, 7, 9]
+    /// The 3, 4, 5, and 6 keys of the number row (their key codes are not in that order).
+    static let screenshotDigits: Set<CGKeyCode> = [20, 21, 23, 22]
+
+    /// Whether the chord is one of macOS's screenshot shortcuts: Command-Shift with 3 (screen),
+    /// 4 (selection), 5 (toolbar), or 6 (Touch Bar), plus Control to copy instead of saving. The
+    /// system acts on these itself, so the field never sees the key and its text does not change.
+    static func isScreenshotShortcut(keyCode: CGKeyCode, modifiers: ShortcutModifierMask) -> Bool {
+        screenshotDigits.contains(keyCode)
+            && (modifiers == [.command, .shift] || modifiers == [.command, .shift, .control])
+    }
 }
 
 /// Installs three taps:
@@ -119,6 +129,19 @@ final class InputMonitor {
     /// compatibility guard uses this to pause focus-tree reads before Calendar handles its fragile
     /// date/time disclosure click. No pointer event is consumed or modified.
     var onPointerDown: (@MainActor (CGPoint) -> Void)?
+
+    /// Reports every real key the focused app is about to receive, before `onEvent` sees it. An accept
+    /// key is reported only once the active tap has let it through; one that accepted a suggestion
+    /// never reaches the app and is not reported. `TerminalCursorTracker` follows the typed line with
+    /// this, so a missed key would leave it believing in a line that has changed. Where a key may have
+    /// gone by unread, an empty `.other` event says so.
+    var onKeyReachingApp: (@MainActor (CapturedInputEvent) -> Void)?
+
+    /// The active tap saw a key that is not an accept key. The observer reports the same key, but the
+    /// two taps are separate ports on one run loop and nothing says which is served first: for `s` and
+    /// a quick Tab, the Tab could be handled with the `s` still waiting at the observer. Within one tap
+    /// the order holds, so whatever must be over before the next accept is ended here.
+    var onOrdinaryKeyAtAcceptTap: (@MainActor () -> Void)?
 
     /// While an inline-command capture (emoji picker or macro preview) is active, its controller
     /// decides per key whether the active tap should swallow it (navigation, the commit key, Escape)
@@ -482,6 +505,7 @@ final class InputMonitor {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             CotabbyLogger.app.warning("Observer tap was disabled by system, re-enabling")
             observerTap?.setEnabled(true)
+            reportUnreadKey()
             return Unmanaged.passUnretained(event)
 
         case .keyDown:
@@ -502,6 +526,8 @@ final class InputMonitor {
             }
 
             if suppressionController.consumeIfNeeded() {
+                // Without the marker this can be a real key that arrived in between.
+                reportUnreadKey()
                 onSuppressedSyntheticInput?()
                 return Unmanaged.passUnretained(event)
             }
@@ -509,7 +535,7 @@ final class InputMonitor {
             // Short-circuit before classification when Cotabby won't act on events for the
             // current app. Even though this tap is listen-only, classification still does work
             // on the main actor that we should skip when nothing will use the result.
-            guard shouldProcessEventsProvider() else {
+            guard processesObservedKey() else {
                 return Unmanaged.passUnretained(event)
             }
 
@@ -545,10 +571,18 @@ final class InputMonitor {
     /// Production still enters through `handleObserverTap`; this method exists so tests can verify
     /// ownership rules without depending on CoreGraphics event allocation.
     func handleObserverKeyDown(_ keyEvent: InputMonitorKeyEvent) -> CapturedInputEvent? {
-        guard shouldProcessEventsProvider() else {
+        guard processesObservedKey() else {
             return nil
         }
         return routeObserverKeyDown(keyEvent)
+    }
+
+    /// A key Cotabby does not act on (paused, or off in this app) is still reported, without a look at
+    /// what it is: it can move the cursor, and what was known about the line must not outlive it.
+    private func processesObservedKey() -> Bool {
+        if shouldProcessEventsProvider() { return true }
+        reportUnreadKey()
+        return false
     }
 
     /// Active accept tap: only consumes the configured accept keys, so the focused application
@@ -562,9 +596,11 @@ final class InputMonitor {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // Only undo a system-initiated disable; a tap Cotabby paused between suggestions stays off.
-            if let acceptTap, acceptTapLifecycle.isTapEnabled {
+            if acceptTapLifecycle.isTapEnabled {
                 CotabbyLogger.app.warning("Accept tap was disabled by system, re-enabling")
-                acceptTap.setEnabled(true)
+                acceptTap?.setEnabled(true)
+                // An accept key can have reached the app meanwhile. The observer left it to this tap.
+                reportUnreadKey()
             }
             return Unmanaged.passUnretained(event)
 
@@ -611,7 +647,18 @@ final class InputMonitor {
                 return decision
             }
         }
-        return handleAcceptKeyDown(keyEvent)
+        let decision = handleAcceptKeyDown(keyEvent)
+        switch decision {
+        case .passThrough:
+            // The observer held this key back as an acceptance, so nobody has been told that it goes to
+            // the app after all.
+            reportUnreadKey()
+        case .notHandled:
+            onOrdinaryKeyAtAcceptTap?()
+        case .consume:
+            break
+        }
+        return decision
     }
 
     /// Testable accept-tap path for semantic key snapshots.
@@ -697,8 +744,13 @@ final class InputMonitor {
             return nil
         }
 
+        onKeyReachingApp?(capturedEvent)
         _ = onEvent?(capturedEvent)
         return capturedEvent
+    }
+
+    private func reportUnreadKey() {
+        onKeyReachingApp?(CapturedInputEvent(kind: .other, keyCode: 0, characters: "", flags: []))
     }
 
     private func keyCode(from event: CGEvent) -> CGKeyCode {
@@ -734,10 +786,17 @@ final class InputMonitor {
             return CapturedInputEvent(kind: .dismissal, keyCode: keyCode, characters: "", flags: flags)
         }
 
+        // Before the Command rule, which would dismiss the very suggestion the user is capturing.
+        if ClassifiedKeyCodes.isScreenshotShortcut(keyCode: keyCode, modifiers: ShortcutModifierMask(eventFlags: flags)) {
+            return CapturedInputEvent(kind: .other, keyCode: keyCode, characters: "", flags: flags)
+        }
+
         if flags.contains(.maskCommand) {
             let kind: CapturedInputEvent.Kind =
                 ClassifiedKeyCodes.commandMutations.contains(keyCode) ? .shortcutMutation : .dismissal
-            return CapturedInputEvent(kind: kind, keyCode: keyCode, characters: "", flags: flags)
+            // Only the character says which shortcut this is: on a German keyboard Command-Z is key 16,
+            // not 6. `kind` still says that nothing was typed.
+            return CapturedInputEvent(kind: kind, keyCode: keyCode, characters: keyEvent.characters, flags: flags)
         }
 
         let characters = keyEvent.characters

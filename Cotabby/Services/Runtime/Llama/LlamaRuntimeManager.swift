@@ -18,12 +18,27 @@ final class LlamaRuntimeManager: ObservableObject {
     private let runtimeLocator: BundledRuntimeLocator
     private let core: LlamaRuntimeCore
     private let loadModel: ModelLoader
+    private let unloadModel: ModelUnloader
     private var loadPhase: LoadPhase = .unloaded
+    /// The unload the latest `stop()` started. Every load waits for it first: the core still
+    /// holds the old model until it runs, so a load that went ahead would find that model, report
+    /// it ready, and then have the unload free it under a manager that believes it is loaded.
+    /// Each stop chains onto the previous one, so unloads also run one at a time.
+    private var pendingUnload: Task<Void, Never>?
+    /// Finishes once every load abandoned since the last `stop()` has. Loading does not observe
+    /// cancellation, so an abandoned load keeps running natively, and the next unload waits for
+    /// this rather than freeing the engine while a model is still being read in.
+    private var abandonedLoads: Task<Void, Never>?
+    /// Counts finished loads, so a request can tell whether the model it ran on is still the one held.
+    private var completedLoadCount = 0
     private var selectedModelFilename: String?
 
     /// Loads one resolved model off the main actor. Production uses `LlamaRuntimeCore.prepare`;
     /// tests substitute a controllable loader so the load lifecycle can be driven without a GGUF.
     typealias ModelLoader = @Sendable (ResolvedLlamaRuntime, LlamaRuntimeConfiguration) throws -> PreparedLlamaRuntime
+    /// Frees the loaded model off the main actor. Production uses `LlamaRuntimeCore.shutdown`;
+    /// tests substitute one they can hold open to model a slow unload.
+    typealias ModelUnloader = @Sendable () -> Void
 
     /// Where the manager is in loading the selected model.
     private enum LoadPhase {
@@ -63,7 +78,8 @@ final class LlamaRuntimeManager: ObservableObject {
     init(
         configuration: LlamaRuntimeConfiguration,
         runtimeLocator: BundledRuntimeLocator,
-        loadModel: ModelLoader? = nil
+        loadModel: ModelLoader? = nil,
+        unloadModel: ModelUnloader? = nil
     ) {
         self.configuration = configuration
         self.runtimeLocator = runtimeLocator
@@ -71,6 +87,9 @@ final class LlamaRuntimeManager: ObservableObject {
         self.core = core
         self.loadModel = loadModel ?? { resolvedRuntime, configuration in
             try core.prepare(resolvedRuntime: resolvedRuntime, configuration: configuration)
+        }
+        self.unloadModel = unloadModel ?? {
+            core.shutdown()
         }
         refreshAvailableModels()
     }
@@ -126,6 +145,7 @@ final class LlamaRuntimeManager: ObservableObject {
         onPartialRawText: (@Sendable (String) -> Void)?
     ) async throws -> LlamaGenerationOutput {
         _ = try await preparedRuntime()
+        let loadCount = completedLoadCount
 
         let core = self.core
         let operationID = UUID()
@@ -167,6 +187,9 @@ final class LlamaRuntimeManager: ObservableObject {
             throw LlamaRuntimeError.cancelled
         } catch let error as LlamaRuntimeError {
             CotabbyLogger.runtime.error("Generation runtime error: \(error.localizedDescription)")
+            if case .modelNotLoaded = error {
+                forgetStaleLoadedModel(from: loadCount)
+            }
             throw error
         } catch {
             CotabbyLogger.runtime.error("Generation failed: \(error.localizedDescription)")
@@ -185,30 +208,42 @@ final class LlamaRuntimeManager: ObservableObject {
     /// paid anyway.
     func prefill(prompt: String, options: LlamaGenerationOptions) async throws {
         _ = try await preparedRuntime()
+        let loadCount = completedLoadCount
 
         let core = self.core
         let operationID = UUID()
         let task = Task.detached {
             try core.prefill(prompt: prompt, options: options, operationID: operationID)
         }
-        try await withTaskCancellationHandler {
-            try await task.value
-            try Task.checkCancellation()
-        } onCancel: {
-            task.cancel()
-            // A prefill is superseded the moment a real generation arrives; abort its native
-            // work between batches so generation need not wait for the entire stale prompt.
-            core.abortInFlightGeneration(operationID: operationID)
+        do {
+            try await withTaskCancellationHandler {
+                try await task.value
+                try Task.checkCancellation()
+            } onCancel: {
+                task.cancel()
+                // A prefill is superseded the moment a real generation arrives; abort its native
+                // work between batches so generation need not wait for the entire stale prompt.
+                core.abortInFlightGeneration(operationID: operationID)
+            }
+        } catch LlamaRuntimeError.modelNotLoaded {
+            forgetStaleLoadedModel(from: loadCount)
+            throw LlamaRuntimeError.modelNotLoaded
         }
     }
 
     /// Cancels any retained prepared runtime and releases backend resources.
-    /// Shutdown runs on a detached thread so it does not block the main actor.
+    /// Shutdown runs on a detached thread so it does not block the main actor; the next load
+    /// waits for it (see `pendingUnload`).
     func stop() {
         CotabbyLogger.runtime.info("Runtime stop requested")
         prepareForStop()
-        Task.detached { [core] in
-            core.shutdown()
+        let previousUnload = pendingUnload
+        let loadsToFinish = abandonedLoads
+        abandonedLoads = nil
+        pendingUnload = Task.detached { [unloadModel] in
+            await previousUnload?.value
+            await loadsToFinish?.value
+            unloadModel()
         }
     }
 
@@ -228,11 +263,29 @@ final class LlamaRuntimeManager: ObservableObject {
         state = .idle
     }
 
+    /// The core answered that it holds no model while this manager holds one as loaded. Forget it,
+    /// so the next request loads again instead of every later request failing the same way until
+    /// the app restarts. Only a `.loaded` phase is stale: a load in flight is already replacing it.
+    /// `loadCount` is the load the failed request ran on: a newer one may have finished before the
+    /// failure was reported, and that model is fine.
+    private func forgetStaleLoadedModel(from loadCount: Int) {
+        guard case .loaded = loadPhase, loadCount == completedLoadCount else {
+            return
+        }
+        CotabbyLogger.runtime.error("The runtime core holds no model; it will be loaded again on the next request")
+        loadPhase = .unloaded
+    }
+
     /// Forgets the loaded model or abandons the load in flight. Anyone still awaiting an abandoned
     /// load receives `LlamaRuntimeError.cancelled`.
     private func unload() {
         if case .loading(_, _, let task) = loadPhase {
             task.cancel()
+            let earlierLoads = abandonedLoads
+            abandonedLoads = Task.detached {
+                await earlierLoads?.value
+                _ = try? await task.value
+            }
         }
         loadPhase = .unloaded
     }
@@ -259,9 +312,16 @@ final class LlamaRuntimeManager: ObservableObject {
         }
 
         let loadID = UUID()
+        let unloadToFinish = pendingUnload
         let task = Task<PreparedLlamaRuntime, Error> { [weak self, loadModel, configuration] in
+            // A stop just before this load (Low Power Mode toggling, a settings change) may not
+            // have unloaded yet; loading first would return the model that unload then frees.
+            await unloadToFinish?.value
             let result: Result<PreparedLlamaRuntime, Error>
             do {
+                // A stop or a model switch may have abandoned this load while it waited. Reading a
+                // whole model in only to discard it would also hold up the next unload and load.
+                try Task.checkCancellation()
                 // Detached so the blocking native load never runs on the main actor.
                 result = .success(try await Task.detached {
                     try loadModel(resolvedRuntime, configuration)
@@ -295,6 +355,7 @@ final class LlamaRuntimeManager: ObservableObject {
         switch result {
         case .success(let preparedRuntime):
             loadPhase = .loaded(preparedRuntime)
+            completedLoadCount += 1
             apply(preparedRuntime)
             return preparedRuntime
         case .failure(let error):

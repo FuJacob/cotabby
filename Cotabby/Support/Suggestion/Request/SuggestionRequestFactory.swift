@@ -92,19 +92,23 @@ enum SuggestionRequestFactory {
         let activeExtendedContext = trimmedExtendedContext.isEmpty ? nil : trimmedExtendedContext
         // nil when the user declared no languages — the renderers then just match the surrounding text.
         let languageInstruction = LanguageCatalog.promptInstruction(for: settings.responseLanguages)
+        // At a terminal's caret line the prompt is what was typed there and the user's settings, nothing else.
+        // The callers have no such context there in the first place; dropping it here as well makes the
+        // promise hold in the one pure place every request and every engine passes through.
+        let isTerminalCaretLine = context.isTerminalCaretLine
         let boundedClipboardContext = activeClipboardContext(
-            rawContext: clipboardContext,
+            rawContext: isTerminalCaretLine ? nil : clipboardContext,
             settings: settings,
             prefixText: prefixText
         )
         let boundedVisualContextSummary = activeVisualContextSummary(
-            rawSummary: visualContextSummary,
+            rawSummary: isTerminalCaretLine ? nil : visualContextSummary,
             engine: settings.selectedEngine
         )
         // The composed surface description; nil when the user disabled it or the surface class
         // suppresses it (code editors, terminals, anonymous generic apps). The composer sanitizes
         // titles/placeholders and reduces the URL to a bare domain before anything reaches a prompt.
-        let surfaceContext = settings.isSurfaceContextEnabled
+        let surfaceContext = settings.isSurfaceContextEnabled && !isTerminalCaretLine
             ? SurfaceContextComposer.compose(
                 surfaceClass: AppSurfaceClassifier.classify(
                     bundleIdentifier: context.bundleIdentifier,
@@ -119,12 +123,15 @@ enum SuggestionRequestFactory {
         // Typing history stays on this Mac. The provider already returns nothing for the endpoint
         // engine; dropping it here as well keeps that guarantee in the one pure place every request
         // passes through.
-        let activeHistoryExamples = settings.selectedEngine == .openAICompatible ? [] : historyExamples
+        let activeHistoryExamples = settings.selectedEngine == .openAICompatible || isTerminalCaretLine
+            ? [] : historyExamples
+        // A second line in a shell would be a second command.
+        let isMultiLineEnabled = settings.isMultiLineEnabled && !isTerminalCaretLine
         let maxPredictionTokens = activeMaxPredictionTokens(
             configuration: configuration,
             wordRange: settings.effectiveWordRange,
             responseLanguages: settings.responseLanguages,
-            isMultiLineEnabled: settings.isMultiLineEnabled
+            isMultiLineEnabled: isMultiLineEnabled
         )
         // Cotabby 2 is a base-model continuation product on the Open Source path, so the local
         // prompt is always the base render: no instruction blob, exact caret prefix last.
@@ -180,7 +187,7 @@ enum SuggestionRequestFactory {
             visualContextSummary: boundedVisualContextSummary,
             surfaceContext: surfaceContext,
             historyExamples: activeHistoryExamples,
-            isMultiLineEnabled: settings.isMultiLineEnabled,
+            isMultiLineEnabled: isMultiLineEnabled,
             requestID: RequestID.generate(),
             wordRange: settings.effectiveWordRange
         )
@@ -218,15 +225,39 @@ enum SuggestionRequestFactory {
         }
 
         guard maxCharacters > 0, maxWords > 0 else { return "" }
-        let characterWindow = String(precedingText.suffix(maxCharacters))
+        // The window's start moves in whole steps, not with every keystroke. The llama runtime
+        // keeps only the KV cache before the first changed byte of the prompt, so a window that
+        // slid by a character (or a word) per keystroke re-decoded the entire prefix each time:
+        // ~2,800 tokens and 1-3 s per word on a 30k-character document. Dropping the oldest text
+        // in steps of an eighth of the window, counted from the start of the field text, keeps
+        // the window's first character fixed for that many typed characters; the window then
+        // holds between seven eighths and all of its budget.
+        let characterOverflow = precedingText.count - maxCharacters
+        let characterWindow = characterOverflow > 0
+            ? precedingText.dropFirst(steppedDropCount(overflow: characterOverflow, limit: maxCharacters))
+            : precedingText[...]
         let words = characterWindow.split(whereSeparator: { $0.isWhitespace })
-        guard words.count > maxWords else { return characterWindow }
+        guard words.count > maxWords else { return String(characterWindow) }
 
         // Substrings retain indices into the original string. Slice at the first retained word
         // instead of joining words: paragraph breaks, list indentation, and the exact whitespace
         // before the caret all carry meaning for continuation and token-boundary healing.
-        let firstKeptWord = words[words.count - maxWords]
+        let droppedWords = steppedDropCount(overflow: words.count - maxWords, limit: maxWords)
+        let firstKeptWord = words[min(droppedWords, words.count - 1)]
         return String(characterWindow[firstKeptWord.startIndex...])
+    }
+
+    /// Fraction of a prefix limit dropped at once when the field outgrows it (see
+    /// `truncatedPromptPrefix`). Larger steps miss the cache less often but leave more of the
+    /// window unused right after a step.
+    static let prefixWindowStepDivisor = 8
+
+    /// `overflow` rounded up to a whole step of `limit / prefixWindowStepDivisor`, so the kept
+    /// window never shrinks below `limit` minus one step. Tiny limits (tests, pathological
+    /// configurations) step one unit at a time.
+    private static func steppedDropCount(overflow: Int, limit: Int) -> Int {
+        let step = max(1, limit / prefixWindowStepDivisor)
+        return ((overflow + step - 1) / step) * step
     }
 
     private static func activeUserName(

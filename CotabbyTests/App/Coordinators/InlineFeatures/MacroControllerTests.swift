@@ -120,6 +120,20 @@ final class MacroControllerTests: XCTestCase {
         XCTAssertEqual(harness.inserter.calls, [.init(deleteCount: 4, text: "2+2=4")])
     }
 
+    func test_acceptKeyBoundToAControlChordCommitsTheMacro() {
+        let harness = makeHarness()
+        let keyF: CGKeyCode = 3
+        harness.monitor.wordAcceptKeyCode = keyF
+        harness.monitor.wordAcceptModifiers = .control
+        harness.type("/2+2")
+
+        harness.controller.observe(InlineFeatureKeys.key(keyF, flags: .maskControl))
+
+        XCTAssertEqual(harness.controller.decideCaptureKey(InlineFeatureKeys.tapEvent(keyF)), .consume)
+        drainInlineFeatureMainQueue()
+        XCTAssertEqual(harness.inserter.calls, [.init(deleteCount: 4, text: "2+2=4")])
+    }
+
     // MARK: - Other keys
 
     func test_escapeIsConsumedAndCancels() {

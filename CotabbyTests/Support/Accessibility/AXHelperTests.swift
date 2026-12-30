@@ -328,6 +328,17 @@ final class AXHelperTests: XCTestCase {
         XCTAssertFalse(AXHelper.isKnownReadOnlyRole("AXGroup"))
     }
 
+    func test_likelyTextInput_leavesOutReadOnlyFieldsAndSelectOnlyComboBoxes() {
+        let field = kAXTextFieldRole as String
+        let comboBox = kAXComboBoxRole as String
+        XCTAssertTrue(AXHelper.isLikelyTextInput(role: field, explicitEditableFlag: nil))
+        XCTAssertFalse(AXHelper.isLikelyTextInput(role: field, explicitEditableFlag: false))
+        XCTAssertTrue(AXHelper.isLikelyTextInput(role: comboBox, explicitEditableFlag: true))
+        XCTAssertFalse(AXHelper.isLikelyTextInput(role: comboBox, explicitEditableFlag: nil))
+        XCTAssertFalse(AXHelper.isLikelyTextInput(role: comboBox, explicitEditableFlag: false))
+        XCTAssertFalse(AXHelper.isLikelyTextInput(role: "AXButton", explicitEditableFlag: true))
+    }
+
     func test_webAreaEditability_requiresWritableValueWhenEditableFlagIsAbsent() {
         XCTAssertTrue(AXHelper.hasStrongEditabilitySignal(
             role: "AXWebArea", explicitEditableFlag: nil, isValueSettable: true
@@ -551,5 +562,23 @@ final class AXHelperTests: XCTestCase {
             "Aptos"
         )
         XCTAssertNil(AXHelper.faceName(fromAXFontDictionary: ["AXFontSize": 12]))
+    }
+
+    /// The range between a character's two markers is built in this process; the host that would
+    /// otherwise be asked is an element that answers nothing.
+    func test_orderedMarkerRange_isBuiltWithoutTheHost() throws {
+        func marker(_ byte: UInt8) -> AXTextMarker {
+            [byte].withUnsafeBufferPointer { AXTextMarkerCreate(nil, $0.baseAddress!, $0.count) }
+        }
+        let element = AXUIElementCreateSystemWide()
+        let range = try XCTUnwrap(AXHelper.orderedMarkerRange(from: marker(7), to: marker(9), on: element))
+        let endpoints = try XCTUnwrap(AXHelper.textMarkerEndpoints(from: range))
+        XCTAssertEqual(AXTextMarkerGetBytePtr(endpoints.start).pointee, 7)
+        XCTAssertEqual(AXTextMarkerGetBytePtr(endpoints.end).pointee, 9)
+
+        XCTAssertNil(
+            AXHelper.orderedMarkerRange(from: "not a marker" as CFString, to: marker(9), on: element),
+            "another kind of marker goes to the host, which declines here"
+        )
     }
 }

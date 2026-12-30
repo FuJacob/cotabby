@@ -21,7 +21,8 @@ enum SuggestionEngineKind: String, CaseIterable, Equatable, Hashable, Sendable, 
         case .llamaOpenSource:
             return "Open Source"
         case .openAICompatible:
-            return "Local Endpoint"
+            // Not "Local Endpoint": it also reaches hosted services (OpenAI, OpenRouter, …).
+            return "Endpoint"
         }
     }
 
@@ -38,18 +39,6 @@ enum SuggestionEngineKind: String, CaseIterable, Equatable, Hashable, Sendable, 
             return "network"
         }
     }
-
-    var supportsLocalModelManagement: Bool {
-        switch self {
-        case .appleIntelligence:
-            return false
-        case .llamaOpenSource:
-            return true
-        case .openAICompatible:
-            return false
-        }
-    }
-
 }
 
 /// A per-power-source suggestion configuration: which engine to use and, for the local llama engine,
@@ -110,6 +99,9 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// xterm.js surfaces). Power users can opt back in. Travels in the snapshot so the availability
     /// gate sees the live value alongside the other "where Cotabby runs" rules.
     let suggestInIntegratedTerminals: Bool
+    /// Whether Ghostty's cursor is looked for on screen. The tracker that does the looking reads the
+    /// setting itself; it travels here so that switching it retires whatever is on screen.
+    let suggestInGhostty: Bool
     /// Whether the availability gate pauses suggestions during Low Power Mode.
     let isLowPowerModeAutoDisableEnabled: Bool
     let selectedEngine: SuggestionEngineKind

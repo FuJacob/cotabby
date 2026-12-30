@@ -103,6 +103,22 @@ the same way from OpenSubtitles 2018 word frequencies published by `hermitdave/F
 (Turkish: MIT; Macedonian: GPL-3.0-or-later). Pinned commits, hashes, and the build script are listed
 in `Cotabby/Resources/SpellingDictionaries/NOTICE.md`.
 
+Ukrainian (`uk-100k.txt`) is not a SymSpell file either. It was built by the same script from the same
+`hermitdave/FrequencyWords` lists (content licensed CC BY-SA 4.0), plus counts of the words with an
+apostrophe from the OPUS OpenSubtitles v2018 text those lists were made from
+(http://www.opensubtitles.org/), filtered through the Ukrainian Hunspell dictionary in
+`LibreOffice/dictionaries` (MPL 1.1). Details are in the same NOTICE.
+
 Chinese is intentionally not bundled: SymSpell's generation notes do not identify
 the source word list and license for that file, and Cotabby's current typo gate does
 not yet provide reliable word segmentation for languages without whitespace.
+
+## Gabarito
+
+Cotabby bundles the Gabarito typeface (`Cotabby/Resources/Fonts/Gabarito.ttf`), unmodified, from the
+`ofl/gabarito` folder of `google/fonts`.
+
+- Copyright 2023 The Gabarito Project Authors
+- Project: https://github.com/naipefoundry/gabarito
+- License: SIL Open Font License 1.1, bundled as `Gabarito-OFL-1.1.txt`
+- SHA-256: `8650e2bd7747f7d74619fd7aecbcb0309e6f37b7964024f3fb15ae4833b67ca5`

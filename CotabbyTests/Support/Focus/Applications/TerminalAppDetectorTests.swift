@@ -124,4 +124,11 @@ final class TerminalAppDetectorTests: XCTestCase {
         XCTAssertFalse(TerminalAppDetector.isTerminalScreenField(bundleIdentifier: nil))
     }
 
+    func test_onlyGhosttyReportsNoCursor() {
+        // Ghostty's caret is measured from its pixels; HerdrM reports its cursor as the insertion point.
+        XCTAssertTrue(TerminalAppDetector.reportsNoCursor(bundleIdentifier: "com.mitchellh.ghostty"))
+        XCTAssertFalse(TerminalAppDetector.reportsNoCursor(bundleIdentifier: "dev.bybee.herdrm"))
+        XCTAssertFalse(TerminalAppDetector.reportsNoCursor(bundleIdentifier: "com.apple.Terminal"))
+        XCTAssertFalse(TerminalAppDetector.reportsNoCursor(bundleIdentifier: nil))
+    }
 }

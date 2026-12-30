@@ -5,8 +5,10 @@ import os
 /// File overview:
 /// Centralizes Cotabby's developer-only runtime switches.
 ///
-/// Passing `-cotabby-debug` opts into local logs and screenshot/OCR captures. On-screen overlays
-/// have a separate, default-off setting so a development session can keep logging quietly.
+/// Passing `-cotabby-debug` opts into local logs and screenshot/OCR captures, written owner-only
+/// under `~/Library/Logs/<app>/` (see `CotabbyDebugArtifacts`). It works in release builds on
+/// purpose, so a user can collect diagnostics for a bug report. On-screen overlays have a separate,
+/// default-off setting so a development session can keep logging quietly.
 nonisolated enum CotabbyDebugOptions {
     static let launchArgument = "-cotabby-debug"
 

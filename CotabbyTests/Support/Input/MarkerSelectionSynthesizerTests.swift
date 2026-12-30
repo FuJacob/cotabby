@@ -42,6 +42,32 @@ final class MarkerSelectionSynthesizerTests: XCTestCase {
         XCTAssertEqual((result.text as NSString).substring(with: result.selection), "X")
     }
 
+    func testWindowFrontHoldsWhileTypingAtTheEndOfALongDocument() {
+        // Distinct words, so two different fronts cannot render the same text.
+        let document = (0..<2_000).map { "w\($0)" }.joined(separator: " ")
+        var fronts = Set<String>()
+        for caret in 9_000..<9_100 {
+            let result = MarkerSelectionSynthesizer.make(
+                beforeCaret: String(document.prefix(caret)), selected: "", afterCaret: "")
+            XCTAssertGreaterThanOrEqual(result.selection.location, MarkerSelectionSynthesizer.defaultWindow)
+            fronts.insert(String(result.text.prefix(64)))
+        }
+        XCTAssertEqual(fronts.count, 1, "typing at the caret must not move the captured window's front")
+    }
+
+    func testSteppedFrontWidensToAWholeEmoji() {
+        // The first step's front (offset 512) falls on the emoji's second unit. The slice takes the
+        // whole emoji in, and the caret moves with it so it still sits after the same text.
+        let step = FocusedInputSnapshot.textWindowStepUTF16
+        let before = String(repeating: "a", count: step - 1) + "😀"
+            + String(repeating: "b", count: MarkerSelectionSynthesizer.defaultWindow)
+        let result = MarkerSelectionSynthesizer.make(beforeCaret: before, selected: "", afterCaret: "tail")
+
+        XCTAssertTrue(result.text.hasPrefix("😀b"))
+        XCTAssertEqual(result.selection.location, MarkerSelectionSynthesizer.defaultWindow + 2)
+        XCTAssertEqual((result.text as NSString).substring(from: result.selection.location), "tail")
+    }
+
     func testWindowDoesNotSplitSurrogatePairs() {
         // Each emoji is 2 UTF-16 units. A window of 3 lands mid-emoji on both sides; the slice is
         // widened outward to whole composed characters (so it can exceed the window by one unit)

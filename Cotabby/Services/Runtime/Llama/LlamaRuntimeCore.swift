@@ -35,6 +35,16 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// (0 after a fresh build). Integration tests read it to prove reuse actually happened;
     /// equal outputs alone cannot distinguish a reused cache from a silent rebuild.
     private(set) var lastReusedPromptTokens = 0
+    /// Prompt tokens the most recent generate/prefill needed in native KV (after healing and
+    /// front truncation). With `lastReusedPromptTokens` it gives the tokens actually decoded,
+    /// which is what a latency benchmark has to attribute a slow request to.
+    private(set) var lastPromptTokenCount = 0
+    /// Tokens the most recent generate sampled, the end-of-generation token excepted. This is what a
+    /// benchmark divides decode time by, so it includes tokens that only replayed the healing prefix:
+    /// each cost a full sampling step although it added no visible text and is not charged to the
+    /// output budget. Streaming callbacks are not a token count either: the healing buffer withholds
+    /// a piece that ends mid-character, so two tokens can arrive as one callback.
+    private(set) var lastSampledTokenCount = 0
 
     /// The sequence the in-flight autocomplete operation is decoding into, published for
     /// `abortInFlightGeneration` to target from the canceller's thread. Guarded by its own lock
@@ -138,6 +148,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             // Tokenization reads native vocabulary; lifecycle ownership must begin before that
             // read so shutdown cannot free the model while this request waits for the cache lock.
             let preparation = try preparedPrompt(prompt: prompt, options: options, kind: "generate")
+            lastPromptTokenCount = preparation.promptTokens.count
             // Registered before `obtainAutocompleteSequence` because that call publishes the abort
             // target ahead of its prompt decode; every exit (including a cancelled prefill
             // throwing) must clear it so a late abort can never flag a recycled sequence slot.
@@ -173,6 +184,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     ) throws {
         try withActiveOperation {
             let preparation = try preparedPrompt(prompt: prompt, options: options, kind: "prefill")
+            lastPromptTokenCount = preparation.promptTokens.count
             // Same exit guarantee as `generate`: see the comment there.
             defer { clearAbortTarget() }
 
@@ -261,7 +273,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         kind: String
     ) throws -> PreparedPrompt {
         guard let preparedRuntime else {
-            throw LlamaRuntimeError.unavailable("The llama model is not loaded.")
+            throw LlamaRuntimeError.modelNotLoaded
         }
 
         let promptBytes = Array(prompt.utf8)
@@ -273,14 +285,6 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             )
             throw LlamaRuntimeError.generationFailed("Tokenization returned no prompt tokens.")
         }
-        CotabbyLogger.runtime.debug(
-            "Decode start",
-            metadata: [
-                "kind": .string(kind),
-                "prompt_tokens": .stringConvertible(allPromptTokens.count),
-                "max_tokens": .stringConvertible(options.maxPredictionTokens)
-            ]
-        )
 
         // Reconsider the entire bounded word fragment, not just its last vocabulary token.
         // The pure plan protects byte identity; native sampling enforces the resulting prefix.
@@ -299,9 +303,21 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         // matches the cached one and reuse simply finds nothing in common; no flag is needed.
         let maxPromptTokens = max(1, preparedRuntime.contextWindowTokens
             - options.maxPredictionTokens - healingPrefix.count)
+        let promptTokens = Array(tokens.suffix(maxPromptTokens))
+        // Logged after healing and front truncation so `prompt_tokens` is the sequence a cold
+        // decode really processes. `scripts/latency_report.py` reports it as the cost of a full
+        // prompt decode; the raw tokenizer count would overstate that.
+        CotabbyLogger.runtime.debug(
+            "Decode start",
+            metadata: [
+                "kind": .string(kind),
+                "prompt_tokens": .stringConvertible(promptTokens.count),
+                "max_tokens": .stringConvertible(options.maxPredictionTokens)
+            ]
+        )
         return PreparedPrompt(
             promptBytes: promptBytes,
-            promptTokens: Array(tokens.suffix(maxPromptTokens)),
+            promptTokens: promptTokens,
             healingPrefix: healingPrefix,
             fingerprint: SamplingFingerprint(options: options)
         )
@@ -345,6 +361,9 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     ) -> LlamaGenerationOutput {
         var generatedText = ""
         var tokensGenerated = 0
+        // Every sampled token, for measurement only; `tokensGenerated` alone decides the budget and
+        // the confidence average.
+        var tokensSampled = 0
         var sumLogprob = 0.0
         var stopReason = "budget_exhausted"
         var buffer = TokenHealingBuffer(replayedPrefix: healingPrefix)
@@ -370,6 +389,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 stopReason = "eos"
                 break
             }
+            tokensSampled += 1
             // The raw distribution's most-likely token is end-of-generation: the model wants to
             // stop here even though the stochastic sampler drew something else. Finalize with the
             // text accumulated so far and discard the sampled-but-unwanted token; this is the
@@ -416,6 +436,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             if tokensGenerated >= options.maxPredictionTokens { break }
         }
 
+        lastSampledTokenCount = tokensSampled
         CotabbyLogger.runtime.debug(
             "Decode end",
             metadata: [

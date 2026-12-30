@@ -48,31 +48,21 @@ struct SettingsPaneScaffold<Content: View>: View {
                     .padding(.top, 12)
                 }
             }
-            .onAppear {
-                // The pane is rebuilt on every sidebar switch (`.id(selection)` in the container),
-                // so a search arrival lands here before rows have laid out. Two staggered attempts
-                // instead of one timed guess: the first lands once typical layout has settled, the
-                // second repairs the rare slow-machine case where layout finished late. `scrollTo`
-                // to an already-centered anchor is a visual no-op, so the repair pass is invisible
-                // whenever the first attempt worked.
+            // `.task(id:)` runs when the pane appears and again whenever the item changes, cancelling
+            // the previous run. Both arrivals need the same wait: a new pane (rebuilt on every sidebar
+            // switch by `.id(selection)`) has not laid out its rows yet, and an open pane may first
+            // have to expand a group that holds the row. Two staggered attempts instead of one timed
+            // guess: the first lands once typical layout has settled, the second repairs the slow case.
+            // `scrollTo` to an already-centered anchor is a visual no-op, so the repair is invisible
+            // whenever the first attempt worked.
+            .task(id: highlightedItem) {
                 guard let item = highlightedItem else { return }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(80))
+                for delay in [80, 350] {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    guard !Task.isCancelled else { return }
                     withAnimation(.easeInOut(duration: 0.35)) {
                         proxy.scrollTo(item, anchor: .center)
                     }
-                    try? await Task.sleep(for: .milliseconds(350))
-                    withAnimation(.easeInOut(duration: 0.35)) {
-                        proxy.scrollTo(item, anchor: .center)
-                    }
-                }
-            }
-            .onChange(of: highlightedItem) { _, item in
-                // Same-pane reveals (a second search while already on the pane) skip onAppear, so
-                // the scroll also rides the highlight change itself.
-                guard let item else { return }
-                withAnimation(.easeInOut(duration: 0.35)) {
-                    proxy.scrollTo(item, anchor: .center)
                 }
             }
         }

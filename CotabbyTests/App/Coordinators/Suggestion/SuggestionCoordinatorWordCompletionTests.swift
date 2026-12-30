@@ -71,6 +71,18 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
         XCTAssertTrue(rig.inserter.replacements.isEmpty)
     }
 
+    /// A completion keeps the typed letters, so `приві` must finish from the Ukrainian list even
+    /// after a Russian sentence. Corrections pick Russian here, because their word may be a typo.
+    func testWordEndingComesFromADictionaryThatHasTheTypedLetters() {
+        let rig = retained(makeCoordinatorRig(
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(enabledSpellingDictionaryCodes: ["ru", "uk"])))
+        defer { rig.coordinator.stop() }
+        rig.coordinator.symSpellCorrector.loadForTesting(contents: "привет 100\n", language: .russian)
+        rig.coordinator.symSpellCorrector.loadForTesting(contents: "привіт 100\n", language: .ukrainian)
+        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Мы были дома. приві")
+        XCTAssertEqual(rig.coordinator.localWordCompletion(context: context), "т")
+    }
+
     func testDismissedSuggestionDoesNotReturnFromCacheOrRegeneration() async {
         let rig = retained(makeCoordinatorRig())
         rig.coordinator.schedulePrediction()
@@ -126,7 +138,11 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
         XCTAssertTrue(rig.engine.requests.isEmpty)
     }
 
-    func testAcceptedCorrectionWaitsForPublishedTextAndQueuesNextTab() async {
+    /// The second Tab lands while the corrected word is still publishing: no session exists, the
+    /// overlay is hidden, and the next words are only a prefetch. It is owned (focus stays in the
+    /// field) but does not accept them; they are first presented when the publish lands, and the
+    /// next press, made with them on screen, accepts the first word.
+    func testAcceptedCorrectionWaitsForPublishedTextAndSwallowsTheRapidTab() async {
         let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(debounceMilliseconds: 1,
                 suggestWithinWords: false, suppressCompletionsOnTypo: true, offerTypoCorrections: true)))
@@ -147,8 +163,13 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
         XCTAssertNil(rig.interactionState.activeSession)
 
         publishText("Please receive ", in: rig)
-        await waitUntil { !rig.inserter.insertedChunks.isEmpty }
+        await waitUntil { rig.interactionState.activeSession != nil }
         XCTAssertEqual(rig.engine.requests.map(\.prefixText), ["Please receive "])
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty, "The held Tab predates the continuation it would accept")
+        XCTAssertEqual(rig.overlayController.shownTexts.last, "the package")
+        XCTAssertFalse(rig.coordinator.postExhaustionAcceptanceState.isArmed)
+
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertEqual(rig.inserter.insertedChunks, ["the"])
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " package")
     }
@@ -179,6 +200,30 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
         XCTAssertEqual(rig.inserter.replacements.count, 1)
     }
 
+    func testAnUndoneAutomaticCorrectionIsNotAppliedAgain() async {
+        let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .openAICompatible,
+                debounceMilliseconds: 1, suppressCompletionsOnTypo: true, automaticallyFixTypos: true)))
+        rig.coordinator.symSpellCorrector.loadForTesting(contents: "receive 100\n")
+        rig.coordinator.schedulePrediction()
+        await waitUntil { !rig.inserter.replacements.isEmpty }
+        publishText("Please receive ", in: rig)
+        await waitUntil { !rig.engine.requests.isEmpty }
+
+        // Command-Z puts the typo back. Waiting for the reason proves the word was judged again and
+        // kept, not that the test looked before Cotabby did.
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .shortcutMutation, keyCode: 6, flags: .maskCommand))
+        publishText("Please recieve ", in: rig)
+        await waitUntil { rig.overlayController.hideReasons.contains { $0.contains("undid this automatic correction") } }
+        XCTAssertEqual(rig.inserter.replacements.count, 1)
+        XCTAssertNil(rig.interactionState.activeSession)
+
+        // The same misspelling further on is a new typo and is still fixed.
+        publishText("Please recieve it and recieve ", in: rig)
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.inserter.replacements.count == 2 }
+    }
+
     func testTypingAfterAHeldTabKeepsItFromAcceptingTheNextSuggestion() async {
         let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(debounceMilliseconds: 1,
@@ -194,7 +239,7 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
 
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion(), "Rapid Tab is held while the continuation regenerates.")
-        XCTAssertTrue(rig.coordinator.postExhaustionAcceptanceState.hasQueuedAccept)
+        XCTAssertTrue(rig.coordinator.postExhaustionAcceptanceState.hasHeldPress)
 
         // The user starts the next word before anything new appears. The held Tab answered the
         // earlier text, so the suggestion for this new text must wait for its own acceptance.
@@ -252,7 +297,9 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
             XCTAssertEqual(rig.inserter.replacements.count, 1)
             XCTAssertNil(rig.interactionState.activeSession)
             XCTAssertEqual(rig.engine.requests.map(\.prefixText), ["Please receive "])
-            XCTAssertFalse(rig.coordinator.postExhaustionAcceptanceState.isArmed)
+            // Tab goes back to the host by itself. Waited for, not read at a fixed moment: the window's
+            // own backstop is longer than the sleep above, and a busy runner can need all of it.
+            await waitUntil { !rig.coordinator.postExhaustionAcceptanceState.isArmed }
             rig.coordinator.stop()
         }
     }

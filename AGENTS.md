@@ -109,7 +109,7 @@ absorb every rule or state transition. Prefer:
 - `SuggestionWorkController` for generation task identity/cancellation
 - `SuggestionInteractionState` for active suggestion session storage
 - `SuggestionStreamingState` for latest-wins partial coalescing and monotonic rendering state
-- `PostExhaustionAcceptanceState` for the bounded rapid-accept window after a tail is exhausted
+- `PostExhaustionAcceptanceState` for the bounded Tab-ownership window after a tail is exhausted
 
 This split matters because autocomplete is a state machine. Pure rules are easier to test and reason
 about than coordinator mutations.
@@ -120,8 +120,17 @@ Focus and geometry live in:
 
 - `FocusTracker`: observes focus/value/selection changes and publishes snapshots.
 - `FocusSnapshotResolver`: reduces raw AX elements into Cotabby-supported focus snapshots.
+- `NearbyFieldSearch`: finds the field when a host reports focus on a wrapper around it. Every call it
+  makes blocks the frontmost app, so it rules an element out with a question or two before the
+  resolver's full snapshot, and remembers which elements it ruled out. Skipping elements by role alone, or
+  capping the children for good, loses fields.
 - `AXTextGeometryResolver`: resolves caret and input geometry.
 - `AXHelper`: low-level Accessibility/Core Foundation helper calls.
+- `ChromiumAccessibilityEnabler`: wakes the dormant web tree of Chromium browsers and Electron apps,
+  both the ones `BrowserAppDetector` names and any other that `ElectronBundleDetector` recognizes from
+  its bundle. Detection grants the wake-up and nothing else: hit testing, the deep walk and Tab
+  behavior stay with the named list. Do not widen `AXEnhancedUserInterface`, and keep writes to
+  detected apps bounded per activation, never per poll (`ChromiumPrimingPolicy`).
 - `FocusModels`: pure focus values, identities, capabilities, stale-result signatures, and the
   lightweight `FocusPollingEvent` used by the developer overlay.
 
@@ -142,7 +151,18 @@ where Tab moves to the next field, so they are blocked (`MailHeaderFieldDetector
 an `AXWebArea` described "message body". Chromium composers report `AXPlaceholderValue` only while
 empty (the Claude desktop composer's "Type / for commands." disappears a poll or two after the first
 character and comes back when the field is cleared), so `FocusedInputPollingSignature` treats a
-disappearing placeholder as no evidence and only a different shown placeholder as navigation. A Chromium or Electron host reports its font size in CSS
+disappearing placeholder as no evidence and only a different shown placeholder as navigation.
+Ghostty's terminal is one text area holding the whole scrollback whose insertion point is always 0,
+which answers no bounds queries, and whose text can be half a second old. Behind a setting that is off
+by default (`suggestInGhostty`), `TerminalCursorTracker` finds the cursor in a capture taken after a
+pause in typing (`TerminalCursorSchedule`), and gives a caret only when the text before it ends with
+what the user just typed (`TerminalTypedRun`, `TerminalScreenTextMapper`). Any key, click, or change of
+the text withdraws it. Anything uncertain must stay no caret: a wrong one completes the wrong line of a
+live shell. Only what the user typed may leave the resolver (`TerminalCaretLineSnapshot`), never the rest
+of its row: Vim, Emacs and tmux put other windows beside it, divided by a rule, a `|` or a blank. So nothing
+downstream may read a terminal's text, title, or screen another way. Text typed at a prompt for a secret
+gets no caret (`TerminalSecretPrompt`). The no-typo-fix and no-line-break rules are for Ghostty alone
+(`TerminalAppDetector.reportsNoCursor`); HerdrM follows the user's settings. A Chromium or Electron host reports its font size in CSS
 pixels and nothing of its zoom (the Claude desktop composer reports 14 and paints 15.4 at 110%),
 and a contenteditable answers no width query: the ghost's size there follows the advance measured
 from the caret's own movement (`CaretAdvanceSampler`), and the faces an allowlisted, signature-checked
@@ -260,22 +280,33 @@ It also creates better tests.
 
 Cotabby has a structured logging system built for AI-assisted debugging. During development the app
 is launched with `-cotabby-debug`, which enables on-disk JSONL sinks in addition to the always-on
-Console.app stream.
+Console.app stream. The flag also works in release builds, so a user can collect diagnostics for a
+bug report. Nothing in the interface shows that it is on.
 
-**Log file locations** (only populated when `-cotabby-debug` is set):
+**Log file locations** (only populated when `-cotabby-debug` is set). Every debug artifact lives in
+one owner-only (0700) directory, `~/Library/Logs/<app>/`, with 0600 files; `CotabbyDebugArtifacts`
+owns the layout. `<app>` is `Cotabby`, or `Cotabby Dev` for the dev identity, so when debugging a
+dev-built app read `~/Library/Logs/Cotabby Dev/` first. Nothing is written to the Desktop.
 
 - `~/Library/Logs/Cotabby/cotabby.jsonl` — main event stream. One JSON object per line, with all
   metadata flattened as top-level fields so it can be filtered with `jq`.
 - `~/Library/Logs/Cotabby/llm-io.jsonl` — full LLM prompts and completions, one record per
   generation. Shares `request_id` with the main log so a single suggestion can be joined across
   files.
-- `~/Desktop/cotabby-ax-dump.txt` — most recent Chrome AX tree snapshot. Overwritten on each
-  Chrome focus change (debounced by focused-element identity).
+- `~/Library/Logs/Cotabby/ax-dump.txt` — most recent Chrome AX tree snapshot. Overwritten on each
+  Chrome focus change (debounced by focused-element identity). Secure fields, and everything inside
+  them, are printed without their value, selection, or caret.
+- `~/Library/Logs/Cotabby/screenshots/<app>/` — the newest 20 visual-context captures per app, as a
+  PNG plus its raw OCR text.
 - Rotated previous logs: `*.jsonl.1` (one-step rotation when a file exceeds 10 MB).
-- `~/Library/Logs/<app>/strips/` — every calibration strip the overlay captured, as PNG plus a JSON
-  sidecar (caret column, size, line text), written only while
-  `defaults write <bundle> cotabbyDumpCalibrationStrips -bool YES` is set at launch. Replay one
-  through `TypefaceMatcher` offline to see why a face was or was not matched.
+- `~/Library/Logs/<app>/strips/` — the newest 200 calibration strips and caret captures the overlay
+  took, as PNG plus a JSON sidecar (caret column, size, line text), written only while
+  `defaults write <bundle> cotabbyDumpCalibrationStrips -bool YES` is set at launch. Only DEBUG and
+  `Cotabby Dev` builds honor that switch; the shipped app ignores it. Replay one through
+  `TypefaceMatcher` offline to see why a face was or was not matched.
+
+Typing history's Delete All also removes everything above that can hold typed text: both JSONL logs
+and their rotations, the AX dump, the screenshots, and the strips.
 
 **Correlation IDs.** Every prediction gets a `request_id` like `req_a3f9k2lq`, stamped on every log
 line touching that request (coordinator state transitions, router selection, engine generation, LLM
@@ -309,7 +340,7 @@ jq 'select(.category == "runtime")' ~/Library/Logs/Cotabby/cotabby.jsonl
   acceptance
 - Model won't load / decode fails → `runtime` + `models`
 - Permission dialog loop → `app` (permission state transitions)
-- Chrome-specific weirdness → start with `~/Desktop/cotabby-ax-dump.txt`, then `focus`
+- Chrome-specific weirdness → start with `~/Library/Logs/Cotabby/ax-dump.txt`, then `focus`
 - Wrong backend chosen → `suggestion` router selection log (`engine`, `fallback_engine`)
 
 **Console.app fallback** (when `-cotabby-debug` wasn't set):

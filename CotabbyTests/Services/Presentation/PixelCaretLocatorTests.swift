@@ -489,7 +489,7 @@ final class OneLineRunReadFrameTests: XCTestCase {
 
 /// What the locator reports about a request before and after it is asked to locate it. Only the
 /// paths that never reach ScreenCaptureKit are driven: a refused permission and a run too small to
-/// hold a line both fail at once.
+/// hold a line fail at once, and a read during the retry wait is refused before any capture.
 @MainActor
 final class PixelCaretLocatorStatusTests: XCTestCase {
     private func request(text: String = "the end of the paragraph", frame: CGRect = CGRect(x: 608, y: 700, width: 605, height: 44)) -> PixelCaretLocator.Request {
@@ -550,5 +550,29 @@ final class PixelCaretLocatorStatusTests: XCTestCase {
 
         XCTAssertEqual(answers.count, 1)
         XCTAssertTrue(isFailed(locator.status(of: sliver)))
+    }
+
+    /// The overlay presents again from the locator's answer. An `unknown` status there would make it
+    /// ask for the next capture at once, and round again until the retry wait ended.
+    func test_aReadRefusedDuringTheRetryWaitReadsFailedUntilTheWaitIsOver() async {
+        var clock: TimeInterval = 100
+        var policy = PixelCaptureRetryPolicy()
+        policy.noteFailure(at: clock)
+        let capture = TestLifetime.retain(HostPixelCapture(retryPolicy: policy, now: { clock }))
+        let locator = TestLifetime.retain(PixelCaretLocator(permissionCheck: { true }, pixelCapture: capture))
+        let request = request()
+
+        let answered = expectation(description: "the refused read is answered")
+        var failedWhenAnswered = false
+        locator.locate(request) { measurement in
+            XCTAssertNil(measurement)
+            failedWhenAnswered = self.isFailed(locator.status(of: request))
+            answered.fulfill()
+        }
+        await fulfillment(of: [answered], timeout: 5)
+        XCTAssertTrue(failedWhenAnswered, "the overlay must take its fallback, not ask again")
+
+        clock += PixelCaptureRetryPolicy.firstBackoff
+        XCTAssertTrue(isUnknown(locator.status(of: request)), "the caret is read once the wait is over")
     }
 }

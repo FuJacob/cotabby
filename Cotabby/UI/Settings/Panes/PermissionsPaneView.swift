@@ -12,7 +12,7 @@ struct PermissionsPaneView: View {
     var body: some View {
         SettingsPaneScaffold(callout: callout) {
             Section("Permissions") {
-                Text("Cotabby needs Accessibility for autocomplete. " +
+                Text("Cotabby needs \(CotabbyPermissionKind.accessibility.title) for autocomplete. " +
                     "Screen Recording is optional and adds on-screen visual context.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -22,6 +22,7 @@ struct PermissionsPaneView: View {
                     description: "Lets Cotabby see which text field has focus, read its contents " +
                         "so it knows what to continue, and notice your typing and accept keys.",
                     granted: permissionManager.accessibilityGranted,
+                    limitedAccessNotice: permissionManager.limitedAccessNotice(for: .accessibility),
                     permissionGuidanceController: permissionGuidanceController
                 )
                 .settingsItem(.accessibility)
@@ -31,6 +32,7 @@ struct PermissionsPaneView: View {
                     description: "Optional. Lets Cotabby screenshot the focused window for extra " +
                         "context. Without it, suggestions still work, but screen context is unavailable.",
                     granted: permissionManager.screenRecordingGranted,
+                    limitedAccessNotice: nil,
                     permissionGuidanceController: permissionGuidanceController
                 )
                 .settingsItem(.screenRecording)
@@ -68,9 +70,18 @@ private struct SettingsPermissionRow: View {
     let permission: CotabbyPermissionKind
     let description: String
     let granted: Bool
+    /// Replaces the description when access was granted, but only to some apps.
+    let limitedAccessNotice: String?
     let permissionGuidanceController: PermissionGuidanceController
 
     @State private var actionButtonFrame: CGRect = .zero
+
+    private var statusText: String {
+        if granted {
+            return "Granted"
+        }
+        return limitedAccessNotice == nil ? "Needs Access" : "Some Apps Only"
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -78,7 +89,7 @@ private struct SettingsPermissionRow: View {
             // permission reminder render), so the permission looks like one object everywhere.
             SettingsRowLabel(
                 title: permission.compactRowTitle,
-                description: description,
+                description: limitedAccessNotice ?? description,
                 systemImage: permission.systemImageName
             )
             Spacer(minLength: 0)
@@ -90,7 +101,7 @@ private struct SettingsPermissionRow: View {
             HStack(spacing: 4) {
                 Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .accessibilityHidden(true)
-                Text(granted ? "Granted" : "Needs Access")
+                Text(statusText)
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(granted ? .green : .orange)

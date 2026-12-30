@@ -13,6 +13,9 @@ import Foundation
 ///   flag, and Gecko does not use the Chromium text-marker model, so priming/hit-testing buys
 ///   nothing there and would only widen the blast radius.
 ///
+/// Neither decides alone which apps are woken. `ChromiumAccessibilityEnabler` also wakes apps that
+/// `ElectronBundleDetector` recognizes from their bundle, and those get the wake-up and nothing else.
+///
 /// Matching is by case-insensitive bundle-identifier prefix to tolerate channel suffixes
 /// (`com.google.Chrome.canary`, `com.google.Chrome.beta`, etc.).
 nonisolated enum BrowserAppDetector {
@@ -36,9 +39,19 @@ nonisolated enum BrowserAppDetector {
         "com.microsoft.edgemac"
     ]
 
-    /// Electron apps (Chromium under the hood) that ship editors worth covering. This is an
-    /// intentional named allowlist, not a blanket Electron opt-in: most Electron apps are not
-    /// text-editing surfaces, and priming them wholesale risks unexpected behavior.
+    /// Electron apps (Chromium under the hood) whose editors get every Chromium-specific behavior:
+    /// the wake-up, the cursor hit test, the deeper element walk, Tab that keeps accepting in a
+    /// one-line composer, and web-field trust without DOM attributes. Those change how Cotabby reads
+    /// and types in an app, so an app earns them by name, after someone has looked at it.
+    ///
+    /// The list is no longer what decides whether an Electron app is woken. It was, on the view that
+    /// most Electron apps are not text-editing surfaces and priming them wholesale risked unexpected
+    /// behavior. In practice an app missing here showed no suggestions at all until somebody reported
+    /// it (Slack, Notion, Element and Joplin among them, tracked in #626), while the risk sat in the
+    /// other behaviors above, which one flag switched on together. Waking is now decided separately,
+    /// from the app's bundle (`ElectronBundleDetector`), with password managers and the like left
+    /// asleep (`ChromiumPrimingPolicy.mayWakeUnlistedApp`). This list is what remains when that is
+    /// turned off (`cotabbyElectronDetectionDisabled`).
     ///
     /// Entries are lowercased and matched case-insensitively (see `isElectronEditor`). VS Code's real
     /// bundle id is the mixed-case `com.microsoft.VSCode`, so an exact match would silently miss it
