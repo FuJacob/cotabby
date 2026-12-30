@@ -36,14 +36,14 @@ final class MenuPanelPlacementTests: XCTestCase {
 
     func test_aSettledIcon_keepsItsFrameWhereverItWasClicked() {
         let icon = icon(y: 982 - 24)
-        for x in [901.0, 917, 933] { assertPlace(icon, click: CGPoint(x: x, y: 970), is: icon, on: 1) }
+        for x in [901.0, 917, 933] as [CGFloat] { assertPlace(icon, click: CGPoint(x: x, y: 970), is: icon, on: 1) }
         assertPlace(icon, click: nil, is: icon, on: 1)
         assertPlace(icon, click: CGPoint(x: 700, y: 500), is: icon, on: 1, "The pointer moved on")
         assertPlace(icon, click: CGPoint(x: 917, y: 982), is: icon, on: 1, "Pushed against the top edge")
     }
 
     func test_anIconStillSlidingIn_isPlacedWhereItSettles() {
-        for y in [982.0 - 4, 982 - 20] {
+        for y in [982.0 - 4, 982 - 20] as [CGFloat] {
             assertPlace(icon(y: y), click: CGPoint(x: 903, y: 980), is: icon(y: 982 - 24), on: 1)
             assertPlace(icon(y: y), click: nil, is: icon(y: 982 - 24), on: 1)
         }
@@ -51,7 +51,7 @@ final class MenuPanelPlacementTests: XCTestCase {
 
     func test_clickingTheUpperDisplaysCopy_whileTheIconIsParkedAboveTheLowerOne() {
         let copy = icon(x: 283, y: upper.maxY - 24)
-        for y in [982.0, 982 - 4, 982 - 24] {
+        for y in [982.0, 982 - 4, 982 - 24] as [CGFloat] {
             assertPlace(icon(y: y), click: CGPoint(x: 300, y: upper.maxY - 5), is: copy, on: 0)
         }
     }
