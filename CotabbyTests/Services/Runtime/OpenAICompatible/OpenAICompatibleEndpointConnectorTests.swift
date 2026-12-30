@@ -265,6 +265,26 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertEqual(connection.health, .unknown)
     }
 
+    func test_retry_trustsASuggestionThatArrivedWhileModelsWereListed() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        let release = try stubOpenAIHoldingModels()
+        ConnectorStubURLProtocol.clearRequests()
+
+        let retry = Task { await connector.retry() }
+        while connection.state != .connecting { await Task.yield() }
+        connection.recordGenerationSuccess(
+            model: "gpt-6-luna", latency: 0.1, generation: connection.healthGeneration
+        )
+        release()
+        await retry.value
+
+        XCTAssertFalse(ConnectorStubURLProtocol.requests.contains { $0.url?.path.hasSuffix("/chat/completions") == true })
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
+    }
+
     func test_aServerErrorIsNotReportedAsUnreachable() async throws {
         let (settings, connection, _) = makeRig()
         let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)

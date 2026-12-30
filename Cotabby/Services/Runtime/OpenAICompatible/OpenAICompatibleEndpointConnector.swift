@@ -119,6 +119,9 @@ struct OpenAICompatibleEndpointConnector {
         // The server, key, model or format changed meanwhile, or another test began. This retry was for
         // the old choice and must not disturb what is known about the new one.
         guard connection.healthGeneration == generation else { return }
+        // A real suggestion arrived while the models were listed. That is better proof than the tiny
+        // test, which a reasoning model can fail by spending its few tokens thinking.
+        if case .working = connection.health { return }
         if case .failed = connection.state, connection.listingFailure == .unavailable { return }
         guard let configuration = try? settings.openAICompatibleApprovedConfiguration,
               !configuration.modelName.isEmpty else { return }
