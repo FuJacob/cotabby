@@ -196,6 +196,9 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
                 onPartialRawText: nil
             )
             guard healthGeneration == generation else { return }
+            // A suggestion was refused the key while the test ran. The test already had its key, so its
+            // answer says nothing about whether the next suggestion can read one.
+            if health.failure?.kind == .keyUnreadable { return }
             // Suggestions sent while the test ran count too, but the server just accepted a request.
             failureStreak.reset()
             if completion.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
