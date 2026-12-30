@@ -127,6 +127,13 @@ final class TerminalCursorTracker: TerminalCaretProviding {
         pause = Task { [weak self] in await self?.followPause() }
     }
 
+    /// Announces a caret that is still good once more, for when nobody could act on it the first time.
+    func announceCaretAgain() {
+        guard published != nil else { return }
+        refreshFocus()
+        if published != nil { onCaretConfirmed() }
+    }
+
     // MARK: - Resolver
 
     var isEnabled: Bool { isTurnedOn() }

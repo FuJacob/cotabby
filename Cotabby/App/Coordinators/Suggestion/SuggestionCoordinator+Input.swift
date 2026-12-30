@@ -165,12 +165,14 @@ extension SuggestionCoordinator {
     }
 
     /// Starts a prediction for a terminal line that was just read. Elsewhere a key starts one; here the
-    /// key only began the pause at whose end the line is known.
+    /// key only began the pause at whose end the line is known. That end can fall into an inline capture
+    /// (`cd /usr/loc` opens the macro preview); `TerminalCursorTracker.announceCaretAgain` then calls this
+    /// again once it closes.
     func handleTerminalCaretConfirmed() {
         let snapshot = focusModel.snapshot
         guard currentDisabledReason(focusSnapshot: snapshot) == nil,
               let context = snapshot.context, context.isTerminalCaretLine, !context.precedingText.isEmpty,
-              interactionState.activeSession == nil
+              interactionState.activeSession == nil, !isInlineCaptureOpen()
         else { return }
         schedulePrediction()
     }

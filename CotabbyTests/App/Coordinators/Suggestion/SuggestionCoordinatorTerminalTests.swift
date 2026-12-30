@@ -80,6 +80,23 @@ final class SuggestionCoordinatorTerminalTests: SuggestionCoordinatorRigTestCase
         XCTAssertEqual(rig.inserter.insertedChunks.joined(), "status --short")
     }
 
+    /// While the macro preview is open Tab belongs to it, so a suggestion could be seen but not accepted.
+    func test_noSuggestionStartsDuringAnInlineCapture() async throws {
+        let rig = await makeRig()
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "s"))
+        rig.setFocusedInput(line("cd /usr/loc"))
+        var isCapturing = true
+        rig.coordinator.isInlineCaptureOpen = { isCapturing }
+        rig.coordinator.handleTerminalCaretConfirmed()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(rig.engine.requests.count, 1)
+
+        isCapturing = false
+        rig.coordinator.handleTerminalCaretConfirmed()
+        await waitUntil { rig.engine.requests.count == 2 }
+        XCTAssertEqual(rig.engine.requests.count, 2, "it can still come once the preview has closed")
+    }
+
     func test_aWithdrawnCaretHidesTheSuggestion() async {
         let rig = await makeRig()
         rig.setFocusedInput(line(""))

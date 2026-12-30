@@ -385,6 +385,14 @@ final class CotabbyAppEnvironment {
         suggestionCoordinator.inlineCommandObserver = { [weak inlineCommandCoordinator] event in
             inlineCommandCoordinator?.observe(event) ?? false
         }
+        suggestionCoordinator.isInlineCaptureOpen = { [weak inlineCommandCoordinator] in
+            inlineCommandCoordinator?.isCapturing ?? false
+        }
+        inlineCommandCoordinator.onCaptureEnded = { [weak terminalCursorTracker] in
+            // Not at once: a capture can close while the focus model is publishing, and announcing the
+            // caret refreshes that model.
+            Task { terminalCursorTracker?.announceCaretAgain() }
+        }
         suggestionCoordinator.onTerminalTextInserted = { [weak terminalCursorTracker] text in
             terminalCursorTracker?.noteInserted(text)
         }

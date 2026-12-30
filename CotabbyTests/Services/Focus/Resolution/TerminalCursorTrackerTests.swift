@@ -366,6 +366,24 @@ final class TerminalCursorTrackerTests: XCTestCase {
         }
     }
 
+    /// An emoji or macro capture was open when the caret was found, and has closed by itself since.
+    func test_aCaretIsAnnouncedAgainOnlyWhileItIsGood() async {
+        let terminal = makeTerminal()
+        terminal.tracker.announceCaretAgain()
+        XCTAssertEqual(terminal.confirmations, 0, "there is none yet")
+
+        terminal.type("git che")
+        await settle()
+        terminal.pass(1)
+        terminal.tracker.announceCaretAgain()
+        XCTAssertEqual(terminal.confirmations, 2)
+
+        terminal.screen += "\nBuild finished"
+        terminal.pass(0.6)
+        terminal.tracker.announceCaretAgain()
+        XCTAssertEqual(terminal.confirmations, 2, "the line has moved")
+    }
+
     func test_noCaptureAtAPasswordPrompt() async {
         let terminal = makeTerminal()
         terminal.isSecureInputOn = true
