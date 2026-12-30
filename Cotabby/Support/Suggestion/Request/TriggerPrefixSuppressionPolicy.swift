@@ -35,15 +35,20 @@ nonisolated enum TriggerPrefixSuppressionPolicy {
     private static let leadingProseOpeners = "([\"'“‘«‹"
 
     /// Canonicalizes a configured list of trigger prefixes by trimming surrounding whitespace,
-    /// dropping empty entries, bounding individual length, removing exact duplicates while
-    /// preserving first-seen order, and capping the list size.
+    /// dropping entries that are empty or contain whitespace, bounding individual length, removing
+    /// exact duplicates while preserving first-seen order, and capping the list size.
+    ///
+    /// Matching looks at one whitespace-delimited token, so a prefix such as `@team name` could never
+    /// match. It is dropped whole rather than cut to `@team`, which would pause words the user did not
+    /// ask for. Dropping it before the length bound also keeps this idempotent: the cut can never
+    /// expose a trailing space that a later pass would trim into a different prefix.
     static func normalize(_ prefixes: [String]) -> [String] {
         var seen = Set<String>()
         var result: [String] = []
 
         for prefix in prefixes {
             let trimmed = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
+            guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace) else { continue }
 
             let bounded = String(trimmed.prefix(maxPrefixLength))
             guard seen.insert(bounded).inserted else { continue }

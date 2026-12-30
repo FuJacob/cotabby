@@ -118,4 +118,20 @@ final class TriggerPrefixSuppressionPolicyTests: XCTestCase {
         let tooMany = (0..<(TriggerPrefixSuppressionPolicy.maxPrefixes + 5)).map { "p\($0)" }
         XCTAssertEqual(TriggerPrefixSuppressionPolicy.normalize(tooMany).count, TriggerPrefixSuppressionPolicy.maxPrefixes)
     }
+
+    func test_normalize_dropsPrefixesThatCouldNeverMatchBecauseTheyContainWhitespace() {
+        XCTAssertEqual(
+            TriggerPrefixSuppressionPolicy.normalize(["@team name", "a\tb", "a\u{00A0}b", "@", "a,b", ","]),
+            ["@", "a,b", ","]
+        )
+    }
+
+    func test_normalize_isIdempotent() {
+        // Cut to the length bound, the first of these would end in a space.
+        for raw in ["abcdefghijklmno z", "  abcdefghijklmnopqrst  ", " @ "] {
+            let once = TriggerPrefixSuppressionPolicy.normalize([raw])
+            XCTAssertEqual(TriggerPrefixSuppressionPolicy.normalize(once), once, raw.debugDescription)
+        }
+        XCTAssertEqual(TriggerPrefixSuppressionPolicy.normalize(["abcdefghijklmno z"]), [])
+    }
 }
