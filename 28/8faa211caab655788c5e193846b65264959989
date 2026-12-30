@@ -1,0 +1,33 @@
+Cotabby/App/Coordinators/InlineFeatures/InlineCommandCoordinator.swift
+  s_7e9c23c5ca70ec::t_222d740c219b20 19-24,71-75
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Input.swift
+  s_7e9c23c5ca70ec::t_2c77ea2862a86c 168-170,175
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator.swift
+  s_7e9c23c5ca70ec::t_bddfdecac9b9a5 69-72
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_7e9c23c5ca70ec::t_d65b1397810d12 388-395
+Cotabby/Services/Focus/Resolution/TerminalCursorTracker.swift
+  s_7e9c23c5ca70ec::t_c70650b46bea6d 130-136
+CotabbyTests/App/Coordinators/InlineFeatures/InlineCommandCoordinatorTests.swift
+  s_7e9c23c5ca70ec::t_faefb2b7df9d4b 76-95
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorTerminalTests.swift
+  s_7e9c23c5ca70ec::t_6532795593d996 83-99
+CotabbyTests/Services/Focus/Resolution/TerminalCursorTrackerTests.swift
+  s_7e9c23c5ca70ec::t_06069101503694 369-386
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "288faa211caab655788c5e193846b65264959989",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
