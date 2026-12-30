@@ -19,8 +19,8 @@ final class MenuPanelController: NSObject {
     private let attentionDot = AttentionDotView()
     private(set) lazy var panel: NSPanel = makePanel()
     private var clickMonitors: [Any] = []
-    /// When the click that last closed the menu happened. The same click can also press the icon.
-    private var closingClickTime: TimeInterval?
+    /// When and where the click that last closed the menu happened. The same click can also press the icon.
+    private var closingClick: (time: TimeInterval, location: CGPoint)?
     /// Where the menu hangs from while it is open. Fixed at opening: a menu bar that hides itself, as in
     /// full screen, takes the icon off screen while the menu is still in use.
     private var anchor: Anchor?
@@ -126,9 +126,13 @@ final class MenuPanelController: NSObject {
 
     @objc private func togglePanel() {
         // This very click already closed the menu, so it must not open it again.
-        // Compared loosely, because macOS may deliver one click to the monitor and the icon as two events.
-        if let click = NSApp.currentEvent, isMouseDown(click), let closingClickTime,
-           abs(click.timestamp - closingClickTime) < 0.2 { return }
+        // macOS may deliver one click to the monitor and the icon as two events, so the times are compared
+        // loosely. The place tells it apart from a quick second click that really is meant for the icon.
+        if let click = NSApp.currentEvent, isMouseDown(click), let closingClick,
+           abs(click.timestamp - closingClick.time) < 0.2 {
+            let pointer = NSEvent.mouseLocation
+            if hypot(pointer.x - closingClick.location.x, pointer.y - closingClick.location.y) < 2 { return }
+        }
         if panel.isVisible {
             close()
         } else if let anchor = clickedAnchor() {
@@ -248,8 +252,9 @@ final class MenuPanelController: NSObject {
     /// counts: in full screen it leaves with the menu bar, and a click where it was is a click elsewhere.
     /// A click on another display's copy closes here, and is remembered for `togglePanel` to ignore.
     private func closeUnlessOnIcon(_ click: NSEvent) {
-        if iconFrame?.contains(NSEvent.mouseLocation) == true { return }
-        closingClickTime = click.timestamp
+        let pointer = NSEvent.mouseLocation
+        if iconFrame?.contains(pointer) == true { return }
+        closingClick = (click.timestamp, pointer)
         close()
     }
 
