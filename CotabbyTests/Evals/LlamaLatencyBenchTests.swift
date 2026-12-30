@@ -202,17 +202,34 @@ final class LlamaLatencyBenchTests: XCTestCase {
         let textAfterLastKeyMilliseconds: Double?
     }
 
-    /// One request's raw partials and when each arrived. Written on the decode thread; judged after
-    /// the run, because the normalizer that decides what the app would show runs on the main actor.
+    /// One request's raw text and when each version arrived. Written on the decode thread; judged
+    /// after the run, because the gates that decide what the app would show run on the main actor.
     private final class PartialLog: @unchecked Sendable {
         private let lock = NSLock()
-        private var partials: [(text: String, at: ContinuousClock.Instant)] = []
+        private var versions: [(text: String, isFinal: Bool, at: ContinuousClock.Instant)] = []
 
-        func record(_ text: String) { lock.withLock { partials.append((text, .now)) } }
+        func record(_ text: String, isFinal: Bool = false) {
+            lock.withLock { versions.append((text, isFinal, .now)) }
+        }
 
-        @MainActor func firstVisibleText(for request: SuggestionRequest) -> ContinuousClock.Instant? {
-            lock.withLock { partials }
-                .first { !SuggestionTextNormalizer.normalizeDetailed($0.text, for: request).text.isEmpty }?.at
+        /// The first version to pass the normalizer and the seam guard, which holds back a first
+        /// word until it is complete.
+        @MainActor func firstVisibleText(
+            for request: SuggestionRequest, spellChecker: CurrentWordSpellChecker
+        ) -> ContinuousClock.Instant? {
+            lock.withLock { versions }.first { version in
+                let decision = CompletionSeamGuard.presentation(
+                    precedingText: request.context.precedingText,
+                    completion: SuggestionTextNormalizer.normalizeDetailed(version.text, for: request).text,
+                    isFinal: version.isFinal,
+                    spellingAssessment: { word in
+                        guard spellChecker.isTypo(word) else { return .known }
+                        return spellChecker.bestCorrection(for: word) == nil ? .uncorrectableTypo : .correctableTypo
+                    }
+                )
+                if case .show = decision { return true }
+                return false
+            }?.at
         }
     }
 
@@ -249,13 +266,17 @@ final class LlamaLatencyBenchTests: XCTestCase {
             let id = UUID()
             operationID = id
             inFlight = Task.detached {
-                _ = try? core.generate(prompt: keystroke.request.prompt, options: keystroke.options, operationID: id) {
-                    partials.record($0)
-                }
+                let output = try? core.generate(
+                    prompt: keystroke.request.prompt, options: keystroke.options, operationID: id
+                ) { partials.record($0) }
+                if let output, !Task.isCancelled { partials.record(output.text, isFinal: true) }
             }
         }
         await inFlight.value
-        let firstTexts = zip(keys, requests.dropFirst()).map { $0.partials.firstVisibleText(for: $1.request) }
+        let spellChecker = CurrentWordSpellChecker()
+        let firstTexts = zip(keys, requests.dropFirst()).map {
+            $0.partials.firstVisibleText(for: $1.request, spellChecker: spellChecker)
+        }
         // A decode step already running when the next key lands can still deliver a partial for the
         // superseded request. The app drops that one, so it does not count as shown.
         let whileTyping = zip(firstTexts, keys.dropFirst()).compactMap { text, nextKey in
