@@ -21,7 +21,9 @@ struct LanguageOption: Identifiable, Equatable, Sendable {
     /// Canonical English name. This is what we store and what goes into the prompt, because models
     /// follow "write in German" more reliably than a native-script label.
     let name: String
-    /// Native-script label shown in the palette so a speaker recognizes their own language.
+    /// Native-script label shown in the palette so a speaker recognizes their own language. One that is
+    /// written right to left starts with an invisible left-to-right mark (U+200E). Without it the whole
+    /// label runs right to left, and its English name comes first.
     let nativeLabel: String
     /// Average BPE tokens per orthographic "word" for the typical Llama/SentencePiece tokenizer.
     /// Drives the per-language max-token budget so a 7-word German continuation gets the longer
@@ -70,7 +72,7 @@ enum LanguageCatalog {
         LanguageOption(code: "ja", name: "Japanese", nativeLabel: "日本語 (Japanese)", tokensPerWord: 1.8),
         LanguageOption(code: "ko", name: "Korean", nativeLabel: "한국어 (Korean)", tokensPerWord: 1.8),
         LanguageOption(code: "hi", name: "Hindi", nativeLabel: "हिन्दी (Hindi)", tokensPerWord: 2.0),
-        LanguageOption(code: "ar", name: "Arabic", nativeLabel: "العربية (Arabic)", tokensPerWord: 2.0)
+        LanguageOption(code: "ar", name: "Arabic", nativeLabel: "\u{200E}العربية (Arabic)", tokensPerWord: 2.0)
     ]
 
     /// Resolves the effective tokens-per-word multiplier for the user's declared language set.

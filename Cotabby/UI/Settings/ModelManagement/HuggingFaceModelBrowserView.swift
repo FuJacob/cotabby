@@ -128,6 +128,11 @@ struct HuggingFaceModelBrowserView: View {
 
             case .loaded(let loadedRepoId, let ggufFiles) where loadedRepoId == repoId:
                 VStack(alignment: .leading, spacing: 6) {
+                    if ggufFiles.isEmpty {
+                        Text("No GGUF files found in this repository.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(ggufFiles) { file in
                         switch HuggingFaceSearchService.downloadOffer(for: file, repoId: repoId) {
                         case .available(let model):

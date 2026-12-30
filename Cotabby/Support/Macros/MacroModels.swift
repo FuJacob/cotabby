@@ -39,6 +39,9 @@ protocol MacroEvaluating {
 /// `10 km to mi` all parse identically. Shared by the unit and currency evaluators so they accept the
 /// same separators. Returns the (still untrimmed) left and right sides, or nil when there is no
 /// separator.
+///
+/// `->` is the form to show people: typed in a field, a space ends the command (`MacroQueryGrammar`), so
+/// the `to` form never gets this far.
 enum ConversionSeparator {
     static func split(_ query: String) -> (left: String, right: String)? {
         for token in ["->", "→"] where query.contains(token) {

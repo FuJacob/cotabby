@@ -86,13 +86,13 @@ struct EngineCheckLabel: View {
     }
 }
 
-/// An outlined field across a sheet, for searching or typing a name.
+/// An outlined field across a sheet, for searching.
 struct EngineInputField: View {
     let accessibilityName: String
     let prompt: String
     @Binding var text: String
     let actionTitle: String
-    var onClear: (() -> Void)?
+    let onClear: () -> Void
     let onSubmit: () -> Void
 
     private var isBlank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -107,9 +107,7 @@ struct EngineInputField: View {
                 .designPrompt(prompt, isShown: text.isEmpty)
                 .accessibilityLabel(accessibilityName)
             if !isBlank {
-                if let onClear {
-                    Button("Clear", action: onClear).buttonStyle(.designQuiet)
-                }
+                Button("Clear", action: onClear).buttonStyle(.designQuiet)
                 Button(actionTitle, action: onSubmit).buttonStyle(.designPlain)
             }
         }

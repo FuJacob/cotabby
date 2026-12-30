@@ -10,12 +10,13 @@ extension SuggestionSettingsModel {
             return selectedWordCountPreset.displayLabel.replacingOccurrences(of: "-", with: "–")
         }
         let range = SuggestionWordRange.clamped(low: customWordCountLowWords, high: customWordCountHighWords)
+        guard range.lowWords != range.highWords else { return SpellingPhrases.wordCount(range.lowWords) }
         return "\(range.lowWords)–\(range.highWords) words"
     }
 
-    /// "gray text", or "blue popups"
+    /// "gray text", "blue popups", or "custom color text"
     var lookPhrase: String {
-        let preset = GhostTextColorPreset.matching(hex: customSuggestionTextColorHex)
+        let preset = GhostTextColorPreset.stored(hex: customSuggestionTextColorHex)
         let color = preset == .automatic ? "gray" : preset.name.lowercased()
         return "\(color) \(mirrorPreference == .alwaysMirror ? "popups" : "text")"
     }
@@ -26,18 +27,6 @@ extension SuggestionSettingsModel {
               let configuration = try? openAICompatibleConfiguration,
               configuration.hostScope != .loopback else { return nil }
         return configuration.baseURL.host ?? "your endpoint"
-    }
-
-    /// What a suggestion is based on besides the text being typed, or nil when nothing else is read.
-    func contextPhrase(canReadScreen: Bool) -> String? {
-        let sources = [
-            !isFastModeEnabled && canReadScreen ? "your screen" : nil,
-            isClipboardContextEnabled ? "your clipboard" : nil
-        ].compactMap { $0 }
-        // On its own it is worth naming. Beside the others it would only make the sentence longer, and the
-        // Context page lists everything.
-        if sources.isEmpty { return isSurfaceContextEnabled ? "the app and window name" : nil }
-        return sources.joined(separator: " and ")
     }
 }
 

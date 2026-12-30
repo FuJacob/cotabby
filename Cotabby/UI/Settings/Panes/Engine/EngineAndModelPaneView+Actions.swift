@@ -451,7 +451,7 @@ extension EngineAndModelPaneView {
         guard openAICompatibleConnectionModel.state == .idle
                 || (openAICompatibleConnectionModel.listingFailure == .keyUnreadable && hasReadKey) else { return }
         guard hasReadKey else { return refreshApprovedEndpointModels() }
-        let key = endpointAPIKeyDrafts.savedKey(for: owner)
-        Task { await endpointConnector.refreshApproved(readKey: { key }) }
+        let justRead = JustReadAPIKey(owner: owner, key: endpointAPIKeyDrafts.savedKey(for: owner))
+        Task { await endpointConnector.refreshApproved(justRead: justRead) }
     }
 }

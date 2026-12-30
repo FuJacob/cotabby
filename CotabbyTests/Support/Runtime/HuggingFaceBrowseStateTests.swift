@@ -171,13 +171,13 @@ final class HuggingFaceBrowseStateTests: XCTestCase {
         XCTAssertEqual(state.selectedRepoId, "org/repo")
     }
 
-    func test_detail_aRepositoryWithoutGGUFFilesFails() {
+    func test_detail_aRepositoryWithoutGGUFFilesIsEmptyRatherThanFailed() {
         var state = HuggingFaceBrowseState()
         state.beginDetail(repoId: "org/repo")
         state.finishDetail(repoId: "org/repo", files: [HFRepoFile(path: "README.md", size: 1)])
 
-        XCTAssertEqual(state.detail, .failed(repoId: "org/repo", message: "No GGUF files found in this repository."))
-        XCTAssertEqual(state.selectedRepoId, "org/repo", "The failed row stays expanded to show its message")
+        XCTAssertEqual(state.detail, .loaded(repoId: "org/repo", ggufFiles: []), "Trying again would not help")
+        XCTAssertEqual(state.selectedRepoId, "org/repo", "The row stays expanded to say so")
     }
 
     func test_detail_failureKeepsTheRepositorySelected() {
