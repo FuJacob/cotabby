@@ -220,12 +220,15 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         core.resetPromptCache()
         let fresh = try core.generate(prompt: diverging, options: options)
         XCTAssertFalse(fresh.text.isEmpty)
+        var compared = 0
         for delay in [40, 80, 120] {
             core.resetPromptCache()
             guard try await cancelledPrefill(superseded, core: core, afterMilliseconds: delay) else { break }
             let result = try core.generate(prompt: diverging, options: options)
             XCTAssertEqual(result.text, fresh.text, "Text from a cancelled prompt leaked into another one")
+            compared += 1
         }
+        XCTAssertGreaterThan(compared, 0, "Every prompt decode finished before it could be cancelled")
     }
 
     /// Starts decoding `prompt` and aborts it after `delay`, the way `LlamaRuntimeManager` does

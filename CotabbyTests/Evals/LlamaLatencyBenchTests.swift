@@ -202,13 +202,18 @@ final class LlamaLatencyBenchTests: XCTestCase {
         let textAfterLastKeyMilliseconds: Double?
     }
 
-    /// When a request first produced visible text. Written on the decode thread.
-    private final class FirstText: @unchecked Sendable {
+    /// One request's raw partials and when each arrived. Written on the decode thread; judged after
+    /// the run, because the normalizer that decides what the app would show runs on the main actor.
+    private final class PartialLog: @unchecked Sendable {
         private let lock = NSLock()
-        private var instant: ContinuousClock.Instant?
+        private var partials: [(text: String, at: ContinuousClock.Instant)] = []
 
-        func record() { lock.withLock { instant = instant ?? .now } }
-        var value: ContinuousClock.Instant? { lock.withLock { instant } }
+        func record(_ text: String) { lock.withLock { partials.append((text, .now)) } }
+
+        @MainActor func firstVisibleText(for request: SuggestionRequest) -> ContinuousClock.Instant? {
+            lock.withLock { partials }
+                .first { !SuggestionTextNormalizer.normalizeDetailed($0.text, for: request).text.isEmpty }?.at
+        }
     }
 
     private func typeThroughColdPrompt(
@@ -222,41 +227,46 @@ final class LlamaLatencyBenchTests: XCTestCase {
                 for: scenario, documentPrecedingText: scenario.precedingText + String(typed[..<index]),
                 generation: UInt64(index + 1)
             )
-            return (prompt: request.prompt, options: LlamaSuggestionEngine.makeGenerationOptions(for: request))
+            return (request: request, options: LlamaSuggestionEngine.makeGenerationOptions(for: request))
         }
         let focused = requests[0]
         var operationID = UUID()
         let prewarmID = operationID
         var inFlight = Task.detached {
-            _ = try? core.prefill(prompt: focused.prompt, options: focused.options, operationID: prewarmID)
+            _ = try? core.prefill(prompt: focused.request.prompt, options: focused.options, operationID: prewarmID)
         }
         // The first key follows the focus change closely enough to catch the prewarm mid-prompt.
         try? await Task.sleep(for: .milliseconds(60))
 
         let start = ContinuousClock.now
-        var keys: [(pressed: ContinuousClock.Instant, text: FirstText)] = []
-        for (index, request) in requests.dropFirst().enumerated() {
+        var keys: [(pressed: ContinuousClock.Instant, partials: PartialLog)] = []
+        for (index, keystroke) in requests.dropFirst().enumerated() {
             try? await Task.sleep(until: start.advanced(by: .milliseconds(intervalMilliseconds * index)), clock: .continuous)
             inFlight.cancel()
             core.abortInFlightGeneration(operationID: operationID)
-            let text = FirstText()
-            keys.append((.now, text))
+            let partials = PartialLog()
+            keys.append((.now, partials))
             let id = UUID()
             operationID = id
             inFlight = Task.detached {
-                _ = try? core.generate(prompt: request.prompt, options: request.options, operationID: id) { partial in
-                    if !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { text.record() }
+                _ = try? core.generate(prompt: keystroke.request.prompt, options: keystroke.options, operationID: id) {
+                    partials.record($0)
                 }
             }
         }
         await inFlight.value
-        let whileTyping = keys.dropLast().compactMap(\.text.value)
+        let firstTexts = zip(keys, requests.dropFirst()).map { $0.partials.firstVisibleText(for: $1.request) }
+        // A decode step already running when the next key lands can still deliver a partial for the
+        // superseded request. The app drops that one, so it does not count as shown.
+        let whileTyping = zip(firstTexts, keys.dropFirst()).compactMap { text, nextKey in
+            text.flatMap { $0 < nextKey.pressed ? $0 : nil }
+        }
         return ColdTypingRun(
             keys: keys.count - 1,
             keysWithText: whileTyping.count,
             firstTextMilliseconds: whileTyping.min().map { Self.milliseconds(start.duration(to: $0)) },
             textAfterLastKeyMilliseconds: keys.last.flatMap { last in
-                last.text.value.map { Self.milliseconds(last.pressed.duration(to: $0)) }
+                firstTexts.last?.map { Self.milliseconds(last.pressed.duration(to: $0)) }
             }
         )
     }
