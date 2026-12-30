@@ -37,6 +37,7 @@ nonisolated struct MenuBarStatus: Equatable, Sendable {
         case setUpEndpoint
         case openEndpointSettings
         case openBatterySettings
+        case openGhosttySettings
         case turnOnInApp
         case turnOnOnSite
         case turnOnInIntegratedTerminals
@@ -53,7 +54,7 @@ nonisolated struct MenuBarStatus: Equatable, Sendable {
             case .retryModel, .retryEndpoint: return "Retry"
             case .setUpEndpoint: return "Set Up"
             case .openEndpointSettings: return "Fix"
-            case .openBatterySettings: return "Settings"
+            case .openBatterySettings, .openGhosttySettings: return "Settings"
             }
         }
     }
@@ -133,6 +134,8 @@ nonisolated struct MenuBarStatusInput: Sendable {
 
     /// The app's name when Cotabby is turned off there, otherwise nil.
     var disabledAppName: String?
+    /// That app is Ghostty, which has its own switch in Settings and cannot be turned on from the menu.
+    var needsGhosttySetting = false
     /// The site's host when Cotabby is turned off there, otherwise nil.
     var disabledSiteHost: String?
     var isTerminalApp: Bool

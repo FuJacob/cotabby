@@ -165,7 +165,10 @@ nonisolated enum MenuBarStatusResolver {
             return MenuBarStatus(tone: .resting, message: "Doesn't work in terminals")
         }
         if let app = input.disabledAppName {
-            return MenuBarStatus(tone: .resting, message: "Off in \(app)", action: .turnOnInApp)
+            return MenuBarStatus(
+                tone: .resting, message: "Off in \(app)",
+                action: input.needsGhosttySetting ? .openGhosttySettings : .turnOnInApp
+            )
         }
         if let host = input.disabledSiteHost {
             return MenuBarStatus(tone: .resting, message: "Off on \(host)", action: .turnOnOnSite)
