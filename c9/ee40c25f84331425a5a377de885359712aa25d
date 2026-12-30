@@ -1,0 +1,23 @@
+Cotabby/Services/Presentation/MenuPanelController.swift
+  s_473c0a288ba360::t_cbdf631d27fbd5 214-222
+Cotabby/Support/Presentation/Geometry/MenuPanelPlacement.swift
+  s_473c0a288ba360::t_c7a1191f8a160b 10-42
+CotabbyTests/Support/Presentation/Geometry/MenuPanelPlacementTests.swift
+  s_473c0a288ba360::t_417124f2c621e5 31-55,57-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c9ee40c25f84331425a5a377de885359712aa25d",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
