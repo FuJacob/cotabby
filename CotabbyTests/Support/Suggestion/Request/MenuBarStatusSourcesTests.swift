@@ -48,6 +48,14 @@ final class MenuBarStatusSourcesTests: XCTestCase {
         XCTAssertEqual(summary(isSecure: true, .blocked("Secure"))?.field, .password)
     }
 
+    func test_field_macOSPasswordDialog_isAPasswordField() {
+        let snapshot = FocusSnapshot(
+            applicationName: "SecurityAgent", bundleIdentifier: "com.apple.SecurityAgent",
+            capability: .blocked(SystemAuthenticationDialogDetector.blockedReason), context: nil
+        )
+        XCTAssertEqual(ExternalFieldSummary(snapshot, ownBundleIdentifier: nil)?.field, .password)
+    }
+
     func test_field_onlyLastingBlocksCount() {
         for reason in [
             CredentialFieldDetector.blockedReason, MailHeaderFieldDetector.blockedReason,
