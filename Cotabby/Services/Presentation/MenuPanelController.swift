@@ -120,7 +120,7 @@ final class MenuPanelController: NSObject {
         button.title = wordCount ?? ""
         // This label replaces the title for VoiceOver, so it has to include the count.
         let label = state.accessibilityLabel(for: status)
-        button.setAccessibilityLabel(wordCount.map { "\(label), \($0) words accepted" } ?? label)
+        button.setAccessibilityLabel(wordCount.map { "\(label), words accepted: \($0)" } ?? label)
     }
 
     // MARK: - Panel
