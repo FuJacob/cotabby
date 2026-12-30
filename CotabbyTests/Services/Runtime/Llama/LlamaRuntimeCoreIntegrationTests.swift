@@ -64,6 +64,38 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         }
     }
 
+    /// A focus change resets the cache on the main actor, so the reset must return while a native
+    /// decode is still running. The new field's prompt is then decoded from scratch and kept: the
+    /// earlier reset must not discard it when the old decode finally ends.
+    func testResetDuringDecodeReturnsImmediatelyAndKeepsTheNextPrompt() async throws {
+        let core = try makeCore()
+        defer { core.shutdown() }
+        let oldField = (0 ..< 45).map { "Note \($0): the team reviewed the plan and agreed to revisit it.\n" }.joined()
+        let newField = "Hi Alex, thanks for sending the project update. I will review the schedule and send you my"
+        let options = options
+        let fresh = try core.generate(prompt: newField, options: options)
+        core.resetPromptCache()
+
+        let finished = expectation(description: "old field decoded")
+        let old = Task.detached {
+            defer { finished.fulfill() }
+            try core.prefill(prompt: oldField, options: options)
+        }
+        try await Task.sleep(for: .milliseconds(40))
+        core.resetPromptCache()
+        // Not fulfilled yet: the reset came back while the decode was still running.
+        let stillDecoding = await XCTWaiter().fulfillment(of: [finished], timeout: 0) == .timedOut
+        XCTAssertTrue(stillDecoding, "The reset waited for the running decode")
+
+        let first = try core.generate(prompt: newField, options: options)
+        XCTAssertEqual(core.lastReusedPromptTokens, 0, "The reset cache was still used")
+        XCTAssertEqual(first.text, fresh.text)
+        try await old.value
+        let second = try core.generate(prompt: newField, options: options)
+        XCTAssertGreaterThan(core.lastReusedPromptTokens, 0, "The earlier reset discarded the new field's prompt")
+        XCTAssertEqual(second.text, fresh.text)
+    }
+
     func testHealingStreamsOnlyValidCumulativeContinuation() throws {
         let core = try makeCore()
         defer { core.shutdown() }

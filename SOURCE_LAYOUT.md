@@ -99,6 +99,7 @@ Cotabby/
 │   │   ├── DownloadOutcomeClassifier.swift
 │   │   ├── LocalRuntimeResidencyPolicy.swift  when the local model stays loaded
 │   │   ├── TokenHealingPlan.swift    bounded word-fragment retokenization at the caret
+│   │   ├── PromptCacheLock.swift     exclusive prompt-cache use and non-blocking discard
 │   │   └── TokenHealingBuffer.swift  exact byte replay and lossless streamed UTF-8
 │   ├── Settings/                     persistence and settings policies
 │   ├── Spelling/                     extraction, language, SymSpell, and typo rules
