@@ -212,16 +212,19 @@ final class LlamaLatencyBenchTests: XCTestCase {
             lock.withLock { versions.append((text, isFinal, .now)) }
         }
 
-        /// The first version to pass the normalizer and the seam guard, which holds back a first
-        /// word until it is complete. This is when the model had text to show: the coordinator can
-        /// still hold a word ending until typing pauses, and drawing it takes time as well.
+        /// When the app would first show this request's text: the first version to pass the
+        /// normalizer and the seam guard, which holds back a first word until it is complete, plus
+        /// what is left of the quiet window the coordinator waits after a letter inside a word
+        /// (`TypingCadence`). `cadence` holds the keys typed up to this request, timed from `start`.
+        /// Drawing the text is not included.
         @MainActor func firstVisibleText(
-            for request: SuggestionRequest, spellChecker: CurrentWordSpellChecker
+            for request: SuggestionRequest, spellChecker: CurrentWordSpellChecker,
+            cadence: TypingCadence, start: ContinuousClock.Instant
         ) -> ContinuousClock.Instant? {
             let knownWords = Set(WordCompletionFallback.referenceWords(
                 precedingText: request.context.precedingText, trailingText: request.context.trailingText, glossary: ""
             ).map { $0.lowercased() })
-            return lock.withLock { versions }.first { version in
+            let shown = lock.withLock { versions }.first { version in
                 let decision = CompletionSeamGuard.presentation(
                     precedingText: request.context.precedingText,
                     completion: SuggestionTextNormalizer.normalizeDetailed(version.text, for: request).text,
@@ -234,8 +237,18 @@ final class LlamaLatencyBenchTests: XCTestCase {
                 if case .show = decision { return true }
                 return false
             }?.at
+            return shown.map { arrival in
+                let delay = cadence.remainingDelay(
+                    identityKey: LlamaLatencyBenchTests.cadenceFieldKey, precedingText: request.context.precedingText,
+                    at: LlamaLatencyBenchTests.milliseconds(start.duration(to: arrival)) / 1_000
+                )
+                return arrival.advanced(by: .seconds(delay))
+            }
         }
     }
+
+    /// The bench types into one field, so any constant identifies it to `TypingCadence`.
+    private nonisolated static let cadenceFieldKey: UInt64 = 1
 
     private func typeThroughColdPrompt(
         _ scenario: LatencyBenchScenario, core: LlamaRuntimeCore, intervalMilliseconds: Int
@@ -260,13 +273,18 @@ final class LlamaLatencyBenchTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(60))
 
         let start = ContinuousClock.now
-        var keys: [(pressed: ContinuousClock.Instant, partials: PartialLog)] = []
+        var cadence = TypingCadence()
+        // Each key keeps the rhythm as it was when its request started, as the app would read it.
+        var keys: [(pressed: ContinuousClock.Instant, partials: PartialLog, cadence: TypingCadence)] = []
         for (index, keystroke) in requests.dropFirst().enumerated() {
             try? await Task.sleep(until: start.advanced(by: .milliseconds(intervalMilliseconds * index)), clock: .continuous)
             inFlight.cancel()
             core.abortInFlightGeneration(operationID: operationID)
             let partials = PartialLog()
-            keys.append((.now, partials))
+            let pressed = ContinuousClock.now
+            cadence.record(identityKey: Self.cadenceFieldKey, characters: String(typed[index]),
+                           at: Self.milliseconds(start.duration(to: pressed)) / 1_000)
+            keys.append((pressed, partials, cadence))
             let id = UUID()
             operationID = id
             inFlight = Task.detached {
@@ -279,10 +297,11 @@ final class LlamaLatencyBenchTests: XCTestCase {
         await inFlight.value
         let spellChecker = CurrentWordSpellChecker()
         let firstTexts = zip(keys, requests.dropFirst()).map {
-            $0.partials.firstVisibleText(for: $1.request, spellChecker: spellChecker)
+            $0.partials.firstVisibleText(for: $1.request, spellChecker: spellChecker, cadence: $0.cadence, start: start)
         }
         // A decode step already running when the next key lands can still deliver a partial for the
-        // superseded request. The app drops that one, so it does not count as shown.
+        // superseded request, and text can still be waiting out the quiet window. The app drops both,
+        // so neither counts as shown.
         let whileTyping = zip(firstTexts, keys.dropFirst()).compactMap { text, nextKey in
             text.flatMap { $0 < nextKey.pressed ? $0 : nil }
         }
