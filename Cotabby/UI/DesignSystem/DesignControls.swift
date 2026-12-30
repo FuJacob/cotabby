@@ -17,7 +17,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, DesignSpacing.medium)
             .padding(.vertical, 5)
             .background(
-                isEnabled ? DesignColor.controlOn : DesignColor.controlOff,
+                isEnabled ? DesignColor.controlOn : DesignColor.controlDisabled,
                 in: RoundedRectangle(cornerRadius: DesignRadius.control, style: .continuous)
             )
             .opacity(configuration.isPressed ? 0.8 : 1)
@@ -71,14 +71,15 @@ struct DesignSwitchStyle: ToggleStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: DesignSpacing.small) {
-            configuration.label
-            Spacer(minLength: DesignSpacing.small)
-            Button {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
-                    configuration.isOn.toggle()
-                }
-            } label: {
+        // The whole row is the button, so the name is as good a target as the small switch beside it.
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                configuration.isOn.toggle()
+            }
+        } label: {
+            HStack(spacing: DesignSpacing.small) {
+                configuration.label
+                Spacer(minLength: DesignSpacing.small)
                 Capsule()
                     .fill(configuration.isOn ? DesignColor.controlOn : DesignColor.controlOff)
                     .frame(width: 30, height: 18)
@@ -87,10 +88,10 @@ struct DesignSwitchStyle: ToggleStyle {
                             .fill(configuration.isOn ? DesignColor.onControl : DesignColor.knobOff)
                             .padding(2)
                     }
-                    .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .opacity(isEnabled ? 1 : 0.5)
         // VoiceOver is told about a real switch, so it reads "on" and "off" and knows how to flip it.
         .accessibilityRepresentation {
@@ -169,9 +170,10 @@ struct SwitchRow: View {
                 .font(DesignFont.body)
                 .foregroundStyle(DesignColor.text)
                 .lineLimit(1)
+                // On the label, not around the toggle, so the full height of the row is clickable.
+                .frame(minHeight: DesignSpacing.rowHeight)
         }
         .toggleStyle(.design)
-        .frame(minHeight: DesignSpacing.rowHeight)
     }
 }
 
