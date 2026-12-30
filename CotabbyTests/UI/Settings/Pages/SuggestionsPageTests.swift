@@ -130,7 +130,7 @@ final class SuggestionsPageTests: XCTestCase {
             let paused = note(engine, state: .paused, isRecorded: true)
             XCTAssertEqual(paused, "While Cotabby is off or paused, this text isn't saved or sent.")
             // Turning Cotabby on would not help here, so it has to say what will.
-            XCTAssertTrue(note(engine, state: .lacksAccess).contains("needs Accessibility access"))
+            XCTAssertTrue(note(engine, state: .lacksAccess).contains("needs a permission to work here, see Home"))
             for state in [TryItPrivacyNote.State.paused, .lacksAccess] {
                 XCTAssertFalse(note(engine, state: state, isLogged: true).contains("saved"))
             }

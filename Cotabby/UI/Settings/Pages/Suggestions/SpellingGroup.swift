@@ -20,7 +20,8 @@ struct SpellingGroup: View {
                 // Only Space fixes a word, so one with a comma or a question mark after it is offered instead, or
                 // left as it is.
                 SettingsSwitchRow(
-                    item: .offerTypoCorrections, title: "Offer a fix when punctuation follows", isNested: true,
+                    item: .offerTypoCorrections, title: "Offer a fix when punctuation follows",
+                    note: "Not after a period, which could be part of a web address", isNested: true,
                     isOn: settings.binding(\.offerTypoCorrections) { $0.setOfferTypoCorrections($1) }
                 )
             }
