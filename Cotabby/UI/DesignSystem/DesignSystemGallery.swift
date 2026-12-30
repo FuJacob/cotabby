@@ -13,10 +13,15 @@ struct DesignSystemGallery: View {
         VStack(alignment: .leading, spacing: DesignSpacing.edge) {
             Text("Cotabby").font(DesignFont.pageTitle).foregroundStyle(DesignColor.text)
 
-            StatusSentence(tone: .working, lead: "Ready", completion: "when you are", isAnimating: false)
-            StatusSentence(tone: .resting, lead: "Paused", completion: "until 3:30 PM")
-            StatusSentence(tone: .resting, lead: "Cotabby is off")
-            StatusSentence(tone: .attention, lead: "Can't reach your endpoint")
+            VStack(spacing: DesignSpacing.small) {
+                StatusBox(message: "Ready")
+                StatusBox(message: "Paused for Low Power Mode") {
+                    Button("Settings") {}.buttonStyle(.designPlain)
+                }
+                StatusBox(message: "Can't reach endpoint") {
+                    Button("Retry") {}.buttonStyle(.designPrimary)
+                }
+            }
 
             HairlineDivider()
 
@@ -48,9 +53,8 @@ struct DesignSystemGallery: View {
 
     private var swatches: some View {
         let colors: [(String, Color)] = [
-            ("text", DesignColor.text), ("secondary", DesignColor.textSecondary), ("ghost", DesignColor.textGhost),
-            ("accent", DesignColor.accent), ("resting", DesignColor.resting), ("attention", DesignColor.attention),
-            ("off", DesignColor.controlOff)
+            ("text", DesignColor.text), ("secondary", DesignColor.textSecondary), ("surface", DesignColor.surface),
+            ("attention", DesignColor.attention), ("off", DesignColor.controlOff)
         ]
         return HStack(spacing: 0) {
             ForEach(colors, id: \.0) { name, color in

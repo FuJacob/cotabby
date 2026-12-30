@@ -18,31 +18,30 @@ nonisolated enum MenuBarStatusResolver {
         locale: Locale = .current
     ) -> MenuBarStatus {
         guard input.isGloballyEnabled else {
-            return MenuBarStatus(tone: .resting, lead: "Cotabby is off", primaryAction: .turnOn)
+            return MenuBarStatus(tone: .resting, message: "Cotabby is off", action: .turnOn)
         }
         // An expired pause may linger until the settings model clears it, so check it against `now`.
         if let pause = input.pauseState?.activeState(at: now) {
             return MenuBarStatus(
                 tone: .resting,
-                lead: "Paused",
-                completion: pauseCompletion(pause, now: now, calendar: calendar, locale: locale),
-                primaryAction: .resume
+                message: pauseMessage(pause, now: now, calendar: calendar, locale: locale),
+                action: .resume
             )
         }
         return accessibilityProblem(input)
             ?? engineStatus(input)
             ?? localStatus(input)
-            ?? MenuBarStatus(tone: .working, lead: "Ready", completion: "when you are")
+            ?? MenuBarStatus(tone: .working, message: "Ready")
     }
 
-    /// Finishes "Paused …". A clock time alone is only unambiguous today, so later times name the day.
-    private static func pauseCompletion(
+    /// A clock time alone is only unambiguous today, so later times name the day.
+    private static func pauseMessage(
         _ pause: SuggestionPauseState,
         now: Date,
         calendar: Calendar,
         locale: Locale
     ) -> String {
-        guard case let .until(end) = pause else { return "until you turn it back on" }
+        guard case let .until(end) = pause else { return "Paused" }
 
         func formatted(_ date: Date.FormatStyle.DateStyle, _ time: Date.FormatStyle.TimeStyle) -> String {
             end.formatted(Date.FormatStyle(
@@ -51,15 +50,15 @@ nonisolated enum MenuBarStatusResolver {
         }
 
         if calendar.isDate(end, inSameDayAs: now) {
-            return "until \(formatted(.omitted, .shortened))"
+            return "Paused until \(formatted(.omitted, .shortened))"
         }
         // Calendar arithmetic rather than adding 24 hours, which is wrong when the clocks change.
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
         if let tomorrow, calendar.isDate(end, inSameDayAs: tomorrow) {
             // "Pause Until Tomorrow" ends at the start of the day; a short pause can also cross midnight.
-            return end == tomorrow ? "until tomorrow" : "until tomorrow at \(formatted(.omitted, .shortened))"
+            return end == tomorrow ? "Paused until tomorrow" : "Paused until tomorrow at \(formatted(.omitted, .shortened))"
         }
-        return "until \(formatted(.abbreviated, .shortened))"
+        return "Paused until \(formatted(.abbreviated, .shortened))"
     }
 
     private static func accessibilityProblem(_ input: MenuBarStatusInput) -> MenuBarStatus? {
@@ -69,15 +68,15 @@ nonisolated enum MenuBarStatusResolver {
         case .missing:
             return MenuBarStatus(
                 tone: .needsAttention,
-                lead: "Cotabby needs permission",
-                detail: "Turn on \(input.accessibilityPaneName) to get suggestions",
-                primaryAction: .allowAccessibility
+                message: "\(input.accessibilityPaneName) is off",
+                detail: "Cotabby needs \(input.accessibilityPaneName) to see where you type.",
+                action: .allowAccessibility
             )
         case .limitedToSomeApps:
             return MenuBarStatus(
                 tone: .needsAttention,
-                lead: "Cotabby only has access to some apps",
-                primaryAction: .fixAccessibility
+                message: "Can't access every app",
+                action: .fixAccessibility
             )
         }
     }
@@ -90,9 +89,9 @@ nonisolated enum MenuBarStatusResolver {
             guard case let .unavailable(reason) = input.appleIntelligence else { return nil }
             return MenuBarStatus(
                 tone: .needsAttention,
-                lead: "Apple Intelligence isn't available",
+                message: "Apple Intelligence unavailable",
                 detail: reason,
-                primaryAction: .chooseEngine
+                action: .chooseEngine
             )
         case .llamaOpenSource:
             return modelStatus(input)
@@ -105,59 +104,48 @@ nonisolated enum MenuBarStatusResolver {
         // Before the load failure: with no model on disk the runtime also reports a failed load, and
         // trying that again cannot help.
         guard input.hasInstalledModel else {
-            return MenuBarStatus(tone: .needsAttention, lead: "No model yet", primaryAction: .getModel)
+            return MenuBarStatus(tone: .needsAttention, message: "No model yet", action: .getModel)
         }
         switch input.modelState {
         case let .failed(message):
             return MenuBarStatus(
                 tone: .needsAttention,
-                lead: "Couldn't load \(input.modelName ?? "your model")",
+                message: "Couldn't load \(input.modelName ?? "model")",
                 detail: message,
-                primaryAction: .retryModel
+                action: .retryModel
             )
         case .loading:
-            return MenuBarStatus(tone: .resting, lead: "Loading", completion: "your model")
+            return MenuBarStatus(tone: .resting, message: "Loading model")
         case .idle, .ready:
             // An idle runtime loads its model on the next request, so it is not a problem.
             return nil
         }
     }
 
+    /// Retrying helps with a passing problem. The rest need another key, model or address, so their button
+    /// opens the endpoint's settings, which show the full error and can try again too.
     private static func endpointStatus(_ endpoint: MenuBarStatusInput.Endpoint) -> MenuBarStatus? {
-        let lead: String
-        let detail: String
+        func problem(_ message: String, _ detail: String, _ action: MenuBarStatus.Action) -> MenuBarStatus {
+            MenuBarStatus(tone: .needsAttention, message: message, detail: detail, action: action)
+        }
         switch endpoint {
         case .available:
             return nil
         case .connecting:
-            return MenuBarStatus(tone: .resting, lead: "Connecting", completion: "to your endpoint")
-        case let .notSetUp(message):
-            return MenuBarStatus(
-                tone: .needsAttention,
-                lead: "Your endpoint isn't set up",
-                detail: message,
-                primaryAction: .setUpEndpoint
-            )
-        case let .unreachable(message):
-            (lead, detail) = ("Can't reach your endpoint", message)
-        case let .returnedError(message):
-            (lead, detail) = ("Your endpoint returned an error", message)
-        case let .refused(message):
-            (lead, detail) = ("Your endpoint refused the request", message)
-        case let .returnedNoText(message):
-            (lead, detail) = ("Your endpoint sent back no text", message)
-        case let .keyUnreadable(message):
-            (lead, detail) = ("Can't read your API key", message)
-        case let .pausedAfterRefusals(message):
-            (lead, detail) = ("Your endpoint keeps refusing requests", message)
+            return MenuBarStatus(tone: .resting, message: "Connecting")
+        case let .notSetUp(reason):
+            return problem("Endpoint isn't set up", reason, .setUpEndpoint)
+        case let .unreachable(reason):
+            return problem("Can't reach endpoint", reason, .retryEndpoint)
+        case let .returnedError(reason):
+            return problem("Endpoint error", reason, .retryEndpoint)
+        case let .keyUnreadable(reason):
+            return problem("Can't read API key", reason, .retryEndpoint)
+        case let .refused(reason), let .pausedAfterRefusals(reason):
+            return problem("Endpoint refused the request", reason, .openEndpointSettings)
+        case let .returnedNoText(reason):
+            return problem("Endpoint sent no text", reason, .openEndpointSettings)
         }
-        return MenuBarStatus(
-            tone: .needsAttention,
-            lead: lead,
-            detail: detail,
-            primaryAction: .retryEndpoint,
-            secondaryAction: .openEndpointSettings
-        )
     }
 
     /// Reasons Cotabby is quiet right here or right now while nothing is broken, in the evaluator's
@@ -166,37 +154,35 @@ nonisolated enum MenuBarStatusResolver {
         if input.isPausedForLowPowerMode {
             return MenuBarStatus(
                 tone: .resting,
-                lead: "Paused",
-                completion: "for Low Power Mode",
-                primaryAction: .openBatterySettings
+                message: "Paused for Low Power Mode",
+                action: .openBatterySettings
             )
         }
         // Before the per-app rule, unlike the evaluator: offering to turn Cotabby on in a terminal it
         // can never work in would be a button that leads nowhere.
         if input.isTerminalApp {
-            return MenuBarStatus(tone: .resting, lead: "Doesn't work in terminals")
+            return MenuBarStatus(tone: .resting, message: "Doesn't work in terminals")
         }
         if let app = input.disabledAppName {
-            return MenuBarStatus(tone: .resting, lead: "Off", completion: "in \(app)", primaryAction: .turnOnInApp)
+            return MenuBarStatus(tone: .resting, message: "Off in \(app)", action: .turnOnInApp)
         }
         if let host = input.disabledSiteHost {
-            return MenuBarStatus(tone: .resting, lead: "Off", completion: "on \(host)", primaryAction: .turnOnOnSite)
+            return MenuBarStatus(tone: .resting, message: "Off on \(host)", action: .turnOnOnSite)
         }
         if input.isDisabledIntegratedTerminal {
             return MenuBarStatus(
                 tone: .resting,
-                lead: "Off",
-                completion: "in built-in terminals",
-                primaryAction: .turnOnInIntegratedTerminals
+                message: "Off in built-in terminals",
+                action: .turnOnInIntegratedTerminals
             )
         }
         switch input.field {
         case .available:
             return nil
         case .password:
-            return MenuBarStatus(tone: .resting, lead: "Off", completion: "in password fields")
+            return MenuBarStatus(tone: .resting, message: "Off in password fields")
         case .unsupported:
-            return MenuBarStatus(tone: .resting, lead: "Can't suggest in this field")
+            return MenuBarStatus(tone: .resting, message: "Can't suggest here")
         }
     }
 }

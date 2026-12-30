@@ -44,9 +44,9 @@ final class MenuBarIconStateTests: XCTestCase {
 
     func test_voiceOverReadsTheReason() {
         XCTAssertEqual(label(), "Cotabby")
-        XCTAssertEqual(label { $0.pauseState = .indefinitely }, "Cotabby, Paused until you turn it back on")
+        XCTAssertEqual(label { $0.pauseState = .indefinitely }, "Cotabby, Paused")
         XCTAssertEqual(label { $0.disabledAppName = "Slack" }, "Cotabby, Off in Slack")
-        XCTAssertEqual(label { $0.accessibility = .missing }, "Cotabby, Cotabby needs permission")
+        XCTAssertEqual(label { $0.accessibility = .missing }, "Cotabby, Accessibility is off")
     }
 
     func test_voiceOverReadsWhyItIsOff_whileTheEngineIsStillStarting() {
@@ -71,7 +71,7 @@ final class MenuBarIconStateTests: XCTestCase {
                 $0.pauseState = .indefinitely
                 $0.disabledAppName = "Slack"
             },
-            "Cotabby, Paused until you turn it back on"
+            "Cotabby, Paused"
         )
     }
 

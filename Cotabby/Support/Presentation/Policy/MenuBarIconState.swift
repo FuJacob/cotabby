@@ -25,7 +25,7 @@ nonisolated enum MenuBarIconState: Equatable {
         }
     }
 
-    /// What VoiceOver reads: the menu's own sentence, unless there is nothing to report.
+    /// What VoiceOver reads: the menu's own message, unless there is nothing to report.
     ///
     /// The menu puts a model that is loading, or an endpoint being reached, before "Off in Slack". The
     /// icon faded because of the latter, which still holds once loading ends, so that is what it says.
@@ -33,8 +33,6 @@ nonisolated enum MenuBarIconState: Equatable {
         guard self != .normal else { return "Cotabby" }
         let isOff = !input.isGloballyEnabled || input.pauseState?.isActive() == true
         let local = self == .resting && !isOff ? MenuBarStatusResolver.localStatus(input) : nil
-        let status = local ?? status
-        let sentence = [status.lead, status.completion].compactMap { $0 }.joined(separator: " ")
-        return "Cotabby, \(sentence)"
+        return "Cotabby, \((local ?? status).message)"
     }
 }
