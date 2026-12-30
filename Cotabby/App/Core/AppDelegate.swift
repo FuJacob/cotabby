@@ -21,14 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let externalApplicationMonitor: ExternalApplicationMonitor
     let inputMonitor: InputMonitor
     let appUpdateManager: AppUpdateManager
-    let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
-    let foundationModelAvailabilityService: FoundationModelAvailabilityService
-    let powerSourceMonitor: PowerSourceMonitor
     let suggestionCoordinator: SuggestionCoordinator
     let inlineCommandCoordinator: InlineCommandCoordinator
     let welcomeCoordinator: WelcomeCoordinator
     let settingsCoordinator: SettingsCoordinator
+    let menuPanelServices: MenuPanelServices
 
     private let activationIndicatorController: ActivationIndicatorController
     private let focusDebugOverlayController: FocusDebugOverlayController?
@@ -39,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let environment: CotabbyAppEnvironment
     private var cancellables = Set<AnyCancellable>()
     private var didStartServices = false
+    /// The menu bar icon and its menu. Nil until launch finishes, and in tests.
+    private var menuPanelController: MenuPanelController?
 
     override init() {
         CotabbyLogger.bootstrap()
@@ -54,14 +54,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         externalApplicationMonitor = environment.externalApplicationMonitor
         inputMonitor = environment.inputMonitor
         appUpdateManager = environment.appUpdateManager
-        permissionGuidanceController = environment.permissionGuidanceController
         suggestionSettings = environment.suggestionSettings
-        foundationModelAvailabilityService = environment.foundationModelAvailabilityService
-        powerSourceMonitor = environment.powerSourceMonitor
         suggestionCoordinator = environment.suggestionCoordinator
         inlineCommandCoordinator = environment.inlineCommandCoordinator
         welcomeCoordinator = environment.welcomeCoordinator
         settingsCoordinator = environment.settingsCoordinator
+        menuPanelServices = environment.menuPanelServices
         activationIndicatorController = environment.activationIndicatorController
         focusDebugOverlayController = environment.focusDebugOverlayController
         super.init()
@@ -173,7 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inlineCommandCoordinator.start()
         welcomeCoordinator.presentIfNeeded()
         welcomeCoordinator.presentPermissionReminderIfNeeded()
-        InlinePredictionNudge.recordStartIfNeeded()
+        MenuPanelController.setStartingPosition()
+        menuPanelController = MenuPanelController(services: menuPanelServices, coordinator: suggestionCoordinator)
         didStartServices = true
         CotabbyLogger.app.info("All services started")
 
@@ -205,7 +204,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hasVisibleWindows flag: Bool
     ) -> Bool {
         switch MenuBarRecoveryPolicy.reopenAction(
-            isMenuBarIconVisible: suggestionSettings.isMenuBarIconVisible,
+            // Not the setting: an icon that is turned on can still be hidden behind the notch.
+            isMenuBarIconVisible: menuPanelController?.isIconReachable ?? suggestionSettings.isMenuBarIconVisible,
             isSettingsWindowOpen: settingsCoordinator.isSettingsWindowOpen
         ) {
         case .letAppKitHandle:
@@ -215,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsCoordinator.showSettings()
             return false
         case .openSettingsForRecovery:
-            CotabbyLogger.app.info("Opening Settings because Cotabby was reopened with its menu bar icon hidden")
+            CotabbyLogger.app.info("Opening Settings because Cotabby was reopened while its menu bar icon could not be seen")
             settingsCoordinator.showSettings()
             return false
         }

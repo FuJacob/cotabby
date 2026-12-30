@@ -26,18 +26,6 @@ nonisolated enum CotabbyDebugOptions {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
     }
 
-    /// Whether the menu bar panel says that debug logging is on. Anything that can relaunch the
-    /// released app with the flag starts it writing prompts and screen captures to disk, so a
-    /// release build always shows it. Debug builds get the flag from the Xcode scheme on every run,
-    /// where the notice would only be noise.
-    static var showsDebugModeNotice: Bool {
-        #if DEBUG
-        false
-        #else
-        isEnabled
-        #endif
-    }
-
     /// The swift-log floor applied to the always-on `OSLogHandler` and the debug-only file sinks.
     ///
     /// swift-log only skips evaluating a log call's `@autoclosure` message (and building its

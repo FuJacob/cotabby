@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// The values behind the menu bar's status line, which answers one question: is Cotabby working,
+/// The values behind the menu's status box, which answers one question: is Cotabby working,
 /// and if not, why? `MenuBarStatusInput` is what the app knows, `MenuBarStatus` is what the line
 /// says, and `MenuBarStatusResolver` (in `Support/`) turns the first into the second.
 ///
@@ -14,7 +14,7 @@ import Foundation
 ///
 /// `nonisolated` opts out of the app target's default `@MainActor` isolation; this is plain data.
 nonisolated struct MenuBarStatus: Equatable, Sendable {
-    /// How the line should feel. The view maps these to a blue, gray, or amber cursor.
+    /// How the menu bar icon and the button should look.
     enum Tone: Equatable, Sendable {
         case working
         /// Not suggesting, for a reason the user chose or that passes by itself.
@@ -34,36 +34,37 @@ nonisolated struct MenuBarStatus: Equatable, Sendable {
         case getModel
         case retryModel
         case retryEndpoint
+        case setUpEndpoint
         case openEndpointSettings
         case openBatterySettings
+        case openGhosttySettings
         case turnOnInApp
         case turnOnOnSite
         case turnOnInIntegratedTerminals
 
+        /// One or two words: the message beside the button already says what it is about.
         var title: String {
             switch self {
             case .turnOn, .turnOnInApp, .turnOnOnSite, .turnOnInIntegratedTerminals: return "Turn On"
             case .resume: return "Resume"
-            case .allowAccessibility: return "Allow Access"
-            case .fixAccessibility: return "Fix Access"
-            case .chooseEngine: return "Choose Engine"
-            case .getModel: return "Get a Model"
-            case .retryModel, .retryEndpoint: return "Try Again"
-            case .openEndpointSettings: return "Endpoint Settings"
-            case .openBatterySettings: return "Battery Settings"
+            case .allowAccessibility: return "Allow"
+            case .fixAccessibility: return "Fix"
+            case .chooseEngine: return "Change"
+            case .getModel: return "Get Model"
+            case .retryModel, .retryEndpoint: return "Retry"
+            case .setUpEndpoint: return "Set Up"
+            case .openEndpointSettings: return "Fix"
+            case .openBatterySettings, .openGhosttySettings: return "Settings"
             }
         }
     }
 
     let tone: Tone
-    /// The words before the cursor.
-    let lead: String
-    /// The words after the cursor, drawn like ghost text. Lead and completion read as one sentence.
-    var completion: String?
-    /// A further sentence, usually the failing engine's own message.
+    /// Short enough for one line beside a button, two at most.
+    let message: String
+    /// The full reason, usually the failing engine's own words. Shown on hover only.
     var detail: String?
-    var primaryAction: Action?
-    var secondaryAction: Action?
+    var action: Action?
 }
 
 /// Everything the status depends on, as plain values the wiring reads from the app's services.
@@ -74,8 +75,7 @@ nonisolated struct MenuBarStatusInput: Sendable {
     enum AccessibilityAccess: Equatable, Sendable {
         case granted
         case missing
-        /// macOS 27.3 can grant access to some apps only. Nothing on main detects this yet (PR #1006
-        /// adds it), so until then the wiring only ever passes the other two cases.
+        /// macOS 27.3 can grant access to some apps only, which is not enough for Cotabby.
         case limitedToSomeApps
     }
 
@@ -84,12 +84,18 @@ nonisolated struct MenuBarStatusInput: Sendable {
     enum Endpoint: Equatable, Sendable {
         /// Working, or not known to be failing.
         case available
+        /// No approved server with a chosen model. Trying again cannot help, unlike the failures below.
+        case notSetUp(String)
         case connecting
         case unreachable(String)
+        /// The server answered, but with a problem of its own, such as a rate limit or a crash.
+        case returnedError(String)
         /// The server answered and refused the request, such as for a revoked key.
         case refused(String)
         /// The server accepted the request but the model wrote nothing visible.
         case returnedNoText(String)
+        /// The saved API key could not be read, so the server was never asked.
+        case keyUnreadable(String)
         /// Cotabby stopped sending requests after the same refusal repeated.
         case pausedAfterRefusals(String)
     }
@@ -113,15 +119,13 @@ nonisolated struct MenuBarStatusInput: Sendable {
 
     var accessibility: AccessibilityAccess
     /// What System Settings calls the Accessibility pane. An input because newer macOS renames it
-    /// (PR #1006); on main it is `CotabbyPermissionKind.accessibility.title`.
+    /// (`AccessibilitySettingsPane`).
     var accessibilityPaneName: String
 
     /// Only this engine's state below is considered; the others may be broken without mattering.
     var selectedEngine: SuggestionEngineKind
     var appleIntelligence: FoundationModelAvailabilityState
     var hasInstalledModel: Bool
-    /// The selected Open Source model's display name, if one is selected.
-    var modelName: String?
     var modelState: RuntimeBootstrapState
     var endpoint: Endpoint
 
@@ -130,6 +134,8 @@ nonisolated struct MenuBarStatusInput: Sendable {
 
     /// The app's name when Cotabby is turned off there, otherwise nil.
     var disabledAppName: String?
+    /// That app is Ghostty, which has its own switch in Settings and cannot be turned on from the menu.
+    var needsGhosttySetting = false
     /// The site's host when Cotabby is turned off there, otherwise nil.
     var disabledSiteHost: String?
     var isTerminalApp: Bool

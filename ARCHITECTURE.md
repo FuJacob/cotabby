@@ -101,7 +101,8 @@ Read these first:
 
 | Owner | Responsibility | Lifetime |
 | --- | --- | --- |
-| CotabbyApp | SwiftUI scenes, MenuBarExtra, AppDelegate bridge | Process |
+| CotabbyApp | App menu commands, AppDelegate bridge | Process |
+| MenuPanelController | Menu bar icon, menu window, closing rules | Process |
 | CotabbyAppEnvironment | Construct the shared object graph and retain graph-internal subscriptions | Process |
 | AppDelegate | Start/stop services and retain lifecycle-driven subscriptions | Process |
 | Coordinators | Orchestrate one product surface across services | App or window |
@@ -687,7 +688,8 @@ icon retains a recovery path to Settings. Cotabby launches as an agent app (`LSU
 `SettingsCoordinator` switches the process to `.regular` while Settings is open (Dock tile and
 Command-Tab entry, per `SettingsActivationPolicy`) and back to `.accessory` when it closes.
 While `.regular`, the app menu's standard "Settings…" (⌘,) item comes from a `CommandGroup` in
-`CotabbyApp` that calls the same `showSettings()`; there is no SwiftUI `Settings` scene. Reopen
+`CotabbyApp` that calls the same `showSettings()`; the SwiftUI `Settings` scene is empty and only satisfies
+SwiftUI, which requires a scene. Reopen
 handling (Dock click, relaunch) is decided by `MenuBarRecoveryPolicy.reopenAction`.
 
 ## Concurrency and Reliability Rules
@@ -726,8 +728,8 @@ dev identity) that CotabbyDebugArtifacts owns:
 - ~/Library/Logs/Cotabby/ax-dump.txt: most recent Chrome focus AX tree, secure values redacted.
 - ~/Library/Logs/Cotabby/screenshots/: retained visual-context capture/OCR pairs.
 
-The flag works in release builds too, for user bug reports, and a release build shows "Debug logging
-is on" in the menu bar panel while it is set. Typing history's Delete All removes these artifacts.
+The flag works in release builds too, for user bug reports. Nothing in the interface shows that it is
+on. Typing history's Delete All removes these artifacts.
 
 Every prediction carries a request_id through coordinator, router, engine, and LLM-I/O records. Start
 with category focus for field/geometry failures, suggestion for state/acceptance failures, runtime for

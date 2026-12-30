@@ -1191,6 +1191,16 @@ enum AXHelper {
             && settable.boolValue
     }
 
+    /// Whether an element that could not be read as a field still looks like one the user types in, so
+    /// the menu can say suggestions don't work there. A role alone is not enough: a read-only field
+    /// keeps its role, and a pop-up that only offers choices is an `AXComboBox` like one you type in.
+    ///
+    /// It uses only what the focus poll has already read, because every further question is a round trip
+    /// that a slow app can hold up. A combo box that does not say it is editable is left alone.
+    static func isLikelyTextInput(role: String, explicitEditableFlag: Bool?) -> Bool {
+        isKnownEditableRole(role) && (explicitEditableFlag ?? (role != kAXComboBoxRole as String))
+    }
+
     static func isKnownEditableRole(_ role: String) -> Bool {
         knownEditableRoles.contains(role)
     }
