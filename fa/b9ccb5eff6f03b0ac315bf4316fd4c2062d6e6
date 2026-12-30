@@ -1,0 +1,47 @@
+Cotabby/Models/Runtime/OpenAICompatibleEndpointModels.swift
+  s_473c0a288ba360::t_a50b3ec1ca55fc 401-402
+Cotabby/Models/Suggestion/MenuBarStatus.swift
+  s_473c0a288ba360::t_dd3317eedfa473 98-99
+Cotabby/Services/Focus/Resolution/FocusSnapshotResolver.swift
+  s_473c0a288ba360::t_6e47d9f5c3f0af 158,167,644,676,721,1254,1738-1739,1786-1787
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_473c0a288ba360::t_9564e65822f8c4 122-123,125-126,319-321
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleCredentialStore.swift
+  s_473c0a288ba360::t_f9c667297b9ef7 126-127,145,147
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_473c0a288ba360::t_b871715fc61f5a 106,112-113
+Cotabby/Support/Accessibility/AXHelper.swift
+  s_473c0a288ba360::t_8108f2254bbe5e 1198-1201
+Cotabby/Support/Suggestion/Request/MenuBarStatusResolver.swift
+  s_473c0a288ba360::t_8e6b7763661a65 149-150
+Cotabby/Support/Suggestion/Request/MenuBarStatusSources.swift
+  s_473c0a288ba360::t_fea65dcb4c9863 61
+Cotabby/UI/Settings/Panes/HomePaneView.swift
+  s_473c0a288ba360::t_211a44d0624844 333
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_473c0a288ba360::t_51f485ca916581 2,1043-1050
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnectorTests.swift
+  s_473c0a288ba360::t_c7601f2d590a48 249-265
+CotabbyTests/Support/Accessibility/AXHelperTests.swift
+  s_473c0a288ba360::t_3f82a97fa23ab5 334-339
+CotabbyTests/Support/Suggestion/Request/MenuBarStatusResolverTests.swift
+  s_473c0a288ba360::t_38eea925970b3c 124
+CotabbyTests/Support/Suggestion/Request/MenuBarStatusSourcesTests.swift
+  s_473c0a288ba360::t_d750dba5d6a641 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fab9ccb5eff6f03b0ac315bf4316fd4c2062d6e6",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
