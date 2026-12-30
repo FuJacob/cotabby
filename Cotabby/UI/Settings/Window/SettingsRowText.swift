@@ -23,7 +23,7 @@ extension SettingsItem {
         case .openAtLogin: return .init(page: .home, title: "Open at login")
         case .showMenuBarIcon: return .init(page: .home, title: "Show in the menu bar")
         case .showWordCount: return .init(page: .home, title: "With the number of words you've accepted")
-        case .wordCountPeriod: return .init(page: .home, title: "Count words from", help: "Today starts again from zero at midnight. All Time is every word you've ever accepted.")
+        case .wordCountPeriod: return .init(page: .home, title: "Count words accepted", help: "Today starts again from zero at midnight. All Time is every word you've ever accepted.")
         case .accessibility: return .init(page: .home, title: CotabbyPermissionKind.accessibility.title)
         case .screenRecording: return .init(page: .home, title: "Screen Recording", note: "Optional")
         case .onboarding: return .init(page: .home, title: "Welcome guide")
