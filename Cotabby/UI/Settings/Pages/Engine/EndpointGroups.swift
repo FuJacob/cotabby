@@ -10,10 +10,8 @@ struct EndpointGroups: View {
     @ObservedObject var connection: OpenAICompatibleConnectionModel
     /// The box at the top already has the page's one filled button.
     let hasFilledButtonAbove: Bool
-    let chooseModel: () -> Void
 
     @Environment(\.openURL) private var openURL
-    @State private var isConfirmingKeyRemoval = false
 
     var body: some View {
         SettingsGroup(title: "Connection") {
@@ -25,10 +23,10 @@ struct EndpointGroups: View {
         }
         .confirmationDialog(
             "Remove the API key for \(editor.profile.displayName)?",
-            isPresented: $isConfirmingKeyRemoval, titleVisibility: .visible
+            isPresented: $editor.isConfirmingKeyRemoval, titleVisibility: .visible
         ) {
             Button("Remove Key", role: .destructive, action: editor.removeKey)
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel, action: editor.keepKey)
         } message: {
             Text("It is deleted from your Keychain. To use this endpoint with a key again, paste it here.")
         }
@@ -128,7 +126,7 @@ struct EndpointGroups: View {
     @ViewBuilder
     private var keyActions: some View {
         if !editor.key.isEmpty {
-            Button("Remove…") { isConfirmingKeyRemoval = true }
+            Button("Remove…", action: editor.askToRemoveKey)
                 .buttonStyle(.designQuiet)
                 .accessibilityLabel("Remove API key")
         } else if !editor.hasReadKey {
@@ -161,16 +159,42 @@ struct EndpointGroups: View {
 
     @ViewBuilder
     private var modelRow: some View {
-        SettingsRow(item: .endpointModel, note: editor.isDrafting ? "Used once you connect" : nil) {
-            Button(action: chooseModel) {
-                Text(editor.modelName.isEmpty ? "Choose…" : editor.modelName).lineLimit(1).truncationMode(.middle)
-            }
-            .buttonStyle(.designQuiet)
-            .accessibilityLabel("Endpoint model")
-            .accessibilityValue(editor.modelName.isEmpty ? "None chosen" : editor.modelName)
-            .accessibilityHint("Opens the list of models")
+        let menu = editor.modelMenu
+        let entry = editor.modelEntry(menu)
+        SettingsRow(item: .endpointModel, note: editor.modelNote) {
+            if entry == .field { modelField } else { modelDropdown(menu) }
+        }
+        if entry == .menuAndField {
+            SettingsRow(item: .endpointModel, title: "Model name", isNested: true) { modelField }
         }
         if let problem = editor.modelProblem { EngineProblemText(text: problem) }
+    }
+
+    private func modelDropdown(_ menu: EndpointModelMenu) -> some View {
+        DesignDropdown(
+            accessibilityName: "Endpoint model", value: editor.modelName.isEmpty ? "Choose…" : editor.modelName
+        ) {
+            EndpointModelMenuItems(
+                menu: menu, chosen: editor.modelName,
+                choose: editor.pickModel, typeName: editor.openModelField
+            )
+        }
+    }
+
+    private var modelField: some View {
+        HStack(spacing: DesignSpacing.medium) {
+            DesignTextField(
+                accessibilityName: "Model name",
+                text: Binding(get: { editor.typedModelName }, set: editor.typeModel),
+                prompt: "Type a name, like qwen3.5:2b", width: 230,
+                onSubmit: editor.useTypedModel
+            )
+            if editor.hasUnusedTypedModel {
+                Button("Use", action: editor.useTypedModel)
+                    .buttonStyle(.designPlain)
+                    .accessibilityLabel("Use this model")
+            }
+        }
     }
 
     private static let formats: [DesignChoices<OpenAICompatibleAPIMode>.Option] = [

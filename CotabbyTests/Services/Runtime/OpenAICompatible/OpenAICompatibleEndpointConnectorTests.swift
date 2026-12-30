@@ -229,6 +229,29 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
     }
 
+    /// Choosing the endpoint in Settings starts two: the app lists the models of an engine that was just
+    /// selected, and the page lists what it shows. Both need the answer, for the one that picks a model.
+    func test_automaticRefreshesAtTheSameTimeAskTheServerOnce() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        try settings.approveOpenAICompatibleEndpoint(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        let release = try stubOpenAIHoldingModels()
+        let configuration = try settings.openAICompatibleApprovedConfiguration
+        let fromTheApp = Task { await connection.refresh(configuration: configuration, apiKey: nil) }
+        while connection.state != .connecting { await Task.yield() }
+
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        let fromThePage = Task { await connector.refreshApproved() }
+        await Task.yield()
+        release()
+        await fromThePage.value
+        let isShown = await fromTheApp.value
+
+        XCTAssertTrue(isShown)
+        XCTAssertEqual(ConnectorStubURLProtocol.requests.compactMap { $0.url?.path }, ["/v1/models"])
+        XCTAssertEqual(settings.openAICompatibleModelName, "gpt-6-luna")
+    }
+
     func test_retry_testsTheSavedModelEvenWhenTheServerWillNotListModels() async throws {
         let (settings, connection, _) = makeRig()
         stubOpenAI()

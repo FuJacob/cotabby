@@ -89,6 +89,8 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     private var refreshGeneration: UInt64 = 0
     /// The refresh generation Connect last started, so an automatic refresh can tell it is running.
     private var connectGeneration: UInt64?
+    /// The latest listing, for an automatic refresh that comes while it runs to share its answer.
+    private var listing: Task<Bool, Never>?
     private(set) var healthGeneration: UInt64 = 0
     private var failureStreak = OpenAICompatibleFailureStreak()
     /// Suspicious empty answers since the last visible text (`recordEmptyGeneration` decides which).
@@ -139,18 +141,33 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// `isConnect` marks the listing the user asked for. Automatic ones (the pane appeared, the engine
     /// changed) do nothing while it runs: it already lists the same server, since any server change
     /// invalidates first, and superseding it would make Connect skip choosing a model and the test.
+    /// While another automatic one runs they wait for its answer. Choosing the endpoint in Settings
+    /// starts two, one from the app and one from the page, and the server is asked once for both.
     @discardableResult
     func refresh(
         configuration: OpenAICompatibleEndpointConfiguration,
         apiKey: String?,
         isConnect: Bool = false
     ) async -> Bool {
-        if !isConnect, state == .connecting, connectGeneration == refreshGeneration { return false }
+        if !isConnect, state == .connecting {
+            if connectGeneration == refreshGeneration { return false }
+            if let listing { return await listing.value }
+        }
         refreshGeneration &+= 1
         let generation = refreshGeneration
         if isConnect { connectGeneration = generation }
         phase = .connecting(retained: models)
         lacksModelList = false
+        let listing = Task { await listModels(configuration: configuration, apiKey: apiKey, generation: generation) }
+        self.listing = listing
+        return await listing.value
+    }
+
+    private func listModels(
+        configuration: OpenAICompatibleEndpointConfiguration,
+        apiKey: String?,
+        generation: UInt64
+    ) async -> Bool {
         do {
             let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
             guard refreshGeneration == generation else { return false }

@@ -120,13 +120,15 @@ struct OpenAICompatibleEndpointConnector {
     ///
     /// Unlike Connect, the test also runs when models could not be listed. Some servers never list them,
     /// or take too long to, and still write suggestions with a model typed by hand.
-    func retry() async {
+    ///
+    /// `readKey` is as in `refreshApproved`.
+    func retry(readKey: (() -> String?)? = nil) async {
         // Cotabby stops asking after repeated refusals; forgetting them is what lets this try again.
         connection.resetHealth()
         let generation = connection.healthGeneration
         let apiKey: String?
         do {
-            apiKey = try await listApprovedModels()
+            apiKey = try await listApprovedModels(readKey: readKey)
         } catch {
             connection.setFailure(error)
             return
