@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import XCTest
 @testable import Cotabby
 
@@ -1039,8 +1040,14 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         connection.invalidate()
         XCTAssertEqual(connection.state, .idle)
 
-        connection.setFailure("Keychain unavailable")
-        XCTAssertEqual(connection.state.failureDetail, "Keychain unavailable")
+        let keychainError = KeychainCredentialError(status: errSecInteractionNotAllowed, subject: .apiKey)
+        connection.setFailure(keychainError)
+        XCTAssertEqual(connection.state.failureDetail, keychainError.localizedDescription)
+        XCTAssertEqual(connection.listingFailure, .keyUnreadable, "The server was never asked")
+
+        func unreadableKey() throws -> String? { throw keychainError }
+        await connection.runTest(configuration: endpoint, apiKey: try unreadableKey())
+        XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable)
     }
 
     func test_connectionTest_reportsWorkingEmptyAndRefusedRequests() async throws {

@@ -155,7 +155,7 @@ struct FocusSnapshotResolver {
         switch candidateResolution {
         case .resolved(let candidate):
             resolvedCandidate = candidate
-        case .unresolved(let bestPartial):
+        case .unresolved(let bestPartial, let focusedEditableFlag):
             let reason = Self.unsupportedReason(role: focusedRole, bestPartial: bestPartial)
             logUnsupportedFocusIfNeeded(applicationName: applicationName, reason: reason)
             return FocusSnapshot(
@@ -164,11 +164,7 @@ struct FocusSnapshotResolver {
                 capability: .unsupported(reason),
                 context: nil,
                 isFieldUnreadable: AXHelper.isLikelyTextInput(
-                    role: focusedRole,
-                    explicitEditableFlag: AXHelper.boolValue(
-                        for: AXHelper.editableAttribute as CFString, on: focusedElement
-                    ),
-                    isValueSettable: AXHelper.isValueSettable(on: focusedElement)
+                    role: focusedRole, explicitEditableFlag: focusedEditableFlag
                 )
             )
         }
@@ -645,6 +641,7 @@ struct FocusSnapshotResolver {
         focusChangeSequence: UInt64
     ) -> FocusCandidateResolution {
         var bestPartial: FocusCapabilityCandidateEvaluation?
+        var focusedEditableFlag: Bool?
         var snapshotted = Set<String>()
 
         func recordShortfall(
@@ -676,6 +673,7 @@ struct FocusSnapshotResolver {
                 focusChangeSequence: focusChangeSequence,
                 focusedReading: focusedReading
             )
+            if CFEqual(element, focusedReading.element) { focusedEditableFlag = candidate.explicitEditableFlag }
             let evaluation = FocusCapabilityResolver.evaluate(candidate.resolverCandidate)
             if evaluation.hasFullCapabilities {
                 return candidate
@@ -720,7 +718,7 @@ struct FocusSnapshotResolver {
             }
         }
 
-        return .unresolved(bestPartial: bestPartial)
+        return .unresolved(bestPartial: bestPartial, focusedEditableFlag: focusedEditableFlag)
     }
 
     /// Prefers a plain "not a text input" reason when the focused role is chrome or the best
@@ -1253,6 +1251,7 @@ struct FocusSnapshotResolver {
             markedTextRange: markedTextRange,
             isSecure: isSecure,
             vendsDOMAttributes: vendsDOMAttributes,
+            explicitEditableFlag: explicitEditableFlag,
             usesMarkerSelection: markerSelection != nil,
             documentCaretLocation: nativeSelection?.location,
             supportedParameterizedAttributes: supportedParameterizedAttributes,
@@ -1736,7 +1735,8 @@ private enum FocusCandidateResolution {
     /// The first candidate exposing every required capability.
     case resolved(AXFocusCandidate)
     /// No candidate qualified. The closest one's gaps explain why; nil when nothing was evaluated.
-    case unresolved(bestPartial: FocusCapabilityCandidateEvaluation?)
+    /// The focused element's own `AXEditable` comes along, already read, when it was looked at.
+    case unresolved(bestPartial: FocusCapabilityCandidateEvaluation?, focusedEditableFlag: Bool?)
 }
 
 /// The focused element together with its already-read role pair, so candidate snapshotting can
@@ -1783,6 +1783,8 @@ private struct AXFocusCandidate {
     /// Whether the element advertises DOM-reflection attributes, marking it as web-engine
     /// content (see `WebContentFieldDetector`).
     let vendsDOMAttributes: Bool
+    /// The element's own `AXEditable`; nil when it does not offer one.
+    let explicitEditableFlag: Bool?
     /// True when the selection was synthesized from text markers, so `selection` is window-relative
     /// and the NSRange geometry APIs cannot be used against it.
     let usesMarkerSelection: Bool

@@ -58,6 +58,7 @@ extension MenuBarStatusInput.Endpoint {
         case .errored: .returnedError(failure.message)
         case .rejected: .refused(failure.message)
         case .noVisibleText: .returnedNoText(failure.message)
+        case .keyUnreadable: .keyUnreadable(failure.message)
         case .paused: .pausedAfterRefusals(failure.message)
         }
     }

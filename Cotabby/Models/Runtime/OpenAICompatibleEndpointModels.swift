@@ -398,6 +398,8 @@ nonisolated struct OpenAICompatibleEndpointFailure: Equatable, Sendable {
         /// The test request, or several real ones in a row, succeeded but the model wrote nothing
         /// visible: it spent the whole token budget reasoning, or the provider's filter withheld the text.
         case noVisibleText
+        /// The saved API key could not be read from the Keychain, so nothing was sent.
+        case keyUnreadable
         /// Cotabby stopped sending after the same refusal repeated (`OpenAICompatibleFailureStreak`).
         case paused
     }
