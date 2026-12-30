@@ -1690,6 +1690,13 @@ final class SuggestionSettingsModel: ObservableObject {
         !isGloballyEnabled || isTemporarilyPaused || isApplicationDisabled(bundleIdentifier: bundleIdentifier)
     }
 
+    /// Whether the user's settings let Cotabby suggest in this app. Ghostty also needs its own switch,
+    /// which is off until the user turns it on; without it no suggestion can appear there.
+    func suggests(inApplication bundleIdentifier: String) -> Bool {
+        !isApplicationDisabled(bundleIdentifier: bundleIdentifier)
+            && (suggestInGhostty || bundleIdentifier != TerminalAppDetector.ghosttyBundleIdentifier)
+    }
+
     /// Whether Ghostty's cursor may be looked for right now (`TerminalCursorTracker`). That takes
     /// pictures of the terminal which serve only suggestions, so it stops with them.
     func looksForGhosttyCursor(isLowPowerModeEnabled: Bool) -> Bool {

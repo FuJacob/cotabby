@@ -349,6 +349,19 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     /// The search for Ghostty's cursor takes pictures of the terminal, so every way to turn suggestions off
     /// there has to stop it.
+    func test_suggestsInGhosttyOnlyWithItsOwnSwitchOn() {
+        let model = makeModel()
+        let ghostty = TerminalAppDetector.ghosttyBundleIdentifier
+        XCTAssertTrue(model.suggests(inApplication: "com.example.Editor"))
+        XCTAssertFalse(model.suggests(inApplication: ghostty), "Off until the user turns it on")
+
+        model.setSuggestInGhostty(true)
+        XCTAssertTrue(model.suggests(inApplication: ghostty))
+
+        model.disableApplication(bundleIdentifier: ghostty, displayName: "Ghostty")
+        XCTAssertFalse(model.suggests(inApplication: ghostty))
+    }
+
     func test_looksForGhosttyCursorOnlyWhileSuggestionsRunThere() {
         let ghostty = "com.mitchellh.ghostty"
         let model = makeModel()

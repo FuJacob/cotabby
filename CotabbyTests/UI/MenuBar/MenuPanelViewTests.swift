@@ -72,10 +72,9 @@ final class MenuPanelViewTests: XCTestCase {
             ("endpoint-long-error", content(engine: .openAICompatible) {
                 $0.endpoint = .pausedAfterRefusals(String(repeating: "The model does not support this request. ", count: 12))
             }),
-            ("extras", {
+            ("no-screen-recording", {
                 var extras = content()
                 extras.screenReading = .needsPermission
-                extras.showsPredictionTip = true
                 return extras
             }()),
             ("long-names", content(

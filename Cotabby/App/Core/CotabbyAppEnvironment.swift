@@ -533,20 +533,23 @@ final class CotabbyAppEnvironment {
             runtimeModel.$availableModels.map { _ in () }.eraseToAnyPublisher()
         ]
 
+        // Once right away, so the right engine is chosen before the services start.
+        applyCurrentPowerProfile()
+        // `@Published` announces a value before storing it, so the change is read on the next pass of the
+        // main queue. Read at once, it would be the previous profile that is applied.
         Publishers.MergeMany(triggers)
-            .sink { [weak self] _ in
-                guard let self else {
-                    return
-                }
-
-                Self.applyPowerProfile(
-                    isPluggedIn: self.powerSourceMonitor.isPluggedIn,
-                    runtimeModel: self.runtimeModel,
-                    suggestionSettings: self.suggestionSettings,
-                    availability: self.foundationModelAvailabilityService
-                )
-            }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyCurrentPowerProfile() }
             .store(in: &cancellables)
+    }
+
+    private func applyCurrentPowerProfile() {
+        Self.applyPowerProfile(
+            isPluggedIn: powerSourceMonitor.isPluggedIn,
+            runtimeModel: runtimeModel,
+            suggestionSettings: suggestionSettings,
+            availability: foundationModelAvailabilityService
+        )
     }
 
     /// Switches the active engine (and, for Open Source, the model) to the profile configured for the

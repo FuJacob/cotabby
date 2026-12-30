@@ -19,10 +19,6 @@ struct MenuPanelView: View {
             status.padding(.horizontal, DesignSpacing.edge).padding(.top, 10).padding(.bottom, 14)
             HairlineDivider()
             controls.padding(.horizontal, DesignSpacing.edge).padding(.vertical, 7)
-            if content.showsPredictionTip {
-                HairlineDivider()
-                predictionTip.padding(.horizontal, DesignSpacing.edge).padding(.vertical, 11)
-            }
             HairlineDivider()
             footer.padding(.horizontal, DesignSpacing.edge).padding(.vertical, 6)
         }
@@ -143,20 +139,7 @@ struct MenuPanelView: View {
         }
     }
 
-    // MARK: - Tip and footer
-
-    private var predictionTip: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("macOS predictions also use Tab.").foregroundStyle(DesignColor.textSecondary)
-            HStack(spacing: 14) {
-                Button("Turn them off…") { send(.openKeyboardSettings, nil) }
-                    .buttonStyle(.designPlain)
-                    .help(SystemKeyboardSettingsLabels.current.briefTurnOffInstruction)
-                Button("Dismiss") { send(.dismissPredictionTip, nil) }.buttonStyle(.designQuiet)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+    // MARK: - Footer
 
     private var footer: some View {
         HStack(spacing: 14) {
