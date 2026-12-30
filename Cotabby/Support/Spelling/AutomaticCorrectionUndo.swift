@@ -223,6 +223,11 @@ extension AutomaticCorrectionUndo.Key {
     @MainActor
     init(_ event: CapturedInputEvent) {
         let modifiers = ShortcutModifierMask(eventFlags: event.flags)
+        // The character, not the key code: Z is another key on German, French and Dvorak keyboards.
+        if modifiers == .command, event.characters.lowercased() == "z" {
+            self = .otherEdit
+            return
+        }
         switch event.kind {
         case .textMutation where event.characters.isEmpty:
             self = event.keyCode == 51 && modifiers.isEmpty ? .backspace : .otherEdit
@@ -231,9 +236,7 @@ extension AutomaticCorrectionUndo.Key {
                 $0 == " " || $0.isLetter || $0.isNumber || CaretWordContext.isConnector($0)
             }
             self = isText ? .text : .other
-        case .shortcutMutation:
-            self = event.keyCode == 6 && modifiers == .command ? .otherEdit : .other
-        case .acceptance, .fullAcceptance, .navigation, .dismissal, .other:
+        case .shortcutMutation, .acceptance, .fullAcceptance, .navigation, .dismissal, .other:
             self = .other
         }
     }

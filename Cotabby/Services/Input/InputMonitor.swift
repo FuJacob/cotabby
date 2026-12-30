@@ -752,7 +752,9 @@ final class InputMonitor {
         if flags.contains(.maskCommand) {
             let kind: CapturedInputEvent.Kind =
                 ClassifiedKeyCodes.commandMutations.contains(keyCode) ? .shortcutMutation : .dismissal
-            return CapturedInputEvent(kind: kind, keyCode: keyCode, characters: "", flags: flags)
+            // Only the character says which shortcut this is: on a German keyboard Command-Z is key 16,
+            // not 6. `kind` still says that nothing was typed.
+            return CapturedInputEvent(kind: kind, keyCode: keyCode, characters: keyEvent.characters, flags: flags)
         }
 
         let characters = keyEvent.characters

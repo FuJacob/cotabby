@@ -85,11 +85,15 @@ final class InputMonitorTests: XCTestCase {
         XCTAssertEqual(kind(26, [.maskCommand, .maskShift]), .dismissal, "cmd-shift-7")
     }
 
-    func test_observerPreservesTypedCharactersOnlyForTextMutations() {
+    func test_observerKeepsCharactersOfTypedTextAndCommandShortcuts() {
         let monitor = makeMonitor()
         _ = recordKinds(on: monitor, accepts: false)
 
         XCTAssertEqual(monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 0, characters: "a"))?.characters, "a")
+        // Command-Z on a German keyboard, which only the character can tell.
+        XCTAssertEqual(
+            monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 16, characters: "z", flags: .maskCommand))?.characters, "z"
+        )
         // Structural keys drop their characters so the coordinator never mistakes "\r" for text.
         XCTAssertEqual(monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 36, characters: "\r"))?.characters, "")
     }

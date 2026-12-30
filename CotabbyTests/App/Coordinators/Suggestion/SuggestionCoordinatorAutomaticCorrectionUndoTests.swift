@@ -37,8 +37,12 @@ final class SuggestionCoordinatorAutomaticCorrectionUndoTests: SuggestionCoordin
             text = String(text.dropLast(count))
         }
 
-        func pressCommandZ(restoring earlierText: String) {
-            report(CotabbyTestFixtures.inputEvent(kind: .shortcutMutation, keyCode: 6, flags: .maskCommand))
+        /// `InputMonitor` goes by key code, so it calls Command-Z on a German keyboard a dismissal.
+        func pressCommandZ(restoring earlierText: String, onGermanKeyboard: Bool = false) {
+            report(CotabbyTestFixtures.inputEvent(
+                kind: onGermanKeyboard ? .dismissal : .shortcutMutation, keyCode: onGermanKeyboard ? 16 : 6,
+                characters: "z", flags: .maskCommand
+            ))
             text = earlierText
         }
 
@@ -101,11 +105,13 @@ final class SuggestionCoordinatorAutomaticCorrectionUndoTests: SuggestionCoordin
 
     /// Each key cancels the prediction that the previous one scheduled, so the typo gate never runs here.
     func testTypingOnWithoutAPauseStillKeepsTheWord() async {
-        let app = await appWithFixedTypo()
-        app.pressCommandZ(restoring: "Please recieve ")
-        app.press("i")
-        app.publish()
-        assertOnlyTheFixWasSent(to: app, leaving: "Please recieve i", keeping: ["recieve"])
+        for onGermanKeyboard in [false, true] {
+            let app = await appWithFixedTypo()
+            app.pressCommandZ(restoring: "Please recieve ", onGermanKeyboard: onGermanKeyboard)
+            app.press("i")
+            app.publish()
+            assertOnlyTheFixWasSent(to: app, leaving: "Please recieve i", keeping: ["recieve"])
+        }
     }
 
     func testHoldingBackspaceDeletesLikeBefore() async {
