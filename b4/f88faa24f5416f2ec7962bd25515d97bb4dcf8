@@ -1,0 +1,95 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_084c370207c481 21,500,554,626,1143,1149,1382,1712,1764,1845,2017,2718,2722,3348,4001,5498,5883,5967,6035,6420,6504,6847
+Cotabby/Services/Presentation/HostTypefaceResolver.swift
+  s_473c0a288ba360::t_33dba464d8818d 127-133,141,143
+Cotabby/Services/Presentation/OverlayController.swift
+  s_473c0a288ba360::t_9c72757a18fc5e 900,909-910
+Cotabby/Support/Macros/MacroModels.swift
+  s_473c0a288ba360::t_5ff1c71f37a355 42-44
+Cotabby/Support/Presentation/Geometry/MirrorOverlayLayout.swift
+  s_473c0a288ba360::t_af524266e9b26e 85-86,98-100,104-106
+Cotabby/Support/Presentation/Style/GhostFontSizeLimits.swift
+  s_473c0a288ba360::t_a97e81daaa2371 11-13
+Cotabby/Support/Presentation/Style/GhostTextColorPreset.swift
+  s_473c0a288ba360::t_cd23f7a5e79b4d 48-56
+Cotabby/UI/DesignSystem/DesignSettingControls.swift
+  s_473c0a288ba360::t_adb5fc64af4753 161-193,201,205,213-215,217,219,221,223
+Cotabby/UI/Settings/Components/Controls/ContextLivePreviewField.swift
+  s_473c0a288ba360::t_ed342f7791cbc5 74-80
+Cotabby/UI/Settings/Pages/Keys/AddAppDropdown.swift
+  s_473c0a288ba360::t_26d356e6330095 1-2,6-11,13,16-19,21-22,24-28,31-36,38-40,43-54
+Cotabby/UI/Settings/Pages/Keys/AppRules.swift
+  s_473c0a288ba360::t_a729ac2c1b6a19 34-41
+Cotabby/UI/Settings/Pages/Keys/AppRulesTable.swift
+  s_473c0a288ba360::t_da186adb6ab3d3 7-8,25-29,32,41,43-47
+Cotabby/UI/Settings/Pages/Keys/KeyShortcutControl.swift
+  s_473c0a288ba360::t_96443874731523 71-73
+Cotabby/UI/Settings/Pages/Keys/KeysWording.swift
+  s_473c0a288ba360::t_5c96909aa0c44c 51-65
+Cotabby/UI/Settings/Pages/KeysPage.swift
+  s_473c0a288ba360::t_f637769d3b40a7 1,11,14-15,18,29-30,34-39
+Cotabby/UI/Settings/Pages/Look/LookExample.swift
+  s_473c0a288ba360::t_ff4fd56f5a2cc8 53-54,67,75-79,82-84,86-88,107,115-121
+Cotabby/UI/Settings/Pages/Look/LookGroups.swift
+  s_473c0a288ba360::t_520e82bf944c2c 34,36,90-95,98
+Cotabby/UI/Settings/Pages/Suggestions/MisspellingChoice.swift
+  s_473c0a288ba360::t_1c2310e34e5f91 7-8,49-59
+Cotabby/UI/Settings/Pages/Suggestions/SpellingGroup.swift
+  s_473c0a288ba360::t_470696f22f18c9 19-31,34-37
+Cotabby/UI/Settings/Pages/Suggestions/SpellingLists.swift
+  s_473c0a288ba360::t_49b4c4d5a249cc 4,6,12-18,21-22,26,30-37,39
+Cotabby/UI/Settings/Pages/Suggestions/SuggestionsSummary.swift
+  s_473c0a288ba360::t_c58f6f7a5db6cf 10,13-14,17-22,35-52
+Cotabby/UI/Settings/Pages/Suggestions/TryItField.swift
+  s_473c0a288ba360::t_97e50d023754c9 7-8,20,49-63,67,69-85,88-89,93-94,97-115,121-122
+Cotabby/UI/Settings/Pages/Suggestions/TypeToInsertGroup.swift
+  s_473c0a288ba360::t_526a2d0ab674b6 10-11,24-28,41-45
+Cotabby/UI/Settings/Pages/Suggestions/TypedCommandExamples.swift
+  s_473c0a288ba360::t_a5fe13d974f40a 4-5,7-10,12,14-15,17-21,30,34,38-42,44-45,47
+Cotabby/UI/Settings/Pages/SuggestionsPage.swift
+  s_473c0a288ba360::t_8f365f5692633f 6,11,13-14,20-21,26-28,31-33,39-40
+Cotabby/UI/Settings/SettingsNavigationModel.swift
+  s_473c0a288ba360::t_5c1bdd1f5075dd 123-134
+Cotabby/UI/Settings/Window/SettingsPageLayout.swift
+  s_473c0a288ba360::t_a6687867e7ee3a 103-104,108-109
+Cotabby/UI/Settings/Window/SettingsPhrases.swift
+  s_473c0a288ba360::t_c4e4ec5fcbca9c 13,17,19
+Cotabby/UI/Settings/Window/SettingsRowText.swift
+  s_473c0a288ba360::t_519eef0b9abba3 44,50,117,129,132-147,149,160,217-242,246-247,250-251
+Cotabby/UI/Settings/Window/SettingsRows.swift
+  s_473c0a288ba360::t_2225a46575533e 26,46-103,122-123,154-157,160-165
+Cotabby/UI/Settings/Window/SettingsWindowView.swift
+  s_473c0a288ba360::t_28b6986125b17d 36,41,43-52,63,71-77,85-86,89-91,113,115-123,282,296,308,316,318
+CotabbyTests/Support/Presentation/Geometry/MirrorOverlayLayoutTests.swift
+  s_473c0a288ba360::t_4a84b1dd61d2e7 30-31,50-51,346-353
+CotabbyTests/Support/Presentation/Style/GhostTextColorPresetTests.swift
+  s_473c0a288ba360::t_e7708eb49a1e17 53-60
+CotabbyTests/UI/DesignSystem/DesignSystemTests.swift
+  s_473c0a288ba360::t_ed57ccbb26ca66 26-59
+CotabbyTests/UI/Settings/Pages/KeysPageTests.swift
+  s_473c0a288ba360::t_09c9bca1d1ddf6 99-185,205,236-264
+CotabbyTests/UI/Settings/Pages/LookPageTests.swift
+  s_473c0a288ba360::t_04bdbfe8d3f9b7 31-56,81-84
+CotabbyTests/UI/Settings/Pages/SuggestionsPageTests.swift
+  s_473c0a288ba360::t_282ced0c1a6152 9-21,37,54-62,95-105,117-120,122-136,140-163,172-186,189-211,215-244,264-270,273-275,278-286
+CotabbyTests/UI/Settings/Window/SettingsRowTextTests.swift
+  s_473c0a288ba360::t_8369d6fd1f0aa4 13,44-45,48-73
+CotabbyTests/UI/Settings/Window/SettingsWindowViewTests.swift
+  s_473c0a288ba360::t_387d37be54828c 1-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b4f88faa24f5416f2ec7962bd25515d97bb4dcf8",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
