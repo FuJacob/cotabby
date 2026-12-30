@@ -60,6 +60,12 @@ final class SettingsNavigationModel: ObservableObject {
         pendingSearchFocus = false
     }
 
+    /// The window closed. Whatever it was pointing out must not replay when it opens again.
+    func windowDidClose() {
+        cancelHighlight()
+        pendingSearchFocus = false
+    }
+
     private func cancelHighlight() {
         highlightClearTask?.cancel()
         highlightClearTask = nil

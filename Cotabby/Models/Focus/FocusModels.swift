@@ -632,6 +632,9 @@ struct FocusSnapshot: Equatable {
     let bundleIdentifier: String?
     let capability: FocusCapability
     let context: FocusedInputSnapshot?
+    /// A text field has focus but could not be read, so there is no `context`. Without this, that looks
+    /// the same as no field having focus at all.
+    var isFieldUnreadable = false
 
     static let inactive = FocusSnapshot(
         applicationName: "No active application",

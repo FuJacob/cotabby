@@ -162,7 +162,8 @@ struct FocusSnapshotResolver {
                 applicationName: applicationName,
                 bundleIdentifier: bundleIdentifier,
                 capability: .unsupported(reason),
-                context: nil
+                context: nil,
+                isFieldUnreadable: AXHelper.isKnownEditableRole(focusedRole)
             )
         }
 
@@ -171,7 +172,8 @@ struct FocusSnapshotResolver {
                 applicationName: applicationName,
                 bundleIdentifier: bundleIdentifier,
                 capability: .unsupported("Selection range is unavailable."),
-                context: nil
+                context: nil,
+                isFieldUnreadable: true
             )
         }
 
@@ -180,7 +182,8 @@ struct FocusSnapshotResolver {
                 applicationName: applicationName,
                 bundleIdentifier: bundleIdentifier,
                 capability: .unsupported("Selection range is invalid."),
-                context: nil
+                context: nil,
+                isFieldUnreadable: true
             )
         }
 
@@ -208,7 +211,8 @@ struct FocusSnapshotResolver {
                 applicationName: applicationName,
                 bundleIdentifier: bundleIdentifier,
                 capability: .unsupported("Selection range exceeds the current field value."),
-                context: nil
+                context: nil,
+                isFieldUnreadable: true
             )
         }
 
@@ -260,7 +264,8 @@ struct FocusSnapshotResolver {
                 applicationName: applicationName,
                 bundleIdentifier: bundleIdentifier,
                 capability: .unsupported("Caret bounds are unavailable."),
-                context: nil
+                context: nil,
+                isFieldUnreadable: true
             )
         }
         let caretRect = caret.rect

@@ -118,6 +118,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
     func test_endpointFailures_sayWhatActuallyHappened() {
         let cases: [(endpoint: MenuBarStatusInput.Endpoint, lead: String)] = [
             (.unreachable("Why."), "Can't reach your endpoint"),
+            (.returnedError("Why."), "Your endpoint returned an error"),
             (.refused("Why."), "Your endpoint refused the request"),
             (.returnedNoText("Why."), "Your endpoint sent back no text"),
             (.pausedAfterRefusals("Why."), "Your endpoint keeps refusing requests")

@@ -390,8 +390,11 @@ nonisolated struct OpenAICompatibleEndpointFailure: Equatable, Sendable {
     nonisolated enum Kind: Equatable, Sendable {
         /// The server answered and refused the request (a 4xx other than a timeout or rate limit).
         case rejected
-        /// The server could not be reached, timed out, rate-limited, or failed on its side.
+        /// The server could not be reached, or did not answer in time.
         case unavailable
+        /// The server answered with something other than a refusal: a rate limit, a failure on its side,
+        /// a redirect Cotabby does not follow, or a reply it could not read. Often passes by itself.
+        case errored
         /// The test request, or several real ones in a row, succeeded but the model wrote nothing
         /// visible: it spent the whole token budget reasoning, or the provider's filter withheld the text.
         case noVisibleText

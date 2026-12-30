@@ -47,7 +47,7 @@ extension MenuPanelServices {
             endpoint: .init(
                 configurationError: suggestionSettings.openAICompatibleConfigurationError,
                 connection: connectionModel.state,
-                isListingRefused: connectionModel.isListingRefused,
+                listingFailure: connectionModel.listingFailure,
                 health: connectionModel.health
             ),
             isPausedForLowPowerMode: lowPowerModeMonitor.isLowPowerModeEnabled
@@ -118,6 +118,8 @@ struct MenuPanelContainer: View {
 
     private var content: MenuPanelContent {
         MenuPanelContent(
+            // "Cotabby Dev" in the dev app, which can run beside the released one.
+            appName: Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Cotabby",
             version: Bundle.main.cotabbyShortVersion,
             status: MenuBarStatusResolver.resolve(services.statusInput),
             engine: enginePicker,
@@ -297,13 +299,8 @@ struct MenuPanelContainer: View {
     }
 
     private func retryEndpoint() {
-        // Cotabby stops asking after repeated refusals; forgetting them is what lets this try again.
-        connection.resetHealth()
         let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
-        Task {
-            await connector.refreshApproved()
-            await connector.runTest()
-        }
+        Task { await connector.retry() }
     }
 
     /// With power-based switching on, the engine and model belong to the current power source's profile.
