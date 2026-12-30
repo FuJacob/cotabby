@@ -116,12 +116,8 @@ final class RuntimeBootstrapModel: ObservableObject {
         guard availableModels.contains(where: { $0.filename == filename }) else {
             return
         }
-        // "Try again" asks for the model that failed to load, which is not a new choice.
-        if selectedModelFilename != filename || state.failureDetail == nil {
-            selectionRequestCount += 1
-        }
-
         if selectedModelFilename == filename, case .ready = state {
+            selectionRequestCount += 1
             return
         }
 
@@ -132,6 +128,11 @@ final class RuntimeBootstrapModel: ObservableObject {
             return
         }
 
+        // Counted only once it is accepted. "Try again" asks for the model that failed to load, which is not a
+        // new choice.
+        if selectedModelFilename != filename || state.failureDetail == nil {
+            selectionRequestCount += 1
+        }
         selectedModelFilename = filename
         persistSelectedModelFilename(filename)
         onWillReloadModel?()

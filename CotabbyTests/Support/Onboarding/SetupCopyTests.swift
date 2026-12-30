@@ -94,12 +94,18 @@ final class SetupCopyTests: XCTestCase {
 
     func test_twoServersNeverLookTheSame() {
         let domain = "." + String(repeating: "region.", count: 6) + "models.example.com"
-        for (new, old) in [("alpha", "beta"), ("customer-production-1", "customer-production-2")] {
-            let text = line(
-                "https://\(new)\(domain)/v1", .custom, inUse: server("https://\(old)\(domain)/v1", .custom, now: true)
+        let long = String(repeating: "a.", count: 90)
+        for (new, old) in [
+            ("alpha", "beta"), ("customer-production-1", "customer-production-2"), (long + "one", long + "three")
+        ] {
+            let copy = SetupEndpointCopy(
+                address: "https://\(new)\(domain)/v1", provider: .custom,
+                serverInUse: server("https://\(old)\(domain)/v1", .custom, now: true), phase: .notConnected
             )
-            XCTAssertTrue(text.contains(new), text)
-            XCTAssertTrue(text.contains(old), text)
+            let names = copy.parts.filter(\.isServer).map(\.text)
+            XCTAssertEqual(Set(names).count, 2, copy.text)
+            // Short enough that the line, which ends with the server in use, is never cut off.
+            XCTAssertTrue(names.allSatisfy { $0.count <= 45 }, copy.text)
         }
     }
 

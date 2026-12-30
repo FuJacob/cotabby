@@ -62,7 +62,8 @@ final class SetupModel: ObservableObject {
     ) {
         self.services = services
         self.step = step
-        self.interruptedStep = interruptedStep
+        // Setup that opens where it was left was not interrupted, so its steps follow each other as usual.
+        self.interruptedStep = interruptedStep.flatMap { $0 > step ? $0 : nil }
         self.isReturningUser = isReturningUser
         self.hardware = hardware
         self.preferredLanguages = preferredLanguages
@@ -85,7 +86,7 @@ final class SetupModel: ObservableObject {
 
     func goForward() {
         if step < .tryIt { postponedFrom = nil }
-        if step == .permissions, let interruptedStep, interruptedStep > step {
+        if step == .permissions, let interruptedStep {
             self.interruptedStep = nil
             go(to: interruptedStep)
             return
@@ -148,7 +149,7 @@ final class SetupModel: ObservableObject {
     func chooseModel(_ tier: OnboardingTemplate) {
         activation?.cancel()
         Self.afterClosing = nil
-        if engineBeforeModel == nil { engineBeforeModel = services.settings.selectedEngine }
+        rememberEngine()
         modelTier = tier
         apply(tier)
         cancelStartedDownloads(except: chosenModel)
@@ -160,9 +161,15 @@ final class SetupModel: ObservableObject {
     func adoptDownload(_ tier: OnboardingTemplate) {
         activation?.cancel()
         Self.afterClosing = nil
-        if engineBeforeModel == nil { engineBeforeModel = services.settings.selectedEngine }
+        rememberEngine()
         modelTier = tier
         apply(tier)
+    }
+
+    /// Open Source itself is remembered only the first time: after that, choosing a model is what selected it.
+    private func rememberEngine() {
+        let current = services.settings.selectedEngine
+        if engineBeforeModel == nil || current != .llamaOpenSource { engineBeforeModel = current }
     }
 
     /// Choosing a model saves Open Source at once. If its download failed or was cancelled, putting setup off
@@ -173,8 +180,9 @@ final class SetupModel: ObservableObject {
         case .downloading, .paused, .downloaded: return
         case .idle, .failed, nil: break
         }
-        self.engineBeforeModel = nil
         dropChosenModel()
+        // Another engine was chosen in Settings meanwhile, and that choice is the newer one.
+        guard services.settings.selectedEngine == .llamaOpenSource else { return }
         services.settings.selectEngine(engineBeforeModel)
     }
 
@@ -265,8 +273,11 @@ final class SetupModel: ObservableObject {
         activation?.cancel()
         // The runtime ignores a choice while it is starting, and choosing Open Source is what starts it, with
         // the model used before. A minute is longer than any model takes to load.
+        let requestsBefore = runtime.selectionRequestCount
         activation = Task {
             for _ in 0..<240 {
+                // The runtime took a choice, this one or a newer one from Settings. Either way this is done.
+                if runtime.selectionRequestCount != requestsBefore { return }
                 // Checked first: cancelling wakes the sleep below, and another engine wants no model loaded.
                 if Task.isCancelled || settings.selectedEngine != .llamaOpenSource { return }
                 await runtime.selectModel(filename)

@@ -112,13 +112,43 @@ final class SetupEnginePagesTests: XCTestCase {
     }
 
     func test_aModelChosenWhileTheRuntimeStartsIsUsedOnceItHas() async throws {
+        let (model, runtime, loader, chosen) = try await modelWhileTheRuntimeStarts()
+        model.chooseModel(.quick)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(runtime.selectedModelFilename, "alpha.gguf", "ignored while starting")
+
+        loader.release(call: 0)
+        try await loader.waitForStartedLoads(2)
+        loader.release(call: 1)
+        XCTAssertEqual(runtime.selectedModelFilename, chosen)
+        XCTAssertEqual(loader.startedFilenames, ["alpha.gguf", chosen])
+    }
+
+    func test_aNewerChoiceInSettingsEndsTheWait() async throws {
+        let (model, runtime, loader, _) = try await modelWhileTheRuntimeStarts()
+        model.chooseModel(.quick)
+        await runtime.selectModel("beta.gguf")
+        XCTAssertEqual(runtime.selectionRequestCount, 1, "A choice the runtime ignores does not count")
+        runtime.selectModelWithoutLoading("beta.gguf")
+        loader.release(call: 0)
+        // Longer than setup waits before it asks again.
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(runtime.selectedModelFilename, "beta.gguf")
+        XCTAssertEqual(loader.startedFilenames, ["alpha.gguf"])
+    }
+
+    /// Setup with its Quick model installed, while the runtime is still loading `alpha.gguf`. Returns the
+    /// installed model's file name last.
+    private func modelWhileTheRuntimeStarts() async throws -> (
+        SetupModel, RuntimeBootstrapModel, GatedModelLoader, String
+    ) {
         let directory = try makeTemporaryDirectory()
         let chosen = try XCTUnwrap(
             OnboardingTemplateRecommender.resolvePlan(for: .quick, engine: .llamaOpenSource).modelToDownload
         ).filename
         let loader = GatedModelLoader()
         loader.holdLoads()
-        let manager = try loader.makeManager(in: directory, filenames: ["alpha.gguf", chosen])
+        let manager = try loader.makeManager(in: directory, filenames: ["alpha.gguf", "beta.gguf", chosen])
         let defaults = IsolatedUserDefaults.make()
         let runtime = TestLifetime.retain(RuntimeBootstrapModel(runtimeManager: manager, userDefaults: defaults))
         runtime.selectModelWithoutLoading("alpha.gguf")
@@ -134,15 +164,7 @@ final class SetupEnginePagesTests: XCTestCase {
 
         runtime.startIfNeeded()
         try await loader.waitForStartedLoads(1)
-        model.chooseModel(.quick)
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(runtime.selectedModelFilename, "alpha.gguf", "ignored while starting")
-
-        loader.release(call: 0)
-        try await loader.waitForStartedLoads(2)
-        loader.release(call: 1)
-        XCTAssertEqual(runtime.selectedModelFilename, chosen)
-        XCTAssertEqual(loader.startedFilenames, ["alpha.gguf", chosen])
+        return (model, runtime, loader, chosen)
     }
 
     func test_theDownloadToGoOnWithIsTheMostUsefulOne() throws {

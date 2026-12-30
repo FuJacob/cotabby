@@ -49,7 +49,34 @@ final class SetupWindowTests: XCTestCase {
         XCTAssertEqual(model.step, .tryIt)
     }
 
+    func test_openingWhereSetupWasLeftSkipsNothing() throws {
+        let services = try SetupModelFixture.make(directory: makeTemporaryDirectory()).services
+        let model = TestLifetime.retain(SetupModel(
+            services: services, startingAt: .tryIt, interruptedAt: .tryIt, isReturningUser: false,
+            onStepChange: { _ in }, onFinish: {}
+        ))
+        while model.step > .permissions { model.goBack() }
+        model.goForward()
+        XCTAssertEqual(model.step, .engine)
+    }
+
     func test_puttingItOffAfterAFailedDownloadKeepsTheEngineThatWorked() async throws {
+        let model = try await modelWithAFailedDownload()
+        XCTAssertEqual(model.services.settings.selectedEngine, .llamaOpenSource)
+        model.setUpLater()
+        XCTAssertEqual(model.services.settings.selectedEngine, .appleIntelligence)
+        XCTAssertEqual(model.step, .tryIt)
+    }
+
+    func test_puttingItOffKeepsAnEngineChosenInSettingsMeanwhile() async throws {
+        let model = try await modelWithAFailedDownload()
+        model.services.settings.selectEngine(.openAICompatible)
+        model.setUpLater()
+        XCTAssertEqual(model.services.settings.selectedEngine, .openAICompatible)
+    }
+
+    /// Apple Intelligence was in use before a model was chosen that did not download.
+    private func modelWithAFailedDownload() async throws -> SetupModel {
         // The models folder is a file, so the download fails before it would connect.
         let directory = try makeTemporaryDirectory().appendingPathComponent("models")
         let model = try SetupModelFixture.make(directory: directory, step: .engineDetails)
@@ -58,12 +85,8 @@ final class SetupWindowTests: XCTestCase {
         model.services.settings.selectEngine(.appleIntelligence)
         model.chooseEngine(.llamaOpenSource)
         model.chooseModel(.quick)
-        XCTAssertEqual(model.services.settings.selectedEngine, .llamaOpenSource)
         for _ in 0..<400 where model.downloadState?.isDownloading == true { try await Task.sleep(for: .milliseconds(5)) }
-
-        model.setUpLater()
-        XCTAssertEqual(model.services.settings.selectedEngine, .appleIntelligence)
-        XCTAssertEqual(model.step, .tryIt)
+        return model
     }
 
     func test_backReturnsToWhereSettingUpWasPostponed() throws {
