@@ -37,7 +37,8 @@ protocol MacroEvaluating {
 /// Splits a conversion-style query (`<value><from> <sep> <to>`) on the first separator Cotabby
 /// accepts: `->`, the arrow `→`, or a space-delimited `to`. This lets `10km->mi`, `10km→mi`, and
 /// `10 km to mi` all parse identically. Shared by the unit and currency evaluators so they accept the
-/// same separators. Returns the (still untrimmed) left and right sides, or nil when there is no
+/// same separators. Typed in a field, only the `->` form gets this far, because `MacroQueryGrammar` ends a
+/// command at a space, so that is the one to show people. Returns the (still untrimmed) left and right sides, or nil when there is no
 /// separator.
 enum ConversionSeparator {
     static func split(_ query: String) -> (left: String, right: String)? {
