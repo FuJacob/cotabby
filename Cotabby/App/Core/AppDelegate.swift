@@ -171,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inlineCommandCoordinator.start()
         welcomeCoordinator.presentIfNeeded()
         welcomeCoordinator.presentPermissionReminderIfNeeded()
+        MenuPanelController.setStartingPosition()
         menuPanelController = MenuPanelController(services: menuPanelServices, coordinator: suggestionCoordinator)
         didStartServices = true
         CotabbyLogger.app.info("All services started")
@@ -203,7 +204,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hasVisibleWindows flag: Bool
     ) -> Bool {
         switch MenuBarRecoveryPolicy.reopenAction(
-            isMenuBarIconVisible: suggestionSettings.isMenuBarIconVisible,
+            // Not the setting: an icon that is turned on can still be hidden behind the notch.
+            isMenuBarIconVisible: menuPanelController?.isIconReachable ?? suggestionSettings.isMenuBarIconVisible,
             isSettingsWindowOpen: settingsCoordinator.isSettingsWindowOpen
         ) {
         case .letAppKitHandle:
@@ -213,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsCoordinator.showSettings()
             return false
         case .openSettingsForRecovery:
-            CotabbyLogger.app.info("Opening Settings because Cotabby was reopened with its menu bar icon hidden")
+            CotabbyLogger.app.info("Opening Settings because Cotabby was reopened while its menu bar icon could not be seen")
             settingsCoordinator.showSettings()
             return false
         }
