@@ -38,9 +38,43 @@ final class MenuBarIconStateTests: XCTestCase {
     }
 
     func test_voiceOverReadsTheReason() {
-        let paused = MenuBarStatus(tone: .resting, lead: "Paused", completion: "until tomorrow")
-        XCTAssertEqual(MenuBarIconState.resting.accessibilityLabel(for: paused), "Cotabby, Paused until tomorrow")
-        XCTAssertEqual(MenuBarIconState.normal.accessibilityLabel(for: paused), "Cotabby")
+        XCTAssertEqual(label(), "Cotabby")
+        XCTAssertEqual(label { $0.pauseState = .indefinitely }, "Cotabby, Paused until you turn it back on")
+        XCTAssertEqual(label { $0.disabledAppName = "Slack" }, "Cotabby, Off in Slack")
+        XCTAssertEqual(label { $0.accessibility = .missing }, "Cotabby, Cotabby needs permission")
+    }
+
+    func test_voiceOverReadsWhyItIsOff_whileTheEngineIsStillStarting() {
+        XCTAssertEqual(
+            label {
+                $0.selectedEngine = .llamaOpenSource
+                $0.modelState = .loading("Loading")
+                $0.disabledSiteHost = "github.com"
+            },
+            "Cotabby, Off on github.com"
+        )
+        XCTAssertEqual(
+            label {
+                $0.selectedEngine = .openAICompatible
+                $0.endpoint = .connecting
+                $0.isDisabledIntegratedTerminal = true
+            },
+            "Cotabby, Off in built-in terminals"
+        )
+        XCTAssertEqual(
+            label {
+                $0.pauseState = .indefinitely
+                $0.disabledAppName = "Slack"
+            },
+            "Cotabby, Paused until you turn it back on"
+        )
+    }
+
+    private func label(_ change: (inout MenuBarStatusInput) -> Void = { _ in }) -> String {
+        var input = MenuBarStatusResolverTests.healthyInput
+        change(&input)
+        let status = MenuBarStatusResolver.resolve(input)
+        return MenuBarIconState(status: status, input: input).accessibilityLabel(for: status, input: input)
     }
 
     private func icon(_ change: (inout MenuBarStatusInput) -> Void = { _ in }) -> MenuBarIconState {

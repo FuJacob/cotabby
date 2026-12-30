@@ -19,8 +19,8 @@ final class MenuPanelController: NSObject {
     private let attentionDot = AttentionDotView()
     private(set) lazy var panel: NSPanel = makePanel()
     private var clickMonitors: [Any] = []
-    /// When and where the click that last closed the menu happened. The same click can also press the icon.
-    private var closingClick: (time: TimeInterval, location: CGPoint)?
+    /// `mousePressCount` at the click that last closed the menu. The same click can also press the icon.
+    private var closingPressCount: UInt32?
     /// Where the menu hangs from while it is open. Fixed at opening: a menu bar that hides itself, as in
     /// full screen, takes the icon off screen while the menu is still in use.
     private var anchor: Anchor?
@@ -118,7 +118,7 @@ final class MenuPanelController: NSObject {
             ? WordCountFormatter.compactLabel(for: coordinator.totalTabAcceptedWordCount) : nil
         button.title = wordCount ?? ""
         // This label replaces the title for VoiceOver, so it has to include the count.
-        let label = state.accessibilityLabel(for: status)
+        let label = state.accessibilityLabel(for: status, input: input)
         button.setAccessibilityLabel(wordCount.map { "\(label), words accepted: \($0)" } ?? label)
     }
 
@@ -126,13 +126,7 @@ final class MenuPanelController: NSObject {
 
     @objc private func togglePanel() {
         // This very click already closed the menu, so it must not open it again.
-        // macOS may deliver one click to the monitor and the icon as two events, so the times are compared
-        // loosely. The place tells it apart from a quick second click that really is meant for the icon.
-        if let click = NSApp.currentEvent, isMouseDown(click), let closingClick,
-           abs(click.timestamp - closingClick.time) < 0.2 {
-            let pointer = NSEvent.mouseLocation
-            if hypot(pointer.x - closingClick.location.x, pointer.y - closingClick.location.y) < 2 { return }
-        }
+        if let click = NSApp.currentEvent, isMouseDown(click), closingPressCount == mousePressCount { return }
         if panel.isVisible {
             close()
         } else if let anchor = clickedAnchor() {
@@ -200,6 +194,15 @@ final class MenuPanelController: NSObject {
         [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
     }
 
+    /// How many times a mouse button has been pressed since login. macOS may deliver one click to the
+    /// monitor and the icon as two events; the count is the same for both, however far the pointer moves
+    /// in between, and differs for a second click, however quick.
+    private var mousePressCount: UInt32 {
+        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].reduce(0) { count, press in
+            count &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: press)
+        }
+    }
+
     /// Every display has its own copy of the icon, but the app is only told about one. The pointer says
     /// which was clicked. VoiceOver presses the button without the pointer, which may then be over
     /// another app's icon, so it is only believed after a real click.
@@ -234,11 +237,11 @@ final class MenuPanelController: NSObject {
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         // Clicks in other apps arrive at the global monitor, clicks in Cotabby's own windows at the
         // local one. A dropdown opened from the menu tracks its own clicks and reaches neither.
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] event in
-            self?.closeUnlessOnIcon(event)
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
+            self?.closeUnlessOnIcon()
         }) { clickMonitors.append(monitor) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
-            if let self, event.window !== self.panel { self.closeUnlessOnIcon(event) }
+            if let self, event.window !== self.panel { self.closeUnlessOnIcon() }
             return event
         }) { clickMonitors.append(monitor) }
     }
@@ -251,10 +254,9 @@ final class MenuPanelController: NSObject {
     /// A click on the icon also runs `togglePanel`, which does the closing. Only the icon's position now
     /// counts: in full screen it leaves with the menu bar, and a click where it was is a click elsewhere.
     /// A click on another display's copy closes here, and is remembered for `togglePanel` to ignore.
-    private func closeUnlessOnIcon(_ click: NSEvent) {
-        let pointer = NSEvent.mouseLocation
-        if iconFrame?.contains(pointer) == true { return }
-        closingClick = (click.timestamp, pointer)
+    private func closeUnlessOnIcon() {
+        if iconFrame?.contains(NSEvent.mouseLocation) == true { return }
+        closingPressCount = mousePressCount
         close()
     }
 
