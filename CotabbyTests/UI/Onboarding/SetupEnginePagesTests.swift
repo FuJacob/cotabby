@@ -1,0 +1,221 @@
+import SwiftUI
+import XCTest
+@testable import Cotabby
+
+/// Choosing the engine, the model and the endpoint in setup. Downloads are paused before their task gets to
+/// run, so none opens a connection, and the endpoint is the fixture's, which never reaches a network.
+@MainActor
+final class SetupEnginePagesTests: XCTestCase {
+    // MARK: - Engine
+
+    func test_enginePageDraws() throws {
+        try draw(makeModel(step: .engine), name: "engine")
+        let model = try makeModel(
+            step: .engine, appleIntelligence: .unavailable("Apple Intelligence is turned off in System Settings.")
+        )
+        try draw(model, name: "engine-no-apple-intelligence")
+    }
+
+    // MARK: - Model
+
+    func test_everyStateOfADownloadDraws() throws {
+        let states: [(String, ModelDownloadState)] = [
+            ("starting", .downloading(progress: nil)), ("downloading", .downloading(progress: 0.42)),
+            ("paused", .paused(progress: 0.42)),
+            ("failed", .failed("The Internet connection appears to be offline. " + String(repeating: "More. ", count: 60)))
+        ]
+        for (name, state) in states {
+            let model = try makeModel(engine: .llamaOpenSource)
+            try draw(SetupModelPage(model: model) { $0 == .everyday ? state : .idle }, name: "model-\(name)")
+        }
+        try draw(SetupModelPage(model: makeModel(engine: .llamaOpenSource)) { _ in .idle }, name: "model")
+        try draw(
+            SetupModelPage(model: makeModel(engine: .llamaOpenSource)) { $0 == .quick ? .downloaded : .idle },
+            name: "model-downloaded"
+        )
+        let small = try makeModel(engine: .llamaOpenSource, memoryGigabytes: 4)
+        try draw(SetupModelPage(model: small) { _ in .idle }, name: "model-little-memory")
+    }
+
+    func test_choosingAnotherModelCancelsTheFirstDownload() async throws {
+        let model = try makeModel(engine: .llamaOpenSource)
+        let (quick, everyday) = try downloadableModels(model)
+        let downloads = model.services.downloads
+        model.chooseModel(.quick)
+        XCTAssertTrue(downloads.state(for: quick).isDownloading)
+        model.chooseModel(.everyday)
+        downloads.pause(everyday)
+        await poll { downloads.state(for: quick) == .idle && downloads.state(for: everyday).isPaused }
+        XCTAssertEqual(downloads.state(for: quick), .idle)
+        XCTAssertTrue(downloads.state(for: everyday).isPaused)
+    }
+
+    func test_goingBackToAModelWhoseDownloadIsStoppingStartsItAgain() async throws {
+        let model = try makeModel(engine: .llamaOpenSource)
+        let (quick, everyday) = try downloadableModels(model)
+        let downloads = model.services.downloads
+        model.chooseModel(.quick)
+        model.chooseModel(.everyday)
+        model.chooseModel(.quick)
+        await poll { downloads.state(for: quick) == .idle && downloads.state(for: everyday) == .idle }
+        // The window reports the change; there is none here.
+        model.downloadStateChanged(to: .idle)
+        XCTAssertTrue(downloads.state(for: quick).isDownloading)
+        downloads.pause(quick)
+        await poll { downloads.state(for: quick).isPaused }
+        XCTAssertEqual(downloads.state(for: everyday), .idle)
+    }
+
+    func test_aDownloadStartedElsewhereIsLeftAlone() async throws {
+        let model = try makeModel(engine: .llamaOpenSource)
+        let (quick, everyday) = try downloadableModels(model)
+        let downloads = model.services.downloads
+        downloads.download(quick)
+        downloads.pause(quick)
+        await poll { downloads.state(for: quick).isPaused }
+        model.chooseModel(.everyday)
+        downloads.pause(everyday)
+        await poll { downloads.state(for: everyday).isPaused }
+        XCTAssertTrue(downloads.state(for: quick).isPaused)
+    }
+
+    func test_continuingWithAnotherEngineCancelsTheDownload() async throws {
+        let model = try makeModel(engine: .llamaOpenSource)
+        let (quick, _) = try downloadableModels(model)
+        model.chooseModel(.quick)
+        model.goBack()
+        model.chooseEngine(.appleIntelligence)
+        model.confirmEngine()
+        await poll { model.services.downloads.state(for: quick) == .idle }
+        XCTAssertEqual(model.services.downloads.state(for: quick), .idle)
+        XCTAssertNil(model.modelTier)
+    }
+
+    // MARK: - Endpoint
+
+    func test_connectingSavesTheServerButNotTheEngine() async throws {
+        let model = try makeModel(engine: .openAICompatible, endpointAnswers: true)
+        let settings = model.services.settings
+        settings.selectEngine(.appleIntelligence)
+        let editor = makeEditor(model)
+        editor.connect()
+        await waitUntilConnected(model)
+        XCTAssertNotNil(try? settings.openAICompatibleApprovedConfiguration)
+        XCTAssertEqual(settings.openAICompatibleModelName, "gemma3:4b")
+        XCTAssertEqual(settings.selectedEngine, .appleIntelligence)
+
+        model.confirmEndpoint()
+        XCTAssertEqual(settings.selectedEngine, .openAICompatible)
+        XCTAssertEqual(model.step, .tryIt)
+    }
+
+    func test_openingThePageSendsNothing() throws {
+        let model = try makeModel(engine: .openAICompatible, endpointAnswers: true)
+        try draw(model, name: "endpoint")
+        XCTAssertEqual(model.services.connection.state, .idle)
+    }
+
+    func test_endpointThatNeedsAKeyDraws() throws {
+        let model = try makeModel(engine: .openAICompatible)
+        let editor = makeEditor(model)
+        editor.selectProvider(.openAI)
+        try draw(SetupEndpointPage(model: model, editor: editor), name: "endpoint-key")
+        editor.connect()
+        XCTAssertNotNil(editor.keyError)
+        try draw(SetupEndpointPage(model: model, editor: editor), name: "endpoint-key-missing")
+        XCTAssertEqual(model.services.connection.state, .idle)
+
+        editor.selectProvider(.custom)
+        editor.setAddress("http://" + String(repeating: "long.", count: 30) + "example.com/v1")
+        try draw(SetupEndpointPage(model: model, editor: editor), name: "endpoint-refused-address")
+    }
+
+    func test_connectedEndpointDraws() async throws {
+        for (name, provider, address) in [
+            ("connected", OpenAICompatibleProvider.ollama, "http://127.0.0.1:11434/v1"),
+            ("connected-custom", .custom, "http://192.168.1.20:8080/v1")
+        ] {
+            let model = try makeModel(engine: .openAICompatible, endpointAnswers: true)
+            try await listModels(model, provider: provider, address: address)
+            let connection = model.services.connection
+            connection.recordGenerationSuccess(
+                model: "gemma3:4b", latency: 0.24, generation: connection.healthGeneration
+            )
+            try draw(model, name: "endpoint-\(name)")
+
+            connection.recordGenerationFailure(URLError(.timedOut), generation: connection.healthGeneration)
+            try draw(model, name: "endpoint-\(name)-test-failed")
+        }
+    }
+
+    func test_unreachableEndpointDraws() async throws {
+        let model = try makeModel(engine: .openAICompatible)
+        try await listModels(model, provider: .ollama, address: "http://127.0.0.1:11434/v1")
+        XCTAssertEqual(model.services.connection.listingFailure, .unavailable)
+        try draw(model, name: "endpoint-unreachable")
+    }
+
+    // MARK: - Helpers
+
+    /// On the page for `engine`'s details, or on the engine page itself.
+    private func makeModel(
+        step: SetupStep = .engineDetails, engine: SuggestionEngineKind? = nil,
+        appleIntelligence: FoundationModelAvailabilityState = .available,
+        endpointAnswers: Bool = false, memoryGigabytes: UInt64 = 16
+    ) throws -> SetupModel {
+        let model = try SetupModelFixture.make(
+            directory: makeTemporaryDirectory(), step: step, appleIntelligence: appleIntelligence,
+            endpointAnswers: endpointAnswers, memoryGigabytes: memoryGigabytes
+        )
+        if let engine { model.chooseEngine(engine) }
+        return model
+    }
+
+    private func downloadableModels(
+        _ model: SetupModel
+    ) throws -> (quick: DownloadableRuntimeModel, everyday: DownloadableRuntimeModel) {
+        (try XCTUnwrap(model.model(for: .quick)), try XCTUnwrap(model.model(for: .everyday)))
+    }
+
+    private func makeEditor(_ model: SetupModel) -> EndpointEditor {
+        TestLifetime.retain(EndpointEditor(settings: model.services.settings, connection: model.services.connection))
+    }
+
+    private func listModels(_ model: SetupModel, provider: OpenAICompatibleProvider, address: String) async throws {
+        let services = model.services
+        // Never the endpoint: then the page itself would ask for the models again while it is drawn.
+        services.settings.selectEngine(.appleIntelligence)
+        _ = try services.settings.approveOpenAICompatibleEndpoint(baseURLString: address, provider: provider)
+        await OpenAICompatibleEndpointConnector(settings: services.settings, connection: services.connection)
+            .refreshApproved()
+    }
+
+    private func waitUntilConnected(_ model: SetupModel) async {
+        let connection = model.services.connection
+        await poll {
+            if case .ready = connection.state { return connection.health != .unknown && connection.health != .testing }
+            return false
+        }
+    }
+
+    private func poll(until isDone: () -> Bool) async {
+        for _ in 0..<400 where !isDone() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    private func draw(_ model: SetupModel, name: String) throws {
+        try draw(SetupWindowView(model: model), name: name)
+    }
+
+    /// In a page's own frame, so content that does not fit shows in the image.
+    private func draw(_ page: some View, name: String) throws {
+        for dark in [true, false] {
+            let view = page
+                .frame(width: SetupWindowView.size.width, height: SetupWindowView.size.height)
+                .background(DesignColor.background)
+                .ignoresSafeArea()
+            let image = try ViewSnapshot.capture(view, dark: dark, name: "setup-\(name)")
+            XCTAssertEqual(image.size, SetupWindowView.size)
+            XCTAssertGreaterThan(ViewSnapshot.distinctColorCount(image), 5)
+        }
+    }
+}

@@ -30,6 +30,10 @@ final class SetupModel: ObservableObject {
 
     private let onStepChange: (WelcomeStep) -> Void
     private let onFinish: () -> Void
+    /// Downloads this setup started, so changing the choice never cancels one begun in Settings.
+    private var startedDownloads: Set<DownloadableRuntimeModel.ID> = []
+    /// Cancelled here. Stopping takes a moment, and a download ignores a new start until it has stopped.
+    private var stoppingDownloads: Set<DownloadableRuntimeModel.ID> = []
 
     init(
         services: Services,
@@ -85,13 +89,17 @@ final class SetupModel: ObservableObject {
     /// Continue on the engine step. Only Apple Intelligence is complete at this point; the others are saved
     /// once they have a model or a connected endpoint.
     func confirmEngine() {
-        if engine == .appleIntelligence { apply(.everyday) }
+        if engine == .appleIntelligence {
+            apply(.everyday)
+            dropChosenModel()
+        }
         goForward()
     }
 
     /// Continue after connecting an endpoint.
     func confirmEndpoint() {
         apply(.everyday)
+        dropChosenModel()
         goForward()
     }
 
@@ -100,6 +108,7 @@ final class SetupModel: ObservableObject {
     func chooseModel(_ tier: OnboardingTemplate) {
         modelTier = tier
         apply(tier)
+        cancelStartedDownloads(except: chosenModel)
         startDownload()
     }
 
@@ -126,6 +135,8 @@ final class SetupModel: ObservableObject {
     /// Downloads finish on their own time, so the window reports changes here: first the file has to be
     /// noticed on disk, then the model it holds can be put to use.
     func downloadStateChanged(to state: ModelDownloadState?) {
+        // Chosen again while its cancelled download was still stopping.
+        if state == .idle, let model = chosenModel, stoppingDownloads.contains(model.id) { startDownload() }
         guard state == .downloaded else { return }
         services.downloads.refreshModelStates()
         services.runtime.refreshAvailableModels()
@@ -144,8 +155,31 @@ final class SetupModel: ObservableObject {
         guard let model = chosenModel else { return }
         if services.downloads.isModelInstalled(filename: model.filename) {
             downloadStateChanged(to: .downloaded)
-        } else {
-            services.downloads.download(model)
+            return
+        }
+        let state = services.downloads.state(for: model)
+        // Started by `downloadStateChanged` once it has stopped.
+        if stoppingDownloads.contains(model.id), state.isDownloading { return }
+        stoppingDownloads.remove(model.id)
+        if !state.isDownloading, !state.isPaused { startedDownloads.insert(model.id) }
+        services.downloads.download(model)
+    }
+
+    /// Another engine is in use now, so a model picked earlier is no longer wanted.
+    private func dropChosenModel() {
+        modelTier = nil
+        cancelStartedDownloads(except: nil)
+    }
+
+    /// Another choice was made, so gigabytes of the previous one should not keep coming in.
+    private func cancelStartedDownloads(except kept: DownloadableRuntimeModel?) {
+        for other in OnboardingTemplate.curatedTiers.compactMap({ model(for: $0) })
+        where other.id != kept?.id && startedDownloads.contains(other.id) {
+            let state = services.downloads.state(for: other)
+            guard state.isDownloading || state.isPaused else { continue }
+            startedDownloads.remove(other.id)
+            if state.isDownloading { stoppingDownloads.insert(other.id) }
+            services.downloads.cancel(other)
         }
     }
 

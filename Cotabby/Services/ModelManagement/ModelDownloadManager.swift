@@ -103,11 +103,13 @@ final class ModelDownloadManager: ObservableObject {
         var backend: LiveTransferBackend = .starting
     }
 
-    init(runtimeDirectoryURL: URL? = nil) {
+    /// - Parameter searchDirectories: where installed models are looked for. Tests pass their own, so a model
+    ///   on the developer's Mac does not count as installed.
+    init(runtimeDirectoryURL: URL? = nil, searchDirectories: [URL]? = nil) {
         let primaryDirectoryURL =
             runtimeDirectoryURL ?? BundledRuntimeLocator.userRuntimeDirectoryURL()
         self.runtimeDirectoryURL = primaryDirectoryURL
-        runtimeSearchDirectories = Self.resolveSearchDirectories(primary: primaryDirectoryURL)
+        runtimeSearchDirectories = searchDirectories ?? Self.resolveSearchDirectories(primary: primaryDirectoryURL)
 
         refreshModelStates()
 
