@@ -158,6 +158,39 @@ struct DesignKeycap: View {
 
 // MARK: - Help
 
+/// When a help tip is open. Apart from the view, so the order of resting on it, clicking and closing can be
+/// tested.
+struct HelpTipState: Equatable {
+    /// The pointer came to rest on it, and it opens in a moment unless something else happens first.
+    private(set) var isWaiting = false
+    /// Opened by resting the pointer on it, and closes when the pointer leaves.
+    private var isPeeking = false
+    /// Opened with a click, and stays until another click.
+    private var isPinned = false
+
+    var isOpen: Bool { isPeeking || isPinned }
+
+    mutating func hover(_ isOver: Bool) {
+        isWaiting = isOver && !isPinned
+        if !isOver { isPeeking = false }
+    }
+
+    mutating func waited() {
+        guard isWaiting else { return }
+        isWaiting = false
+        isPeeking = true
+    }
+
+    mutating func click() {
+        self = HelpTipState(isPinned: !isPinned)
+    }
+
+    /// Also ends the wait. Otherwise a tip clicked open and closed again within it would open by itself.
+    mutating func close() {
+        self = HelpTipState()
+    }
+}
+
 /// The "?" beside a setting's name. It shows on hover or a click, and its text is also the row's
 /// VoiceOver hint, so nobody depends on hovering.
 struct DesignHelpTip: View {
@@ -165,20 +198,11 @@ struct DesignHelpTip: View {
     /// Rows show it only while the pointer is over them, which keeps a page of settings quiet.
     var isRevealed = true
 
-    @State private var isHovering = false
-    /// Opened by resting the pointer on it, and closes when the pointer leaves.
-    @State private var isPeeking = false
-    /// Opened with a click, and stays until another click.
-    @State private var isPinned = false
+    @State private var tip = HelpTipState()
     @FocusState private var isFocused: Bool
 
-    private var isOpen: Bool { isPeeking || isPinned }
-
     var body: some View {
-        Button {
-            isPinned.toggle()
-            isPeeking = false
-        } label: {
+        Button { tip.click() } label: {
             Image(systemName: "questionmark.circle")
                 .font(.system(size: 12))
                 .foregroundStyle(DesignColor.textSecondary)
@@ -186,22 +210,17 @@ struct DesignHelpTip: View {
         }
         .buttonStyle(.plain)
         .focused($isFocused)
-        .opacity(isRevealed || isOpen || isFocused ? 1 : 0)
-        .onHover { isHovering = $0 }
-        .task(id: isHovering) {
+        .opacity(isRevealed || tip.isOpen || isFocused ? 1 : 0)
+        .onHover { tip.hover($0) }
+        .task(id: tip.isWaiting) {
             // A short wait, so moving the pointer across a page does not open one after another.
-            guard isHovering, !isPinned else {
-                isPeeking = false
-                return
-            }
+            guard tip.isWaiting else { return }
             try? await Task.sleep(for: .milliseconds(250))
-            if !Task.isCancelled, !isPinned { isPeeking = true }
+            if !Task.isCancelled { tip.waited() }
         }
-        .popover(isPresented: Binding(get: { isOpen }, set: { isOpen in
+        .popover(isPresented: Binding(get: { tip.isOpen }, set: { isOpen in
             // SwiftUI only ever closes it here, after a click elsewhere or Escape.
-            guard !isOpen else { return }
-            isPinned = false
-            isPeeking = false
+            if !isOpen { tip.close() }
         }), arrowEdge: .bottom) {
             Text(text)
                 .font(DesignFont.caption)
