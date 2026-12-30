@@ -71,7 +71,12 @@ struct ContextLivePreviewField: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        // Nothing to reconcile: the text view owns its content and the real pipeline owns the
-        // suggestion. Intentionally empty.
+        // No text to reconcile: the text view owns its content and the real pipeline owns the suggestion.
+        // SwiftUI does not disable a text view it only hosts, so without this Tab could still reach the field
+        // while search results cover its page.
+        let isEnabled = context.environment.isEnabled
+        guard let textView = scrollView.documentView as? NSTextView, textView.isEditable != isEnabled else { return }
+        textView.isSelectable = isEnabled
+        textView.isEditable = isEnabled
     }
 }

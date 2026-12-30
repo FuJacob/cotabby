@@ -114,7 +114,7 @@ extension SettingsItem {
 
     /// Settings that share a row with another, or are reached through it. Search and links to these land
     /// on the row that is really there.
-    private var sharedRow: SettingsItem {
+    fileprivate var sharedRow: SettingsItem {
         switch self {
         case .hideSuggestionsOnTypo, .automaticallyFixTypos: return .offerTypoCorrections
         case .huggingFaceBrowser: return .downloadModels
@@ -126,12 +126,27 @@ extension SettingsItem {
     /// The row to show for this setting. A setting that only appears once another is on leads to that one.
     func visibleRow(_ visibility: SettingsRowVisibility) -> SettingsItem {
         let item = sharedRow
-        guard let controller = item.controller(visibility) else { return item }
-        // The controller can itself be hidden, such as the fallback model's switch with another engine.
-        return controller.visibleRow(visibility)
+        return item.controller(visibility) ?? item
     }
 
+    /// The engine this setting is about, nil when it does not matter which one is chosen.
+    fileprivate var engine: SuggestionEngineKind? {
+        switch self {
+        case .appleIntelligenceAvailability, .appleLanguageFallback, .appleLanguageFallbackModel, .keepFallbackModelLoaded:
+            return .appleIntelligence
+        case .selectedModel, .modelStatus, .downloadModels, .modelsFolder, .lmStudio:
+            return .llamaOpenSource
+        case .endpointStatus, .endpointProvider, .endpointBaseURL, .endpointAPIKey, .endpointModel,
+             .endpointAPIMode, .endpointExtraParameters:
+            return .openAICompatible
+        default:
+            return nil
+        }
+    }
+
+    /// Always a row that is on screen itself.
     private func controller(_ visibility: SettingsRowVisibility) -> SettingsItem? {
+        if let engine, engine != visibility.engine { return .engine }
         switch self {
         case .showWordCount:
             return visibility.showsMenuBarIcon ? nil : .showMenuBarIcon
@@ -141,15 +156,8 @@ extension SettingsItem {
             return visibility.hasKeptSpellings ? nil : .offerTypoCorrections
         case .ghostTextSize, .ghostTextSizeFloor, .ghostTextSizeCeiling:
             return visibility.matchesTextSize ? .matchHostTextSize : nil
-        case .appleIntelligenceAvailability, .appleLanguageFallback:
-            return visibility.engine == .appleIntelligence ? nil : .engine
         case .appleLanguageFallbackModel, .keepFallbackModelLoaded:
-            return visibility.engine == .appleIntelligence && visibility.usesLanguageFallback ? nil : .appleLanguageFallback
-        case .selectedModel, .modelStatus, .downloadModels, .modelsFolder, .lmStudio:
-            return visibility.engine == .llamaOpenSource ? nil : .engine
-        case .endpointStatus, .endpointProvider, .endpointBaseURL, .endpointAPIKey, .endpointModel,
-             .endpointAPIMode, .endpointExtraParameters:
-            return visibility.engine == .openAICompatible ? nil : .engine
+            return visibility.usesLanguageFallback ? nil : .appleLanguageFallback
         case .batteryModel, .pluggedInModel:
             return visibility.switchesOnBattery ? nil : .powerBasedModelSwitching
         default:
@@ -206,14 +214,38 @@ private struct SettingsRowSearchEntry: SettingsSearchable {
     var searchSummary: String { [item.row.note, item.row.help, item.summary].compactMap { $0 }.joined(separator: " ") }
 }
 
+/// One line of the search results.
+struct SettingsSearchResult: Identifiable, Equatable {
+    /// The row it opens.
+    let item: SettingsItem
+    let title: String
+    let place: String
+
+    var id: SettingsItem { item }
+
+    init(match: SettingsItem, visibility: SettingsRowVisibility) {
+        item = match.visibleRow(visibility)
+        let page = item.row.page.title
+        // The settings of another engine all open the choice of engine. "Engine" alone would not say what
+        // that has to do with the search, so these keep their own name and say which engine to choose.
+        if let engine = match.sharedRow.engine, engine != visibility.engine {
+            title = match.sharedRow.row.title
+            place = "\(page), with \(engine.displayLabel)"
+        } else {
+            title = item.row.title
+            place = page
+        }
+    }
+}
+
 enum SettingsRowSearch {
     private static let entries = SettingsItem.allCases.filter(\.isOffered).map(SettingsRowSearchEntry.init)
 
     /// Best match first, each visible row once.
-    static func results(for query: String, visibility: SettingsRowVisibility) -> [SettingsItem] {
+    static func results(for query: String, visibility: SettingsRowVisibility) -> [SettingsSearchResult] {
         var seen: Set<SettingsItem> = []
         return SettingsSearchRanker.rank(query, in: entries)
-            .map { $0.item.visibleRow(visibility) }
-            .filter { seen.insert($0).inserted }
+            .map { SettingsSearchResult(match: $0.item, visibility: visibility) }
+            .filter { seen.insert($0.item).inserted }
     }
 }

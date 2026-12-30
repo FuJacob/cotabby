@@ -547,6 +547,7 @@
 		582DD2FCCC5AF351D8767B7C /* SettingsServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90A9DD0A2A384F54B0E42102 /* SettingsServices.swift */; };
 		5835C74941DA4733B36CDDCF /* OpenAICompatibleRequestDialectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E45FD5AAB0ECAD07B1FC5E2E /* OpenAICompatibleRequestDialectTests.swift */; };
 		583FB683A2CA8516F96BE682 /* HostBundledFontRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 734608EBE2319F927C4EDDD4 /* HostBundledFontRegistry.swift */; };
+		58477A3AAB75D577B01BB477 /* SettingsWindowViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29063B3C93DD39529F9B05A6 /* SettingsWindowViewTests.swift */; };
 		590122DC2702DFEBEC1DB3A4 /* Gemoji-MIT.txt in Resources */ = {isa = PBXBuildFile; fileRef = CF63186E4DB1E071F6A3C58B /* Gemoji-MIT.txt */; };
 		590B03143E9410977DFE6798 /* OpenAICompatibleProviderPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4F568F5497C9848230DFEEB /* OpenAICompatibleProviderPicker.swift */; };
 		594F3D35B8B768BFFD9B02FC /* ModelBrowserSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94B1C6554CAF96FC1CF1607 /* ModelBrowserSheet.swift */; };
@@ -1728,6 +1729,7 @@
 		27DA1F581B9DA62ECAA24A53 /* LlamaLatencyBenchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LlamaLatencyBenchTests.swift; sourceTree = "<group>"; };
 		28ED9961EAAD909054682EB7 /* CaretLineRectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaretLineRectTests.swift; sourceTree = "<group>"; };
 		2902B21C8B05D41B910B91B2 /* AcceptTapLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcceptTapLifecycleTests.swift; sourceTree = "<group>"; };
+		29063B3C93DD39529F9B05A6 /* SettingsWindowViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowViewTests.swift; sourceTree = "<group>"; };
 		29163A3D0BB0F11EEAC2985A /* GhostTextPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhostTextPanelView.swift; sourceTree = "<group>"; };
 		297EF3809108C9B05E048B25 /* SpellingApostrophe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpellingApostrophe.swift; sourceTree = "<group>"; };
 		29B6DE5745B4F7014434BDD7 /* TerminalSecretPromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalSecretPromptTests.swift; sourceTree = "<group>"; };
@@ -3271,6 +3273,7 @@
 			isa = PBXGroup;
 			children = (
 				43F1C3AB0C152D26606F206E /* SettingsRowTextTests.swift */,
+				29063B3C93DD39529F9B05A6 /* SettingsWindowViewTests.swift */,
 			);
 			path = Window;
 			sourceTree = "<group>";
@@ -6738,6 +6741,7 @@
 				7E465F1F3C2F857BFCA5AC89 /* SettingsRowTextTests.swift in Sources */,
 				F38776739B0987C0E3F2D343 /* SettingsSearchRankerTests.swift in Sources */,
 				9E8A82962A1BBB18436246F4 /* SettingsServicesFixture.swift in Sources */,
+				58477A3AAB75D577B01BB477 /* SettingsWindowViewTests.swift in Sources */,
 				973171C8C049F8CC15F589F2 /* ShortcutConflictTests.swift in Sources */,
 				2EF09816678369E9CB1B63B8 /* ShortcutModifierMaskNSEventFlagsTests.swift in Sources */,
 				0172EECCAFB0D648FF91FA17 /* ShortcutModifierMaskTests.swift in Sources */,

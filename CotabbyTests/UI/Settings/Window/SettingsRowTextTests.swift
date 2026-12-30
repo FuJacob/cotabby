@@ -10,7 +10,7 @@ final class SettingsRowTextTests: XCTestCase {
             let row = item.visibleRow(visibility)
             for name in [item.row.title, item.title] {
                 XCTAssertTrue(
-                    SettingsRowSearch.results(for: name, visibility: visibility).contains(row),
+                    SettingsRowSearch.results(for: name, visibility: visibility).contains { $0.item == row },
                     "\(item) is not found by “\(name)”"
                 )
             }
@@ -41,8 +41,28 @@ final class SettingsRowTextTests: XCTestCase {
 
     func test_searchShowsEachRowOnce() {
         let results = SettingsRowSearch.results(for: "misspelled", visibility: visibility)
-        XCTAssertEqual(results.count, Set(results).count)
-        XCTAssertTrue(results.contains(.offerTypoCorrections))
+        XCTAssertEqual(results.count, Set(results.map(\.item)).count)
+        XCTAssertTrue(results.contains { $0.item == .offerTypoCorrections })
         XCTAssertTrue(SettingsRowSearch.results(for: "zzzz", visibility: visibility).isEmpty)
+    }
+
+    func test_aSettingOfAnotherEngineSaysWhichEngineToChoose() throws {
+        func first(_ query: String, _ engine: SuggestionEngineKind) throws -> SettingsSearchResult {
+            let state = SettingsRowVisibility(engine: engine)
+            return try XCTUnwrap(SettingsRowSearch.results(for: query, visibility: state).first)
+        }
+        let hidden = try first("API key", .appleIntelligence)
+        XCTAssertEqual(hidden.item, .engine)
+        XCTAssertEqual(hidden.title, "API key")
+        XCTAssertEqual(hidden.place, "Engine, with Endpoint")
+
+        let shown = try first("API key", .openAICompatible)
+        XCTAssertEqual(shown.item, .endpointAPIKey)
+        XCTAssertEqual(shown.place, "Engine")
+
+        // Its row is there whichever engine is chosen, so it needs no more than the page.
+        let engine = try first("engine", .appleIntelligence)
+        XCTAssertEqual(engine.title, SettingsItem.engine.row.title)
+        XCTAssertEqual(engine.place, "Engine")
     }
 }
