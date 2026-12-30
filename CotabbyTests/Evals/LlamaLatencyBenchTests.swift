@@ -213,17 +213,21 @@ final class LlamaLatencyBenchTests: XCTestCase {
         }
 
         /// The first version to pass the normalizer and the seam guard, which holds back a first
-        /// word until it is complete.
+        /// word until it is complete. This is when the model had text to show: the coordinator can
+        /// still hold a word ending until typing pauses, and drawing it takes time as well.
         @MainActor func firstVisibleText(
             for request: SuggestionRequest, spellChecker: CurrentWordSpellChecker
         ) -> ContinuousClock.Instant? {
-            lock.withLock { versions }.first { version in
+            let knownWords = Set(WordCompletionFallback.referenceWords(
+                precedingText: request.context.precedingText, trailingText: request.context.trailingText, glossary: ""
+            ).map { $0.lowercased() })
+            return lock.withLock { versions }.first { version in
                 let decision = CompletionSeamGuard.presentation(
                     precedingText: request.context.precedingText,
                     completion: SuggestionTextNormalizer.normalizeDetailed(version.text, for: request).text,
                     isFinal: version.isFinal,
                     spellingAssessment: { word in
-                        guard spellChecker.isTypo(word) else { return .known }
+                        guard !knownWords.contains(word.lowercased()), spellChecker.isTypo(word) else { return .known }
                         return spellChecker.bestCorrection(for: word) == nil ? .uncorrectableTypo : .correctableTypo
                     }
                 )
