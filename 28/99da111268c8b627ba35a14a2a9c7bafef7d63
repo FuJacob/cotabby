@@ -1,0 +1,63 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_af192e2ccaf405::t_e32ceab1ba5dec 121,237,291,326,336,378-379,422,424,426,508,526,549,605,612,700,752,826,858-859,936,1045,1256,1284,1329,1334,1380,1407,1468,1479,1581,1712,1730,1838,1978-1979,2010,2043,2166,2194,2240,2355,2458,2470,2518,2533,2749-2769,3087,3890-3891,5415,5512-5515,5523,5525-5526,5589,5627,5655,5657,5700-5701,5940,6037-6040,6048,6050-6051,6114,6152,6180,6182,6225-6226,6527,6529
+Cotabby/UI/Settings/Pages/Engine/BatteryGroup.swift
+  s_473c0a288ba360::t_36a112b10758e6 1-64
+Cotabby/UI/Settings/Pages/Engine/EndpointConnectionSummary.swift
+  s_473c0a288ba360::t_f6ffa963ff80cc 1-83
+Cotabby/UI/Settings/Pages/Engine/EndpointEditor.swift
+  s_473c0a288ba360::t_f151647f4efa71 1-305
+Cotabby/UI/Settings/Pages/Engine/EndpointGroups.swift
+  s_473c0a288ba360::t_a11a9f7f83d961 1-215
+Cotabby/UI/Settings/Pages/Engine/EndpointModelSheet.swift
+  s_473c0a288ba360::t_084524176d54bf 1-100
+Cotabby/UI/Settings/Pages/Engine/EngineModels.swift
+  s_473c0a288ba360::t_d8708b9a4da6d9 1-155
+Cotabby/UI/Settings/Pages/Engine/EngineSheetParts.swift
+  s_473c0a288ba360::t_070dc978934495 1-123
+Cotabby/UI/Settings/Pages/Engine/EngineSummary.swift
+  s_473c0a288ba360::t_b76c0154bb834e 1-79
+Cotabby/UI/Settings/Pages/Engine/HuggingFaceSearchGroup.swift
+  s_473c0a288ba360::t_35551308425314 1-106
+Cotabby/UI/Settings/Pages/Engine/LocalModelGroups.swift
+  s_473c0a288ba360::t_bb23daa9bef0f3 1-151
+Cotabby/UI/Settings/Pages/Engine/ModelBrowserSheet.swift
+  s_473c0a288ba360::t_30622e4703858d 1-132
+Cotabby/UI/Settings/Pages/Engine/ModelDownloadRow.swift
+  s_473c0a288ba360::t_5e4b312edc2638 1-99
+Cotabby/UI/Settings/Pages/Engine/PerformanceReadings.swift
+  s_473c0a288ba360::t_1fd37effa0467f 1-117
+Cotabby/UI/Settings/Pages/Engine/PerformanceSheet.swift
+  s_473c0a288ba360::t_7d2463494af244 1-192
+Cotabby/UI/Settings/Pages/EnginePage.swift
+  s_473c0a288ba360::t_9b50fcf3db1908 3-6,8-34,37-190
+CotabbyTests/TestSupport/SettingsServicesFixture.swift
+  s_473c0a288ba360::t_a8b6b824a68377 11-12,22,43-72
+CotabbyTests/UI/Settings/Pages/EndpointEditorTests.swift
+  s_473c0a288ba360::t_37f075f98b4530 1-185
+CotabbyTests/UI/Settings/Pages/EnginePageTests.swift
+  s_473c0a288ba360::t_3230bd257fe1c4 1-325
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2899da111268c8b627ba35a14a2a9c7bafef7d63",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_af192e2ccaf405": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0f5dc8b-0f9d-47e1-9365-c1e75cc8f18b",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
