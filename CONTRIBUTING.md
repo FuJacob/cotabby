@@ -282,7 +282,9 @@ Two tools answer "how long does a suggestion take, and why":
   without screen context, and a mid-document edit. Per keystroke it records time to first text,
   time to the full suggestion, and how many prompt tokens were decoded versus reused from the KV
   cache, so a slow keystroke is attributed to the prompt change that caused it. The report goes to
-  `build/eval/latency-bench-<model>.json`. `testReportDecodeThroughput`
+  `build/eval/latency-bench-<model>.json`. `testReportTypingThroughColdPrompt` types without
+  waiting, each key cancelling the request before it, while a newly focused field's prompt is still
+  decoding, and prints how many keys got a suggestion. `testReportDecodeThroughput`
   (`COTABBY_DECODE_MICROBENCH=1`) adds cold-prefill and per-token decode rates.
 - `python3 scripts/latency_report.py` summarizes a real `-cotabby-debug` session from
   `~/Library/Logs/Cotabby/cotabby.jsonl`: input to first presentation by input kind, engine wall

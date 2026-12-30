@@ -12,9 +12,11 @@ import XCTest
 /// the real focus-capture window, `SuggestionRequestFactory` and `LlamaRuntimeCore`, and attributes
 /// every request's wall time to the prompt tokens it decoded versus reused.
 ///
-/// Each keystroke waits for its suggestion to finish (a writer pausing after every character), so
-/// the numbers are the settled time-to-ghost of the engine, not cancellation behavior. Focus
-/// polling, the host-publish wait, debounce, and overlay drawing are outside its scope.
+/// In `testReportKeystrokeLatency` each keystroke waits for its suggestion to finish (a writer
+/// pausing after every character), so the numbers are the settled time-to-ghost of the engine.
+/// `testReportTypingThroughColdPrompt` covers what that hides: keys that keep arriving, each
+/// cancelling the request before it, while a new field's prompt is still decoding. Focus polling,
+/// the host-publish wait, debounce, and overlay drawing are outside the scope of both.
 ///
 /// Run (Release, a real GGUF required):
 /// ```
@@ -75,6 +77,44 @@ final class LlamaLatencyBenchTests: XCTestCase {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(report).write(to: artifact)
         print("Latency bench artifact: \(artifact.path)")
+        #else
+        throw XCTSkip("Pass SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) RUN_LLAMA_EVAL' to run the latency bench.")
+        #endif
+    }
+
+    /// Focuses a field with nothing cached, then types at a fixed cadence without waiting. Every key
+    /// cancels the request before it, as the coordinator's keystroke-time speculation does, so this
+    /// shows whether a prompt that takes longer than one key to decode ever yields a suggestion.
+    func testReportTypingThroughColdPrompt() async throws {
+        #if RUN_LLAMA_EVAL
+        guard let path = ProcessInfo.processInfo.environment["COTABBY_EVAL_MODEL_PATH"], path.hasPrefix("/"),
+              FileManager.default.fileExists(atPath: path) else {
+            throw XCTSkip("Set COTABBY_EVAL_MODEL_PATH to an absolute GGUF path to run the latency bench.")
+        }
+        let modelURL = URL(fileURLWithPath: path)
+        let core = LlamaRuntimeCore()
+        _ = try core.prepare(
+            resolvedRuntime: ResolvedLlamaRuntime(modelFileURL: modelURL, modelDisplayName: modelURL.lastPathComponent),
+            configuration: .default
+        )
+        defer { core.shutdown() }
+        var lines = ["Typing through a cold prompt — \(modelURL.lastPathComponent)",
+                     "scenario        key(ms) | keys with text | first text(ms) | text after last key(ms)"]
+        for scenario in LatencyBenchScenario.standard where ["chat-reply", "email-body", "long-doc-screen"].contains(scenario.id) {
+            for interval in [120, 200] {
+                var runs: [ColdTypingRun] = []
+                for _ in 0 ..< 3 { runs.append(await typeThroughColdPrompt(scenario, core: core, intervalMilliseconds: interval)) }
+                func median(_ value: (ColdTypingRun) -> Double?) -> String {
+                    LatencyBenchReport.percentile(runs.compactMap(value), 0.5).map { String(format: "%.0f", $0) } ?? "never"
+                }
+                lines.append(
+                    scenario.id.padding(toLength: 15, withPad: " ", startingAt: 0)
+                    + " \(interval) | \(runs.map(\.keysWithText).reduce(0, +))/\(runs.map(\.keys).reduce(0, +))"
+                    + " | \(median(\.firstTextMilliseconds)) | \(median(\.textAfterLastKeyMilliseconds))"
+                )
+            }
+        }
+        print(lines.joined(separator: "\n"))
         #else
         throw XCTSkip("Pass SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) RUN_LLAMA_EVAL' to run the latency bench.")
         #endif
@@ -153,6 +193,74 @@ final class LlamaLatencyBenchTests: XCTestCase {
     }
 
     #if RUN_LLAMA_EVAL
+    private struct ColdTypingRun {
+        /// Keys whose request was superseded by a later key, and how many of them showed text first.
+        let keys: Int
+        let keysWithText: Int
+        /// From the first key to the first text shown while still typing.
+        let firstTextMilliseconds: Double?
+        let textAfterLastKeyMilliseconds: Double?
+    }
+
+    /// When a request first produced visible text. Written on the decode thread.
+    private final class FirstText: @unchecked Sendable {
+        private let lock = NSLock()
+        private var instant: ContinuousClock.Instant?
+
+        func record() { lock.withLock { instant = instant ?? .now } }
+        var value: ContinuousClock.Instant? { lock.withLock { instant } }
+    }
+
+    private func typeThroughColdPrompt(
+        _ scenario: LatencyBenchScenario, core: LlamaRuntimeCore, intervalMilliseconds: Int
+    ) async -> ColdTypingRun {
+        core.resetPromptCache()
+        let typed = Array(scenario.typedText.prefix(15))
+        // Built up front so request construction does not disturb the typing cadence.
+        let requests = (0 ... typed.count).map { index in
+            let request = Self.request(
+                for: scenario, documentPrecedingText: scenario.precedingText + String(typed[..<index]),
+                generation: UInt64(index + 1)
+            )
+            return (prompt: request.prompt, options: LlamaSuggestionEngine.makeGenerationOptions(for: request))
+        }
+        let focused = requests[0]
+        var operationID = UUID()
+        let prewarmID = operationID
+        var inFlight = Task.detached {
+            _ = try? core.prefill(prompt: focused.prompt, options: focused.options, operationID: prewarmID)
+        }
+        // The first key follows the focus change closely enough to catch the prewarm mid-prompt.
+        try? await Task.sleep(for: .milliseconds(60))
+
+        let start = ContinuousClock.now
+        var keys: [(pressed: ContinuousClock.Instant, text: FirstText)] = []
+        for (index, request) in requests.dropFirst().enumerated() {
+            try? await Task.sleep(until: start.advanced(by: .milliseconds(intervalMilliseconds * index)), clock: .continuous)
+            inFlight.cancel()
+            core.abortInFlightGeneration(operationID: operationID)
+            let text = FirstText()
+            keys.append((.now, text))
+            let id = UUID()
+            operationID = id
+            inFlight = Task.detached {
+                _ = try? core.generate(prompt: request.prompt, options: request.options, operationID: id) { partial in
+                    if !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { text.record() }
+                }
+            }
+        }
+        await inFlight.value
+        let whileTyping = keys.dropLast().compactMap(\.text.value)
+        return ColdTypingRun(
+            keys: keys.count - 1,
+            keysWithText: whileTyping.count,
+            firstTextMilliseconds: whileTyping.min().map { Self.milliseconds(start.duration(to: $0)) },
+            textAfterLastKeyMilliseconds: keys.last.flatMap { last in
+                last.text.value.map { Self.milliseconds(last.pressed.duration(to: $0)) }
+            }
+        )
+    }
+
     /// Types the scenario's text one character at a time. The first request is the field's cold
     /// prefill; every later one is what the writer waits for after a keystroke.
     private func run(_ scenario: LatencyBenchScenario, core: LlamaRuntimeCore) throws -> LatencyBenchReport.Scenario {
