@@ -1,6 +1,5 @@
-
 <p align="center">
-  <a href="https://cotabby.app" target="_blank">
+  <a href="https://cotabby.app">
     <img height="150" alt="Cotabby logo" src=".github/assets/readme/logo.png" />
   </a>
 </p>
@@ -10,120 +9,42 @@
 <p align="center"><em>Open-source, local-first AI autocomplete for macOS.</em></p>
 
 <p align="center">
-  <a href="https://cotabby.app">
-  <img width="200" alt="landing-page" src="https://github.com/user-attachments/assets/c28fbb4b-6dfb-4403-a040-1df61daf4df2" /></a>
-
-
-<a href="https://github.com/FuJacob/cotabby/releases/latest/download/Cotabby.dmg">
-<img width="200" alt="download" src="https://github.com/user-attachments/assets/d5cb4454-d2ab-41d3-9d36-171d44ebfc52" /></a>
-
-
-<a href="https://ko-fi.com/cotabby" target="_blank">
-<img width="200" alt="support" src=".github/assets/readme/support-cotabby.png" />
-</a></p>
-
-<p align="center">
-  <a href="https://github.com/FuJacob/cotabby/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/FuJacob/cotabby/build.yml?branch=main" /></a>
-  <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" /></a>
-  <a href="https://github.com/FuJacob/cotabby/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/FuJacob/cotabby" /></a>
-  <a href="https://github.com/FuJacob/cotabby/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/FuJacob/cotabby/total" /></a>
-  <a href="https://github.com/FuJacob/cotabby/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/FuJacob/cotabby?style=flat" /></a>
-  <img alt="Swift" src="https://img.shields.io/badge/Swift-F05138?logo=swift&amp;logoColor=white" />
-  <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%2014%2B-lightgrey" />
+  <a href="https://cotabby.app"><img width="200" alt="Visit landing page" src="https://github.com/user-attachments/assets/c28fbb4b-6dfb-4403-a040-1df61daf4df2" /></a>
+  <a href="https://github.com/FuJacob/cotabby/releases/latest/download/Cotabby.dmg"><img width="200" alt="Download for macOS" src="https://github.com/user-attachments/assets/d5cb4454-d2ab-41d3-9d36-171d44ebfc52" /></a>
+  <a href="https://ko-fi.com/cotabby"><img width="200" alt="Support Cotabby" src=".github/assets/readme/support-cotabby.png" /></a>
 </p>
 
 <p align="center">
-  <sub>Cotabby is free and open-source — maintained by two students. If it's useful to you, please consider supporting Cotabby's future.</sub>
+  <a href="https://github.com/FuJacob/cotabby/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/FuJacob/cotabby/build.yml?branch=main" /></a>
+  <a href="https://github.com/FuJacob/cotabby/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/FuJacob/cotabby" /></a>
+  <a href="https://github.com/FuJacob/cotabby/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/FuJacob/cotabby/total" /></a>
+  <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" /></a>
 </p>
 
 ---
 
-## What It Does
+Cotabby adds AI autocomplete to almost any text field on your Mac. Suggestions appear in gray next to your cursor as you type. Press `Tab` to accept the next word, or keep typing to ignore it.
 
-Cotabby adds AI autocomplete to almost any text field on your Mac. As you type, a gray suggestion appears inline next to your cursor. Press `Tab` to accept it a word at a time, or keep typing to ignore it.
-
-The default Apple Intelligence and Open Source engines run on your Mac. No account or telemetry is
-required. An optional OpenAI-compatible engine can connect to a server you configure.
+By default, suggestions are generated on your Mac. There's no account and no telemetry. Cotabby is free, and you can [support it on Ko-fi](https://ko-fi.com/cotabby).
 
 ## Demo
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=p3TIgxQFQGE"><strong>Watch on YouTube →</strong></a>
-</p>
+<table align="center">
+  <tr>
+    <td align="center"><img src="gifs/slack.gif" alt="Accepting gray autocomplete suggestions while writing a Slack message" width="400" /><br /><sub>Autocomplete</sub></td>
+    <td align="center"><img src="gifs/imessage.gif" alt="Typing a colon and a name to insert an emoji in iMessage" width="400" /><br /><sub>Emoji</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="gifs/autocorrect.gif" alt="Correcting a typo while writing an email" width="400" /><br /><sub>Typo correction</sub></td>
+    <td align="center"><img src="gifs/macros.gif" alt="Typing a slash command to insert a date in an email" width="400" /><br /><sub>Macros</sub></td>
+  </tr>
+</table>
 
-<div align="center">
-
-|  |  |
-|:---:|:---:|
-| <img src="gifs/slack.gif" alt="Cotabby emoji autocomplete demo" width="400" height="225" /> | <img src="gifs/imessage.gif" alt="Cotabby autocomplete demo" width="400" height="225" /> |
-| <img src="gifs/autocorrect.gif" alt="Cotabby autocorrect demo" width="400" height="225" /> | <img src="gifs/macros.gif" alt="Cotabby inline macros demo" width="400" height="225" /> |
-
-</div>
-
-## Features
-
-- **Ghost-text autocomplete** — AI suggestions inline in almost any macOS text field; `Tab` accepts a word at a time
-- **Emoji autocomplete** — type `:rocket:` and accept it without leaving the field
-- **Inline macros** — type `/` for quick math, unit and currency conversion, dates, and random values
-- **One-key autocorrect** — fix a likely typo with a single keystroke
-- **Prediction controls** — choose whether to predict ahead, suggest within words, and show following words
-- **Optional screen context** — control visual context independently of the local prediction settings
-
-## Privacy
-
-Privacy is the whole point, so Cotabby's default engines keep generation on your Mac:
-
-- Apple Intelligence and Open Source generation run on-device.
-- The optional OpenAI-compatible engine sends a bounded request only to the endpoint you configure;
-  that endpoint can be loopback, on your local network, or a public HTTPS service.
-- No analytics, no telemetry, no crash reporting.
-- A normal install never writes what you type to disk, except a word you take back from an automatic typo fix (optional, off by default).
-- Apart from a configured endpoint, the network is used for model downloads and update checks, not
-  suggestion generation.
-
-## Engines
-
-Cotabby generates suggestions in three ways. You choose which in Settings → Engine:
-
-- **Apple Intelligence** — Apple's model, built into macOS 26 or later on supported Macs. Nothing to download.
-- **Open Source** — a small AI model you download that runs entirely on your Mac. Works on any supported Mac (macOS 14+), with or without Apple Intelligence.
-- **OpenAI-compatible** — a completion or chat endpoint you configure, including local Ollama,
-  another LAN host, or a public HTTPS service. Endpoint credentials are stored in Keychain.
-
-If your Mac supports Apple Intelligence, that's the easiest place to start. Otherwise, use the Open Source engine and pick one of the built-in models:
-
-| Model          | Size    | Good for                          |
-| -------------- | ------- | --------------------------------- |
-| `tabby-2-nano` | ~0.8 GB | Older or low-memory Macs; fastest |
-| `tabby-2-mini` | ~1.4 GB | A solid everyday balance          |
-| `tabby-2-base` | ~4.5 GB | Higher-quality suggestions        |
-| `tabby-2-pro`  | ~5.0 GB | Best quality                      |
-
-Download any of them straight from Cotabby's menu bar.
-
-<details>
-<summary><strong>Advanced:</strong> model files, custom models, and how generation works</summary>
-
-<br />
-
-Under the hood, the Open Source engine runs local GGUF *base* models in-process through [llama.cpp](https://github.com/ggerganov/llama.cpp) (via [CotabbyInference](https://github.com/FuJacob/cotabbyinference)). Instead of prompting an instruction-tuned chat model, Cotabby treats the model as a pure text continuer and conditions it on your name, writing style, language, and on-screen context.
-
-| Model          | File                             | Size    | Source                                                                       |
-| -------------- | -------------------------------- | ------- | ---------------------------------------------------------------------------- |
-| `tabby-2-nano` | `Qwen3.5-0.8B-Base.i1-Q6_K.gguf` | ~0.8 GB | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-0.8B-Base-i1-GGUF) |
-| `tabby-2-mini` | `Qwen3.5-2B-Base.i1-Q4_K_M.gguf` | ~1.4 GB | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF)   |
-| `tabby-2-base` | `gemma-4-E2B.i1-Q6_K.gguf`       | ~4.5 GB | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E2B-i1-GGUF)       |
-| `tabby-2-pro`  | `gemma-4-E4B.i1-Q4_K_M.gguf`     | ~5.0 GB | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF)       |
-
-**Bring your own model.** Any GGUF small enough to run on-device works. Drop a `.gguf` file into Cotabby's models folder and it appears in the menu bar the next time you open it. Browse the [unsloth GGUF collection](https://huggingface.co/unsloth) for more variants — smaller quants (`Q3_K_M`, `Q4_K_S`) trade quality for size; larger models give better completions at the cost of memory and per-token latency.
-
-For the full suggestion pipeline, see [ARCHITECTURE.md](ARCHITECTURE.md).
-
-</details>
+<p align="center"><a href="https://www.youtube.com/watch?v=p3TIgxQFQGE">Watch the full demo on YouTube</a></p>
 
 ## Install
 
-**Compatibility:** macOS 14.0 or later. The Apple Intelligence engine needs macOS 26 or later on a supported Mac; on older systems, use the Open Source engine.
+Cotabby requires macOS 14 or later.
 
 ### Homebrew
 
@@ -133,76 +54,116 @@ brew trust --cask fujacob/cotabby/cotabby
 brew install --cask cotabby
 ```
 
-Homebrew 6 requires explicit trust for third-party casks when installing by short name. The trust command above allows only Cotabby's cask, not the entire tap. See [Homebrew Tap Trust](https://docs.brew.sh/Tap-Trust) for details. If your older Homebrew version does not support `brew trust`, skip that line.
+Homebrew 6 requires you to [trust third-party casks](https://docs.brew.sh/Tap-Trust). The second line trusts only Cotabby, not the whole [tap](https://github.com/FuJacob/homebrew-cotabby). Skip it if your version of Homebrew doesn't have `brew trust`.
 
-Upgrade later with `brew upgrade --cask cotabby`. The tap lives at [FuJacob/homebrew-cotabby](https://github.com/FuJacob/homebrew-cotabby).
+To upgrade later, run `brew upgrade --cask cotabby`.
 
 ### Manual download
 
-Grab the latest release from [cotabby.app](https://cotabby.app) and drag Cotabby into your Applications folder.
+[Download the latest release](https://github.com/FuJacob/cotabby/releases/latest/download/Cotabby.dmg), open it, and drag Cotabby into your Applications folder.
 
-## Using Cotabby
+## Usage
 
-Start typing in almost any text field. When a gray suggestion appears:
+When a suggestion appears:
 
-- **`Tab`** — accept the next word. (Prefer whole phrases? Switch this in Settings → Acceptance Mode.)
-- **`` ` `` (backtick)** — accept the entire suggestion at once.
-- **`Esc`**, or just keep typing — dismiss it.
+| Key              | Action                      |
+| ---------------- | --------------------------- |
+| `Tab`            | Accept the next word        |
+| `` ` `` (backtick) | Accept the whole suggestion |
+| `Esc`            | Dismiss the suggestion      |
 
-Every shortcut is rebindable under Settings → Shortcuts.
+In Settings, you can change both accept keys or have `Tab` accept a phrase at a time.
+
+Cotabby can also:
+
+- **Insert emoji:** type `:rocket:`.
+- **Run macros:** type `/` for dates, quick math, unit and currency conversion, and random values. For example, `/today` gives you today's date.
+- **Fix typos:** press `Tab` to accept a correction.
+- **Match how you write:** add your name, languages, and writing style in Settings.
+
+You can also choose whether Cotabby predicts ahead, completes words, and shows the words that follow. It stays off in most terminal apps, including Terminal and iTerm2.
+
+## Engines
+
+Cotabby can generate suggestions in three ways, and you can switch at any time:
+
+- **Apple Intelligence** uses the model built into macOS 26 or later, on Macs that support it. There's nothing to download.
+- **Open Source** runs a model you download, entirely on your Mac.
+- **Endpoint** connects to an OpenAI-compatible server: Ollama on your Mac, a computer on your network, or a hosted service over HTTPS. API keys are stored in Keychain.
+
+If your Mac supports Apple Intelligence, start there. Otherwise, choose Open Source and download a model in Settings:
+
+| Model          | Based on                                                                                      | Size    | Best for                     |
+| -------------- | --------------------------------------------------------------------------------------------- | ------- | ---------------------------- |
+| `tabby-2-nano` | [Qwen3.5 0.8B, Q6_K](https://huggingface.co/mradermacher/Qwen3.5-0.8B-Base-i1-GGUF)           | ~0.8 GB | Speed, or Macs with less memory |
+| `tabby-2-mini` | [Qwen3.5 2B, Q4_K_M](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF)             | ~1.4 GB | Everyday use                 |
+| `tabby-2-base` | [Gemma 4 E2B, Q6_K](https://huggingface.co/mradermacher/gemma-4-E2B-i1-GGUF)                  | ~4.5 GB | Better suggestions           |
+| `tabby-2-pro`  | [Gemma 4 E4B, Q4_K_M](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF)                | ~5.0 GB | The best suggestions         |
+
+<details>
+<summary><strong>Use your own model</strong></summary>
+
+<br />
+
+The Open Source engine runs GGUF models with [llama.cpp](https://github.com/ggerganov/llama.cpp), through [CotabbyInference](https://github.com/FuJacob/cotabbyinference). It's built for *base* models, which continue your text, rather than chat models, which reply to it.
+
+To add a model, put its `.gguf` file in Cotabby's models folder, then open the Cotabby menu. [Unsloth](https://huggingface.co/unsloth) has many to choose from. Larger models write better but run slower and use more memory. Smaller quantizations, such as `Q3_K_M` and `Q4_K_S`, save space but lower the quality.
+
+</details>
+
+## Privacy
+
+- **Your text stays on your Mac** with the Apple Intelligence and Open Source engines. Endpoint sends a limited amount of it, plus any context you've turned on, to the server you set up.
+- **There are no analytics, telemetry, or crash reports.** Apart from Endpoint, Cotabby only goes online to find and download models and check for updates.
+- **What you type isn't saved to disk by default.** If you turn on Typing History, Cotabby keeps an encrypted record on your Mac and never sends it to an endpoint. If you turn on automatic typo fixing, it remembers words you change back.
+- **Password fields are off limits.** Cotabby never generates, shows, or inserts suggestions in password and other secure fields.
 
 ## Permissions
 
-Cotabby works inside other apps, so macOS asks for a few permissions. Each one maps to a specific feature, and Cotabby walks you through them on first launch:
+Cotabby works inside other apps, so it needs your permission. It walks you through this the first time you open it.
 
-- **Accessibility** — read the text and cursor position in the field you're typing in, notice your typing so it knows when to suggest, detect the accept keys, and insert what you accept. macOS 27.3 and later calls this **System & App Protection Override**; when you add Cotabby there, choose **Override System Protections**. With **Choose Apps**, macOS doesn't let Cotabby see your typing, so suggestions never appear.
-- **Screen Recording** *(optional)* — capture the area around your cursor for visual context, and to match the ghost text's font, size, and position to the app's own text where the app doesn't report them. Leave it off and everything else still works.
+- **Accessibility** lets Cotabby read the text field you're typing in, notice when you type or press an accept key, and insert the text you accept.
+- **Screen Recording** (optional) lets Cotabby use what's around your cursor as context, and match the app's font, size, and position when the app doesn't report them. Everything else works without it.
 
-Cotabby blocks generation, presentation, and insertion in password and other secure fields.
+> [!IMPORTANT]
+> On macOS 27.3 and later, Accessibility is called **System & App Protection Override**. When you add Cotabby there, choose **Override System Protections**. If you pick **Choose Apps**, macOS doesn't let Cotabby see your typing, so suggestions never appear.
 
-## Local Development
+## Contributing
 
-Requires Xcode and Command Line Tools. Apple Silicon is strongly recommended for local model performance. For setup, build, test, and contribution workflow details, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions are welcome. You'll need Xcode with Command Line Tools and an Apple Development certificate. To get the certificate, add your Apple ID in Xcode under **Settings > Accounts** (a free account works) and let Xcode create one. Apple Silicon is strongly recommended for running local models.
 
 ```bash
 git clone https://github.com/FuJacob/cotabby.git Cotabby
 cd Cotabby
+scripts/dev-setup.sh
 scripts/prepare_cotabby_workspace.sh
 open build/cotabby-dependencies/Cotabby.xcworkspace
 ```
 
-Use the **Cotabby Dev** scheme for local work. The workspace pins every package, including
-CotabbyInference, to the exact revisions CI and releases build; preparation is automatic there.
+`dev-setup.sh` sets up code signing with your certificate and only needs to run once. Skip it if you're on Cotabby's development team. In Xcode, build the **Cotabby Dev** scheme. Packages are pinned to the versions that CI and releases use.
 
-If you want to understand the runtime and suggestion pipeline before contributing, read [ARCHITECTURE.md](ARCHITECTURE.md).
+Before you open a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). [ARCHITECTURE.md](ARCHITECTURE.md) explains how Cotabby works inside.
 
-## Contributing
+## Maintainers
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, build, and PR guidelines, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations. For a tour of the runtime and suggestion pipeline, read [ARCHITECTURE.md](ARCHITECTURE.md).
+Cotabby was created by [@FuJacob](https://github.com/FuJacob), who maintains it today.
+
+Previous maintainers: [@akramj13](https://github.com/akramj13) and [@jam-cai](https://github.com/jam-cai).
 
 ## Acknowledgments
 
-- [llama.cpp](https://github.com/ggerganov/llama.cpp), [CotabbyInference](https://github.com/FuJacob/cotabbyinference), [Sparkle](https://github.com/sparkle-project/Sparkle), and [swift-log](https://github.com/apple/swift-log) for runtime, updates, and logging.
-- [LaunchAtLogin](https://github.com/sindresorhus/LaunchAtLogin-Modern) for macOS login-item integration.
-- Apple's FoundationModels, Accessibility, SwiftUI, and AppKit for on-device generation and macOS integration.
-- [GitHub gemoji](https://github.com/github/gemoji) and Hugging Face for the emoji data and downloadable models.
-- [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe (MIT) for multilingual autocorrect; frequency dictionaries derive from [Google Ngrams](https://books.google.com/ngrams) (CC BY 3.0) and licensed SCOWL/Hunspell word lists.
-- Everyone who filed issues, tested prereleases, and sent pull requests.
+Cotabby is built with:
 
-## Created by
+- [llama.cpp](https://github.com/ggerganov/llama.cpp) and [CotabbyInference](https://github.com/FuJacob/cotabbyinference) for running local models
+- Apple's FoundationModels, Accessibility, SwiftUI, and AppKit
+- [Sparkle](https://github.com/sparkle-project/Sparkle) for updates, [swift-log](https://github.com/apple/swift-log) for logging, and [LaunchAtLogin](https://github.com/sindresorhus/LaunchAtLogin-Modern) for opening at login
+- [GitHub gemoji](https://github.com/github/gemoji) for emoji data, and Hugging Face for hosting models
+- [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe (MIT) for multilingual typo correction, with word frequencies derived from [Google Ngrams](https://books.google.com/ngrams) (CC BY 3.0) and licensed SCOWL/Hunspell word lists
 
-Originally created by <a href="https://github.com/FuJacob">@FuJacob</a>
-
-Active maintainers:
-- <a href="https://github.com/FuJacob">@FuJacob</a>
-- <a href="https://github.com/akramj13">@akramj13</a>
-
-Previous maintainers:
-- <a href="https://github.com/jam-cai">@jam-cai</a>
-
+Thank you to everyone who has filed issues, tested prereleases, and sent pull requests.
 
 ## License
 
-Cotabby is licensed under the [GNU Affero General Public License v3.0](LICENSE). You can use, study, modify, and redistribute the app, but if you distribute a modified version or make one available to users over a network, you must provide the corresponding source code under the same license.
+Cotabby is licensed under the [GNU Affero General Public License v3.0](LICENSE). You can use, study, modify, and share it. If you distribute a modified version, or let people use one over a network, you must provide its source code under the same license.
 
-Third-party dependencies, emoji data, and downloadable model weights keep their own licenses and usage terms. Bundled third-party notices (SymSpell and the autocorrect frequency dictionary) are reproduced in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Dependencies, emoji data, and downloadable models have their own licenses and terms. Notices for SymSpell and the bundled word lists are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
