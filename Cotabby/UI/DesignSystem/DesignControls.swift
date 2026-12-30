@@ -65,7 +65,7 @@ private struct HoverReader<Content: View>: View {
 
 // MARK: - Switch
 
-/// A monochrome switch. SwiftUI's own takes the accent color, which here is reserved for the cursor.
+/// A monochrome switch. SwiftUI's own takes the user's accent color.
 struct DesignSwitchStyle: ToggleStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
