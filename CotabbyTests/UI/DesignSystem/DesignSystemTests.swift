@@ -23,6 +23,40 @@ final class DesignSystemTests: XCTestCase {
     }
     #endif
 
+    // MARK: - Help tips
+
+    func test_aHelpTipOpensOnceThePointerRestsOnItAndClosesWhenItLeaves() {
+        var tip = HelpTipState()
+        tip.hover(true)
+        XCTAssertFalse(tip.isOpen)
+        tip.waited()
+        XCTAssertTrue(tip.isOpen)
+        tip.hover(false)
+        XCTAssertFalse(tip.isOpen)
+        // The pointer only passed over it.
+        tip.hover(true)
+        tip.hover(false)
+        tip.waited()
+        XCTAssertFalse(tip.isOpen)
+    }
+
+    func test_aClickedHelpTipStaysUntilItIsClosed_andDoesNotOpenAgainByItself() {
+        var tip = HelpTipState()
+        tip.hover(true)
+        tip.click()
+        tip.hover(false)
+        XCTAssertTrue(tip.isOpen)
+        tip.close()
+        XCTAssertFalse(tip.isOpen)
+
+        // Clicked and closed with Escape before the wait was over, with the pointer still there.
+        tip.hover(true)
+        tip.click()
+        tip.close()
+        tip.waited()
+        XCTAssertFalse(tip.isOpen)
+    }
+
     // MARK: - Brand
 
     func test_brandText_isReadableInLightAndDark() throws {
