@@ -35,7 +35,7 @@ final class FocusTracker {
     /// disabling Cotabby globally or for a specific app must actually stop the walk, not just
     /// stop generating suggestions on top of it (#476).
     private let isCaptureSuppressedForBundle: @MainActor (String?) -> Bool
-    private let snapshotResolver = FocusSnapshotResolver()
+    private let snapshotResolver: FocusSnapshotResolver
 
     /// The running poll timer and the interval it was created with; nil while polling is stopped.
     /// The interval is kept so idle-backoff transitions can re-arm the timer only when the effective
@@ -93,12 +93,16 @@ final class FocusTracker {
         permissionProvider: @escaping @MainActor () -> Bool,
         ignoredBundleIdentifier: String?,
         selfCaptureAllowedElementIdentifier: String? = nil,
-        isCaptureSuppressedForBundle: @escaping @MainActor (String?) -> Bool = { _ in false }
+        isCaptureSuppressedForBundle: @escaping @MainActor (String?) -> Bool = { _ in false },
+        terminalCaretProvider: (any TerminalCaretProviding)? = nil
     ) {
         self.permissionProvider = permissionProvider
         self.ignoredBundleIdentifier = ignoredBundleIdentifier
         self.selfCaptureAllowedElementIdentifier = selfCaptureAllowedElementIdentifier
         self.isCaptureSuppressedForBundle = isCaptureSuppressedForBundle
+        // Built here rather than as a property default so the resolver can be handed the
+        // terminal caret provider, which only the composition root owns.
+        self.snapshotResolver = FocusSnapshotResolver(terminalCaretProvider: terminalCaretProvider)
         chromiumAccessibilityEnabler = ChromiumAccessibilityEnabler(isCotabbyOff: isCaptureSuppressedForBundle)
     }
 
@@ -349,18 +353,8 @@ final class FocusTracker {
             )
         }
 
-        // The lock-screen process is never a text-input target, and we must not read the
-        // password field. If session notifications missed the lock, this is the safety net:
-        // flip the pause policy and return without resolving.
-        if LoginSessionSurface.shouldSkipFocusCapture(
-            bundleIdentifier: application.bundleIdentifier,
-            applicationName: application.localizedName
-        ) {
-            sessionPauseMonitor.noteSkippedFocusSurface(
-                bundleIdentifier: application.bundleIdentifier,
-                applicationName: application.localizedName
-            )
-            return pausedSessionCapture()
+        if let unread = captureWithoutReadingSystemSurface(ownedBy: application) {
+            return unread
         }
 
         // Cotabby never completes inside its own UI, with one sanctioned exception: the Context pane's
@@ -436,6 +430,35 @@ final class FocusTracker {
             focusChangeSequence: focusChangeSequence
         )
         return FocusCaptureResult(snapshot: finalSnapshot, didChangeFocusedInput: true)
+    }
+
+    /// The capture for a macOS surface whose fields must not be read, or nil for any other app.
+    private func captureWithoutReadingSystemSurface(ownedBy application: NSRunningApplication) -> FocusCaptureResult? {
+        // The lock-screen process is never a text-input target, and we must not read the
+        // password field. If session notifications missed the lock, this is the safety net:
+        // flip the pause policy and return without resolving.
+        if LoginSessionSurface.shouldSkipFocusCapture(
+            bundleIdentifier: application.bundleIdentifier,
+            applicationName: application.localizedName
+        ) {
+            sessionPauseMonitor.noteSkippedFocusSurface(
+                bundleIdentifier: application.bundleIdentifier,
+                applicationName: application.localizedName
+            )
+            return pausedSessionCapture()
+        }
+
+        // A password dialog comes and goes while the user keeps working, so nothing is paused:
+        // the next poll after it closes reads the field behind it as usual.
+        if SystemAuthenticationDialogDetector.isAuthenticationDialog(bundleIdentifier: application.bundleIdentifier) {
+            return inactiveCapture(
+                applicationName: application.localizedName ?? "macOS",
+                bundleIdentifier: application.bundleIdentifier,
+                capability: .blocked(SystemAuthenticationDialogDetector.blockedReason)
+            )
+        }
+
+        return nil
     }
 
     /// Picks the Accessibility element to snapshot: a Codex field, the system-wide focus (or the

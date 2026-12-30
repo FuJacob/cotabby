@@ -120,6 +120,10 @@ Focus and geometry live in:
 
 - `FocusTracker`: observes focus/value/selection changes and publishes snapshots.
 - `FocusSnapshotResolver`: reduces raw AX elements into Cotabby-supported focus snapshots.
+- `NearbyFieldSearch`: finds the field when a host reports focus on a wrapper around it. Every call it
+  makes blocks the frontmost app, so it rules an element out with a question or two before the
+  resolver's full snapshot, and remembers which elements it ruled out. Skipping elements by role alone, or
+  capping the children for good, loses fields.
 - `AXTextGeometryResolver`: resolves caret and input geometry.
 - `AXHelper`: low-level Accessibility/Core Foundation helper calls.
 - `ChromiumAccessibilityEnabler`: wakes the dormant web tree of Chromium browsers and Electron apps,
@@ -147,7 +151,18 @@ where Tab moves to the next field, so they are blocked (`MailHeaderFieldDetector
 an `AXWebArea` described "message body". Chromium composers report `AXPlaceholderValue` only while
 empty (the Claude desktop composer's "Type / for commands." disappears a poll or two after the first
 character and comes back when the field is cleared), so `FocusedInputPollingSignature` treats a
-disappearing placeholder as no evidence and only a different shown placeholder as navigation. A Chromium or Electron host reports its font size in CSS
+disappearing placeholder as no evidence and only a different shown placeholder as navigation.
+Ghostty's terminal is one text area holding the whole scrollback whose insertion point is always 0,
+which answers no bounds queries, and whose text can be half a second old. Behind a setting that is off
+by default (`suggestInGhostty`), `TerminalCursorTracker` finds the cursor in a capture taken after a
+pause in typing (`TerminalCursorSchedule`), and gives a caret only when the text before it ends with
+what the user just typed (`TerminalTypedRun`, `TerminalScreenTextMapper`). Any key, click, or change of
+the text withdraws it. Anything uncertain must stay no caret: a wrong one completes the wrong line of a
+live shell. Only what the user typed may leave the resolver (`TerminalCaretLineSnapshot`), never the rest
+of its row: Vim, Emacs and tmux put other windows beside it, divided by a rule, a `|` or a blank. So nothing
+downstream may read a terminal's text, title, or screen another way. Text typed at a prompt for a secret
+gets no caret (`TerminalSecretPrompt`). The no-typo-fix and no-line-break rules are for Ghostty alone
+(`TerminalAppDetector.reportsNoCursor`); HerdrM follows the user's settings. A Chromium or Electron host reports its font size in CSS
 pixels and nothing of its zoom (the Claude desktop composer reports 14 and paints 15.4 at 110%),
 and a contenteditable answers no width query: the ghost's size there follows the advance measured
 from the caret's own movement (`CaretAdvanceSampler`), and the faces an allowlisted, signature-checked
@@ -266,7 +281,7 @@ It also creates better tests.
 Cotabby has a structured logging system built for AI-assisted debugging. During development the app
 is launched with `-cotabby-debug`, which enables on-disk JSONL sinks in addition to the always-on
 Console.app stream. The flag also works in release builds, so a user can collect diagnostics for a
-bug report; a release build launched with it says "Debug logging is on" in the menu bar panel.
+bug report. Nothing in the interface shows that it is on.
 
 **Log file locations** (only populated when `-cotabby-debug` is set). Every debug artifact lives in
 one owner-only (0700) directory, `~/Library/Logs/<app>/`, with 0600 files; `CotabbyDebugArtifacts`

@@ -13,7 +13,7 @@ packages:
     exactVersion: 2.9.1
   CotabbyInference:
     url: https://github.com/FuJacob/cotabbyinference.git
-    revision: dc67ef298ef1ac32876876001f2ff4828b111685
+    revision: 2417508f4dd432e05b480af7a72c4bdf9700b21e
   swift-log:
     url: https://github.com/apple/swift-log.git
     from: 1.12.1

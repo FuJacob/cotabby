@@ -66,6 +66,14 @@ final class SuggestionCoordinator: ObservableObject {
     /// consumption happens through `InputMonitor.inlineCommandKeyDecider`.
     var inlineCommandObserver: ((CapturedInputEvent) -> Bool)?
 
+    /// Whether an inline command capture (emoji picker or macro preview) owns the keys. While it does, a
+    /// suggestion could be shown but not accepted.
+    var isInlineCaptureOpen: () -> Bool = { false }
+
+    /// Told what an accept put on a terminal's line. `TerminalCursorTracker` reads that line again
+    /// before it gives another caret, and has to know what the line should end with.
+    var onTerminalTextInserted: ((String) -> Void)?
+
     static let totalTabAcceptedWordCountDefaultsKey = "cotabbyTotalAcceptedWordCount"
 
     // Mutable coordinator state from here down. The session and the debounce/generation tasks
@@ -104,6 +112,10 @@ final class SuggestionCoordinator: ObservableObject {
     /// delayed stream presentation. Work IDs and cancellation protect it when typing resumes.
     var typingCadence = TypingCadence()
     var dismissalMemory = SuggestionDismissalMemory()
+    var automaticCorrectionMemory = AutomaticCorrectionMemory()
+    var automaticCorrectionUndo = AutomaticCorrectionUndo()
+    /// Replaced in tests, which must not depend on what the person at the machine is typing.
+    var keyboardStateProvider: @MainActor () -> AutomaticCorrectionUndo.Keyboard = { KeyboardStateReader.current() }
     var delayedStreamPresentation: Task<Void, Never>?
 
     /// One ordinary on-device request may survive matching keys before it becomes visible.

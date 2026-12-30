@@ -12,12 +12,14 @@ import XCTest
 private final class FakePermissions {
     var grant = AccessibilityGrant.notGranted
     private(set) var listingRequests = 0
+    let systemSettingsLeft = PassthroughSubject<Void, Never>()
     private var managers: [PermissionManager] = []
 
     func makeManager() -> PermissionManager {
         let manager = TestLifetime.retain(PermissionManager(
             readAccessibilityGrant: { self.grant },
-            requestPostEventAccess: { self.listingRequests += 1 }
+            requestPostEventAccess: { self.listingRequests += 1 },
+            systemSettingsLeft: systemSettingsLeft.eraseToAnyPublisher()
         ))
         managers.append(manager)
         return manager
@@ -50,6 +52,43 @@ final class PermissionManagerTests: XCTestCase {
         XCTAssertFalse(manager.requiredPermissionsGranted)
         XCTAssertNotNil(manager.limitedAccessNotice(for: .accessibility))
         XCTAssertNil(manager.limitedAccessNotice(for: .screenRecording))
+    }
+
+    /// With everything granted nothing polls, so this is what tells the menu bar icon.
+    func test_turningAccessibilityOff_isNoticedOnLeavingSystemSettings() {
+        permissions.grant = .full
+        let manager = permissions.makeManager()
+        XCTAssertTrue(manager.accessibilityGranted)
+
+        permissions.grant = .notGranted
+        permissions.systemSettingsLeft.send()
+
+        XCTAssertFalse(manager.accessibilityGranted)
+    }
+
+    func test_leavingSystemSettings_coversSwitchingAwayAndQuitting() throws {
+        let app = NSRunningApplication.current
+        let bundleIdentifier = try XCTUnwrap(app.bundleIdentifier)
+        let userInfo = [NSWorkspace.applicationUserInfoKey: app]
+        for name in [NSWorkspace.didDeactivateApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            let center = NotificationCenter()
+            let left = expectation(description: name.rawValue)
+            let subscription = PermissionManager.systemSettingsLeft(
+                notificationCenter: center, bundleIdentifier: bundleIdentifier
+            ).sink { left.fulfill() }
+            let otherApp = expectation(description: "another app: \(name.rawValue)")
+            otherApp.isInverted = true
+            let otherSubscription = PermissionManager.systemSettingsLeft(
+                notificationCenter: center, bundleIdentifier: "com.example.other"
+            ).sink { otherApp.fulfill() }
+
+            center.post(name: name, object: nil, userInfo: userInfo)
+
+            wait(for: [left], timeout: 5)
+            wait(for: [otherApp], timeout: 0.1)
+            subscription.cancel()
+            otherSubscription.cancel()
+        }
     }
 
     func test_wideningAPartialGrant_isPickedUpOnRefresh() {

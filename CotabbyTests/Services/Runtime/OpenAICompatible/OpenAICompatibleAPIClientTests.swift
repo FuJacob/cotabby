@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import XCTest
 @testable import Cotabby
 
@@ -92,7 +93,7 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertEqual(
             lan.privacyWarning,
             "Cotabby will send typed text, any enabled context, and your API key, if you entered one, " +
-                "to this server on your local network without encryption."
+                "to this endpoint on your local network without encryption."
         )
 
         let publicHTTPS = try configuration(baseURL: "https://models.example.com/custom/v1")
@@ -100,7 +101,7 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertEqual(publicHTTPS.hostScope, .publicInternet)
         XCTAssertEqual(
             publicHTTPS.privacyWarning,
-            "This server is outside your Mac. Typed text and any enabled context will leave your device."
+            "This endpoint is outside your Mac. Typed text and any enabled context will leave your device."
         )
 
         let padded = try OpenAICompatibleEndpointConfiguration(
@@ -1039,8 +1040,14 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         connection.invalidate()
         XCTAssertEqual(connection.state, .idle)
 
-        connection.setFailure("Keychain unavailable")
-        XCTAssertEqual(connection.state.failureDetail, "Keychain unavailable")
+        let keychainError = KeychainCredentialError(status: errSecInteractionNotAllowed, subject: .apiKey)
+        connection.setFailure(keychainError)
+        XCTAssertEqual(connection.state.failureDetail, keychainError.localizedDescription)
+        XCTAssertEqual(connection.listingFailure, .keyUnreadable, "The server was never asked")
+
+        func unreadableKey() throws -> String? { throw keychainError }
+        await connection.runTest(configuration: endpoint, apiKey: try unreadableKey())
+        XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable)
     }
 
     func test_connectionTest_reportsWorkingEmptyAndRefusedRequests() async throws {

@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// Design intent: this is the first thing a new user sees, so it leads with the product (a live
 /// ghost-text demo on the very first screen) before it asks for anything, and every step shares
-/// one visual vocabulary from `OnboardingStyle` (brand-blue backdrop, tinted icon tiles, card
+/// one visual vocabulary from `OnboardingStyle` (royal ink backdrop, tinted icon tiles, card
 /// chrome, staggered reveals). Steps slide horizontally like Setup Assistant pages; the window
 /// keeps one width and only morphs vertically (see `WelcomeStep.preferredWindowSize`).
 ///
@@ -20,7 +20,7 @@ import SwiftUI
 ///
 /// Picking a template applies a curated settings bundle and starts the recommended model download
 /// in the background, so it can finish while the user fills out the remaining steps. Picking the
-/// Server or API engine instead connects to a provider on the same step (`WelcomeEndpointSetupView`).
+/// Endpoint engine instead connects to a provider on the same step (`WelcomeEndpointSetupView`).
 struct WelcomeView: View {
     @ObservedObject var permissionManager: PermissionManager
     @ObservedObject var runtimeModel: RuntimeBootstrapModel
@@ -305,7 +305,7 @@ extension WelcomeView {
                     .scaledToFit()
                     .frame(width: 84, height: 84)
                     .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
-                    .shadow(color: CotabbyBrand.accent.opacity(0.45), radius: 22, y: 8)
+                    .shadow(color: CotabbyBrand.ink.opacity(0.45), radius: 22, y: 8)
                     .onboardingReveal(0)
 
                 VStack(spacing: 8) {
@@ -559,7 +559,7 @@ extension WelcomeView {
     /// Switches the engine. Re-applies the already-selected tier under the new engine so the
     /// persisted settings and any download stay consistent; switching to Open Source after a tier
     /// is chosen starts that tier's download (the tap is the user's consent), while Apple
-    /// Intelligence needs none. No download is started until a tier has been chosen. Server or API
+    /// Intelligence needs none. No download is started until a tier has been chosen. Endpoint
     /// downloads nothing either, and choosing its card sends nothing: only Connect in
     /// `WelcomeEndpointSetupView` approves a server, so a newly selected endpoint engine can at most
     /// reach a server the user approved before.

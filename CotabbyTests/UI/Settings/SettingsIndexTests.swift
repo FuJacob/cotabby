@@ -76,7 +76,10 @@ final class SettingsIndexTests: XCTestCase {
             ("largest ghost text", .ghostTextSizeCeiling),
             ("terminal", .suggestInIntegratedTerminals),
             ("vscode", .suggestInIntegratedTerminals),
+            ("terminal", .suggestInGhostty),
+            ("ghostty", .suggestInGhostty),
             ("typo", .automaticallyFixTypos),
+            ("custom dictionary", .keptSpellings),
             ("model status", .modelStatus),
             ("battery", .batteryModel),
             ("plugged", .pluggedInModel),
@@ -97,10 +100,31 @@ final class SettingsIndexTests: XCTestCase {
         let oldNames: [(String, SettingsItem)] = [
             ("Endpoint Server URL", .endpointBaseURL), ("Endpoint API Format", .endpointAPIMode),
             ("Endpoint API Key", .endpointAPIKey), ("Endpoint Status", .endpointStatus),
-            ("Endpoint Model", .endpointModel)
+            ("Endpoint Model", .endpointModel),
+            ("Server or API", .endpointProvider), ("Server Address", .endpointBaseURL),
+            ("Server API Format", .endpointAPIMode), ("Provider API Key", .endpointAPIKey),
+            ("Server Status", .endpointStatus), ("Server Model", .endpointModel)
         ]
         for (name, item) in oldNames {
             XCTAssertTrue(SettingsItem.results(for: name).contains(item), "\"\(name)\" should surface \(item)")
+        }
+    }
+
+    /// The engine used to be called "Server or API". Return opens the first result, so the provider
+    /// picker has to come first, and the engine picker that carried the name has to be listed.
+    func test_oldEngineNameOpensTheProviderPickerAndListsTheEnginePicker() {
+        let results = SettingsItem.results(for: "Server or API")
+        XCTAssertEqual(results.first, .endpointProvider)
+        XCTAssertTrue(results.contains(.engine))
+    }
+
+    /// A phrase keyword outranks rows matching its words separately, so it belongs on the row the
+    /// phrase names: the picker, not the toggle that reveals it.
+    func test_powerSourceModelSearchesOpenTheirPickers() {
+        for (query, item) in [("battery model", SettingsItem.batteryModel), ("plugged in model", .pluggedInModel)] {
+            let results = SettingsItem.results(for: query)
+            XCTAssertEqual(results.first, item, query)
+            XCTAssertTrue(results.contains(.powerBasedModelSwitching), query)
         }
     }
 
@@ -111,14 +135,31 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(endpointItems.count, 7)
         for item in endpointItems {
             for engine in [SuggestionEngineKind.appleIntelligence, .llamaOpenSource] {
-                XCTAssertEqual(item.visibleItem(selectedEngine: engine), .engine)
-                let explanation = try XCTUnwrap(item.hiddenExplanation(selectedEngine: engine))
+                XCTAssertEqual(item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: false), .engine)
+                let explanation = try XCTUnwrap(item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: false))
                 XCTAssertTrue(explanation.contains(item.title), explanation)
             }
-            XCTAssertEqual(item.visibleItem(selectedEngine: .openAICompatible), item)
-            XCTAssertNil(item.hiddenExplanation(selectedEngine: .openAICompatible))
+            XCTAssertEqual(item.visibleItem(selectedEngine: .openAICompatible, isPowerSwitchingEnabled: false), item)
+            XCTAssertNil(item.hiddenExplanation(selectedEngine: .openAICompatible, isPowerSwitchingEnabled: false))
         }
-        XCTAssertEqual(SettingsItem.ghostTextSize.visibleItem(selectedEngine: .llamaOpenSource), .ghostTextSize)
+        XCTAssertEqual(SettingsItem.ghostTextSize.visibleItem(selectedEngine: .llamaOpenSource, isPowerSwitchingEnabled: false), .ghostTextSize)
+    }
+
+    /// The two pickers exist only while switching is on, and it is off by default.
+    func test_powerPickersLandOnTheirToggleWhileSwitchingIsOff() throws {
+        for item in [SettingsItem.batteryModel, .pluggedInModel] {
+            for engine in SuggestionEngineKind.allCases {
+                XCTAssertEqual(
+                    item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: false), .powerBasedModelSwitching
+                )
+                let explanation = try XCTUnwrap(
+                    item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: false)
+                )
+                XCTAssertTrue(explanation.contains(item.title), explanation)
+                XCTAssertEqual(item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: true), item)
+                XCTAssertNil(item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: true))
+            }
+        }
     }
 
     func test_blankQueryReturnsNothing() {

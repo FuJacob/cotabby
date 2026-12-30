@@ -1,7 +1,7 @@
 import XCTest
 @testable import Cotabby
 
-/// Tests for the onboarding "Server or API" setup rules: which address a tile connects to, which
+/// Tests for the onboarding "Endpoint" setup rules: which address a tile connects to, which
 /// fields it asks for, when Connect may go ahead, and when the shared status is shown.
 @MainActor
 final class OnboardingEndpointSetupRulesTests: XCTestCase {
@@ -36,7 +36,7 @@ final class OnboardingEndpointSetupRulesTests: XCTestCase {
     func test_connectProblem_blocksAnEmptyAddressAndAMissingRequiredKeyBeforeAnythingIsSent() {
         XCTAssertEqual(
             Rules.connectProblem(provider: .custom, address: "  ", apiKey: ""),
-            "Enter your server's address, then connect."
+            "Enter your endpoint's address, then connect."
         )
         XCTAssertEqual(
             Rules.connectProblem(provider: .openAI, address: "https://api.openai.com/v1", apiKey: ""),
@@ -209,7 +209,7 @@ final class OnboardingEndpointSetupRulesTests: XCTestCase {
         ))
         XCTAssertEqual(
             Rules.modelProblem(catalog: [], modelName: "llama3", profile: ollama, health: .unknown),
-            "This server lists no text models. Load one on the server, then press Connect again."
+            "This endpoint lists no text models. Load one on its server, then press Connect again."
         )
         XCTAssertEqual(
             Rules.modelProblem(catalog: ["qwen3.5:2b"], modelName: "llama3", profile: ollama, health: .unknown),
@@ -226,7 +226,7 @@ final class OnboardingEndpointSetupRulesTests: XCTestCase {
         ))
         XCTAssertEqual(
             Rules.modelProblem(catalog: catalog, modelName: "nomic-embed-text", profile: ollama, health: .unknown),
-            "This server lists no text models. Load one on the server, then press Connect again."
+            "This endpoint lists no text models. Load one on its server, then press Connect again."
         )
     }
 
@@ -255,7 +255,7 @@ final class OnboardingEndpointSetupRulesTests: XCTestCase {
         )
         XCTAssertEqual(
             Rules.planLabel(provider: .openAI, modelName: "gpt-6-luna", isReady: false),
-            "Server or API · connect a provider above"
+            "Endpoint · connect a provider above"
         )
     }
 }

@@ -84,6 +84,7 @@ nonisolated enum SpeculativeAcceptanceContext {
             isSecure: snapshot.isSecure,
             isIntegratedTerminal: snapshot.isIntegratedTerminal,
             isWebContentField: snapshot.isWebContentField,
+            isTerminalCaretLine: snapshot.isTerminalCaretLine,
             focusChangeSequence: snapshot.focusChangeSequence,
             focusedURLString: snapshot.focusedURLString,
             resolvedFieldStyle: snapshot.resolvedFieldStyle,

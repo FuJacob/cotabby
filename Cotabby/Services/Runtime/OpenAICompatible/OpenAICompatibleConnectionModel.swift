@@ -40,7 +40,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         /// picker does not empty out while the endpoint is re-queried.
         case connecting(retained: [OpenAICompatibleModelOption])
         case ready([OpenAICompatibleModelOption])
-        case failed(String)
+        case failed(String, kind: OpenAICompatibleEndpointFailure.Kind)
     }
 
     @Published private var phase: Phase = .idle
@@ -63,10 +63,21 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return .connecting
         case .ready(let models):
             return .ready(modelCount: models.count)
-        case .failed(let message):
+        case .failed(let message, _):
             return .failed(message)
         }
     }
+
+    /// Why listing models failed. A server that answered was reached, so the menu must not say
+    /// otherwise. Nil unless `state` is `.failed`.
+    var listingFailure: OpenAICompatibleEndpointFailure.Kind? {
+        if case .failed(_, let kind) = phase { return kind }
+        return nil
+    }
+
+    /// Whether listing failed only because the server offers no model list. It may still write suggestions,
+    /// so nothing is known to be wrong until one fails.
+    private(set) var lacksModelList = false
 
     /// The problem worth an attention dot and a callout: a failed connection first, then failing
     /// suggestions. Nil when nothing is known to be wrong.
@@ -94,6 +105,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// The server or credentials changed: forget the catalog and everything known about health.
     func invalidate() {
         refreshGeneration &+= 1
+        lacksModelList = false
         phase = .idle
         resetHealth()
     }
@@ -112,9 +124,12 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         hasSeenVisibleText = false
     }
 
-    func setFailure(_ message: String) {
+    /// Nothing could be sent, for a reason on this Mac.
+    func setFailure(_ error: Error) {
         refreshGeneration &+= 1
-        phase = .failed(message)
+        let failure = Self.failure(for: error)
+        lacksModelList = false
+        phase = .failed(failure.message, kind: failure.kind)
     }
 
     /// Returns whether this call's own catalog is now the one shown. False when listing failed or
@@ -135,6 +150,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         let generation = refreshGeneration
         if isConnect { connectGeneration = generation }
         phase = .connecting(retained: models)
+        lacksModelList = false
         do {
             let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
             guard refreshGeneration == generation else { return false }
@@ -144,7 +160,10 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return false
         } catch {
             guard refreshGeneration == generation else { return false }
-            phase = .failed(error.localizedDescription)
+            if case .server(let answer) = error as? OpenAICompatibleClientError {
+                lacksModelList = [404, 405, 501].contains(answer.statusCode)
+            }
+            phase = .failed(error.localizedDescription, kind: Self.failure(for: error).kind)
             return false
         }
     }
@@ -187,6 +206,9 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
                 onPartialRawText: nil
             )
             guard healthGeneration == generation else { return }
+            // A suggestion was refused the key while the test ran. The test already had its key, so its
+            // answer says nothing about whether the next suggestion can read one.
+            if health.failure?.kind == .keyUnreadable { return }
             // Suggestions sent while the test ran count too, but the server just accepted a request.
             failureStreak.reset()
             if completion.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -208,6 +230,8 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             abandonTest(generation: generation)
         } catch {
             guard healthGeneration == generation else { return }
+            // As above: without a readable key no suggestion is sent, so that is the problem to show first.
+            if health.failure?.kind == .keyUnreadable { return }
             health = .failing(Self.failure(for: error))
         }
     }
@@ -306,8 +330,17 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     }
 
     private static func failure(for error: Error) -> OpenAICompatibleEndpointFailure {
-        let kind: OpenAICompatibleEndpointFailure.Kind =
-            OpenAICompatibleFailureStreak.refusalSignature(for: error) == nil ? .unavailable : .rejected
+        let kind: OpenAICompatibleEndpointFailure.Kind
+        if error is KeychainCredentialError {
+            kind = .keyUnreadable
+        } else if OpenAICompatibleFailureStreak.refusalSignature(for: error) != nil {
+            kind = .rejected
+        } else if error is OpenAICompatibleClientError || error is DecodingError {
+            // Both describe a reply, so there was one.
+            kind = .errored
+        } else {
+            kind = .unavailable
+        }
         return .init(kind: kind, message: error.localizedDescription)
     }
 

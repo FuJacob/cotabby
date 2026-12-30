@@ -147,11 +147,11 @@ nonisolated struct OpenAICompatibleEndpointConfiguration: Equatable, Sendable {
             // travel in cleartext. Say so before the user presses Connect, which is their approval.
             if baseURL.scheme == "http" {
                 return "Cotabby will send typed text, any enabled context, and your API key, if you " +
-                    "entered one, to this server on your local network without encryption."
+                    "entered one, to this endpoint on your local network without encryption."
             }
-            return "Cotabby will send typed text and any enabled context to this server on your local network."
+            return "Cotabby will send typed text and any enabled context to this endpoint on your local network."
         case .publicInternet:
-            return "This server is outside your Mac. Typed text and any enabled context will leave your device."
+            return "This endpoint is outside your Mac. Typed text and any enabled context will leave your device."
         }
     }
 
@@ -390,11 +390,16 @@ nonisolated struct OpenAICompatibleEndpointFailure: Equatable, Sendable {
     nonisolated enum Kind: Equatable, Sendable {
         /// The server answered and refused the request (a 4xx other than a timeout or rate limit).
         case rejected
-        /// The server could not be reached, timed out, rate-limited, or failed on its side.
+        /// The server could not be reached, or did not answer in time.
         case unavailable
+        /// The server answered with something other than a refusal: a rate limit, a failure on its side,
+        /// a redirect Cotabby does not follow, or a reply it could not read. Often passes by itself.
+        case errored
         /// The test request, or several real ones in a row, succeeded but the model wrote nothing
         /// visible: it spent the whole token budget reasoning, or the provider's filter withheld the text.
         case noVisibleText
+        /// The saved API key could not be read from the Keychain, so nothing was sent.
+        case keyUnreadable
         /// Cotabby stopped sending after the same refusal repeated (`OpenAICompatibleFailureStreak`).
         case paused
     }

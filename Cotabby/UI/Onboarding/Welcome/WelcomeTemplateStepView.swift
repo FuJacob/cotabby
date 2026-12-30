@@ -4,7 +4,7 @@ import SwiftUI
 /// The onboarding step where the user picks an engine (Apple Intelligence, Open Source, or Server
 /// or API) and one of three starting points (Quick / Everyday / Powerful). Selecting a card applies
 /// its settings and, for local-model templates, kicks off the model download in the background so
-/// it can finish while the user completes the rest of onboarding. Choosing Server or API shows
+/// it can finish while the user completes the rest of onboarding. Choosing Endpoint shows
 /// `WelcomeEndpointSetupView` under the engine cards, where the user picks a provider and connects.
 ///
 /// This view is intentionally render-only: it reports the chosen template upward via `onSelect` and
@@ -69,7 +69,7 @@ struct WelcomeTemplateStepView: View {
                 }
             }
         }
-        // Animates the Server or API setup card in and out when the engine changes, so the tier
+        // Animates the Endpoint setup card in and out when the engine changes, so the tier
         // cards slide down to make room instead of jumping.
         .animation(.easeInOut(duration: 0.2), value: selectedEngine)
     }
@@ -112,7 +112,7 @@ struct WelcomeTemplateStepView: View {
         }
     }
 
-    /// The engine line at the bottom of each tier card. Server or API names the connected provider
+    /// The engine line at the bottom of each tier card. Endpoint names the connected provider
     /// and model once there is one, so the cards confirm what Connect set up.
     private func engineLabel(for plan: ResolvedTemplatePlan) -> String {
         switch plan.engine {
@@ -151,13 +151,13 @@ struct WelcomeTemplateStepView: View {
 
 extension OnboardingTemplate {
     /// Per-tier tile tint, defined in the UI layer so the model type stays free of SwiftUI.
-    /// Green / brand blue / purple gives the three cards distinct, scannable identities.
+    /// Green / royal ink / purple gives the three cards distinct, scannable identities.
     var onboardingTint: Color {
         switch self {
         case .quick:
             .green
         case .everyday:
-            CotabbyBrand.accent
+            CotabbyBrand.ink
         case .powerful:
             .purple
         case .custom:
@@ -196,7 +196,7 @@ private struct TemplateCard: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(.regularMaterial)
                     .shadow(
-                        color: isActive ? CotabbyBrand.accent.opacity(0.18) : .black.opacity(0.07),
+                        color: isActive ? CotabbyBrand.ink.opacity(0.18) : .black.opacity(0.07),
                         radius: isActive ? 7 : 3,
                         y: 1
                     )
@@ -425,7 +425,7 @@ private struct TemplateCard: View {
 
 // MARK: - Engine Choice Card
 
-/// One of the three top-level engine cards (Apple Intelligence / Open Source / Server or API). Visually lighter than
+/// One of the three top-level engine cards (Apple Intelligence / Open Source / Endpoint). Visually lighter than
 /// `TemplateCard` so the tier cards below stay the primary focus, but selectable in the same way.
 private struct EngineChoiceCard: View {
     let title: String
@@ -500,17 +500,9 @@ private struct RecommendedBadge: View {
     var body: some View {
         Text("Recommended")
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(CotabbyBrand.onAccent)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(
-                Capsule().fill(
-                    LinearGradient(
-                        colors: [CotabbyBrand.accentSoft, CotabbyBrand.accent],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            )
+            .background(CotabbyBrand.accent, in: Capsule())
     }
 }

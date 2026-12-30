@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// File overview:
-/// The "Server or API" views that Settings and onboarding share: the provider tiles, the status
+/// The "Endpoint" views that Settings and onboarding share: the provider tiles, the status
 /// line beside Connect, and the privacy note. They live in `UI/Components` because two unrelated
 /// surfaces (the Engine & Model pane and the welcome flow's engine step) render them; keeping one
 /// copy means a provider looks, reads, and discloses the same everywhere.
@@ -128,9 +128,9 @@ struct OpenAICompatibleConnectionStatusLabel: View {
         }
         // One VoiceOver element: "Server status, Working · gpt-6-luna · 240 ms". The explicit label
         // replaces what `.combine` gathered from the children, so the summary has to come back as the
-        // value; without it VoiceOver would read only "Server status".
+        // value; without it VoiceOver would read only "Endpoint status".
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Server status")
+        .accessibilityLabel("Endpoint status")
         .accessibilityValue(accessibilityValue)
     }
 

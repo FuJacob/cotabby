@@ -13,7 +13,7 @@ import Foundation
 /// text, and the docs describe a single layout.
 ///
 /// The modes keep other accounts on the Mac out. They do not stop a process running as the same
-/// user, which is why the menu says when debug logging is on (`CotabbyDebugOptions`).
+/// user.
 ///
 /// `nonisolated` because the JSONL writers call it from whatever thread swift-log logs on, and the
 /// strip dumps call it from nonisolated statics; everything here is file-system work with no state.

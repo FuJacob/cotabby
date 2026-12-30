@@ -67,7 +67,7 @@ final class OnboardingTemplateWizardRulesTests: XCTestCase {
                 "\(template)"
             )
         }
-        // Apple Intelligence and Server or API download nothing, whatever local model is selected.
+        // Apple Intelligence and Endpoint download nothing, whatever local model is selected.
         for engine in [SuggestionEngineKind.appleIntelligence, .openAICompatible] {
             XCTAssertNil(
                 plan(.custom, engine: engine, isReturningUser: true, currentModelFilename: current).modelToDownload,
@@ -101,7 +101,7 @@ final class OnboardingTemplateWizardRulesTests: XCTestCase {
         XCTAssertTrue(canContinue(engine: .appleIntelligence, downloadState: .idle))
     }
 
-    /// A Server or API tier waits for Connect: without a connected server and a model, the user
+    /// An Endpoint tier waits for Connect: without a connected server and a model, the user
     /// would finish onboarding with an engine that cannot suggest anything.
     func test_endpointTier_blocksUntilAServerIsConnectedWithAModel() {
         XCTAssertFalse(canContinue(engine: .openAICompatible, downloadState: nil, endpointIsReady: false))

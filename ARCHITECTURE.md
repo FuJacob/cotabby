@@ -101,7 +101,8 @@ Read these first:
 
 | Owner | Responsibility | Lifetime |
 | --- | --- | --- |
-| CotabbyApp | SwiftUI scenes, MenuBarExtra, AppDelegate bridge | Process |
+| CotabbyApp | App menu commands, AppDelegate bridge | Process |
+| MenuPanelController | Menu bar icon, menu window, closing rules | Process |
 | CotabbyAppEnvironment | Construct the shared object graph and retain graph-internal subscriptions | Process |
 | AppDelegate | Start/stop services and retain lifecycle-driven subscriptions | Process |
 | Coordinators | Orchestrate one product surface across services | App or window |
@@ -166,8 +167,10 @@ and cohesive mutable sub-state to smaller boundaries:
 
 A native correction path runs before model generation. NSSpellChecker and bundled SymSpell indexes
 can suppress completion while a likely typo is forming, offer a green atomic replacement, or apply
-an opt-in automatic fix after Space. A word the checker can still complete ("apprec") is treated as
-in progress rather than misspelled, so the continuation finishes it.
+an opt-in automatic fix after Space. Backspace as the next key takes that fix back; Space
+behind the restored word then saves it as a kept spelling, which no longer counts as a typo.
+A word the checker can still complete ("apprec") is treated as in progress rather than misspelled, so
+the continuation finishes it.
 
 Engines can stream cumulative partials. SuggestionStreamingState coalesces token-rate callbacks into
 latest-wins UI work, accepts only monotonic extensions, and lets a displayed partial become an active
@@ -225,6 +228,13 @@ than exposing partial acceptance.
   of streaming display; disabling it cancels retained work through the settings snapshot lifecycle.
 - `Support/Suggestion/Session/SuggestionDismissalMemory.swift` remembers explicit dismissal for at
   most 15 seconds in the same field and text context. It is bounded and never persisted.
+- `Support/Spelling/AutomaticCorrectionUndo.swift` follows the latest automatic fix through the user's
+  keys and the published text. It decides when Backspace puts the original word back, and when the
+  field shows that the user wants to keep that word.
+  `SuggestionCoordinator+AutomaticCorrectionUndo.swift` feeds it and performs the edit.
+  `KeptSpellings` holds the rules of the saved word list; `CurrentWordSpellChecker` applies it to
+  every typo judgment. The list is left out of `SuggestionSettingsSnapshot` because a snapshot change
+  restarts the pipeline.
 - `App/Coordinators/Suggestion/SuggestionCoordinator+WordCompletion.swift` adapts these pure values
   to the existing spell checker, dictionaries, settings, and cancellable presentation work.
 
@@ -258,6 +268,11 @@ event payloads as complete field state.
 [ExternalApplicationMonitor.swift](Cotabby/Services/Focus/ExternalApplicationMonitor.swift) separately
 remembers the last frontmost app other than Cotabby, from `NSWorkspace` activation notifications, for
 per-app controls in Cotabby's own UI. It never decides where suggestions run.
+
+FocusTracker never reads the lock screen or a macOS password dialog. The lock screen pauses polling
+for the session; the dialog
+([SystemAuthenticationDialogDetector.swift](Cotabby/Support/Focus/Applications/SystemAuthenticationDialogDetector.swift))
+is only blocked while it owns the focus, because the user goes back to work when it closes.
 
 FocusSnapshotResolver finds a usable editable candidate, blocks secure/unsupported surfaces (and
 Mail's compose header rows, [MailHeaderFieldDetector.swift](Cotabby/Support/Accessibility/MailHeaderFieldDetector.swift):
@@ -673,7 +688,8 @@ icon retains a recovery path to Settings. Cotabby launches as an agent app (`LSU
 `SettingsCoordinator` switches the process to `.regular` while Settings is open (Dock tile and
 Command-Tab entry, per `SettingsActivationPolicy`) and back to `.accessory` when it closes.
 While `.regular`, the app menu's standard "Settings…" (⌘,) item comes from a `CommandGroup` in
-`CotabbyApp` that calls the same `showSettings()`; there is no SwiftUI `Settings` scene. Reopen
+`CotabbyApp` that calls the same `showSettings()`; the SwiftUI `Settings` scene is empty and only satisfies
+SwiftUI, which requires a scene. Reopen
 handling (Dock click, relaunch) is decided by `MenuBarRecoveryPolicy.reopenAction`.
 
 ## Concurrency and Reliability Rules
@@ -712,8 +728,8 @@ dev identity) that CotabbyDebugArtifacts owns:
 - ~/Library/Logs/Cotabby/ax-dump.txt: most recent Chrome focus AX tree, secure values redacted.
 - ~/Library/Logs/Cotabby/screenshots/: retained visual-context capture/OCR pairs.
 
-The flag works in release builds too, for user bug reports, and a release build shows "Debug logging
-is on" in the menu bar panel while it is set. Typing history's Delete All removes these artifacts.
+The flag works in release builds too, for user bug reports. Nothing in the interface shows that it is
+on. Typing history's Delete All removes these artifacts.
 
 Every prediction carries a request_id through coordinator, router, engine, and LLM-I/O records. Start
 with category focus for field/geometry failures, suggestion for state/acceptance failures, runtime for

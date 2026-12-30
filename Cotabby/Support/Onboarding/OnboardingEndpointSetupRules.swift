@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// Pure decisions behind the onboarding "Server or API" setup: which address a provider tile
+/// Pure decisions behind the onboarding "Endpoint" setup: which address a provider tile
 /// connects to (`OnboardingEndpointTarget` keeps the ones the user typed), which fields it asks for, when Connect may go ahead, when the shared connection
 /// status describes what the user is looking at, and how the tier cards describe the engine.
 ///
@@ -59,7 +59,7 @@ enum OnboardingEndpointSetupRules {
         apiKey: String?
     ) -> String? {
         if address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Enter your server's address, then connect."
+            return "Enter your endpoint's address, then connect."
         }
         return provider.profile.apiKeyProblem(apiKey, address: address)
     }
@@ -168,12 +168,12 @@ enum OnboardingEndpointSetupRules {
             return nil
         }
         if !catalog.contains(where: { profile.guidance(forModel: $0) != .notTextGeneration }) {
-            return "This server lists no text models. Load one on the server, then press Connect again."
+            return "This endpoint lists no text models. Load one on its server, then press Connect again."
         }
         return "Choose a model to continue."
     }
 
-    /// The engine line at the bottom of each tier card when "Server or API" is chosen.
+    /// The engine line at the bottom of each tier card when "Endpoint" is chosen.
     static func planLabel(
         provider: OpenAICompatibleProvider,
         modelName: String,
@@ -181,7 +181,7 @@ enum OnboardingEndpointSetupRules {
     ) -> String {
         let model = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isReady, !model.isEmpty else {
-            return "Server or API · connect a provider above"
+            return "Endpoint · connect a provider above"
         }
         return "\(provider.profile.displayName) · \(model)"
     }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// File overview:
-/// The "Server or API" setup inside the onboarding engine step: choose a provider, paste a key if
+/// The "Endpoint" setup inside the onboarding engine step: choose a provider, paste a key if
 /// the provider needs one, press Connect, and see which model was chosen and whether a test
 /// suggestion worked, without leaving the welcome flow for Settings.
 ///
@@ -16,7 +16,7 @@ import SwiftUI
 /// `CotabbyAppEnvironment`, passed down by `WelcomeView`). This view holds only drafts, the provider
 /// being looked at, the address, and the key, which nothing reads until Connect commits them. That
 /// is the approval rule from #921: browsing tiles and typing a key send nothing; Connect is consent.
-/// `@State` keeps the drafts for as long as the "Server or API" card stays selected.
+/// `@State` keeps the drafts for as long as the "Endpoint" card stays selected.
 struct WelcomeEndpointSetupView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     @ObservedObject var connectionModel: OpenAICompatibleConnectionModel
@@ -127,12 +127,12 @@ struct WelcomeEndpointSetupView: View {
 
     private var addressField: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Server address")
+            Text("Endpoint address")
                 .font(.system(size: 12, weight: .medium))
                 .accessibilityHidden(true)
             // The title stays the field's accessibility label while `labelsHidden` keeps it off screen;
             // the visible caption above is hidden from VoiceOver so it is not read twice.
-            TextField("Server address", text: $target.address, prompt: Text("https://models.example.com/v1"))
+            TextField("Endpoint address", text: $target.address, prompt: Text("https://models.example.com/v1"))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(connect)
@@ -182,8 +182,7 @@ struct WelcomeEndpointSetupView: View {
             Spacer(minLength: 8)
 
             Button(showsTestAgain ? "Test Again" : "Connect", action: connect)
-                .buttonStyle(.borderedProminent)
-                .tint(CotabbyBrand.accent)
+                .buttonStyle(.brandProminent)
                 .controlSize(.regular)
                 .disabled(status.isBusy)
         }
@@ -266,7 +265,7 @@ struct WelcomeEndpointSetupView: View {
             Menu {
                 modelSection("Recommended", models: choices.recommended)
                 modelSection(
-                    choices.recommended.isEmpty ? "Models on this server" : "Other models",
+                    choices.recommended.isEmpty ? "Models on this endpoint" : "Other models",
                     models: choices.others
                 )
                 modelSection("Can't turn off reasoning", models: choices.reasoningOnly)
