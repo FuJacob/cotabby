@@ -99,7 +99,7 @@ struct OpenAICompatibleEndpointConnector {
     /// `readKey` supplies the approved server's key when the caller has just read it.
     func refreshApproved(readKey: (() -> String?)? = nil) async {
         do {
-            _ = try await listApprovedModels(readKey: readKey)
+            if try await listApprovedModels(readKey: readKey).isListed { adoptPreferredModel() }
         } catch {
             connection.setFailure(error)
         }
@@ -107,18 +107,12 @@ struct OpenAICompatibleEndpointConnector {
 
     /// Returns the key it read, so a caller that needs it again does not read it twice: macOS can ask
     /// the user about every read. Throws only before any request is sent.
-    ///
-    /// `healthGeneration` is the one when the server answered. Filling in a missing model starts another,
-    /// which a caller must not mistake for a change by the user.
     private func listApprovedModels(
         readKey: (() -> String?)? = nil
-    ) async throws -> (apiKey: String?, healthGeneration: UInt64) {
+    ) async throws -> (apiKey: String?, isListed: Bool) {
         let configuration = try settings.openAICompatibleApprovedConfiguration
         let apiKey = if let readKey { readKey() } else { try settings.openAICompatibleAPIKey() }
-        let isListed = await connection.refresh(configuration: configuration, apiKey: apiKey)
-        let healthGeneration = connection.healthGeneration
-        if isListed { adoptPreferredModel() }
-        return (apiKey, healthGeneration)
+        return (apiKey, await connection.refresh(configuration: configuration, apiKey: apiKey))
     }
 
     /// "Retry" for the approved server: lists its models, then sends the test generation.
@@ -131,22 +125,27 @@ struct OpenAICompatibleEndpointConnector {
         // Cotabby stops asking after repeated refusals; forgetting them is what lets this try again.
         connection.resetHealth()
         let generation = connection.healthGeneration
-        let listed: (apiKey: String?, healthGeneration: UInt64)
+        let listed: (apiKey: String?, isListed: Bool)
         do {
             listed = try await listApprovedModels(readKey: readKey)
         } catch {
             connection.setFailure(error)
             return
         }
+        // What happened while the models were listed. Filling in a missing model makes the app forget it, which
+        // is not a change by the user and must not hide a refused key.
+        let isSameChoice = connection.healthGeneration == generation
+        let health = connection.health
+        if listed.isListed { adoptPreferredModel() }
         // The server, key, model or format changed meanwhile, or another test began. This retry was for
         // the old choice and must not disturb what is known about the new one.
-        guard listed.healthGeneration == generation else { return }
+        guard isSameChoice else { return }
         // A real suggestion arrived while the models were listed. That is better proof than the tiny
         // test, which a reasoning model can fail by spending its few tokens thinking.
-        if case .working = connection.health { return }
+        if case .working = health { return }
         // A suggestion was just refused the key. The test would reuse the key read above and report
         // "working", while the next suggestion has to read the Keychain and is refused again.
-        if connection.health.failure?.kind == .keyUnreadable { return }
+        if health.failure?.kind == .keyUnreadable { return }
         guard let configuration = try? settings.openAICompatibleApprovedConfiguration,
               !configuration.modelName.isEmpty else { return }
         // Still the right key: changing it would have started a new health generation.

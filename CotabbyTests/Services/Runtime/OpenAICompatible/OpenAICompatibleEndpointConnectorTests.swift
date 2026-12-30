@@ -274,6 +274,29 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         modelChanges.cancel()
     }
 
+    /// Filling in the first model makes the app forget the refused key as well, and the test would then report
+    /// "working" with the key it read before.
+    func test_retry_keepsAKeyDenialWhenItFillsInTheModel() async throws {
+        let (settings, connection, _) = makeRig()
+        let release = try stubOpenAIHoldingModels()
+        try settings.approveOpenAICompatibleEndpoint(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        let modelChanges = settings.$openAICompatibleModelName.dropFirst().removeDuplicates()
+            .sink { _ in connection.resetHealth() }
+
+        let retry = Task { await OpenAICompatibleEndpointConnector(settings: settings, connection: connection).retry() }
+        while connection.state != .connecting { await Task.yield() }
+        connection.recordGenerationFailure(
+            KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey),
+            generation: connection.healthGeneration
+        )
+        release()
+        await retry.value
+
+        XCTAssertEqual(settings.openAICompatibleModelName, "gpt-6-luna")
+        XCTAssertFalse(ConnectorStubURLProtocol.requests.contains { $0.url?.path.hasSuffix("/chat/completions") == true })
+        modelChanges.cancel()
+    }
+
     func test_retry_testsTheSavedModelEvenWhenTheServerWillNotListModels() async throws {
         let (settings, connection, _) = makeRig()
         stubOpenAI()
