@@ -35,11 +35,12 @@ final class SettingsWindowViewTests: XCTestCase {
         for page in SettingsPage.allCases {
             navigation.show(page)
             settle(window)
-            let before = typingTargets(in: window)
+            let before = typingTargets(in: window).count
             type("color", into: search)
             XCTAssertEqual(typingTargets(in: window), [search], "\(page)")
             type("", into: search)
-            XCTAssertEqual(typingTargets(in: window), before, "\(page)")
+            // Counted, because the box for reference notes is made again.
+            XCTAssertEqual(typingTargets(in: window).count, before, "\(page)")
         }
     }
 
