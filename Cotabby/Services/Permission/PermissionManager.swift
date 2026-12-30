@@ -53,7 +53,7 @@ final class PermissionManager: ObservableObject {
     ///     cannot change its own macOS permissions.
     ///   - requestPostEventAccess: asks macOS for event posting. Tests replace it, because before
     ///     macOS 27.3 the real call shows a prompt.
-    ///   - systemSettingsLeft: fires when System Settings stops being the app in front. Nil listens to
+    ///   - systemSettingsLeft: fires when System Settings stops being the app in front or quits. Nil listens to
     ///     macOS; tests pass their own.
     init(
         readAccessibilityGrant: @escaping @MainActor () -> AccessibilityGrant = AccessibilityTrustReader.currentGrant,
@@ -90,12 +90,18 @@ final class PermissionManager: ObservableObject {
         }
     }
 
-    private static func systemSettingsLeft() -> AnyPublisher<Void, Never> {
-        NSWorkspace.shared.notificationCenter
-            .publisher(for: NSWorkspace.didDeactivateApplicationNotification)
+    /// Quitting counts as leaving too: macOS does not promise a deactivation for an app that quits while
+    /// in front. When both arrive, the second refresh finds nothing changed. The parameters exist so
+    /// tests can post to a private center about an app that is running.
+    static func systemSettingsLeft(
+        notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        bundleIdentifier: String = SystemSettingsWindowLocator.bundleIdentifier
+    ) -> AnyPublisher<Void, Never> {
+        notificationCenter.publisher(for: NSWorkspace.didDeactivateApplicationNotification)
+            .merge(with: notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification))
             .filter { notification in
                 let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                return app?.bundleIdentifier == SystemSettingsWindowLocator.bundleIdentifier
+                return app?.bundleIdentifier == bundleIdentifier
             }
             .map { _ in () }
             .receive(on: DispatchQueue.main)

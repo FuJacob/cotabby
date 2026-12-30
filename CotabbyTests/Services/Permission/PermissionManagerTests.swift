@@ -66,6 +66,31 @@ final class PermissionManagerTests: XCTestCase {
         XCTAssertFalse(manager.accessibilityGranted)
     }
 
+    func test_leavingSystemSettings_coversSwitchingAwayAndQuitting() throws {
+        let app = NSRunningApplication.current
+        let bundleIdentifier = try XCTUnwrap(app.bundleIdentifier)
+        let userInfo = [NSWorkspace.applicationUserInfoKey: app]
+        for name in [NSWorkspace.didDeactivateApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            let center = NotificationCenter()
+            let left = expectation(description: name.rawValue)
+            let subscription = PermissionManager.systemSettingsLeft(
+                notificationCenter: center, bundleIdentifier: bundleIdentifier
+            ).sink { left.fulfill() }
+            let otherApp = expectation(description: "another app: \(name.rawValue)")
+            otherApp.isInverted = true
+            let otherSubscription = PermissionManager.systemSettingsLeft(
+                notificationCenter: center, bundleIdentifier: "com.example.other"
+            ).sink { otherApp.fulfill() }
+
+            center.post(name: name, object: nil, userInfo: userInfo)
+
+            wait(for: [left], timeout: 5)
+            wait(for: [otherApp], timeout: 0.1)
+            subscription.cancel()
+            otherSubscription.cancel()
+        }
+    }
+
     func test_wideningAPartialGrant_isPickedUpOnRefresh() {
         permissions.grant = .chosenAppsOnly
         let manager = permissions.makeManager()
