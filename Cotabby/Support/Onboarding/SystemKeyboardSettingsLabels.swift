@@ -30,9 +30,7 @@ struct SystemKeyboardSettingsLabels: Equatable {
             + "\u{201C}\(showInlinePredictiveText)\u{201D} so only Cotabby suggests."
     }
 
-    /// The same directions as one short clause, for the menu bar popover, where the reminder
-    /// card shares a narrow column with the rest of the popover and a four-line paragraph reads
-    /// as noise next to the "Open Keyboard Settings" button that already names the destination.
+    /// The same directions as one short clause, for the tooltip on the menu's reminder.
     var briefTurnOffInstruction: String {
         "In \(textInput) \u{203A} \(edit), turn off \u{201C}\(showInlinePredictiveText)\u{201D}."
     }

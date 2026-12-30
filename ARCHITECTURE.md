@@ -101,7 +101,8 @@ Read these first:
 
 | Owner | Responsibility | Lifetime |
 | --- | --- | --- |
-| CotabbyApp | SwiftUI scenes, MenuBarExtra, AppDelegate bridge | Process |
+| CotabbyApp | App menu commands, AppDelegate bridge | Process |
+| MenuPanelController | Menu bar icon, menu window, closing rules | Process |
 | CotabbyAppEnvironment | Construct the shared object graph and retain graph-internal subscriptions | Process |
 | AppDelegate | Start/stop services and retain lifecycle-driven subscriptions | Process |
 | Coordinators | Orchestrate one product surface across services | App or window |

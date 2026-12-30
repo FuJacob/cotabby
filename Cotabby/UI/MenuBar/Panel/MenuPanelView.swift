@@ -169,7 +169,9 @@ struct MenuPanelView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("macOS predictions also use Tab.").foregroundStyle(DesignColor.textSecondary)
             HStack(spacing: 14) {
-                Button("Turn them off…") { send(.openKeyboardSettings, nil) }.buttonStyle(.designPlain)
+                Button("Turn them off…") { send(.openKeyboardSettings, nil) }
+                    .buttonStyle(.designPlain)
+                    .help(SystemKeyboardSettingsLabels.current.briefTurnOffInstruction)
                 Button("Dismiss") { send(.dismissPredictionTip, nil) }.buttonStyle(.designQuiet)
             }
         }

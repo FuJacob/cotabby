@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let environment: CotabbyAppEnvironment
     private var cancellables = Set<AnyCancellable>()
     private var didStartServices = false
-    /// The redesigned menu and its icon. Nil while the released menu is in use.
+    /// The menu bar icon and its menu. Nil until launch finishes, and in tests.
     private var menuPanelController: MenuPanelController?
 
     override init() {
@@ -178,11 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         welcomeCoordinator.presentIfNeeded()
         welcomeCoordinator.presentPermissionReminderIfNeeded()
         InlinePredictionNudge.recordStartIfNeeded()
-        if NewInterfaceFlag.isEnabled {
-            menuPanelController = MenuPanelController(
-                services: menuPanelServices, coordinator: suggestionCoordinator
-            )
-        }
+        menuPanelController = MenuPanelController(services: menuPanelServices, coordinator: suggestionCoordinator)
         didStartServices = true
         CotabbyLogger.app.info("All services started")
 

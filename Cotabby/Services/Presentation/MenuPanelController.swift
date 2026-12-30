@@ -5,11 +5,10 @@ import SwiftUI
 /// File overview:
 /// Owns Cotabby's menu bar icon and the panel that opens from it.
 ///
-/// `MenuBarExtra` provided both until now, but the window it creates belongs to macOS: it draws its own
-/// rounded backing around ours, which is the double outline users kept seeing, and each macOS release
-/// changed how. Owning the window means there is only one surface. In return this class handles what the
-/// system did: placing the panel, and closing it on a click elsewhere, on Escape, or on a change of app
-/// or Space.
+/// SwiftUI's `MenuBarExtra` could provide both, but the window it creates belongs to macOS: it draws its
+/// own rounded backing around ours, a double outline that changed with each macOS release. Owning the
+/// window means there is only one surface. In return this class handles what the system did: placing
+/// the panel, and closing it on a click elsewhere, on Escape, or on a change of app or Space.
 ///
 /// `AppDelegate` owns the single instance for the life of the app.
 @MainActor

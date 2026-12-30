@@ -112,7 +112,7 @@ Cotabby/
     ├── Components/                   application-wide reusable views
     ├── DesignSystem/                 tokens, type, and controls of the redesigned interface
     ├── InlineFeatures/               emoji picker and macro reference surfaces
-    ├── MenuBar/                      menu-bar status and popover content
+    ├── MenuBar/                      the menu's content, bindings, and bug-report link
     ├── Onboarding/
     │   └── Welcome/                  composed welcome flow and step views
     ├── Overlays/                     SwiftUI overlay content
