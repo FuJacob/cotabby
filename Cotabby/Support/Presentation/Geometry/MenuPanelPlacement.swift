@@ -7,6 +7,13 @@ nonisolated enum MenuPanelPlacement {
     static let gapBelowIcon: CGFloat = 5
     static let screenMargin: CGFloat = 8
 
+    /// Being somewhere on the screen is not enough: a menu bar that hides itself leaves its icons just above
+    /// its own display, which can be the bottom of another one.
+    static func isInMenuBar(_ icon: CGRect, of screen: CGRect, height: CGFloat) -> Bool {
+        let menuBar = CGRect(x: screen.minX, y: screen.maxY - height, width: screen.width, height: height)
+        return menuBar.contains(CGPoint(x: icon.midX, y: icon.midY))
+    }
+
     /// - Parameters:
     ///   - icon: the status item's frame on screen.
     ///   - visibleFrame: that screen without its menu bar and Dock.
