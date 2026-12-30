@@ -4,8 +4,9 @@ import SwiftUI
 /// The apps that differ from everywhere else: whether Cotabby suggests there, and which keys it uses.
 struct AppRulesTable: View {
     @ObservedObject var settings: SuggestionSettingsModel
+    /// Only matters for what removing Ghostty leads to.
+    let canReadScreen: Bool
     @Binding var recording: KeyRecordingTarget?
-    let addApp: () -> Void
 
     @State private var removing: AppRule?
 
@@ -21,10 +22,14 @@ struct AppRulesTable: View {
             } else {
                 header
                 ForEach(rules) { rule in
-                    AppRuleRow(settings: settings, rule: rule, recording: $recording) { removing = rule }
+                    AppRuleRow(settings: settings, rule: rule, recording: $recording) {
+                        // A recorder still listening, for any app, would take the Return meant for the question.
+                        recording = nil
+                        removing = rule
+                    }
                 }
             }
-            Button("Add app…", action: addApp).buttonStyle(.designQuiet)
+            AddAppDropdown(settings: settings, recording: $recording)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .confirmationDialog(
@@ -33,13 +38,13 @@ struct AppRulesTable: View {
             titleVisibility: .visible,
             presenting: removing
         ) { rule in
-            Button("Remove", role: .destructive) {
-                if recording?.bundleIdentifier == rule.bundleIdentifier { recording = nil }
-                settings.removeAppRule(rule)
-            }
+            Button("Remove", role: .destructive) { settings.removeAppRule(rule) }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Cotabby will suggest there and use your normal keys.")
+        } message: { rule in
+            Text(KeysWording.removalNote(
+                bundleIdentifier: rule.bundleIdentifier, suggestsInGhostty: settings.suggestInGhostty,
+                canReadScreen: canReadScreen
+            ))
         }
     }
 

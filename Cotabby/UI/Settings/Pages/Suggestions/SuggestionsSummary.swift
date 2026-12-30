@@ -6,17 +6,20 @@ import Foundation
 
 enum SuggestionsExample {
     static let typed = "I'll"
-    static let secondLine = "Let me know if anything changes."
 
+    /// As many words as a suggestion can have, so every range can be shown.
     private static let words = """
         have the draft ready for you by Friday afternoon, with notes on what changed since our last call \
-        and why it matters to them
+        and why it matters to them, plus a short summary you can send to the rest of the team \
+        and a list of the questions we still need to answer before launch
         """.split(separator: " ").map(String.init)
-
     /// Word counts at which the example can stop without sounding cut off.
-    private static let naturalEnds = [1, 4, 6, 9, 11, 14, 18, 22, 24]
-    /// Above this the first line fills the box, and there is no room to show a second one.
-    private static let longestWithSecondLine = 9
+    private static let naturalEnds = [1, 4, 6, 9, 11, 14, 18, 22, 24, 28, 31, 37, 43, 48, 50]
+
+    /// What can follow on a new line, longest first.
+    private static let secondLines = ["Let me know if anything changes.", "Talk soon.", "Thanks!"]
+    /// Fewer words than this and the first line is not a sentence of its own.
+    private static let shortestFirstLine = 4
 
     static func suggestion(for settings: SuggestionSettingsModel) -> String {
         let range = settings.isUsingCustomWordCountRange
@@ -29,9 +32,24 @@ enum SuggestionsExample {
 
     static func suggestion(range: SuggestionWordRange, showsFollowingWords: Bool, allowsMoreLines: Bool) -> String {
         guard showsFollowingWords else { return words[0] }
-        let count = wordCount(in: range)
-        let line = words.prefix(count).joined(separator: " ")
-        return allowsMoreLines && count <= longestWithSecondLine ? "\(line).\n\(secondLine)" : line
+        if allowsMoreLines, let lines = twoLines(in: range) { return lines }
+        return line(wordCount(in: range))
+    }
+
+    /// Both lines together stay inside the range, because that is what it limits. Nil when it is too short.
+    private static func twoLines(in range: SuggestionWordRange) -> String? {
+        for secondLine in secondLines {
+            let added = secondLine.split(separator: " ").count
+            let first = naturalEnds.last { count in
+                count >= shortestFirstLine && count + added >= range.lowWords && count + added <= range.highWords
+            }
+            if let first { return "\(line(first)).\n\(secondLine)" }
+        }
+        return nil
+    }
+
+    private static func line(_ count: Int) -> String {
+        words.prefix(count).joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ","))
     }
 
     /// The longest good stopping point inside the range, or its upper end when it has none.
