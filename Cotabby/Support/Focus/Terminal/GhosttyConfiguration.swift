@@ -22,13 +22,29 @@ nonisolated struct GhosttyConfiguration: Equatable, Sendable {
     /// Ghostty's default foreground, which the cursor takes when nothing sets a colour.
     static let defaultCursorColor = TerminalRGBColor(red: 0xFF, green: 0xFF, blue: 0xFF)
 
+    /// An older setting that Ghostty now reads as "the cursor has the colour of the cell under it", from
+    /// this line on. Only a line that turns it on counts: one that says `false` changes nothing, not even
+    /// an earlier `true` (`compatCursorInvertFgBg` in its Config.zig). Without a value it is on.
+    private static let invertKey = "cursor-invert-fg-bg"
+    private static let enablingValues: Set<String> = ["1", "t", "T", "true"]
+    private static let cellColor = "cell-foreground"
+
     static func parse(_ text: String) -> GhosttyConfiguration {
         var values: [String: String] = [:]
         for rawLine in text.components(separatedBy: .newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
-            guard !line.hasPrefix("#"), let equals = line.firstIndex(of: "=") else { continue }
+            guard !line.hasPrefix("#") else { continue }
+            guard let equals = line.firstIndex(of: "=") else {
+                if line == invertKey { values["cursor-color"] = cellColor }
+                continue
+            }
             let key = line[..<equals].trimmingCharacters(in: .whitespaces)
-            values[key] = unquoted(line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces))
+            let value = unquoted(line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces))
+            if key == invertKey {
+                if enablingValues.contains(value) { values["cursor-color"] = cellColor }
+            } else {
+                values[key] = value
+            }
         }
         // An empty value resets a setting to its default, which is the same as not setting it.
         values = values.filter { !$0.value.isEmpty }
@@ -46,7 +62,7 @@ nonisolated struct GhosttyConfiguration: Equatable, Sendable {
     private static func cursorColor(in values: [String: String]) -> TerminalRGBColor? {
         if let configured = values["cursor-color"] { return TerminalRGBColor(hex: configured) }
         // Each of these can set the cursor's colour without `cursor-color` appearing here.
-        guard values["theme"] == nil, values["config-file"] == nil, values["cursor-invert-fg-bg"] == nil else { return nil }
+        guard values["theme"] == nil, values["config-file"] == nil else { return nil }
         if let foreground = values["foreground"] { return TerminalRGBColor(hex: foreground) }
         return defaultCursorColor
     }

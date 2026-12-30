@@ -40,6 +40,23 @@ final class GhosttyConfigurationTests: XCTestCase {
         )
     }
 
+    /// Ghostty turns an enabling line into a cursor colour and ignores one that says no.
+    func testOnlyAnEnabledInvertedCursorIsUnknown() {
+        let known: [(config: String, color: String)] = [
+            ("cursor-invert-fg-bg = false", "#ffffff"), ("cursor-invert-fg-bg = 0\nforeground = #112233", "#112233"),
+            ("cursor-invert-fg-bg =", "#ffffff"), ("cursor-invert-fg-bg = true\ncursor-color = #010203", "#010203")
+        ]
+        for (config, color) in known {
+            XCTAssertEqual(GhosttyConfiguration.parse(config).cursorColor, TerminalRGBColor(hex: color), config)
+        }
+        for config in [
+            "cursor-invert-fg-bg", "cursor-invert-fg-bg = \"1\"", "cursor-invert-fg-bg = true\ncursor-invert-fg-bg = false",
+            "cursor-color = #010203\ncursor-invert-fg-bg = true"
+        ] {
+            XCTAssertNil(GhosttyConfiguration.parse(config).cursorColor, config)
+        }
+    }
+
     func testLaterLinesWinAndCommentsAreIgnored() {
         let config = GhosttyConfiguration.parse("cursor-color = #000000\n# cursor-color = #ff0000\ncursor-color = #010203")
         XCTAssertEqual(config.cursorColor, TerminalRGBColor(red: 1, green: 2, blue: 3))
