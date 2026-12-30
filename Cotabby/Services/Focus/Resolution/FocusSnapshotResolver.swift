@@ -383,45 +383,48 @@ struct FocusSnapshotResolver {
             bundleIdentifier: bundleIdentifier,
             capability: reason.map { .blocked($0) } ?? .supported,
             context: reducedToTerminalCaretLine(
-                context, element: resolvedCandidate.element, isBlocked: reason != nil
+                context, isBlocked: reason != nil,
+                frame: { AXHelper.rectValue(for: "AXFrame" as CFString, on: resolvedCandidate.element) },
+                elementIdentity: { AXHelper.elementIdentity(for: resolvedCandidate.element) },
+                text: Self.textReader(of: resolvedCandidate.element)
             ) ?? context
         )
     }
 
-    /// The snapshot of a terminal that reports no cursor, cut down to the line being typed, or nil for
+    /// The snapshot of a terminal that reports no cursor, cut down to what the user typed at it, or nil for
     /// every other field and while the user has terminal carets turned off.
     ///
     /// Last on purpose: everything before this runs as for any field and knows nothing of terminals,
     /// so turning the setting off leaves no trace. A blocked field (text selected with the mouse) is
-    /// cut down too, because a blocked snapshot still carries its text.
-    private func reducedToTerminalCaretLine(
-        _ snapshot: FocusedInputSnapshot, element: AXUIElement, isBlocked: Bool
+    /// cut down too, because a blocked snapshot still carries its text. The Accessibility reads come in
+    /// as closures: they cost nothing for other fields, and tests can answer them.
+    func reducedToTerminalCaretLine(
+        _ snapshot: FocusedInputSnapshot, isBlocked: Bool,
+        frame: () -> CGRect?, elementIdentity: () -> String, text: TerminalTextReader
     ) -> FocusedInputSnapshot? {
         guard TerminalAppDetector.reportsNoCursor(bundleIdentifier: snapshot.bundleIdentifier),
               let provider = terminalCaretProvider, provider.isEnabled
         else { return nil }
         var caret: TerminalCaret?
-        if !isBlocked, let frame = AXHelper.rectValue(for: "AXFrame" as CFString, on: element) {
-            caret = provider.caret(
-                in: TerminalTextArea(
-                    processIdentifier: snapshot.processIdentifier,
-                    elementIdentity: AXHelper.elementIdentity(for: element),
-                    frame: frame
-                ),
-                text: TerminalTextReader(
-                    characterCount: { AXHelper.intValue(for: kAXNumberOfCharactersAttribute as CFString, on: element) },
-                    string: {
-                        AXHelper.parameterizedStringValue(
-                            for: kAXStringForRangeParameterizedAttribute as CFString, range: $0, on: element
-                        )
-                    }
-                )
+        if !isBlocked, let frame = frame() {
+            let textArea = TerminalTextArea(
+                processIdentifier: snapshot.processIdentifier, elementIdentity: elementIdentity(), frame: frame
             )
+            caret = provider.caret(in: textArea, text: text)
         }
         return TerminalCaretLineSnapshot.reducing(
             snapshot, to: caret,
             // Measured in Accessibility's top-left space; snapshots carry Cocoa rects.
             caretRect: caret.map { AXHelper.cocoaRect(fromAccessibilityRect: $0.caretRect) }
+        )
+    }
+
+    private static func textReader(of element: AXUIElement) -> TerminalTextReader {
+        TerminalTextReader(
+            characterCount: { AXHelper.intValue(for: kAXNumberOfCharactersAttribute as CFString, on: element) },
+            string: {
+                AXHelper.parameterizedStringValue(for: kAXStringForRangeParameterizedAttribute as CFString, range: $0, on: element)
+            }
         )
     }
 

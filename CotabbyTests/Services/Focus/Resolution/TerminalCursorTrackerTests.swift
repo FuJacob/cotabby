@@ -243,6 +243,7 @@ final class TerminalCursorTrackerTests: XCTestCase {
             ("Return", { $0.press(.dismissal, keyCode: 36) }),
             ("a click", { $0.lastPointerInputAt = $0.now }),
             ("output", { $0.screen += "\nBuild finished"; $0.pass(0.6) }),
+            ("a line rewritten to the same length", { $0.screen = "TOKEN=abc123\n$ git log"; $0.pass(0.6) }),
             ("another tab", { terminal in
                 terminal.textArea = TerminalTextArea(
                     processIdentifier: 42, elementIdentity: "tab-2", frame: terminal.textArea.frame
@@ -338,6 +339,8 @@ final class TerminalCursorTrackerTests: XCTestCase {
 
     func test_leavingTheTerminalBeforeTheCaptureTakesNone() async {
         let terminal = makeTerminal()
+        // The tracker has to know the text area, or it takes no picture whether or not the user left.
+        terminal.resolve()
         terminal.type("git che")
         terminal.hasFocus = false
         await settle()
