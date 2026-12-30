@@ -51,6 +51,15 @@ final class SuggestionsPageTests: XCTestCase {
 
     // MARK: - Spelling
 
+    func test_aFixedLengthIsOneNumber() throws {
+        let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
+        settings.selectLengthChoice(.custom)
+        settings.setCustomWordCountRange(low: 5, high: 5)
+        XCTAssertEqual(settings.lengthPhrase, "5 words")
+        settings.setCustomWordCountRange(low: 5, high: 8)
+        XCTAssertEqual(settings.lengthPhrase, "5–8 words")
+    }
+
     func test_everyStoredCombinationShowsWhatItDoes() {
         func choice(_ notices: Bool, _ offers: Bool, _ fixes: Bool) -> MisspellingChoice {
             MisspellingChoice(noticesTypos: notices, offersFixes: offers, fixesAutomatically: fixes)

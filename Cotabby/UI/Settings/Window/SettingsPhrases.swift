@@ -10,6 +10,7 @@ extension SuggestionSettingsModel {
             return selectedWordCountPreset.displayLabel.replacingOccurrences(of: "-", with: "–")
         }
         let range = SuggestionWordRange.clamped(low: customWordCountLowWords, high: customWordCountHighWords)
+        guard range.lowWords != range.highWords else { return SpellingPhrases.wordCount(range.lowWords) }
         return "\(range.lowWords)–\(range.highWords) words"
     }
 
