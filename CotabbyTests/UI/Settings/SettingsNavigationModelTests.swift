@@ -7,15 +7,6 @@ import XCTest
 /// highlight is deliberately not waited on here; only the synchronous transitions are asserted.
 @MainActor
 final class SettingsNavigationModelTests: XCTestCase {
-    func test_closingTheWindow_forgetsWhatItWasPointingOut() {
-        let model = SettingsNavigationModel()
-        model.requestSearchFocus()
-        model.reveal(.lowPowerModeAutoDisable)
-        model.windowDidClose()
-        XCTAssertNil(model.highlightedItem)
-        XCTAssertFalse(model.pendingSearchFocus)
-    }
-
     /// Models live as long as the test case instance rather than dying at the end of each test body:
     /// freeing a `@MainActor` model inside the body crashes the CI test host (macOS 15 runtime) with
     /// "pointer being freed was not allocated", the same reason other suites hold their subjects in
@@ -32,6 +23,15 @@ final class SettingsNavigationModelTests: XCTestCase {
         let model = makeModel()
 
         XCTAssertEqual(model.selection, .home)
+        XCTAssertNil(model.highlightedItem)
+        XCTAssertFalse(model.pendingSearchFocus)
+    }
+
+    func test_closingTheWindow_forgetsWhatItWasPointingOut() {
+        let model = makeModel()
+        model.requestSearchFocus()
+        model.reveal(.lowPowerModeAutoDisable)
+        model.windowDidClose()
         XCTAssertNil(model.highlightedItem)
         XCTAssertFalse(model.pendingSearchFocus)
     }
