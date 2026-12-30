@@ -23,13 +23,15 @@ struct AddAppDropdown: View {
         }
         .fixedSize()
         .onAppear { openApps = InstalledApps.running() }
-        // Apps also open and quit in the background, without anyone leaving this window.
+        // Apps also open and quit in the background, without anyone leaving this window. Coming back to it
+        // covers one that only moved in or out of the Dock.
         .onReceive(Self.changes) { _ in openApps = InstalledApps.running() }
     }
 
-    private static let changes = Publishers.Merge(
+    private static let changes = Publishers.Merge3(
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification),
-        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification),
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
     )
 
     private func add(_ apps: [ApplicationBundleMetadata]) {
