@@ -7,7 +7,10 @@ nonisolated enum MenuBarIconState: Equatable {
     case resting
     case needsAttention
 
-    init(status: MenuBarStatus, input: MenuBarStatusInput) {
+    /// - Parameter followsDisabledSite: the field before this one, in the same app, was on a site the user
+    ///   turned off. A password field never reveals its site, so without this the icon would light up
+    ///   when the user moves to one on the same page.
+    init(status: MenuBarStatus, input: MenuBarStatusInput, followsDisabledSite: Bool = false) {
         switch status.tone {
         case .needsAttention:
             self = .needsAttention
@@ -19,6 +22,7 @@ nonisolated enum MenuBarIconState: Equatable {
             let isResting = !input.isGloballyEnabled || input.pauseState?.isActive() == true
                 || input.isPausedForLowPowerMode || input.disabledAppName != nil || input.isTerminalApp
                 || input.disabledSiteHost != nil || input.isDisabledIntegratedTerminal
+                || (followsDisabledSite && input.field == .password)
             self = isResting ? .resting : .normal
         }
     }

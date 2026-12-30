@@ -20,6 +20,8 @@ final class MenuPanelController: NSObject {
     private let attentionDot = AttentionDotView()
     private(set) lazy var panel: NSPanel = makePanel()
     private var clickMonitors: [Any] = []
+    /// The app whose last field, password fields aside, was on a site the user turned off.
+    private var disabledSiteApp: String?
     /// `mousePressCount` at the click that last closed the menu. The same click can also press the icon.
     private var closingPressCount: UInt32?
     /// Where the menu hangs from while it is open. Fixed at opening: a menu bar that hides itself, as in
@@ -112,7 +114,11 @@ final class MenuPanelController: NSObject {
 
         let input = services.statusInput
         let status = MenuBarStatusResolver.resolve(input)
-        let state = MenuBarIconState(status: status, input: input)
+        let app = services.applicationMonitor.latestExternalApplication?.bundleIdentifier
+        if input.field != .password { disabledSiteApp = input.disabledSiteHost == nil ? nil : app }
+        let state = MenuBarIconState(
+            status: status, input: input, followsDisabledSite: disabledSiteApp != nil && disabledSiteApp == app
+        )
         button.alphaValue = state == .resting ? 0.45 : 1
         attentionDot.isHidden = state != .needsAttention
         let wordCount = settings.isMenuBarWordCountVisible

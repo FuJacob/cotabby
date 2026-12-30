@@ -37,6 +37,19 @@ final class MenuBarIconStateTests: XCTestCase {
         XCTAssertEqual(icon { $0.pauseState = .until(.distantPast) }, .normal)
     }
 
+    func test_passwordFieldOnADisabledSite_keepsTheIconFaded() {
+        var input = MenuBarStatusResolverTests.healthyInput
+        input.field = .password
+        let status = MenuBarStatusResolver.resolve(input)
+        XCTAssertEqual(MenuBarIconState(status: status, input: input, followsDisabledSite: true), .resting)
+        // Any other field reveals its site, so what came before it no longer matters.
+        input.field = .available
+        XCTAssertEqual(
+            MenuBarIconState(status: MenuBarStatusResolver.resolve(input), input: input, followsDisabledSite: true),
+            .normal
+        )
+    }
+
     func test_voiceOverReadsTheReason() {
         XCTAssertEqual(label(), "Cotabby")
         XCTAssertEqual(label { $0.pauseState = .indefinitely }, "Cotabby, Paused until you turn it back on")
