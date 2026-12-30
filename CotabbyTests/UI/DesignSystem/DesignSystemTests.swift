@@ -25,10 +25,13 @@ final class DesignSystemTests: XCTestCase {
         XCTAssertTrue(StatusSentence(tone: .attention, lead: "No model yet").showsCursor)
     }
 
+    // The gallery is compiled only in Debug, and the phrase evaluations build these tests in Release.
+    #if DEBUG
     func test_galleryDrawsInLightAndDark() throws {
         for dark in [false, true] {
             let image = try ViewSnapshot.capture(DesignSystemGallery(), dark: dark, name: "gallery")
             XCTAssertGreaterThan(ViewSnapshot.distinctColorCount(image), 20)
         }
     }
+    #endif
 }
