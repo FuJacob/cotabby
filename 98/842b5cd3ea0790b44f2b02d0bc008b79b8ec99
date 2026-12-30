@@ -1,0 +1,81 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_47759489fb48be 12,206,214,231,253,284,331,335,502,516,525,534,544,626,655,690,726,741,744,751,753,774,855,886,927,956,1060,1098,1169,1222,1248,1261,1353,1394,1420,1462,1479,1680,1703,1752,1760,1785,1868,1878,1965,2002,2023,2035-2036,2173,2178,2183,2250,2309,2352,2402,2413,2809,2919-2932,3091-3098,3717-3724,3997,4262,4579,4581,4689-4703,4891,4893,5192,5254,5262-5263,5279,5315,5358,5404,5414,5525-5526,5528,5531-5532,5535,5537,5596,5682,5744,5752-5753,5769,5805,5848,5894,5904,6015-6016,6018,6021-6022,6025,6027,6086,6301,6449,6451
+Cotabby/UI/DesignSystem/DesignFont.swift
+  s_473c0a288ba360::t_c415e97936d9fb 16-18
+Cotabby/UI/DesignSystem/DesignSettingControls.swift
+  s_473c0a288ba360::t_38250d5ed5ec22 1-186
+Cotabby/UI/DesignSystem/DesignSystemGallery.swift
+  s_7e9c23c5ca70ec::t_8e187aaa4823db 11-13,49-50,59-75
+Cotabby/UI/DesignSystem/DesignTokens.swift
+  s_473c0a288ba360::t_20dc4991274d81 24-27,41-51,85-86
+Cotabby/UI/MenuBar/CotabbyStatusServices.swift
+  s_473c0a288ba360::t_2f0cad110a2a60 1-53
+Cotabby/UI/MenuBar/Panel/MenuPanelContainer.swift
+  s_473c0a288ba360::t_2e15189417fa02 36-59,255-256
+Cotabby/UI/Settings/Pages/AboutPage.swift
+  s_473c0a288ba360::t_7896a3c41795bf 1-122
+Cotabby/UI/Settings/Pages/ContextPage.swift
+  s_473c0a288ba360::t_283918d4d40f14 1-9
+Cotabby/UI/Settings/Pages/EnginePage.swift
+  s_473c0a288ba360::t_40e32120df7b16 1-9
+Cotabby/UI/Settings/Pages/HomePage.swift
+  s_7e9c23c5ca70ec::t_46550f22875ea0 1-224
+Cotabby/UI/Settings/Pages/KeysPage.swift
+  s_473c0a288ba360::t_6c6075a6ee18a9 1-9
+Cotabby/UI/Settings/Pages/LookPage.swift
+  s_473c0a288ba360::t_86dcbbd95cb3fd 1-9
+Cotabby/UI/Settings/Pages/SuggestionsPage.swift
+  s_473c0a288ba360::t_d3f0bfec71a573 1-9
+Cotabby/UI/Settings/SettingsNavigationModel.swift
+  s_473c0a288ba360::t_61b609c27e0252 16-17,40-45,53,111-122
+Cotabby/UI/Settings/Window/CotabbyLinks.swift
+  s_473c0a288ba360::t_d98cc79646a145 1-18
+Cotabby/UI/Settings/Window/SettingsPage.swift
+  s_473c0a288ba360::t_033626b1a2a089 1-53
+Cotabby/UI/Settings/Window/SettingsPageLayout.swift
+  s_473c0a288ba360::t_52872c4afd51d8 1-180
+Cotabby/UI/Settings/Window/SettingsPhrases.swift
+  s_473c0a288ba360::t_061ece903e6329 1-55
+Cotabby/UI/Settings/Window/SettingsRowText.swift
+  s_473c0a288ba360::t_ad8929de35fb79 1-214
+Cotabby/UI/Settings/Window/SettingsRows.swift
+  s_473c0a288ba360::t_747227b03f474a 1-124
+Cotabby/UI/Settings/Window/SettingsServices.swift
+  s_473c0a288ba360::t_add7f62b526c47 1-27
+Cotabby/UI/Settings/Window/SettingsWindowView.swift
+  s_473c0a288ba360::t_fbd39d502c92e0 1-308
+CotabbyTests/TestSupport/SettingsServicesFixture.swift
+  s_473c0a288ba360::t_f0444c5dcce086 1-42
+CotabbyTests/UI/Settings/Pages/HomePageTests.swift
+  s_7e9c23c5ca70ec::t_b4640a623e2041 1-57
+CotabbyTests/UI/Settings/SettingsNavigationModelTests.swift
+  s_473c0a288ba360::t_9e142bc8bcaa5e 39-47
+CotabbyTests/UI/Settings/Window/SettingsRowTextTests.swift
+  s_473c0a288ba360::t_eceab571171280 1-48
+SOURCE_LAYOUT.md
+  s_473c0a288ba360::t_eaa51f70ff8315 125-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "98842b5cd3ea0790b44f2b02d0bc008b79b8ec99",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
