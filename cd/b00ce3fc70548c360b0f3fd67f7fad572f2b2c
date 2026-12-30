@@ -1,0 +1,31 @@
+Cotabby/Models/Suggestion/MenuBarStatus.swift
+  s_473c0a288ba360::t_0045270f89f10c 17,44,49-56,62-64,66
+Cotabby/Support/Suggestion/Request/MenuBarStatusResolver.swift
+  s_473c0a288ba360::t_43a7854c1965e3 21,27-28,34,37-38,44,53,59,61,71-73,78-79,92,94,107,113,115,118,125-126,128-130,135-148,157-158,164,167,170,175-176,183,185
+Cotabby/UI/MenuBar/Panel/MenuPanelContainer.swift
+  s_473c0a288ba360::t_2d49719d60274c 103,131
+Cotabby/UI/MenuBar/Panel/MenuPanelContent.swift
+  s_473c0a288ba360::t_99eebf4b6f3f17 71,73-74,86
+Cotabby/UI/MenuBar/Panel/MenuPanelView.swift
+  s_473c0a288ba360::t_2987fbb3bd274e 19,79-85,91,107
+CotabbyTests/Support/Suggestion/Request/MenuBarStatusResolverTests.swift
+  s_473c0a288ba360::t_1492d3e6e0512c 12,19,27,37-39,46,54-55,65,67,78,91,93,100,111,113,119-125,134,146,156,165-166,174,181,188,197-198,206,213,235-249,252,268,278,286,294-295,299,302-303,308,311-312,320,365,367,376
+CotabbyTests/UI/MenuBar/MenuPanelViewTests.swift
+  s_473c0a288ba360::t_921d185df07499 13,25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cdb00ce3fc70548c360b0f3fd67f7fad572f2b2c",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
