@@ -151,7 +151,7 @@ nonisolated enum MenuBarStatusResolver {
 
     /// Reasons Cotabby is quiet right here or right now while nothing is broken, in the evaluator's
     /// order except where noted.
-    private static func localStatus(_ input: MenuBarStatusInput) -> MenuBarStatus? {
+    static func localStatus(_ input: MenuBarStatusInput) -> MenuBarStatus? {
         if input.isPausedForLowPowerMode {
             return MenuBarStatus(
                 tone: .resting,

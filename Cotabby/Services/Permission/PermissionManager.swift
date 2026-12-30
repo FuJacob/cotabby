@@ -35,6 +35,7 @@ final class PermissionManager: ObservableObject {
     private let requestPostEventAccess: @MainActor () -> Void
     private var pollTimer: Timer?
     private var activationObserver: NSObjectProtocol?
+    private var systemSettingsSubscription: AnyCancellable?
 
     /// Keeps UI state aligned with permission changes the user makes in System Settings.
     ///
@@ -42,8 +43,9 @@ final class PermissionManager: ObservableObject {
     /// backgrounded; returning to the app fires `didBecomeActive`, and the menu/settings surfaces
     /// already call `refresh()` when they appear. So instead of a forever-running 2s poll (a 0.5 Hz
     /// main-thread wake for the whole session, long after every grant is already in place), we
-    /// refresh on activation and keep the short catch-up poll alive ONLY while a required permission
-    /// is still missing — the onboarding window where snappy feedback matters. Once the required set
+    /// refresh on activation, and when the user leaves System Settings for any app, so the menu bar icon
+    /// warns about a permission that was just turned off. We keep the short catch-up poll alive ONLY
+    /// while a required permission is still missing — the onboarding window where snappy feedback matters. Once the required set
     /// is granted the timer is torn down, so an established user pays zero idle wakeups here.
     ///
     /// - Parameters:
@@ -51,9 +53,12 @@ final class PermissionManager: ObservableObject {
     ///     cannot change its own macOS permissions.
     ///   - requestPostEventAccess: asks macOS for event posting. Tests replace it, because before
     ///     macOS 27.3 the real call shows a prompt.
+    ///   - systemSettingsLeft: fires when System Settings stops being the app in front or quits. Nil listens to
+    ///     macOS; tests pass their own.
     init(
         readAccessibilityGrant: @escaping @MainActor () -> AccessibilityGrant = AccessibilityTrustReader.currentGrant,
-        requestPostEventAccess: @escaping @MainActor () -> Void = { _ = CGRequestPostEventAccess() }
+        requestPostEventAccess: @escaping @MainActor () -> Void = { _ = CGRequestPostEventAccess() },
+        systemSettingsLeft: AnyPublisher<Void, Never>? = nil
     ) {
         self.readAccessibilityGrant = readAccessibilityGrant
         self.requestPostEventAccess = requestPostEventAccess
@@ -71,6 +76,8 @@ final class PermissionManager: ObservableObject {
                 self?.refresh()
             }
         }
+        systemSettingsSubscription = (systemSettingsLeft ?? Self.systemSettingsLeft())
+            .sink { [weak self] in self?.refresh() }
         // `refresh()` also (re)configures polling for the current grant state, so a process that
         // launches with every permission already granted never arms the timer at all.
         refresh()
@@ -81,6 +88,24 @@ final class PermissionManager: ObservableObject {
         if let activationObserver {
             NotificationCenter.default.removeObserver(activationObserver)
         }
+    }
+
+    /// Quitting counts as leaving too: macOS does not promise a deactivation for an app that quits while
+    /// in front. When both arrive, the second refresh finds nothing changed. The parameters exist so
+    /// tests can post to a private center about an app that is running.
+    static func systemSettingsLeft(
+        notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        bundleIdentifier: String = SystemSettingsWindowLocator.bundleIdentifier
+    ) -> AnyPublisher<Void, Never> {
+        notificationCenter.publisher(for: NSWorkspace.didDeactivateApplicationNotification)
+            .merge(with: notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification))
+            .filter { notification in
+                let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                return app?.bundleIdentifier == bundleIdentifier
+            }
+            .map { _ in () }
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
     }
 
     /// Re-reads the current system permission state and republishes any changes to observers.
