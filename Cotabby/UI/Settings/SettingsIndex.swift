@@ -358,18 +358,30 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The row search should scroll to and highlight. A row that belongs to another engine is not on
-    /// screen, so search lands on the engine picker instead. It never switches the engine itself:
-    /// looking for a setting is not a decision about where typed text goes.
-    func visibleItem(selectedEngine: SuggestionEngineKind) -> SettingsItem {
-        guard let requiredEngine, requiredEngine != selectedEngine else { return self }
-        return .engine
+    /// Whether the Engine & Model pane renders this row only while power-based switching is on.
+    private var requiresPowerSwitching: Bool {
+        self == .batteryModel || self == .pluggedInModel
     }
 
-    /// Why search landed on the engine picker, or nil when the row itself is on screen.
-    func hiddenExplanation(selectedEngine: SuggestionEngineKind) -> String? {
-        guard let requiredEngine, requiredEngine != selectedEngine else { return nil }
-        return "\(title) belongs to the \(requiredEngine.displayLabel) engine. Choose that engine above to see it."
+    /// The row search should scroll to and highlight. A row that belongs to another engine, or to
+    /// power-based switching while that is off, is not on screen, so search lands on the control that
+    /// reveals it instead. It never changes that control itself: looking for a setting is not a
+    /// decision about where typed text goes.
+    func visibleItem(selectedEngine: SuggestionEngineKind, isPowerSwitchingEnabled: Bool) -> SettingsItem {
+        if let requiredEngine, requiredEngine != selectedEngine { return .engine }
+        if requiresPowerSwitching, !isPowerSwitchingEnabled { return .powerBasedModelSwitching }
+        return self
+    }
+
+    /// Why search landed on another control, or nil when the row itself is on screen.
+    func hiddenExplanation(selectedEngine: SuggestionEngineKind, isPowerSwitchingEnabled: Bool) -> String? {
+        if let requiredEngine, requiredEngine != selectedEngine {
+            return "\(title) belongs to the \(requiredEngine.displayLabel) engine. Choose that engine above to see it."
+        }
+        if requiresPowerSwitching, !isPowerSwitchingEnabled {
+            return "Turn on \(SettingsItem.powerBasedModelSwitching.title) above to see \(title)."
+        }
+        return nil
     }
 
     /// One-line caption shown under the title in search results, and searched for descriptive
@@ -636,10 +648,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .powerBasedModelSwitching:
             return ["power", "battery", "plugged", "energy", "ac", "charger",
                     "switch model", "power source", "auto switch", "adaptive",
-                    "battery model", "plugged in"]
+                    "plugged in"]
         case .batteryModel:
             return ["battery", "unplugged", "low power", "energy saver", "on battery",
-                    "model", "power"]
+                    "battery model", "model", "power"]
         case .pluggedInModel:
             return ["plugged", "plugged in", "ac", "charger", "wall power", "wired",
                     "model", "power", "performance model"]

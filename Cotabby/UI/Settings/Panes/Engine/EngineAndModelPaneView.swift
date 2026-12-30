@@ -16,8 +16,8 @@ struct EngineAndModelPaneView: View {
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var huggingFaceSearchService: HuggingFaceSearchService
 
-    /// The setting search was asked for, which may belong to an engine that is not selected. The
-    /// highlighted item below is the row that is on screen instead.
+    /// The setting search was asked for, which may need another engine or power-based switching to be
+    /// on screen. The highlighted item below is the row that is on screen instead.
     let searchedItem: SettingsItem?
     /// Scrolls to and highlights a row, as search does.
     let onRevealItem: (SettingsItem) -> Void
@@ -46,6 +46,34 @@ struct EngineAndModelPaneView: View {
     /// reads, so the toggle and the model scan stay in sync. LM Studio models are an additive,
     /// read-only source; Cotabby's own folder is always scanned and is always the download target.
     @AppStorage(BundledRuntimeLocator.lmStudioSourceEnabledKey) var lmStudioSourceEnabled = false
+
+    private func hiddenExplanation(for item: SettingsItem) -> String? {
+        item.hiddenExplanation(
+            selectedEngine: suggestionSettings.selectedEngine,
+            isPowerSwitchingEnabled: suggestionSettings.isPowerBasedModelSwitchingEnabled
+        )
+    }
+
+    /// Says why search landed on `control` rather than the row that was asked for, under that control.
+    @ViewBuilder
+    func hiddenSearchCallout(under control: SettingsItem) -> some View {
+        if let item = hiddenSearchItem,
+           let explanation = hiddenExplanation(for: item),
+           item.visibleItem(
+               selectedEngine: suggestionSettings.selectedEngine,
+               isPowerSwitchingEnabled: suggestionSettings.isPowerBasedModelSwitchingEnabled
+           ) == control {
+            SettingsCalloutView(callout: SettingsPaneCallout(tone: .info, message: explanation))
+        }
+    }
+
+    /// Once the user followed the explanation, shows the row they were looking for. Asking for it again
+    /// opens Advanced and scrolls the same way search does, even after the highlight has faded.
+    private func revealSearchedItemIfVisible() {
+        guard let item = hiddenSearchItem, hiddenExplanation(for: item) == nil else { return }
+        hiddenSearchItem = nil
+        onRevealItem(item)
+    }
 
     var body: some View {
         SettingsPaneScaffold(callout: callout) {
@@ -76,11 +104,7 @@ struct EngineAndModelPaneView: View {
                 .pickerStyle(.menu)
                 .settingsItem(.engine)
 
-                if let explanation = hiddenSearchItem?.hiddenExplanation(
-                    selectedEngine: suggestionSettings.selectedEngine
-                ) {
-                    SettingsCalloutView(callout: SettingsPaneCallout(tone: .info, message: explanation))
-                }
+                hiddenSearchCallout(under: .engine)
             }
 
             powerSection
@@ -125,8 +149,7 @@ struct EngineAndModelPaneView: View {
         .onChange(of: searchedItem, initial: true) { _, item in
             // Nil only means the highlight faded; the explanation stays until the next search.
             guard let item else { return }
-            let isHidden = item.hiddenExplanation(selectedEngine: suggestionSettings.selectedEngine) != nil
-            hiddenSearchItem = isHidden ? item : nil
+            hiddenSearchItem = hiddenExplanation(for: item) == nil ? nil : item
         }
         // Extra parameters, a model, and a format belong to the server the pane shows, provider and
         // origin. It can change without a tap here: onboarding's Connect commits another one while this
@@ -136,13 +159,11 @@ struct EngineAndModelPaneView: View {
             endpointExtraParametersError = nil
             endpointModelDrafts = OpenAICompatibleModelDrafts()
         }
+        .onChange(of: suggestionSettings.isPowerBasedModelSwitchingEnabled) {
+            revealSearchedItemIfVisible()
+        }
         .onChange(of: suggestionSettings.selectedEngine) { _, engine in
-            // The user followed the explanation: show the row they were looking for. Asking for it again
-            // opens Advanced and scrolls the same way search does, even after the highlight has faded.
-            if let item = hiddenSearchItem, item.hiddenExplanation(selectedEngine: engine) == nil {
-                hiddenSearchItem = nil
-                onRevealItem(item)
-            }
+            revealSearchedItemIfVisible()
             if engine == .openAICompatible, openAICompatibleConnectionModel.state == .idle {
                 refreshApprovedEndpointModels()
             }
