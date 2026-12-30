@@ -630,7 +630,9 @@ final class CotabbyAppEnvironment {
                             self.openAICompatibleConnectionModel.invalidate()
                         }
                     } catch {
+                        // The saved key could not be read. Say so, or the endpoint would look ready.
                         self.openAICompatibleConnectionModel.invalidate()
+                        self.openAICompatibleConnectionModel.setFailure(error)
                     }
                 }
             }
