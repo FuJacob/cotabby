@@ -40,6 +40,20 @@ final class InsertionTargetRevalidationTests: XCTestCase {
         XCTAssertEqual(InsertionTargetRevalidation.verdict(target: raycast, observation: live), .proceed)
     }
 
+    func test_aKeyPressedSinceTheTextWasCheckedRefusesOnlyForCallersThatCheckedIt() {
+        var checked = target
+        checked.keyDownCount = 41
+        var live = observation()
+
+        live.keyDownCount = 41
+        XCTAssertEqual(InsertionTargetRevalidation.verdict(target: checked, observation: live), .proceed)
+        live.keyDownCount = 42
+        XCTAssertEqual(verdict(live), .proceed)
+        guard case .abort = InsertionTargetRevalidation.verdict(target: checked, observation: live) else {
+            return XCTFail("The text may no longer be what the caller checked")
+        }
+    }
+
     func test_secureInputRefusesEvenInTheValidatedApp() {
         guard case .abort = verdict(observation(secure: true)) else {
             return XCTFail("A password field gaining focus inside the same app must still refuse the insert")

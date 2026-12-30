@@ -22,6 +22,15 @@ final class CurrentWordSpellCheckerTests: XCTestCase {
         XCTAssertFalse(makeChecker().isTypo(""))
     }
 
+    func test_isTypo_aKeptSpellingIsNeverATypo() {
+        let plain = makeChecker()
+        let keeping = TestLifetime.retain(CurrentWordSpellChecker { $0 == "qqqqzzzzqq" })
+        XCTAssertFalse(keeping.isTypo("qqqqzzzzqq"))
+        for word in probeWords where word != "qqqqzzzzqq" {
+            XCTAssertEqual(keeping.isTypo(word), plain.isTypo(word), word)
+        }
+    }
+
     func test_bestCorrection_returnsNilOrADifferentSingleWord() {
         let checker = makeChecker()
         for word in probeWords {

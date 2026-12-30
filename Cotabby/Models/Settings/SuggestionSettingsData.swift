@@ -10,6 +10,8 @@ struct SuggestionGeneralSettings: Equatable {
     var pauseState: SuggestionPauseState?
     var disabledAppRules: [DisabledApplicationRule]
     var suggestInIntegratedTerminals: Bool
+    /// Whether Cotabby finds Ghostty's cursor on screen and suggests at it. Off unless turned on.
+    var suggestInGhostty: Bool
     var isPerformanceTrackingEnabled: Bool
     /// Whether suggestions pause while Low Power Mode is active.
     var isLowPowerModeAutoDisableEnabled: Bool
@@ -80,6 +82,7 @@ struct SuggestionCorrectionSettings: Equatable {
     var offerTypoCorrections: Bool
     var enabledSpellingDictionaryCodes: [String]
     var automaticallyFixTypos: Bool
+    var keptSpellings: [String]
 }
 
 /// Overlay, indicator, menu-bar, and transition presentation.
@@ -164,6 +167,8 @@ extension SuggestionSettingsData {
 
     var suggestInIntegratedTerminals: Bool { general.suggestInIntegratedTerminals }
 
+    var suggestInGhostty: Bool { general.suggestInGhostty }
+
     var isPerformanceTrackingEnabled: Bool { general.isPerformanceTrackingEnabled }
 
     var isLowPowerModeAutoDisableEnabled: Bool { general.isLowPowerModeAutoDisableEnabled }
@@ -247,6 +252,8 @@ extension SuggestionSettingsData {
     var enabledSpellingDictionaryCodes: [String] { correction.enabledSpellingDictionaryCodes }
 
     var automaticallyFixTypos: Bool { correction.automaticallyFixTypos }
+
+    var keptSpellings: [String] { correction.keptSpellings }
 
     var showIndicator: Bool { presentation.showIndicator }
 

@@ -65,6 +65,20 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertNotEqual(defaults.object(forKey: "cotabbyTabLeavesSingleLineFields") as? Bool, true)
     }
 
+    /// The feature takes pictures of the terminal, so nobody gets it without asking: not a new install,
+    /// and not one that already suggests in other terminals.
+    func test_suggestInGhostty_isOffUntilTurnedOnAlsoForExistingInstalls() async {
+        let defaults = IsolatedUserDefaults.make()
+        defaults.set(true, forKey: "cotabbySuggestInIntegratedTerminals")
+        defaults.set(true, forKey: "cotabbyGloballyEnabled")
+        let store = SuggestionSettingsStore(userDefaults: defaults)
+        XCTAssertFalse(store.load(configuration: .standard).suggestInGhostty)
+
+        store.saveSuggestInGhostty(true)
+        XCTAssertTrue(store.load(configuration: .standard).suggestInGhostty)
+        XCTAssertFalse(store.resetToDefaults(configuration: .standard).suggestInGhostty)
+    }
+
     // MARK: - Suggestion timing
 
     func test_suggestWithinWords_preservesDefaultUserChoiceAndReset() async {
@@ -825,6 +839,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
             [DisabledApplicationRule(bundleIdentifier: "com.example.app", displayName: "Example")]
         )
         store.saveSuggestInIntegratedTerminals(true)
+        store.saveSuggestInGhostty(true)
         store.saveShowIndicator(false)
         store.saveShowAcceptanceHint(false)
         store.saveCustomSuggestionTextColorHex("A1B2C3")
@@ -844,6 +859,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveOfferTypoCorrections(false)
         store.saveEnabledSpellingDictionaryCodes([])
         store.saveAutomaticallyFixTypos(true)
+        store.saveKeptSpellings(["cottaby"])
         store.savePerformanceTrackingEnabled(true)
         store.saveLowPowerModeAutoDisableEnabled(true)
         store.saveMenuBarWordCountVisible(false)

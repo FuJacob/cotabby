@@ -143,4 +143,24 @@ final class TypoGateTests: XCTestCase {
         )
         XCTAssertEqual(decision, .proceed)
     }
+
+    /// A command or a flag is not a misspelled word, whatever the user's settings say. HerdrM keeps
+    /// following them: people write prose to coding agents there.
+    func test_ghosttyIsNeverCorrected() {
+        for (bundleIdentifier, isTerminal) in [
+            ("com.mitchellh.ghostty", true), ("dev.bybee.herdrm", false), ("com.apple.TextEdit", false)
+        ] {
+            for automatic in [true, false] {
+                let decision = TypoGate.resolve(
+                    precedingText: "$ nmae ",
+                    settings: .init(
+                        suppressCompletionsOnTypo: true, offerTypoCorrections: true, automaticallyFixTypos: automatic,
+                        bundleIdentifier: bundleIdentifier
+                    ),
+                    isTypo: { _ in true }, bestCorrection: { _ in "name" }
+                )
+                XCTAssertEqual(decision == .proceed, isTerminal, "\(bundleIdentifier), automatic: \(automatic)")
+            }
+        }
+    }
 }

@@ -14,6 +14,9 @@ final class AutomaticCorrectionMemoryTests: XCTestCase {
 
         XCTAssertTrue(memory.alreadyCorrected(precedingText: "I use cotabby ", bundleIdentifier: app))
         XCTAssertTrue(memory.alreadyCorrected(precedingText: "I use Cotabby ", bundleIdentifier: app), "retyped with a capital")
+
+        memory.recordCorrection(precedingText: "I could'nt ", bundleIdentifier: app)
+        XCTAssertTrue(memory.alreadyCorrected(precedingText: "I could\u{2019}nt ", bundleIdentifier: app), "retyped with a curly apostrophe")
     }
 
     func testOtherWordsPlacesAndAppsAreStillFixed() {

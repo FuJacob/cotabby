@@ -53,6 +53,7 @@ extension SuggestionCoordinator {
             )
             return
         }
+        noteAutomaticCorrectionText(in: snapshot.context)
 
         let changedDetail = snapshot.capability.summary
         CotabbyLogger.suggestion.trace(
@@ -141,6 +142,12 @@ extension SuggestionCoordinator {
             return
         }
 
+        // The terminal's caret was withdrawn: a key, a click, or output changed the line.
+        if focusedContext.isTerminalCaretLine, focusedContext.precedingText.isEmpty {
+            retireTerminalSuggestion(reason: "Overlay hidden because the terminal's cursor is not certain.")
+            return
+        }
+
         // Lookahead has stricter field identity than an already visible tail: an unrelated AX
         // edit or focus change must retire the request even before its first result arrives.
         if let candidate = typingPrediction, !candidate.accepts(focusedContext) {
@@ -156,6 +163,28 @@ extension SuggestionCoordinator {
         if overlayState.isVisible {
             hideOverlay(reason: "Overlay hidden because no ready suggestion remains.")
         }
+    }
+
+    /// Starts a prediction for a terminal line that was just read. Elsewhere a key starts one; here the
+    /// key only began the pause at whose end the line is known. That end can fall into an inline capture
+    /// (`cd /usr/loc` opens the macro preview); `TerminalCursorTracker.announceCaretAgain` then calls this
+    /// again once it closes.
+    func handleTerminalCaretConfirmed() {
+        let snapshot = focusModel.snapshot
+        guard currentDisabledReason(focusSnapshot: snapshot) == nil,
+              let context = snapshot.context, context.isTerminalCaretLine, !context.precedingText.isEmpty,
+              interactionState.activeSession == nil, !isInlineCaptureOpen()
+        else { return }
+        schedulePrediction()
+    }
+
+    /// Drops whatever was suggested or is being generated for a terminal line that no longer holds. A
+    /// pipeline with nothing to drop is left alone, because hiding an overlay that is already hidden
+    /// would end the short time after an accept in which a second Tab is kept from the shell.
+    private func retireTerminalSuggestion(reason: String) {
+        cancelPredictionWork()
+        guard hasSuggestionArtifactsToClear else { return }
+        retireSuggestion(reason: reason, clearDiagnostics: true)
     }
 
     /// Fire-and-forget warmup that builds a minimal request shape for the current focus and asks
@@ -211,6 +240,7 @@ extension SuggestionCoordinator {
 
     func handleInputEvent(_ event: CapturedInputEvent) -> Bool {
         recordInputPresentationTiming(event)
+        noteAutomaticCorrectionKey(event)
         // Give the emoji picker first look at every keystroke so it can drive its trigger state
         // machine. When a capture is involved, the picker owns the interaction: the suggestion
         // pipeline stands down and any lingering ghost text is cleared so it does not show behind the
@@ -239,18 +269,7 @@ extension SuggestionCoordinator {
             releasePostExhaustionAcceptanceWindow()
         }
 
-        if event.kind == .textMutation, let raw = focusModel.snapshot.context {
-            let context = interactionState.materializeContext(from: raw)
-            typingCadence.record(identityKey: context.focusedInputIdentityKey, characters: event.characters,
-                                 at: ProcessInfo.processInfo.systemUptime)
-        }
-        if event.kind == .dismissal, let session = interactionState.activeSession,
-           let raw = focusModel.snapshot.context {
-            let context = interactionState.materializeContext(from: raw)
-            dismissalMemory.record(identityKey: context.suggestionSessionIdentityKey,
-                                   precedingText: context.precedingText, trailingText: context.trailingText,
-                                   completion: session.remainingText, at: ProcessInfo.processInfo.systemUptime)
-        }
+        recordTypingEvidence(event)
 
         if event.kind == .acceptance {
             let isPlainTab = event.keyCode == Self.tabKeyCode
@@ -267,6 +286,16 @@ extension SuggestionCoordinator {
             return acceptEntireSuggestion()
         }
 
+        // A terminal's line is known only after a pause (see `TerminalCursorTracker`). Until it has
+        // been read again a key ends the suggestion rather than advancing it, and nothing is predicted
+        // from the key itself: the text it would extend may still be the line before it.
+        if focusModel.snapshot.context?.isTerminalCaretLine == true {
+            releasePostExhaustionAcceptanceWindow()
+            settleDeferredScreenContextChange()
+            retireTerminalSuggestion(reason: "Overlay hidden because the terminal's line is changing.")
+            return false
+        }
+
         if let activeSession = interactionState.activeSession {
             return handleInputEvent(event, with: activeSession)
         }
@@ -278,6 +307,23 @@ extension SuggestionCoordinator {
 
         schedulePredictionForInputWithoutSession(event)
         return false
+    }
+
+    /// What later decisions learn from a key: how fast the user types in this field, and which
+    /// completion they dismissed at which text.
+    private func recordTypingEvidence(_ event: CapturedInputEvent) {
+        if event.kind == .textMutation, let raw = focusModel.snapshot.context {
+            let context = interactionState.materializeContext(from: raw)
+            typingCadence.record(identityKey: context.focusedInputIdentityKey, characters: event.characters,
+                                 at: ProcessInfo.processInfo.systemUptime)
+        }
+        if event.kind == .dismissal, let session = interactionState.activeSession,
+           let raw = focusModel.snapshot.context {
+            let context = interactionState.materializeContext(from: raw)
+            dismissalMemory.record(identityKey: context.suggestionSessionIdentityKey,
+                                   precedingText: context.precedingText, trailingText: context.trailingText,
+                                   completion: session.remainingText, at: ProcessInfo.processInfo.systemUptime)
+        }
     }
 
     /// With no session left to reconcile, retire obsolete work and wait for the host's text
@@ -422,14 +468,17 @@ extension SuggestionCoordinator {
 
         let currentContext = focusModel.snapshot.context
 
+        if restoreAutomaticallyCorrectedWordIfReady() { return }
         if usePreparedContinuationIfPossible() { return }
         if keepTypingPredictionAfterHostPublish() { return }
 
         // Real user input cancels a prepared continuation before it starts another polling chain,
-        // so a plan still awaiting its target here is the replacement's own publication.
+        // so a plan still awaiting its target here is the replacement's own publication. A fix being
+        // taken back waits the same way, for the deleted space and then for the restored word.
         switch baseline.nextStep(
             after: currentContext,
-            awaitingPreparedTarget: preparedContinuation?.awaitsTarget(in: currentContext) ?? false,
+            awaitingPreparedTarget: automaticCorrectionUndo.isWaitingForApp
+                || preparedContinuation?.awaitsTarget(in: currentContext) ?? false,
             elapsedMilliseconds: elapsedMs
         ) {
         case .published:

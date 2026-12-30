@@ -111,7 +111,7 @@ enum SuggestionAvailabilityEvaluator {
 
     /// Whether the focused field must not be screenshotted at all, even where capture is otherwise
     /// allowed: a secure field, a sign-in or verification field (email, one-time code, card number),
-    /// one of Mail's address or subject rows, or a search box.
+    /// one of Mail's address or subject rows, a search box, or a terminal read by its caret line alone.
     ///
     /// Suggestions never run in these fields, and an excerpt only serves the field it was captured
     /// for, so a capture there feeds no prompt. For the first two it would still copy what the user
@@ -119,7 +119,9 @@ enum SuggestionAvailabilityEvaluator {
     /// only costs a screenshot and OCR every few seconds. "Text is selected" and missing AX data are
     /// not listed: they pass within the same field, whose context should stay warm.
     static func excludesFieldFromVisualContext(_ focusSnapshot: FocusSnapshot) -> Bool {
-        if focusSnapshot.context?.isSecure == true {
+        // A terminal caret line stands for a screen of output the request must not carry, and a
+        // screenshot would bring all of it back.
+        if focusSnapshot.context?.isSecure == true || focusSnapshot.context?.isTerminalCaretLine == true {
             return true
         }
         guard case let .blocked(reason) = focusSnapshot.capability else {

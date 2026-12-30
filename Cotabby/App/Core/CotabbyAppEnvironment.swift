@@ -110,14 +110,17 @@ final class CotabbyAppEnvironment {
             suppressionController: suppressionController
         )
         let calendarAccessibilityCaptureGuard = CalendarAccessibilityCaptureGuard()
-        inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard] point in
-            calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)
-        }
         inputMonitor.globalToggleKeyCodeProvider = { suggestionSettings.globalToggleKeyCode }
         inputMonitor.globalToggleKeyModifiersProvider = { suggestionSettings.globalToggleKeyModifiers }
         inputMonitor.onGlobalToggleHotkey = { [weak suggestionSettings] in
             suggestionSettings?.toggleGloballyEnabled()
         }
+        // Finds the caret of Ghostty, which reports none, while the user has that turned on and
+        // suggestions are not off or paused. It lives as long as focus tracking, which holds it through
+        // the resolver.
+        let terminalCursorTracker = TerminalCursorTracker(isTurnedOn: {
+            suggestionSettings.looksForGhosttyCursor(isLowPowerModeEnabled: lowPowerModeMonitor.isLowPowerModeEnabled)
+        })
         // Stop the deep AX walk when Cotabby is disabled for the focused app or while Calendar's
         // fragile date/time editor is active. The latter is interaction-scoped: Calendar text fields
         // still resolve normally, unlike the old app-wide suppression workaround for #544.
@@ -128,18 +131,23 @@ final class CotabbyAppEnvironment {
             // complete inside its own UI; the focus tracker recognises it by this AX identifier.
             selfCaptureAllowedElementIdentifier: ContextLivePreview.accessibilityIdentifier,
             isCaptureSuppressedForBundle: { bundleIdentifier in
-                guard suggestionSettings.isGloballyEnabled,
-                      !suggestionSettings.isTemporarilyPaused
-                else { return true }
-                if let bundleIdentifier,
-                   suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleIdentifier) {
-                    return true
-                }
+                if suggestionSettings.isTurnedOff(forBundleIdentifier: bundleIdentifier) { return true }
                 return calendarAccessibilityCaptureGuard.shouldSuppressCapture(
                     for: bundleIdentifier
                 )
-            }
+            },
+            terminalCaretProvider: terminalCursorTracker
         )
+        // Weak: the model owns the tracker (through the resolver), not the other way round.
+        terminalCursorTracker.refreshFocus = { [weak focusModel] in
+            focusModel?.refreshNow()
+        }
+        inputMonitor.onKeyReachingApp = { [weak terminalCursorTracker, weak focusModel] event in
+            terminalCursorTracker?.noteKey(event, bundleIdentifier: focusModel?.snapshot.bundleIdentifier)
+        }
+        inputMonitor.onOrdinaryKeyAtAcceptTap = { [weak terminalCursorTracker] in
+            terminalCursorTracker?.noteKeyArriving()
+        }
         // The snapshot is poll-based, so after a fast app switch the closure may briefly
         // evaluate against the previous app's identity until the next AX poll fires. This
         // is the same race the downstream evaluator already has — not a new regression.
@@ -312,7 +320,9 @@ final class CotabbyAppEnvironment {
         let workController = SuggestionWorkController()
         // Constructed once at app scope so the underlying `NSSpellChecker` document tag survives
         // across coordinator state transitions instead of churning per keystroke.
-        let spellChecker = CurrentWordSpellChecker()
+        let spellChecker = CurrentWordSpellChecker { [weak suggestionSettings] word in
+            KeptSpellings.contains(word, in: suggestionSettings?.keptSpellings ?? [])
+        }
         // No launch-time preload: a fully built index costs tens of MB resident for a feature that
         // is only consulted once the typo gate actually finds a misspelling, and the first
         // consultation triggers the same background build (`cachedIndexOrRequestLoad`) with the
@@ -343,6 +353,11 @@ final class CotabbyAppEnvironment {
             qualityMetricsStore: qualityMetricsStore,
             historyProvider: typingHistoryStore
         )
+
+        inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard, weak suggestionCoordinator] point in
+            calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)
+            suggestionCoordinator?.handlePointerDown()
+        }
 
         // The emoji picker is a sibling to the suggestion coordinator. It reuses the input monitor,
         // focus model, and inserter, but owns its own trigger state machine and floating panel.
@@ -385,6 +400,20 @@ final class CotabbyAppEnvironment {
         )
         suggestionCoordinator.inlineCommandObserver = { [weak inlineCommandCoordinator] event in
             inlineCommandCoordinator?.observe(event) ?? false
+        }
+        suggestionCoordinator.isInlineCaptureOpen = { [weak inlineCommandCoordinator] in
+            inlineCommandCoordinator?.isCapturing ?? false
+        }
+        inlineCommandCoordinator.onCaptureEnded = { [weak terminalCursorTracker] in
+            // Not at once: a capture can close while the focus model is publishing, and announcing the
+            // caret refreshes that model.
+            Task { terminalCursorTracker?.announceCaretAgain() }
+        }
+        suggestionCoordinator.onTerminalTextInserted = { [weak terminalCursorTracker] text in
+            terminalCursorTracker?.noteInserted(text)
+        }
+        terminalCursorTracker.onCaretConfirmed = { [weak suggestionCoordinator] in
+            suggestionCoordinator?.handleTerminalCaretConfirmed()
         }
 
         self.permissionManager = permissionManager

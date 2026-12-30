@@ -81,7 +81,12 @@ extension SuggestionCoordinator {
     ) -> Bool {
         // A tab switch can precede the next timer poll. Refresh before committing text, while
         // preserving the short reuse window for rapid consecutive accepts in the same field.
-        focusModel.refreshIfStale(maxAgeMilliseconds: Self.freshSnapshotReuseWindowMilliseconds)
+        // A terminal is always read again: output can change its line with nobody typing.
+        if focusModel.snapshot.context?.isTerminalCaretLine == true {
+            focusModel.refreshNow()
+        } else {
+            focusModel.refreshIfStale(maxAgeMilliseconds: Self.freshSnapshotReuseWindowMilliseconds)
+        }
         let snapshot = focusModel.snapshot
 
         // The disabled reason already covers every top-level gate (off, paused, disabled app or
@@ -233,6 +238,11 @@ extension SuggestionCoordinator {
         lastAcceptanceAt = ProcessInfo.processInfo.systemUptime
         focusModel.invalidateTransientCaretCaches()
 
+        if rawContext.isTerminalCaretLine {
+            finishTerminalAcceptance(of: sessionForAcceptance, insertedText: insertionText, keyName: keyName)
+            return true
+        }
+
         if preparedContinuation == nil, sessionForAcceptance.advancing(by: acceptedChunk.count).isExhausted {
             prepareContinuation(after: sessionForAcceptance, rawContext: rawContext)
         }
@@ -311,6 +321,37 @@ extension SuggestionCoordinator {
                 )
             }
             return true
+        }
+    }
+
+    /// Ends an accept in a terminal. Elsewhere the rest of the suggestion stays on screen for the next
+    /// press; here the line has to be read back first, because what the shell makes of the inserted
+    /// text is not known until then. The rest is remembered under the text it continues, so it comes
+    /// back by itself once the line reads as expected.
+    private func finishTerminalAcceptance(of session: ActiveSuggestionSession, insertedText: String, keyName: String) {
+        suggestionAnchorCache.record(
+            identityKey: session.baseContext.suggestionSessionIdentityKey,
+            precedingText: session.baseContext.precedingText,
+            fullText: session.fullText
+        )
+        cancelPredictionWork()
+        retireSuggestion(reason: "Overlay hidden because \(keyName) accepted text in a terminal.")
+        if !insertedText.isEmpty {
+            onTerminalTextInserted?(insertedText)
+        }
+        // A quick second Tab was meant for the rest of the suggestion. In a shell it would complete a
+        // file name instead.
+        armPostExhaustionAcceptance()
+        let workID = currentWorkID
+        let generation = session.baseContext.generation
+        deferAcceptanceBookkeeping { [weak self] in
+            self?.logStage(
+                "\(keyName)-accepted-in-terminal",
+                workID: workID,
+                generation: generation,
+                message: "Inserted the accepted text and waiting to read the terminal's line again.",
+                normalizedOutput: insertedText
+            )
         }
     }
 
