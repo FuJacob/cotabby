@@ -53,7 +53,7 @@ extension SuggestionCoordinator {
             )
             return
         }
-        automaticCorrectionUndo.observe(snapshot.context)
+        noteAutomaticCorrectionText(in: snapshot.context)
 
         let changedDetail = snapshot.capability.summary
         CotabbyLogger.suggestion.trace(

@@ -14,7 +14,9 @@ import Foundation
 /// A value owned by `SuggestionCoordinator` for the app's lifetime. It holds a little of the user's
 /// text, in memory only, and is never logged or saved.
 nonisolated struct AutomaticCorrectionMemory {
-    private struct Place: Equatable {
+    /// One finished word in one document. `AutomaticCorrectionUndo` compares places too, so both agree
+    /// on when a word stands where it stood before.
+    struct Place: Equatable {
         let bundleIdentifier: String
         /// The end of the text before the word, enough to tell one place in a document from another.
         /// A field that starts empty (a chat box after sending) has no such text, so the same typo
@@ -22,15 +24,25 @@ nonisolated struct AutomaticCorrectionMemory {
         let textBeforeWord: String
         /// Lowercased: typing the word again with a capital is still insisting on it.
         let word: String
+
+        private static let textBeforeWordLength = 64
+
+        /// Nil unless `precedingText` ends with a word and its space or punctuation mark.
+        init?(precedingText: String, bundleIdentifier: String) {
+            guard let committed = CaretWordContext.committedWord(in: precedingText) else { return nil }
+            let textBeforeWord = precedingText.dropLast(committed.word.count + committed.delimiter.count)
+            self.bundleIdentifier = bundleIdentifier
+            self.textBeforeWord = String(textBeforeWord.suffix(Self.textBeforeWordLength))
+            word = committed.word.lowercased()
+        }
     }
 
     private static let maximumPlaces = 8
-    private static let textBeforeWordLength = 64
     private var places: [Place] = []
 
     /// Notes that the word `precedingText` ends with is being replaced.
     mutating func recordCorrection(precedingText: String, bundleIdentifier: String) {
-        guard let place = Self.place(precedingText: precedingText, bundleIdentifier: bundleIdentifier) else { return }
+        guard let place = Place(precedingText: precedingText, bundleIdentifier: bundleIdentifier) else { return }
         places.removeAll { $0 == place }
         places.append(place)
         places = Array(places.suffix(Self.maximumPlaces))
@@ -38,17 +50,7 @@ nonisolated struct AutomaticCorrectionMemory {
 
     /// Whether Cotabby already replaced this same word here, which means the user has put it back.
     func alreadyCorrected(precedingText: String, bundleIdentifier: String) -> Bool {
-        guard let place = Self.place(precedingText: precedingText, bundleIdentifier: bundleIdentifier) else { return false }
+        guard let place = Place(precedingText: precedingText, bundleIdentifier: bundleIdentifier) else { return false }
         return places.contains(place)
-    }
-
-    private static func place(precedingText: String, bundleIdentifier: String) -> Place? {
-        guard let committed = CaretWordContext.committedWord(in: precedingText) else { return nil }
-        let textBeforeWord = precedingText.dropLast(committed.word.count + committed.delimiter.count)
-        return Place(
-            bundleIdentifier: bundleIdentifier,
-            textBeforeWord: String(textBeforeWord.suffix(textBeforeWordLength)),
-            word: committed.word.lowercased()
-        )
     }
 }

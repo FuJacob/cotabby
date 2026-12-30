@@ -11,10 +11,15 @@ import Foundation
 /// same `SuggestionInserter.replace` that applied the fix.
 extension SuggestionCoordinator {
     func noteAutomaticCorrectionKey(_ event: CapturedInputEvent) {
-        let uptime = ProcessInfo.processInfo.systemUptime
-        if let word = automaticCorrectionUndo.noteKey(.init(event), at: uptime) {
-            suggestionSettings.keepSpelling(word)
-        }
+        automaticCorrectionUndo.noteKey(.init(event), at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// Called for every field snapshot, and remembers a word the user has put back. Waiting for the typo
+    /// gate instead would miss it at normal typing speed, because the next key cancels the prediction
+    /// that runs the gate. Coming first also means the gate already counts the word as spelled correctly.
+    func noteAutomaticCorrectionText(in context: FocusedInputSnapshot?) {
+        guard let word = automaticCorrectionUndo.observe(context) else { return }
+        suggestionSettings.keepSpelling(word)
     }
 
     /// Called on every step of the poll that follows a key. Returns true when it put the original word
@@ -56,17 +61,6 @@ extension SuggestionCoordinator {
         )
         schedulePredictionAfterHostPublishDelay(requiresTextChange: true)
         return true
-    }
-
-    /// Remembers a word the user put back with Command-Z or by typing it again. Runs before the typo
-    /// gate judges that word, so the gate already counts it as spelled correctly.
-    func keepSpellingIfPutBack(in rawContext: FocusedInputSnapshot) {
-        guard let word = automaticCorrectionUndo.wordPutBack(in: rawContext),
-              automaticCorrectionMemory.alreadyCorrected(
-                  precedingText: rawContext.precedingText, bundleIdentifier: rawContext.bundleIdentifier
-              ) else { return }
-        automaticCorrectionUndo.forget()
-        suggestionSettings.keepSpelling(word)
     }
 
     /// A click can move the caret away and back between two focus polls, which would then see nothing.

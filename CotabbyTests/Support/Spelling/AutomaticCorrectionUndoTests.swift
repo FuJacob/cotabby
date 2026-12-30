@@ -14,7 +14,7 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         var undo = shownFix()
         XCTAssertFalse(undo.isWaitingForApp)
 
-        XCTAssertNil(undo.noteKey(.backspace, at: 1))
+        undo.noteKey(.backspace, at: 1)
         XCTAssertTrue(undo.isWaitingForApp)
         observe("I use cottony ", &undo)
         XCTAssertNil(restoration(&undo, "I use cottony "), "the app has not deleted the space yet")
@@ -24,20 +24,34 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         XCTAssertEqual(restoration(&undo, "I use cottony"), restoring)
     }
 
-    func test_spaceBehindTheRestoredWordKeepsIt() {
+    func test_aSpaceShownBehindTheRestoredWordKeepsIt() {
         var undo = restoredFix()
         XCTAssertFalse(undo.isWaitingForApp)
-        XCTAssertEqual(undo.noteKey(.space, at: 2), "cottaby")
-        XCTAssertNil(undo.noteKey(.space, at: 2), "handed over once")
+        undo.noteKey(.text, at: 2)
+        XCTAssertNil(observe("I use cottaby", &undo), "the key alone does not show what the app made of it")
+        XCTAssertEqual(observe("I use cottaby ", &undo), "cottaby")
+        XCTAssertNil(observe("I use cottaby ", &undo), "handed over once")
+    }
+
+    /// Space also picks an input method's candidate and accepts the app's own prediction.
+    func test_aSpaceThatChangesTheWordDoesNotKeepIt() {
+        for text in ["I use cottabys ", "I use cottage ", "I use cottaby\u{4F60}\u{597D}", "I use \u{4F60}\u{597D} "] {
+            var undo = restoredFix()
+            undo.noteKey(.text, at: 2)
+            XCTAssertNil(observe(text, &undo), text)
+        }
+        var undo = restoredFix()
+        undo.noteKey(.text, at: 2)
+        XCTAssertNil(undo.observe(field("I use cottaby ", marked: NSRange(location: 6, length: 8))), "still composing")
+        XCTAssertNil(observe("I use \u{4F60}\u{597D} ", &undo))
     }
 
     /// `.other` includes punctuation, so Backspace and a comma never make a typo permanent.
-    func test_anyOtherKeyBehindTheRestoredWordDoesNotKeepIt() {
-        for key in [Undo.Key.backspace, .otherDeletion, .text, .other, .commandZ] {
-            var undo = restoredFix()
-            XCTAssertNil(undo.noteKey(key, at: 2), "\(key)")
-            XCTAssertNil(undo.noteKey(.space, at: 2), "\(key)")
-        }
+    func test_punctuationBehindTheRestoredWordDoesNotKeepIt() {
+        var undo = restoredFix()
+        undo.noteKey(.other, at: 2)
+        undo.noteKey(.text, at: 2)
+        XCTAssertNil(observe("I use cottaby ", &undo))
     }
 
     /// Someone who types the space before the app has shown the restored word still means it. The
@@ -48,41 +62,52 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         XCTAssertNotNil(restoration(&undo, "I use cottony"))
         undo.recordRestoration()
 
-        XCTAssertNil(undo.noteKey(.space, at: 2))
-        XCTAssertNil(undo.wordPutBack(in: field("I use cottony ")))
-        XCTAssertEqual(undo.wordPutBack(in: field("I use cottaby ")), "cottaby")
+        undo.noteKey(.text, at: 2)
+        XCTAssertNil(observe("I use cottony ", &undo))
+        XCTAssertEqual(observe("I use cottaby ", &undo), "cottaby")
+    }
+
+    /// macOS shows its inline prediction behind the caret in most native text fields.
+    func test_theAppsOwnPredictionBehindTheCaretDoesNotHideTheText() {
+        var undo = appliedFix()
+        XCTAssertNil(undo.observe(field("I use cottony ", marked: NSRange(location: 14, length: 5))))
+        undo.noteKey(.backspace, at: 1)
+        observe("I use cottony", &undo)
+        _ = restoration(&undo, "I use cottony")
+        XCTAssertEqual(restoration(&undo, "I use cottony"), restoring)
+        undo.recordRestoration()
+        undo.noteKey(.text, at: 2)
+        XCTAssertEqual(undo.observe(field("I use cottaby ", marked: NSRange(location: 14, length: 5))), "cottaby")
     }
 
     // MARK: - Leaving the text alone
 
     func test_anyOtherKeyAfterTheFixDisarmsIt() {
-        for key in [Undo.Key.space, .text, .other] {
+        for key in [Undo.Key.text, .other] {
             var undo = shownFix()
-            XCTAssertNil(undo.noteKey(key, at: 1))
-            XCTAssertNil(undo.noteKey(.backspace, at: 1))
+            undo.noteKey(key, at: 1)
+            undo.noteKey(.backspace, at: 1)
             XCTAssertFalse(undo.isWaitingForApp, "\(key)")
         }
     }
 
     func test_modifiedBackspaceAndCommandZAreLeftToTheApp() {
-        for key in [Undo.Key.otherDeletion, .commandZ] {
-            var undo = shownFix()
-            XCTAssertNil(undo.noteKey(key, at: 1))
-            XCTAssertFalse(undo.isWaitingForApp)
-            XCTAssertNil(restoration(&undo, "I use cottony"), "\(key)")
-            XCTAssertNil(restoration(&undo, "I use cottony"), "\(key)")
-        }
+        var undo = shownFix()
+        undo.noteKey(.otherEdit, at: 1)
+        XCTAssertFalse(undo.isWaitingForApp)
+        for _ in 0..<2 { XCTAssertNil(restoration(&undo, "I use cottony")) }
     }
 
-    func test_aFixTheAppHasNotShownIsNeverTakenBack() {
-        // Too fast, a late app, and an app that rejected the fix all look like this.
-        for text in ["I use cottaby ", "I use ", "I use cotto"] {
+    /// Without the fix and its space in the field, nothing proves that the app applied it.
+    func test_aFixTheAppNeverShowedIsNeverTakenBack() {
+        for text in ["I use cottaby", "I use ", "I use cottony"] {
             var undo = appliedFix()
-            observe(text, &undo)
-            XCTAssertNil(undo.noteKey(.backspace, at: 1))
-            observe("I use cottony", &undo)
-            XCTAssertNil(restoration(&undo, "I use cottony"))
-            XCTAssertNil(restoration(&undo, "I use cottony"), text)
+            observe("I use cottaby ", &undo)
+            undo.noteKey(.backspace, at: 1)
+            for _ in 0..<3 {
+                observe(text, &undo)
+                XCTAssertNil(restoration(&undo, text), text)
+            }
         }
     }
 
@@ -92,7 +117,7 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
             XCTAssertNil(restoration(&undo, "I use cottony", isBackspaceHeld: true))
         }
         // The key starts to repeat, which arrives as another Backspace.
-        XCTAssertNil(undo.noteKey(.backspace, at: 1.2))
+        undo.noteKey(.backspace, at: 1.2)
         XCTAssertFalse(undo.isWaitingForApp)
         XCTAssertNil(restoration(&undo, "I use cottony"))
         XCTAssertNil(restoration(&undo, "I use cottony"))
@@ -106,10 +131,10 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
     }
 
     func test_aKeyPressedWhileWaitingCancelsTheEdit() {
-        for key in [Undo.Key.backspace, .otherDeletion, .commandZ, .space, .text, .other] {
+        for key in [Undo.Key.backspace, .otherEdit, .text, .other] {
             var undo = deletedSpace()
             _ = restoration(&undo, "I use cottony")
-            XCTAssertNil(undo.noteKey(key, at: 1.1))
+            undo.noteKey(key, at: 1.1)
             XCTAssertNil(restoration(&undo, "I use cottony"), "\(key)")
         }
     }
@@ -118,7 +143,7 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         var undo = deletedSpace()
         XCTAssertNil(restoration(&undo, "I use cottony", keyDownCount: 10))
         XCTAssertNil(restoration(&undo, "I use cottony", keyDownCount: 11))
-        XCTAssertNil(undo.noteKey(.text, at: 1.1))
+        undo.noteKey(.text, at: 1.1)
         XCTAssertNil(restoration(&undo, "I use cottony", keyDownCount: 11))
     }
 
@@ -128,7 +153,7 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
             XCTAssertNil(restoration(&undo, text))
             XCTAssertNil(restoration(&undo, text), text)
             observe(text, &undo)
-            XCTAssertNil(restoration(&undo, "I use cottony"), "\(text) already showed another edit")
+            for _ in 0..<2 { XCTAssertNil(restoration(&undo, "I use cottony"), "\(text) already showed another edit") }
         }
         var undo = deletedSpace()
         _ = restoration(&undo, "I use cottony", trailing: " daily")
@@ -141,17 +166,12 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         var undo = Undo()
         undo.recordFix(of: "cafv", with: replacement, in: field("A cafv "), at: 0)
         observe("A caf\u{E9} ", &undo)
-        _ = undo.noteKey(.backspace, at: 1)
+        undo.noteKey(.backspace, at: 1)
         for _ in 0..<2 { XCTAssertNil(restoration(&undo, "A cafe\u{301}")) }
         _ = restoration(&undo, "A caf\u{E9}")
         XCTAssertEqual(restoration(&undo, "A caf\u{E9}"),
                        TypoCorrectionReplacement(deletingUTF16Count: 4, replacementText: "cafv"))
 
-        // A correction that itself needs more units than characters is not followed at all.
-        undo.recordFix(of: "cafv", with: .init(deletingUTF16Count: 5, replacementText: "cafe\u{301} "), in: field("A cafv "), at: 0)
-        observe("A cafe\u{301} ", &undo)
-        _ = undo.noteKey(.backspace, at: 1)
-        XCTAssertFalse(undo.isWaitingForApp)
     }
 
     func test_movingTheCaretSelectingOrLeavingTheFieldDisarmsIt() {
@@ -168,28 +188,28 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         ]
         for (name, snapshot) in elsewhere {
             var undo = shownFix()
-            undo.observe(snapshot)
+            XCTAssertNil(undo.observe(snapshot), name)
             // Coming back does not arm it again.
             observe("I use cottony ", &undo)
-            XCTAssertNil(undo.noteKey(.backspace, at: 1))
+            undo.noteKey(.backspace, at: 1)
             XCTAssertFalse(undo.isWaitingForApp, name)
         }
     }
 
     func test_nothingIsEditedWhileTheAppShowsUncommittedText() {
         var undo = deletedSpace()
-        let composing = CotabbyTestFixtures.focusedInputSnapshot(
-            precedingText: "I use cottony", hostMarkedTextRange: NSRange(location: 13, length: 2)
-        )
-        for _ in 0..<3 {
-            undo.observe(composing)
-            XCTAssertNil(undo.restoration(in: composing, keyboard: keyboard(), at: 1.1))
+        for marked in [NSRange(location: 13, length: 2), NSRange(location: 6, length: 7)] {
+            let uncommitted = field("I use cottony", marked: marked)
+            for _ in 0..<3 {
+                XCTAssertNil(undo.observe(uncommitted))
+                XCTAssertNil(undo.restoration(in: uncommitted, keyboard: keyboard(), at: 1.1))
+            }
         }
     }
 
     func test_waitingTooLongDisarmsIt() {
         var undo = shownFix()
-        XCTAssertNil(undo.noteKey(.backspace, at: 11))
+        undo.noteKey(.backspace, at: 11)
         XCTAssertFalse(undo.isWaitingForApp, "Backspace long after the fix is ordinary editing")
 
         undo = deletedSpace()
@@ -200,7 +220,7 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
     func test_forgettingDisarmsIt() {
         var undo = shownFix()
         undo.forget()
-        XCTAssertNil(undo.noteKey(.backspace, at: 1))
+        undo.noteKey(.backspace, at: 1)
         XCTAssertFalse(undo.isWaitingForApp)
     }
 
@@ -208,7 +228,7 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         var undo = shownFix()
         undo.recordFix(of: "nmae", with: .init(deletingUTF16Count: 5, replacementText: "name,"), in: field("My nmae,"), at: 0)
         observe("I use cottony ", &undo)
-        XCTAssertNil(undo.noteKey(.backspace, at: 1))
+        undo.noteKey(.backspace, at: 1)
         XCTAssertFalse(undo.isWaitingForApp)
     }
 
@@ -216,48 +236,64 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
 
     func test_commandZThatBringsTheWordBackKeepsIt() {
         var undo = shownFix()
-        XCTAssertNil(undo.noteKey(.commandZ, at: 1))
-        observe("I use ", &undo)
-        XCTAssertNil(undo.wordPutBack(in: field("I use ")), "a first Command-Z may undo only half of the fix")
-        XCTAssertNil(undo.noteKey(.commandZ, at: 1))
-        XCTAssertEqual(undo.wordPutBack(in: field("I use cottaby ")), "cottaby")
-        XCTAssertNil(undo.wordPutBack(in: field("I use cottaby ", element: "other")))
+        undo.noteKey(.otherEdit, at: 1)
+        XCTAssertNil(observe("I use ", &undo), "a first Command-Z may undo only half of the fix")
+        undo.noteKey(.otherEdit, at: 1)
+        XCTAssertEqual(observe("I use cottaby ", &undo), "cottaby")
     }
 
     func test_deletingTheFixAndTypingTheWordAgainKeepsIt() {
-        for deletions in [[Undo.Key.otherDeletion], Array(repeating: .backspace, count: 8)] {
+        for deletions in [[Undo.Key.otherEdit], Array(repeating: .backspace, count: 8)] {
             var undo = shownFix()
-            for key in deletions { _ = undo.noteKey(key, at: 1) }
-            for _ in "cottaby" { _ = undo.noteKey(.text, at: 1) }
-            XCTAssertNil(undo.wordPutBack(in: field("I use cottaby")), "the word is not finished")
-            _ = undo.noteKey(.space, at: 1)
-            XCTAssertEqual(undo.wordPutBack(in: field("I use Cottaby ")), "cottaby")
-            XCTAssertNil(undo.wordPutBack(in: field("I use cotton ")))
+            for key in deletions { undo.noteKey(key, at: 1) }
+            for _ in "cottaby " { undo.noteKey(.text, at: 1) }
+            XCTAssertNil(observe("I use cottaby", &undo), "the word is not finished")
+            XCTAssertNil(observe("I use cotton ", &undo))
+            XCTAssertEqual(observe("I use Cottaby ", &undo), "cottaby")
+        }
+    }
+
+    /// At normal typing speed the next word has begun before a slower app publishes the space.
+    func test_typingOnBeforeTheSpaceShowsStillKeepsTheWord() {
+        var retyped = shownFix()
+        retyped.noteKey(.otherEdit, at: 1)
+        for (name, start) in [("Space after Backspace", restoredFix()), ("typed again", retyped)] {
+            var undo = start
+            for _ in "cottaby it" { undo.noteKey(.text, at: 2) }
+            XCTAssertEqual(observe("I use cottaby it", &undo), "cottaby", name)
+        }
+    }
+
+    func test_theWordInAnotherPlaceOrFieldIsNotPutBack() {
+        for elsewhere in [field("I used cottaby "), field("I use wool and cottaby "), field("I use cottaby ", element: "other")] {
+            var undo = shownFix()
+            undo.noteKey(.otherEdit, at: 1)
+            XCTAssertNil(undo.observe(elsewhere), elsewhere.precedingText)
         }
     }
 
     /// The text after a rejected fix equals the text after an undone one. Only the user's keys differ.
     func test_anAppThatRejectsTheFixNeverLooksLikeAnUndo() {
-        var undo = appliedFix()
-        for key in [Undo.Key.text, .backspace, .space] {
-            observe("I use cottaby ", &undo)
-            XCTAssertNil(undo.wordPutBack(in: field("I use cottaby ")))
-            XCTAssertNil(undo.noteKey(key, at: 1))
+        for keys in [[], [.text], [.otherEdit], [.backspace], [.backspace, .backspace, .text, .text]] as [[Undo.Key]] {
+            var undo = appliedFix()
+            XCTAssertNil(observe("I use cottaby ", &undo))
+            for key in keys {
+                undo.noteKey(key, at: 1)
+                XCTAssertNil(observe("I use cottaby ", &undo), "\(keys)")
+            }
         }
         // Shown for a moment, then reverted by the app.
-        undo = shownFix()
-        observe("I use cottaby ", &undo)
-        XCTAssertNil(undo.wordPutBack(in: field("I use cottaby ")))
-        XCTAssertNil(undo.noteKey(.space, at: 1))
-        XCTAssertNil(undo.wordPutBack(in: field("I use cottaby ")))
+        var undo = shownFix()
+        XCTAssertNil(observe("I use cottaby ", &undo))
+        undo.noteKey(.otherEdit, at: 1)
+        XCTAssertNil(observe("I use cottaby ", &undo))
     }
 
     func test_theSameTypoInALaterMessageIsNotAnUndo() {
         var undo = shownFix()
-        _ = undo.noteKey(.other, at: 1)
-        for _ in "cottaby" { _ = undo.noteKey(.text, at: 2) }
-        _ = undo.noteKey(.space, at: 2)
-        XCTAssertNil(undo.wordPutBack(in: field("I use cottaby ")))
+        undo.noteKey(.other, at: 1)
+        for _ in "cottaby " { undo.noteKey(.text, at: 2) }
+        XCTAssertNil(observe("I use cottaby ", &undo))
     }
 
     // MARK: - Long documents
@@ -268,7 +304,7 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         var undo = Undo()
         undo.recordFix(of: "cottaby", with: fix, in: field(long + "cottaby "), at: 0)
         observe(long.dropFirst(5) + "cottony ", &undo)
-        _ = undo.noteKey(.backspace, at: 1)
+        undo.noteKey(.backspace, at: 1)
         _ = restoration(&undo, long + "cottony")
         XCTAssertEqual(restoration(&undo, long + "cottony"), restoring)
         XCTAssertNil(restoration(&undo, long + "cotton"))
@@ -281,7 +317,7 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         var undo = Undo()
         undo.recordFix(of: "cafv", with: .init(deletingUTF16Count: 5, replacementText: "caf\u{E9} "), in: field(long + "cafv "), at: 0)
         observe(long + "caf\u{E9} ", &undo)
-        _ = undo.noteKey(.backspace, at: 1)
+        undo.noteKey(.backspace, at: 1)
         for _ in 0..<2 { XCTAssertNil(restoration(&undo, long + "cafe\u{301}")) }
         _ = restoration(&undo, long + "caf\u{E9}")
         XCTAssertNotNil(restoration(&undo, long + "caf\u{E9}"))
@@ -294,10 +330,10 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         let expected: [(CapturedInputEvent, Undo.Key)] = [
             (event(.textMutation, 51), .backspace),
             (event(.textMutation, 51, flags: .maskAlphaShift), .backspace),
-            (event(.textMutation, 51, flags: .maskAlternate), .otherDeletion),
-            (event(.textMutation, 51, flags: .maskCommand), .otherDeletion),
-            (event(.textMutation, 117), .otherDeletion),
-            (event(.textMutation, 49, " "), .space),
+            (event(.textMutation, 51, flags: .maskAlternate), .otherEdit),
+            (event(.textMutation, 51, flags: .maskCommand), .otherEdit),
+            (event(.textMutation, 117), .otherEdit),
+            (event(.textMutation, 49, " "), .text),
             (event(.textMutation, 43, ","), .other),
             (event(.textMutation, 44, "?", flags: .maskShift), .other),
             (event(.textMutation, 49, "\u{A0}", flags: .maskAlternate), .other),
@@ -305,7 +341,8 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
             (event(.textMutation, 18, "1"), .text),
             (event(.textMutation, 39, "'"), .text),
             (event(.textMutation, 27, "-"), .text),
-            (event(.shortcutMutation, 6, flags: .maskCommand), .commandZ),
+            (event(.textMutation, 6, "z"), .text),
+            (event(.shortcutMutation, 6, flags: .maskCommand), .otherEdit),
             (event(.shortcutMutation, 6, flags: [.maskCommand, .maskShift]), .other),
             (event(.shortcutMutation, 9, flags: .maskCommand), .other),
             (event(.dismissal, 36), .other),
@@ -336,7 +373,7 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
 
     private func deletedSpace() -> Undo {
         var undo = shownFix()
-        _ = undo.noteKey(.backspace, at: 1)
+        undo.noteKey(.backspace, at: 1)
         observe("I use cottony", &undo)
         return undo
     }
@@ -351,11 +388,12 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         return undo
     }
 
-    private func field(_ text: String, element: String = "field") -> FocusedInputSnapshot {
-        CotabbyTestFixtures.focusedInputSnapshot(elementIdentifier: element, precedingText: text)
+    private func field(_ text: String, element: String = "field", marked: NSRange? = nil) -> FocusedInputSnapshot {
+        CotabbyTestFixtures.focusedInputSnapshot(elementIdentifier: element, precedingText: text, hostMarkedTextRange: marked)
     }
 
-    private func observe(_ text: String, _ undo: inout Undo) {
+    @discardableResult
+    private func observe(_ text: String, _ undo: inout Undo) -> String? {
         undo.observe(field(text))
     }
 

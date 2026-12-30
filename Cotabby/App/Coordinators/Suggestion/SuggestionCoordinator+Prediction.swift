@@ -636,7 +636,6 @@ extension SuggestionCoordinator {
     /// Runs the typo gate for the current word. Returns `true` when it handled the cycle by suppressing,
     /// offering, or applying a correction; `false` proceeds with a normal continuation.
     private func handleTypoGate(rawContext: FocusedInputSnapshot, workID: UInt64) -> Bool {
-        keepSpellingIfPutBack(in: rawContext)
         switch TypoGate.resolve(
             precedingText: rawContext.precedingText,
             settings: TypoGate.Settings(

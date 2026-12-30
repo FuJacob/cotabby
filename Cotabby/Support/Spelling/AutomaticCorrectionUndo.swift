@@ -4,14 +4,17 @@ import Foundation
 ///
 /// Cotabby turns `cottaby ` into `cottony `. If the very next key is Backspace, the user wants the
 /// word they typed, so once the app has deleted the space this asks for one edit: the fixed word out,
-/// the original in. A Space behind the original then says that the user means it, and the word is
-/// handed back to be remembered.
+/// the original in.
+///
+/// It also notices when the original stands in its place again with a space behind it, which means the
+/// user wants to keep it. The field's text decides that, not the key: a Space can also pick an input
+/// method's candidate or accept the app's own prediction. One rule covers Space after Backspace,
+/// Command-Z, and deleting the word and typing it again.
 ///
 /// `AutomaticCorrectionMemory` answers a different question: "did I already fix this word in this
-/// place?", for the last few places. This value knows only the latest fix, but follows it key by key.
-/// The two meet when the user puts the word back some other way (Command-Z, or deleting and typing
-/// it again). The memory alone cannot tell that from an app that never applied the fix, because the
-/// text looks the same. This value can: it saw the fix in the field and then the user's own keys.
+/// place?", for the last few places. It cannot tell a word that was put back from an app that never
+/// applied the fix, because the text looks the same. This value can: it saw the fix in the field and
+/// then the user's own keys.
 ///
 /// Everything here fails closed. Any key, caret move, field change or text it did not expect makes
 /// it forget the fix, and Cotabby then behaves as if this type did not exist.
@@ -24,11 +27,9 @@ nonisolated struct AutomaticCorrectionUndo {
     enum Key: Equatable {
         /// Backspace without modifiers, which deletes exactly one character.
         case backspace
-        /// Any other deletion, such as Option-Backspace, whose extent only the app knows.
-        case otherDeletion
-        case commandZ
-        case space
-        /// A character that may belong to a word.
+        /// Another deletion, such as Option-Backspace, or Command-Z. Only the app knows its extent.
+        case otherEdit
+        /// A space, or a character that may belong to a word.
         case text
         /// Everything else. Punctuation is here on purpose: Backspace and then a comma is how people
         /// attach punctuation to a word that was fixed correctly, and must not make its typo permanent.
@@ -43,20 +44,14 @@ nonisolated struct AutomaticCorrectionUndo {
     }
 
     private enum Phase: Equatable {
-        /// The fix was sent to the app, which has not shown it yet. An app that rejects or delays the
-        /// fix stays here, where every key makes this value forget it.
+        /// The fix was sent to the app and no key has followed.
         case applied
-        /// The field shows the fixed word, the space, and the caret behind them. Backspace counts now.
-        case fixShown
         /// Backspace was pressed. `keyDownCount` is nil until the space has been seen gone.
         case deletingSpace(until: TimeInterval, keyDownCount: UInt32?)
         /// Cotabby sent the original word back; the app has not shown it yet.
         case restoring
-        case originalShown
-        /// The user is deleting or rewriting the word by hand.
+        /// The word is in the user's hands. The field's text shows whether they put the original back.
         case editing
-        /// The user's own keys may have put the original back. The field's text decides.
-        case maybePutBack
     }
 
     /// A state of the field to compare later snapshots with, and the exact text before its caret.
@@ -76,20 +71,21 @@ nonisolated struct AutomaticCorrectionUndo {
     private struct Fix {
         let original: String
         let correction: String
+        let place: AutomaticCorrectionMemory.Place
         let appliedAt: TimeInterval
         let fixedWithSpace: Expectation
         let fixedWithoutSpace: Expectation
         let originalRestored: Expectation
         var phase = Phase.applied
+        /// Whether the field has shown the fixed word and its space. An app that rejects the fix never
+        /// gets there. Until it has, nothing is edited, and an original word in the field proves nothing.
+        var wasShown = false
 
-        /// What the field may show in this phase, or nil while its text decides nothing.
-        var expectedText: [Expectation]? {
+        /// Whether `key` means that the user is now changing the word by hand.
+        func isEdited(by key: Key) -> Bool {
             switch phase {
-            case .fixShown: return [fixedWithSpace]
-            // The app may still show the space it is about to delete.
-            case .deletingSpace: return [fixedWithSpace, fixedWithoutSpace]
-            case .originalShown: return [originalRestored]
-            case .applied, .restoring, .editing, .maybePutBack: return nil
+            case .applied, .deletingSpace: return wasShown && (key == .backspace || key == .otherEdit)
+            case .restoring, .editing: return key != .other
             }
         }
     }
@@ -117,7 +113,10 @@ nonisolated struct AutomaticCorrectionUndo {
         fix = nil
         let correction = String(replacement.replacementText.dropLast())
         // Outside this shape one Backspace per UTF-16 unit could delete more or less than the word.
-        guard replacement.replacementText.last == " ", correction.utf16.count == correction.count else { return }
+        guard replacement.replacementText.last == " ", correction.utf16.count == correction.count,
+              let place = AutomaticCorrectionMemory.Place(
+                  precedingText: snapshot.precedingText, bundleIdentifier: snapshot.bundleIdentifier
+              ) else { return }
 
         func expectation(_ text: String) -> Expectation? {
             SuggestionContinuationPlan.correcting(
@@ -126,64 +125,64 @@ nonisolated struct AutomaticCorrectionUndo {
         }
         guard let fixedWithSpace = expectation(correction + " "), let fixedWithoutSpace = expectation(correction),
               let originalRestored = expectation(original) else { return }
-        fix = Fix(original: original, correction: correction, appliedAt: uptime, fixedWithSpace: fixedWithSpace,
+        fix = Fix(original: original, correction: correction, place: place, appliedAt: uptime, fixedWithSpace: fixedWithSpace,
                   fixedWithoutSpace: fixedWithoutSpace, originalRestored: originalRestored)
     }
 
-    /// Follows one key the user pressed. Returns the original word when the key shows that the user is
-    /// keeping it: it was put back, and they pressed Space behind it as it stands.
-    mutating func noteKey(_ key: Key, at uptime: TimeInterval) -> String? {
-        guard let current = fix else { return nil }
-        if current.phase == .originalShown, key == .space {
-            fix = nil
-            return current.original
-        }
-        if current.phase == .fixShown, key == .backspace, uptime - current.appliedAt <= Self.armedDuration {
+    /// Follows one key the user pressed. The app has not handled it yet.
+    mutating func noteKey(_ key: Key, at uptime: TimeInterval) {
+        guard let current = fix else { return }
+        if current.phase == .applied, current.wasShown, key == .backspace, uptime - current.appliedAt <= Self.armedDuration {
             fix?.phase = .deletingSpace(until: uptime + Self.deletionDuration, keyDownCount: nil)
-        } else if let next = Self.phase(after: current.phase, editingWith: key) {
-            fix?.phase = next
+        } else if current.isEdited(by: key) {
+            fix?.phase = .editing
         } else {
             fix = nil
+        }
+    }
+
+    /// Compares the field with what the fix should have left there; `nil` means no usable field.
+    /// Returns the original word, once, when the user has put it back and wants to keep it.
+    mutating func observe(_ snapshot: FocusedInputSnapshot?) -> String? {
+        guard let current = fix else { return nil }
+        guard let snapshot, !snapshot.isSecure, snapshot.selection.length == 0,
+              SuggestionContinuationPlan.sameFocusedField(snapshot, current.fixedWithSpace.plan.sourceSnapshot) else {
+            fix = nil
+            return nil
+        }
+        guard !Self.isComposing(snapshot) else { return nil }
+
+        switch current.phase {
+        case .applied, .deletingSpace:
+            if current.fixedWithSpace.matches(snapshot) {
+                fix?.wasShown = true
+            } else if current.wasShown, current.phase == .applied || !current.fixedWithoutSpace.matches(snapshot) {
+                fix = nil
+            }
+        case .restoring:
+            // The app may show the old text or half of the new one for a while.
+            if current.originalRestored.matches(snapshot) { fix?.phase = .editing }
+        case .editing:
+            // Up to the last space, because a fast typist is already in the next word when the app
+            // publishes the space.
+            guard let space = snapshot.precedingText.lastIndex(of: " "),
+                  current.place == AutomaticCorrectionMemory.Place(
+                      precedingText: String(snapshot.precedingText[...space]), bundleIdentifier: snapshot.bundleIdentifier
+                  ) else { return nil }
+            fix = nil
+            return current.original
         }
         return nil
     }
 
-    /// Where a key leads when the user changes the word by hand, or nil when it ends the matter.
-    private static func phase(after phase: Phase, editingWith key: Key) -> Phase? {
-        let deletions: Set<Key> = [.backspace, .otherDeletion]
-        // Per phase, the keys that lead to `.editing` and to `.maybePutBack`.
-        let (editing, puttingBack): (Set<Key>, Set<Key>) = switch phase {
-        case .applied: ([], [])
-        case .fixShown: (deletions, [.commandZ])
-        // The repeats of a held Backspace: the user is deleting, not taking a fix back.
-        case .deletingSpace: (deletions, [])
-        case .restoring, .originalShown, .editing: (deletions.union([.text]), [.space])
-        // One Command-Z may undo only half of the fix, and Space may follow either.
-        case .maybePutBack: ([], [.commandZ, .space])
-        }
-        if editing.contains(key) { return .editing }
-        return puttingBack.contains(key) ? .maybePutBack : nil
-    }
-
-    /// Compares the field with what the fix should have left there. `nil` means no usable field.
-    mutating func observe(_ snapshot: FocusedInputSnapshot?) {
-        guard let current = fix else { return }
-        guard let snapshot, !snapshot.isSecure, snapshot.selection.length == 0,
-              SuggestionContinuationPlan.sameFocusedField(snapshot, current.fixedWithSpace.plan.sourceSnapshot) else {
-            fix = nil
-            return
-        }
-        // The app is composing text or previewing its own; what the field holds is not settled.
-        guard !snapshot.hasHostMarkedText else { return }
-
-        // An edit on its way through the app may show the old text or half of the new one for a while.
-        if current.phase == .applied, current.fixedWithSpace.matches(snapshot) {
-            fix?.phase = .fixShown
-        } else if current.phase == .restoring, current.originalRestored.matches(snapshot) {
-            fix?.phase = .originalShown
-        } else if let expected = current.expectedText, !expected.contains(where: { $0.matches(snapshot) }) {
-            fix = nil
-        }
+    /// Whether an input method is composing in front of the caret, so that the text there is not final.
+    /// macOS's own inline predictions are marked text too, but they stand behind the caret and are
+    /// common in native apps, so they must not stop this type from following the user. (Far into a long
+    /// document the range counts from the document's start and the caret from the captured text's, which
+    /// can only make a composition pass for a prediction.)
+    private static func isComposing(_ snapshot: FocusedInputSnapshot) -> Bool {
+        guard let marked = snapshot.hostMarkedTextRange, marked.length > 0 else { return false }
+        return marked.location < snapshot.selection.location
     }
 
     /// The edit that puts the original word back, once the app has deleted the space.
@@ -211,16 +210,6 @@ nonisolated struct AutomaticCorrectionUndo {
         fix?.phase = .restoring
     }
 
-    /// The original word, when the user's own keys put it back in front of the caret. The caller also
-    /// has to know that this is the place of the fix, which `AutomaticCorrectionMemory` remembers.
-    func wordPutBack(in snapshot: FocusedInputSnapshot) -> String? {
-        guard let fix, fix.phase == .maybePutBack,
-              SuggestionContinuationPlan.sameFocusedField(snapshot, fix.fixedWithSpace.plan.sourceSnapshot),
-              CaretWordContext.committedWord(in: snapshot.precedingText)?.word.lowercased() == fix.original.lowercased()
-        else { return nil }
-        return fix.original
-    }
-
     mutating func forget() {
         fix = nil
     }
@@ -234,14 +223,14 @@ extension AutomaticCorrectionUndo.Key {
         let modifiers = ShortcutModifierMask(eventFlags: event.flags)
         switch event.kind {
         case .textMutation where event.characters.isEmpty:
-            self = event.keyCode == 51 && modifiers.isEmpty ? .backspace : .otherDeletion
-        case .textMutation where event.characters == " ":
-            self = .space
+            self = event.keyCode == 51 && modifiers.isEmpty ? .backspace : .otherEdit
         case .textMutation:
-            let continuesWord = event.characters.allSatisfy { $0.isLetter || $0.isNumber || CaretWordContext.isConnector($0) }
-            self = continuesWord ? .text : .other
+            let isText = event.characters.allSatisfy {
+                $0 == " " || $0.isLetter || $0.isNumber || CaretWordContext.isConnector($0)
+            }
+            self = isText ? .text : .other
         case .shortcutMutation:
-            self = event.keyCode == 6 && modifiers == .command ? .commandZ : .other
+            self = event.keyCode == 6 && modifiers == .command ? .otherEdit : .other
         case .acceptance, .fullAcceptance, .navigation, .dismissal, .other:
             self = .other
         }

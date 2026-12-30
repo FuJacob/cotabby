@@ -76,6 +76,8 @@ final class SuggestionCoordinatorAutomaticCorrectionUndoTests: SuggestionCoordin
         await waitUntil { app.rig.focusProvider.snapshot.context?.precedingText == "Please recieve" }
 
         app.press(" ")
+        XCTAssertEqual(app.rig.settingsProvider.keptSpellings, [], "the app may use the space for something else")
+        app.publish()
         XCTAssertEqual(app.rig.settingsProvider.keptSpellings, ["recieve"])
         await waitUntil { app.rig.engine.requests.last?.prefixText == "Please recieve " }
 
@@ -95,6 +97,15 @@ final class SuggestionCoordinatorAutomaticCorrectionUndoTests: SuggestionCoordin
         await waitUntil { app.rig.focusProvider.snapshot.context?.precedingText == "Please recieve, " }
         XCTAssertEqual(app.rig.settingsProvider.keptSpellings, [])
         XCTAssertEqual(app.rig.inserter.replacements.count, 2)
+    }
+
+    /// Each key cancels the prediction that the previous one scheduled, so the typo gate never runs here.
+    func testTypingOnWithoutAPauseStillKeepsTheWord() async {
+        let app = await appWithFixedTypo()
+        app.pressCommandZ(restoring: "Please recieve ")
+        app.press("i")
+        app.publish()
+        assertOnlyTheFixWasSent(to: app, leaving: "Please recieve i", keeping: ["recieve"])
     }
 
     func testHoldingBackspaceDeletesLikeBefore() async {
@@ -153,6 +164,7 @@ final class SuggestionCoordinatorAutomaticCorrectionUndoTests: SuggestionCoordin
         XCTAssertEqual(app.text, "Please receive")
 
         app.press(" ")
+        app.publish()
         XCTAssertEqual(app.rig.settingsProvider.keptSpellings, [])
     }
 

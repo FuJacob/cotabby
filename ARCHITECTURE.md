@@ -228,7 +228,8 @@ than exposing partial acceptance.
 - `Support/Suggestion/Session/SuggestionDismissalMemory.swift` remembers explicit dismissal for at
   most 15 seconds in the same field and text context. It is bounded and never persisted.
 - `Support/Spelling/AutomaticCorrectionUndo.swift` follows the latest automatic fix through the user's
-  keys and the published text, and decides when Backspace puts the original word back.
+  keys and the published text. It decides when Backspace puts the original word back, and when the
+  field shows that the user wants to keep that word.
   `SuggestionCoordinator+AutomaticCorrectionUndo.swift` feeds it and performs the edit.
   `KeptSpellings` holds the rules of the saved word list; `CurrentWordSpellChecker` applies it to
   every typo judgment. The list is left out of `SuggestionSettingsSnapshot` because a snapshot change
