@@ -1,0 +1,203 @@
+AGENTS.md
+  s_473c0a288ba360::t_3bc571f3031582 154-165
+ARCHITECTURE.md
+  s_473c0a288ba360::t_5c9678095e322a 169-172,230-236
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_30160214471e46 49,100,119,234,236,238,265,303,337,348,373,387,400,450,526-527,594,614,624-625,639,719,772,811,813,815,832,841,911,988,1005,1070,1091,1101,1103,1145,1179,1215,1274,1283,1362,1397,1401,1411,1416,1439,1461,1517,1526,1541,1553,1582,1590,1609,1611,1618,1676,1688,1698,1708,1799,1809-1810,1923,1929,1934,1991,2020,2074,2094,2136,2163,2165,2189,2210,2252,2519,2527,2618,2734,2817-2831,3216,3219,3273,3277,3321-3335,3638-3639,4049,4093,4417,4463,4803,4806,5109,5247,5287-5288,5294,5442,5495-5504,5586,5724,5764-5765,5771,5919,5972-5981,6053,6148,6169,6204,6337,6345,6394-6401,6852
+Cotabby/App/Coordinators/InlineFeatures/InlineCommandCoordinator.swift
+  s_473c0a288ba360::t_9f4cdbedef3a41 19-24,71-75
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Acceptance.swift
+  s_473c0a288ba360::t_2c90b038d79f0d 84-89,241-245,327-357
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+AutomaticCorrectionUndo.swift
+  s_473c0a288ba360::t_681c145431e1d1 1-70
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Continuation.swift
+  s_473c0a288ba360::t_d700ed86a34ea4 18,20
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Input.swift
+  s_473c0a288ba360::t_ef0eab406c6660 56,145-150,168-189,243,272,289-298,312-328,471,476-477,480-481
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Prediction.swift
+  s_473c0a288ba360::t_e8217ba751d108 338,644-645,788-790
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator.swift
+  s_473c0a288ba360::t_b76a313d361f39 69-76,116-118
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_473c0a288ba360::t_bb77002f9400f5 118-123,134,138-139,141-150,323-325,357-361,404-417
+Cotabby/Models/Focus/FocusModels.swift
+  s_473c0a288ba360::t_861005156aef37 461-466,523,552
+Cotabby/Models/Focus/FocusTrackingModel.swift
+  s_473c0a288ba360::t_fe6afd3a83949a 22-23,29-30
+Cotabby/Models/Focus/TerminalCursorModels.swift
+  s_473c0a288ba360::t_1ab1892bd004da 1-70
+Cotabby/Models/Settings/SuggestionSettingsData.swift
+  s_473c0a288ba360::t_15464cb6ce8c1d 13-14,85,170-171,256-257
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_473c0a288ba360::t_933594cba05a81 51-55,107-110,240,263,328,351,420,470-471,514,1262-1278,1635-1643,1688-1700,2233,2252-2253,2259
+Cotabby/Models/Suggestion/Request/FocusedInputContext.swift
+  s_473c0a288ba360::t_c762d63debabf9 37-40,83
+Cotabby/Models/Suggestion/SuggestionEngineModels.swift
+  s_473c0a288ba360::t_2fe4ab346a30f7 114-116
+Cotabby/Models/Suggestion/SuggestionSubsystemContracts.swift
+  s_473c0a288ba360::t_86755eb641f4d9 180-181
+Cotabby/Resources/ThirdPartyLicenses/SOURCES.md
+  s_473c0a288ba360::t_7ce283d99f0b69 9-10
+Cotabby/Services/Focus/FocusTracker.swift
+  s_473c0a288ba360::t_f131adc06fbec2 38,96-97,103-105
+Cotabby/Services/Focus/Resolution/FocusSnapshotResolver.swift
+  s_473c0a288ba360::t_871b0ae31e5a3c 91-92,98-101,103,381,387,391-434
+Cotabby/Services/Focus/Resolution/TerminalCursorCapture.swift
+  s_473c0a288ba360::t_99f5f919feed41 1-106
+Cotabby/Services/Focus/Resolution/TerminalCursorTracker.swift
+  s_473c0a288ba360::t_0556985011eb2d 1-292
+Cotabby/Services/Input/InputMonitor.swift
+  s_473c0a288ba360::t_905544b330037e 133-145,508,529-530,538,574,580-587,599,601-603,650-661,747,752-755,797-799
+Cotabby/Services/Input/KeyboardStateReader.swift
+  s_473c0a288ba360::t_4a9f7116b52bbe 1-23
+Cotabby/Services/Presentation/OverlayController.swift
+  s_473c0a288ba360::t_5f33ce50c64364 639-641
+Cotabby/Services/Runtime/TypingHistoryPhraseEngine.swift
+  s_473c0a288ba360::t_2be1eb339b6f41 44-46
+Cotabby/Services/Spelling/CurrentWordSpellChecker.swift
+  s_473c0a288ba360::t_748ad5a956e4e6 26-28,30,32,42-45,59
+Cotabby/Services/Suggestion/SuggestionInserter.swift
+  s_473c0a288ba360::t_36e70648acfffa 130-136,313-314
+Cotabby/Services/Visual/WindowScreenshotService.swift
+  s_473c0a288ba360::t_f8ed694378b06c 177-179
+Cotabby/Support/Focus/Applications/TerminalAppDetector.swift
+  s_473c0a288ba360::t_36f3463203a918 32-33,41,49-61
+Cotabby/Support/Focus/Terminal/GhosttyConfiguration.swift
+  s_473c0a288ba360::t_f3fab029fe61a1 1-96
+Cotabby/Support/Focus/Terminal/TerminalCaretLineSnapshot.swift
+  s_473c0a288ba360::t_86347c0d457e57 1-56
+Cotabby/Support/Focus/Terminal/TerminalCursorDetector.swift
+  s_473c0a288ba360::t_f0b427888bc312 1-403
+Cotabby/Support/Focus/Terminal/TerminalCursorSchedule.swift
+  s_473c0a288ba360::t_c91bd0807b2f78 1-75
+Cotabby/Support/Focus/Terminal/TerminalScreenTextMapper.swift
+  s_473c0a288ba360::t_01895d83734c67 1-149
+Cotabby/Support/Focus/Terminal/TerminalSecretPrompt.swift
+  s_473c0a288ba360::t_8b2e54922e03d3 1-81
+Cotabby/Support/Focus/Terminal/TerminalTextTail.swift
+  s_473c0a288ba360::t_73f2b26d50ab91 1-95
+Cotabby/Support/Focus/Terminal/TerminalTypedRun.swift
+  s_473c0a288ba360::t_a2d6dba663165b 1-84
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_473c0a288ba360::t_5a906e6f6e779b 122,157,228,255,337-338,413-415,571,621-622,679,704,831-834,1005-1008
+Cotabby/Support/Spelling/AutomaticCorrectionMemory.swift
+  s_473c0a288ba360::t_d0b9017226beb2 17-19,25-26,28-38,46,54
+Cotabby/Support/Spelling/AutomaticCorrectionUndo.swift
+  s_473c0a288ba360::t_0e4adc68f6e072 1-245
+Cotabby/Support/Spelling/KeptSpellings.swift
+  s_473c0a288ba360::t_6837574ef5a368 1-50
+Cotabby/Support/Spelling/TypoGate.swift
+  s_473c0a288ba360::t_88c5f96981a842 29-41
+Cotabby/Support/Suggestion/Acceptance/InsertionSafetyGate.swift
+  s_473c0a288ba360::t_2906ca0b2f08e7 62-69
+Cotabby/Support/Suggestion/Acceptance/InsertionTargetRevalidation.swift
+  s_473c0a288ba360::t_85983cb6e38b33 22-25,50-51,64-66
+Cotabby/Support/Suggestion/Request/SuggestionAvailabilityEvaluator.swift
+  s_473c0a288ba360::t_d8882fccfb868a 114,122-124
+Cotabby/Support/Suggestion/Request/SuggestionRequestFactory.swift
+  s_473c0a288ba360::t_a9356c510cdfbf 73-76,78,83,89,104-107,112,168
+Cotabby/Support/Suggestion/Session/SpeculativeAcceptanceContext.swift
+  s_473c0a288ba360::t_14e91b6b887c27 87
+Cotabby/UI/Settings/Components/Controls/KeptSpellingsList.swift
+  s_473c0a288ba360::t_e62edf6065b076 1-33
+Cotabby/UI/Settings/Panes/AppsPaneView.swift
+  s_473c0a288ba360::t_4c232037ac039e 74-86
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Power.swift
+  s_473c0a288ba360::t_1518f35e7d306a 43-44
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView.swift
+  s_473c0a288ba360::t_78be883dcbe329 19-20,50-77,107,152,162-164,166
+Cotabby/UI/Settings/Panes/WritingPaneView.swift
+  s_473c0a288ba360::t_f517995a8206f9 103-104,113-119
+Cotabby/UI/Settings/SettingsContainerView.swift
+  s_473c0a288ba360::t_01f99092e2a9b4 64,67-70
+Cotabby/UI/Settings/SettingsIndex.swift
+  s_473c0a288ba360::t_dadf9df27fe76f 62,99,163,196,266,299,331-332,345,368-370,373-391,443,476,624-626,663,666,722-724
+CotabbyTests/App/Coordinators/InlineFeatures/InlineCommandCoordinatorTests.swift
+  s_473c0a288ba360::t_b4f7046ebaecaa 76-95
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorAutomaticCorrectionUndoTests.swift
+  s_473c0a288ba360::t_f8bda25f8bbc09 1-251
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorTerminalTests.swift
+  s_473c0a288ba360::t_a2800b7edafc39 1-124
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_473c0a288ba360::t_5e093a002626b1 95,113,147,165,182-200,237,255,292,310,350-375,1116,1897,1933
+CotabbyTests/Services/Focus/Resolution/FocusSnapshotResolverTerminalTests.swift
+  s_473c0a288ba360::t_7801562f999b3f 1-75
+CotabbyTests/Services/Focus/Resolution/TerminalCursorTrackerTests.swift
+  s_473c0a288ba360::t_16dadcde092b74 1-419
+CotabbyTests/Services/Input/InputMonitorTests.swift
+  s_473c0a288ba360::t_8ee405ee5512a3 88,93-96,312-379
+CotabbyTests/Services/Runtime/TypingHistoryPhraseEngineTests.swift
+  s_473c0a288ba360::t_768f2124ec5171 75-88
+CotabbyTests/Services/Spelling/CurrentWordSpellCheckerTests.swift
+  s_473c0a288ba360::t_a5a02359f87878 25-33
+CotabbyTests/Services/Suggestion/SuggestionInserterTests.swift
+  s_473c0a288ba360::t_576e29e4de46e8 36-55
+CotabbyTests/Support/Focus/Applications/TerminalAppDetectorTests.swift
+  s_473c0a288ba360::t_135d5bfb0cbf0a 127-133
+CotabbyTests/Support/Focus/Terminal/GhosttyConfigurationTests.swift
+  s_473c0a288ba360::t_4598fc94d5389a 1-89
+CotabbyTests/Support/Focus/Terminal/TerminalCaretLineSnapshotTests.swift
+  s_473c0a288ba360::t_0106e6c023f399 1-47
+CotabbyTests/Support/Focus/Terminal/TerminalCursorDetectorTests.swift
+  s_473c0a288ba360::t_14338fbc45f868 1-204
+CotabbyTests/Support/Focus/Terminal/TerminalCursorScheduleTests.swift
+  s_473c0a288ba360::t_9c5c12e896e011 1-76
+CotabbyTests/Support/Focus/Terminal/TerminalScreenTextMapperTests.swift
+  s_473c0a288ba360::t_607eb43e9fdad5 1-291
+CotabbyTests/Support/Focus/Terminal/TerminalSecretPromptTests.swift
+  s_473c0a288ba360::t_76dcc1ef54bdd0 1-57
+CotabbyTests/Support/Focus/Terminal/TerminalTextTailTests.swift
+  s_473c0a288ba360::t_16225eaac5c4ee 1-98
+CotabbyTests/Support/Focus/Terminal/TerminalTypedRunTests.swift
+  s_473c0a288ba360::t_bf683cd4d9315c 1-54
+CotabbyTests/Support/Settings/SuggestionSettingsStoreTests.swift
+  s_473c0a288ba360::t_2e3f7525828afc 68-81,842,862
+CotabbyTests/Support/Spelling/AutomaticCorrectionMemoryTests.swift
+  s_473c0a288ba360::t_4cc4a5f519da2a 17-19
+CotabbyTests/Support/Spelling/AutomaticCorrectionUndoTests.swift
+  s_473c0a288ba360::t_8a454057e4f840 1-469
+CotabbyTests/Support/Spelling/KeptSpellingsTests.swift
+  s_473c0a288ba360::t_376058b9dac184 1-38
+CotabbyTests/Support/Spelling/TypoGateTests.swift
+  s_473c0a288ba360::t_1b74093acf152c 146-165
+CotabbyTests/Support/Suggestion/Acceptance/InsertionSafetyGateTests.swift
+  s_473c0a288ba360::t_46cb196dc835c3 160-170
+CotabbyTests/Support/Suggestion/Acceptance/InsertionTargetRevalidationTests.swift
+  s_473c0a288ba360::t_170d09bacfd75f 43-56
+CotabbyTests/Support/Suggestion/Request/SuggestionAvailabilityEvaluatorTests.swift
+  s_473c0a288ba360::t_2911413eec22bc 288-291
+CotabbyTests/Support/Suggestion/Request/SuggestionRequestFactoryTests.swift
+  s_473c0a288ba360::t_68aec7a674e7ea 738-800
+CotabbyTests/TestSupport/CotabbyTestFixtures.swift
+  s_473c0a288ba360::t_9c003fb582e018 32,62,101,125,277,314
+CotabbyTests/TestSupport/SuggestionCoordinatorTestSupport.swift
+  s_473c0a288ba360::t_6d2a4ef94ecf0e 164-165,176,226-227,231-234,356-358
+CotabbyTests/UI/Settings/SettingsIndexTests.swift
+  s_473c0a288ba360::t_4ace9f66b14b13 79-80,82,121-130,138-157,159-160
+FAQ.md
+  s_473c0a288ba360::t_0a564b280caa9d 57-59
+README.md
+  s_473c0a288ba360::t_9f925c27d529b3 80
+SOURCE_LAYOUT.md
+  s_473c0a288ba360::t_d69732b4388158 81-82
+project.yml
+  s_473c0a288ba360::t_b71d315a3144d6 16
+scripts/prepare_cotabby_workspace.sh
+  s_473c0a288ba360::t_dc00bb4269f286 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cda9bc81a499e22f606a4d0aaa1b7439afd2d76f",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
