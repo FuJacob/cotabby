@@ -213,14 +213,14 @@ final class TerminalCursorTracker: TerminalCaretProviding {
             guard !Task.isCancelled, let textArea = textAreaStillFocused() else { return }
 
             schedule.noteCapture(at: now())
-            // A password prompt or the setting being turned off can fall into the capture itself.
+            // A password prompt or the setting being turned off can fall into the capture itself. One that
+            // comes after the picture is noticed by the refresh before anything is published.
             let isWanted = { [weak self] in
                 guard let self else { return false }
                 return !Task.isCancelled && self.isEnabled && !self.isSecureInputOn()
             }
             let outcome = await measure(textArea, isWanted)
             guard !Task.isCancelled else { return }
-            guard isWanted() else { return forget() }
             switch outcome {
             case let .success(found):
                 if await publishOnceTextIsCurrent(found) { return }
