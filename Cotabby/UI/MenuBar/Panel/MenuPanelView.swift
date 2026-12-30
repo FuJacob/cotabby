@@ -69,8 +69,7 @@ struct MenuPanelView: View {
             .resizable()
             .interpolation(.high)
             // The artwork has a wide blue margin; at this size the cat needs that room.
-            .scaleEffect(1.3)
-            .offset(x: -1)
+            .scaleEffect(1.12)
             .frame(width: 22, height: 22)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .accessibilityHidden(true)
