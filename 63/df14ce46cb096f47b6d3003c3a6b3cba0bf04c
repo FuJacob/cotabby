@@ -1,0 +1,31 @@
+ARCHITECTURE.md
+  s_473c0a288ba360::t_a9f22befe139e1 104-105
+Cotabby/App/Core/AppDelegate.swift
+  s_473c0a288ba360::t_103401feb2b5d2 43,181
+Cotabby/App/Core/CotabbyApp.swift
+  s_473c0a288ba360::t_eef646a4a66d34 4-5,14-16,19-20
+Cotabby/Services/Presentation/MenuPanelController.swift
+  s_473c0a288ba360::t_98537360471ac1 8-11
+Cotabby/Support/Onboarding/SystemKeyboardSettingsLabels.swift
+  s_473c0a288ba360::t_553b3d460f3580 33
+Cotabby/UI/MenuBar/Panel/MenuPanelView.swift
+  s_473c0a288ba360::t_d36c2040c8f82f 172-174
+SOURCE_LAYOUT.md
+  s_473c0a288ba360::t_cc134ae9f6a29a 115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "63df14ce46cb096f47b6d3003c3a6b3cba0bf04c",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
