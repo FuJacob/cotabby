@@ -593,7 +593,7 @@ final class CotabbyAppEnvironment {
                         )
                     } catch let error as OpenAICompatibleEndpointError {
                         if case .unapprovedServer = error {
-                            self.openAICompatibleConnectionModel.setFailure(error.localizedDescription)
+                            self.openAICompatibleConnectionModel.setFailure(error)
                         } else {
                             self.openAICompatibleConnectionModel.invalidate()
                         }
