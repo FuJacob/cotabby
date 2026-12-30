@@ -126,7 +126,9 @@ final class MenuPanelController: NSObject {
 
     @objc private func togglePanel() {
         // This very click already closed the menu, so it must not open it again.
-        if let click = NSApp.currentEvent, isMouseDown(click), click.timestamp == closingClickTime { return }
+        // Compared loosely, because macOS may deliver one click to the monitor and the icon as two events.
+        if let click = NSApp.currentEvent, isMouseDown(click), let closingClickTime,
+           abs(click.timestamp - closingClickTime) < 0.2 { return }
         if panel.isVisible {
             close()
         } else if let anchor = clickedAnchor() {
@@ -242,12 +244,11 @@ final class MenuPanelController: NSObject {
         clickMonitors = []
     }
 
-    /// A click on the icon also runs `togglePanel`, which does the closing. The icon may have grown since
-    /// the menu opened, or be another display's copy, so a click that is missed here is remembered for
-    /// `togglePanel` to ignore.
+    /// A click on the icon also runs `togglePanel`, which does the closing. Only the icon's position now
+    /// counts: in full screen it leaves with the menu bar, and a click where it was is a click elsewhere.
+    /// A click on another display's copy closes here, and is remembered for `togglePanel` to ignore.
     private func closeUnlessOnIcon(_ click: NSEvent) {
-        let pointer = NSEvent.mouseLocation
-        if anchor?.icon.contains(pointer) == true || iconFrame?.contains(pointer) == true { return }
+        if iconFrame?.contains(NSEvent.mouseLocation) == true { return }
         closingClickTime = click.timestamp
         close()
     }
