@@ -25,9 +25,10 @@ nonisolated enum MenuPanelPlacement {
             let bottom = min(icon.minY, screens[index].maxY - icon.height)
             return (CGRect(x: left, y: bottom, width: icon.width, height: icon.height), index)
         }
-        // Up to and including the top edge, where a pointer pushed against it rests.
+        // The pointer may have slipped below the menu bar since the click, but its screen is still the clicked
+        // one. The top edge counts as inside: a pointer pushed against it rests there.
         if let click, let index = screens.firstIndex(where: {
-            $0.minX <= click.x && click.x < $0.maxX && menuBar(of: $0).minY <= click.y && click.y <= $0.maxY
+            $0.minX <= click.x && click.x < $0.maxX && $0.minY < click.y && click.y <= $0.maxY
         }) {
             if menuBar(of: screens[index]).intersects(icon) { return settled(left: icon.minX, on: index) }
             // Another display's copy of the icon, whose frame the app is never told. It is under the pointer.
