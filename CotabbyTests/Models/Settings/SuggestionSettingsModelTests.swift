@@ -1896,11 +1896,13 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
 /// Works like the in-memory store, except that the chosen steps fail: an intermittent Keychain.
 @MainActor
-private final class FlakyCredentialStore: OpenAICompatibleCredentialStoring {
+final class FlakyCredentialStore: OpenAICompatibleCredentialStoring {
     enum Step { case readKey, saveKey, readLegacy, deleteLegacy, saveOwner, readApproval, saveApproval }
 
     private let base: InMemoryOpenAICompatibleCredentialStore
     var failing: Set<Step> = []
+    var error: Error = URLError(.userAuthenticationRequired)
+    private(set) var keyReadCount = 0
     var undeletableProvider: OpenAICompatibleProvider?
 
     init(legacyAPIKey: String? = nil, approvedOriginRecord: String? = nil) {
@@ -1913,10 +1915,11 @@ private final class FlakyCredentialStore: OpenAICompatibleCredentialStoring {
     deinit {}
 
     private func attempt(_ step: Step) throws {
-        if failing.contains(step) { throw URLError(.userAuthenticationRequired) }
+        if failing.contains(step) { throw error }
     }
 
     func readAPIKey(for provider: OpenAICompatibleProvider) throws -> OpenAICompatibleSavedAPIKey? {
+        keyReadCount += 1
         try attempt(.readKey)
         return try base.readAPIKey(for: provider)
     }
