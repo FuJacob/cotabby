@@ -15,12 +15,14 @@ final class ActivationIndicatorController {
 
     private lazy var contentView = NSHostingView(rootView: FieldEdgeIconIndicatorView())
 
-    private lazy var panel: NonActivatingPanel = {
-        // Below the ghost text and the pickers, which use `aboveStatusBarLevel`.
-        let panel = NonActivatingPanel.makeDisplayOnly(level: .statusBar)
-        panel.contentView = contentView
-        return panel
-    }()
+    /// Nil until the icon is first shown, so `hide()` can tell there is nothing to take down.
+    ///
+    /// This is about launch, not memory. `AppDelegate.init` subscribes to the focus snapshot, which
+    /// replays its value at once and calls `hide()`, and SwiftUI can create the delegate while it is
+    /// still building the app's scenes. On macOS 14 and early macOS 15, creating an `NSHostingView` at
+    /// that moment appears to clear the graph SwiftUI is building into, and the app aborts before
+    /// anything shows (#767). So nothing `AppDelegate.init` reaches may build SwiftUI content.
+    private(set) var panel: NonActivatingPanel?
 
     /// Shows or hides the field-edge Cotabby icon indicator.
     func show(
@@ -43,6 +45,7 @@ final class ActivationIndicatorController {
         )
 
         let frame = CGRect(origin: origin, size: contentSize).integral
+        let panel = panelForShowing()
         if panel.isVisible, panel.frame == frame {
             return
         }
@@ -51,9 +54,20 @@ final class ActivationIndicatorController {
         panel.orderFrontRegardless()
     }
 
-    /// Hides the indicator when Cotabby is not actively supporting the current field.
+    /// Hides the indicator when Cotabby is not actively supporting the current field. Never builds the
+    /// panel just to hide it (see `panel`).
     func hide() {
-        panel.orderOut(nil)
+        panel?.orderOut(nil)
+    }
+
+    /// Builds the panel the first time the icon is shown, then reuses it for the app's lifetime.
+    private func panelForShowing() -> NonActivatingPanel {
+        if let panel { return panel }
+        // Below the ghost text and the pickers, which use `aboveStatusBarLevel`.
+        let newPanel = NonActivatingPanel.makeDisplayOnly(level: .statusBar)
+        newPanel.contentView = contentView
+        panel = newPanel
+        return newPanel
     }
 
     /// Places Cotabby's icon just outside the text area's left edge. When the field is flush against
