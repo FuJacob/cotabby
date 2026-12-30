@@ -218,7 +218,8 @@ final class MenuPanelController: NSObject {
             return iconScreen.map { Anchor(icon: icon, visibleFrame: $0.visibleFrame) }
         }
         let isInMenuBar = pointer.y >= screen.frame.maxY - max(icon.height, NSStatusBar.system.thickness)
-        if isInMenuBar, !icon.contains(pointer) {
+        // On the icon's own screen there is no copy: the pointer has only moved since the click.
+        if isInMenuBar, !screen.frame.intersects(icon) {
             let copy = CGRect(
                 x: pointer.x - icon.width / 2, y: screen.frame.maxY - icon.height, width: icon.width, height: icon.height
             )
