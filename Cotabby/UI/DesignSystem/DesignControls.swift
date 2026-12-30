@@ -88,15 +88,23 @@ struct DesignSwitchStyle: ToggleStyle {
                             .fill(configuration.isOn ? DesignColor.onControl : DesignColor.knobOff)
                             .padding(2)
                     }
+                    // Only the switch fades: the name says what is unavailable, so it stays readable.
+                    .opacity(isEnabled ? 1 : 0.5)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .opacity(isEnabled ? 1 : 0.5)
+        .buttonStyle(SwitchRowButtonStyle())
         // VoiceOver is told about a real switch, so it reads "on" and "off" and knows how to flip it.
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
         }
+    }
+}
+
+/// SwiftUI's plain style may fade a disabled label by itself. This one leaves that to the switch.
+private struct SwitchRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
