@@ -99,6 +99,10 @@ final class SuggestionSettingsModel: ObservableObject {
     /// When on (and typo suppression is on), pressing Space after a misspelled word applies the best
     /// local correction immediately. Kept opt-in because this changes text without confirmation.
     @Published private(set) var automaticallyFixTypos: Bool
+    /// Words the user took back from an automatic fix, oldest first (see `KeptSpellings`). Not part of
+    /// `SuggestionSettingsSnapshot`: a snapshot change restarts the suggestion pipeline, and this list
+    /// changes while the user is typing. `CurrentWordSpellChecker` asks for it directly instead.
+    @Published private(set) var keptSpellings: [String]
     /// Whether the Performance pane is recording per-request latency. Defaults to false so the
     /// default user never pays any extra storage or write cost — recording only kicks in once the
     /// user opts in from Settings.
@@ -250,6 +254,7 @@ final class SuggestionSettingsModel: ObservableObject {
         offerTypoCorrections = data.offerTypoCorrections
         enabledSpellingDictionaryCodes = data.enabledSpellingDictionaryCodes
         automaticallyFixTypos = data.automaticallyFixTypos
+        keptSpellings = data.keptSpellings
         isPerformanceTrackingEnabled = data.isPerformanceTrackingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
@@ -336,6 +341,7 @@ final class SuggestionSettingsModel: ObservableObject {
         offerTypoCorrections = data.offerTypoCorrections
         enabledSpellingDictionaryCodes = data.enabledSpellingDictionaryCodes
         automaticallyFixTypos = data.automaticallyFixTypos
+        keptSpellings = data.keptSpellings
         isPerformanceTrackingEnabled = data.isPerformanceTrackingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
@@ -453,7 +459,8 @@ final class SuggestionSettingsModel: ObservableObject {
                 suppressCompletionsOnTypo: suppressCompletionsOnTypo,
                 offerTypoCorrections: offerTypoCorrections,
                 enabledSpellingDictionaryCodes: enabledSpellingDictionaryCodes,
-                automaticallyFixTypos: automaticallyFixTypos
+                automaticallyFixTypos: automaticallyFixTypos,
+                keptSpellings: keptSpellings
             ),
             presentation: SuggestionPresentationSettings(
                 showIndicator: showIndicator,
@@ -1241,6 +1248,23 @@ final class SuggestionSettingsModel: ObservableObject {
 
         automaticallyFixTypos = enabled
         store.saveAutomaticallyFixTypos(enabled)
+    }
+
+    func keepSpelling(_ word: String) {
+        updateKeptSpellings(KeptSpellings.adding(word, to: keptSpellings))
+    }
+
+    func removeKeptSpelling(_ word: String) {
+        updateKeptSpellings(KeptSpellings.removing(word, from: keptSpellings))
+    }
+
+    private func updateKeptSpellings(_ words: [String]) {
+        guard keptSpellings != words else {
+            return
+        }
+
+        keptSpellings = words
+        store.saveKeptSpellings(words)
     }
 
     func setPerformanceTrackingEnabled(_ enabled: Bool) {

@@ -844,6 +844,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveOfferTypoCorrections(false)
         store.saveEnabledSpellingDictionaryCodes([])
         store.saveAutomaticallyFixTypos(true)
+        store.saveKeptSpellings(["cottaby"])
         store.savePerformanceTrackingEnabled(true)
         store.saveLowPowerModeAutoDisableEnabled(true)
         store.saveMenuBarWordCountVisible(false)

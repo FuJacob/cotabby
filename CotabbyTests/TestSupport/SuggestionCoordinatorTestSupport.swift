@@ -161,6 +161,8 @@ final class RigInserter: SuggestionInserting {
     /// The validated target handed over with each insert or replace, in call order.
     var targets: [InsertionTarget] = []
     var shouldInsert = true
+    /// Lets a test play the app that receives a replacement.
+    var onReplace: ((_ deleteCount: Int, _ text: String) -> Void)?
 
     func insert(_ suggestion: String, into target: InsertionTarget) -> Bool {
         insertedChunks.append(suggestion)
@@ -171,6 +173,7 @@ final class RigInserter: SuggestionInserting {
     func replace(deletingUTF16Count: Int, with text: String, in target: InsertionTarget) -> Bool {
         replacements.append((deletingUTF16Count, text))
         targets.append(target)
+        if shouldInsert { onReplace?(deletingUTF16Count, text) }
         return shouldInsert
     }
 }
@@ -220,8 +223,14 @@ final class RigSettingsProvider: SuggestionSettingsProviding {
         snapshotSubject.eraseToAnyPublisher()
     }
 
+    private(set) var keptSpellings: [String] = []
+
     init(snapshot: SuggestionSettingsSnapshot) {
         self.snapshot = snapshot
+    }
+
+    func keepSpelling(_ word: String) {
+        keptSpellings = KeptSpellings.adding(word, to: keptSpellings)
     }
 }
 
@@ -344,7 +353,9 @@ func makeCoordinatorRig(
         configuration: configuration,
         // Pinned to English: the replays assert English corrections, which must not follow the
         // locale of the machine running the tests.
-        spellChecker: CurrentWordSpellChecker(language: "en"),
+        spellChecker: CurrentWordSpellChecker(language: "en") { [weak settingsProvider] word in
+            KeptSpellings.contains(word, in: settingsProvider?.keptSpellings ?? [])
+        },
         symSpellCorrector: SymSpellCorrector(preloadLanguage: nil),
         qualityMetricsStore: SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make()),
         userDefaults: IsolatedUserDefaults.make()

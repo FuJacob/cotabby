@@ -53,6 +53,7 @@ extension SuggestionCoordinator {
             )
             return
         }
+        automaticCorrectionUndo.observe(snapshot.context)
 
         let changedDetail = snapshot.capability.summary
         CotabbyLogger.suggestion.trace(
@@ -211,6 +212,7 @@ extension SuggestionCoordinator {
 
     func handleInputEvent(_ event: CapturedInputEvent) -> Bool {
         recordInputPresentationTiming(event)
+        noteAutomaticCorrectionKey(event)
         // Give the emoji picker first look at every keystroke so it can drive its trigger state
         // machine. When a capture is involved, the picker owns the interaction: the suggestion
         // pipeline stands down and any lingering ghost text is cleared so it does not show behind the
@@ -422,14 +424,17 @@ extension SuggestionCoordinator {
 
         let currentContext = focusModel.snapshot.context
 
+        if restoreAutomaticallyCorrectedWordIfReady() { return }
         if usePreparedContinuationIfPossible() { return }
         if keepTypingPredictionAfterHostPublish() { return }
 
         // Real user input cancels a prepared continuation before it starts another polling chain,
-        // so a plan still awaiting its target here is the replacement's own publication.
+        // so a plan still awaiting its target here is the replacement's own publication. A fix being
+        // taken back waits the same way, for the deleted space and then for the restored word.
         switch baseline.nextStep(
             after: currentContext,
-            awaitingPreparedTarget: preparedContinuation?.awaitsTarget(in: currentContext) ?? false,
+            awaitingPreparedTarget: automaticCorrectionUndo.isWaitingForApp
+                || preparedContinuation?.awaitsTarget(in: currentContext) ?? false,
             elapsedMilliseconds: elapsedMs
         ) {
         case .published:

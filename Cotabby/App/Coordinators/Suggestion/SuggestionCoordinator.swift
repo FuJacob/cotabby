@@ -105,6 +105,9 @@ final class SuggestionCoordinator: ObservableObject {
     var typingCadence = TypingCadence()
     var dismissalMemory = SuggestionDismissalMemory()
     var automaticCorrectionMemory = AutomaticCorrectionMemory()
+    var automaticCorrectionUndo = AutomaticCorrectionUndo()
+    /// Replaced in tests, which must not depend on what the person at the machine is typing.
+    var keyboardStateProvider: @MainActor () -> AutomaticCorrectionUndo.Keyboard = { KeyboardStateReader.current() }
     var delayedStreamPresentation: Task<Void, Never>?
 
     /// One ordinary on-device request may survive matching keys before it becomes visible.

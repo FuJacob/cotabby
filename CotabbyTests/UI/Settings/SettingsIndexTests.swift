@@ -77,6 +77,7 @@ final class SettingsIndexTests: XCTestCase {
             ("terminal", .suggestInIntegratedTerminals),
             ("vscode", .suggestInIntegratedTerminals),
             ("typo", .automaticallyFixTypos),
+            ("custom dictionary", .keptSpellings),
             ("model status", .modelStatus),
             ("battery", .batteryModel),
             ("plugged", .pluggedInModel),

@@ -19,6 +19,10 @@ import Foundation
 nonisolated struct InsertionTarget: Equatable, Sendable {
     let processIdentifier: pid_t
     let bundleIdentifier: String
+    /// The keyboard's press counter when the caller checked the field's text, for a caller whose edit
+    /// is wrong once anything else has been typed. Nil skips the comparison: an accept is posted while
+    /// the user may already be typing on, and that is fine.
+    var keyDownCount: UInt32?
 
     init(processIdentifier: pid_t, bundleIdentifier: String) {
         self.processIdentifier = processIdentifier
@@ -43,6 +47,8 @@ nonisolated struct InsertionTargetObservation: Equatable, Sendable {
     let focusedBundleIdentifier: String?
     let frontmostProcessIdentifier: pid_t?
     let frontmostBundleIdentifier: String?
+    /// Read last, so a press during the Accessibility round trip above still shows.
+    var keyDownCount: UInt32?
 }
 
 nonisolated enum InsertionTargetRevalidation {
@@ -54,6 +60,9 @@ nonisolated enum InsertionTargetRevalidation {
     static func verdict(target: InsertionTarget, observation: InsertionTargetObservation) -> Verdict {
         if observation.isSecureEventInputEnabled {
             return .abort(reason: "Insertion skipped because a secure text field has keyboard focus.")
+        }
+        if let expected = target.keyDownCount, let live = observation.keyDownCount, live != expected {
+            return .abort(reason: "Insertion skipped because another key was pressed.")
         }
 
         // No answer is not evidence that focus moved. It is the normal state for a Chromium field

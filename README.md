@@ -77,7 +77,7 @@ Privacy is the whole point, so Cotabby's default engines keep generation on your
 - The optional OpenAI-compatible engine sends a bounded request only to the endpoint you configure;
   that endpoint can be loopback, on your local network, or a public HTTPS service.
 - No analytics, no telemetry, no crash reporting.
-- A normal install never writes what you type to disk.
+- A normal install never writes what you type to disk, except a word you take back from an automatic typo fix (optional, off by default).
 - Apart from a configured endpoint, the network is used for model downloads and update checks, not
   suggestion generation.
 
