@@ -220,6 +220,8 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             abandonTest(generation: generation)
         } catch {
             guard healthGeneration == generation else { return }
+            // As above: without a readable key no suggestion is sent, so that is the problem to show first.
+            if health.failure?.kind == .keyUnreadable { return }
             health = .failing(Self.failure(for: error))
         }
     }
