@@ -1,0 +1,29 @@
+Cotabby/Services/Focus/Resolution/TerminalCursorTracker.swift
+  s_7e9c23c5ca70ec::t_130d0c0ce6626c 216-218,220-221
+Cotabby/Support/Focus/Terminal/GhosttyConfiguration.swift
+  s_7e9c23c5ca70ec::t_f37a61e290ef54 51-52,55
+Cotabby/Support/Focus/Terminal/TerminalSecretPrompt.swift
+  s_7e9c23c5ca70ec::t_7c56daec3aa70d 19-20,22-28,55-57,60,67-70
+CotabbyTests/Services/Focus/Resolution/TerminalCursorTrackerTests.swift
+  s_7e9c23c5ca70ec::t_3f4bd7bff996c0 372-374
+CotabbyTests/Support/Focus/Terminal/GhosttyConfigurationTests.swift
+  s_7e9c23c5ca70ec::t_4e02797b8a539b 60-66
+CotabbyTests/Support/Focus/Terminal/TerminalSecretPromptTests.swift
+  s_7e9c23c5ca70ec::t_eef4081213eefd 27,42-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b081854cfc0d4728d4e061810c2c4d4a6b612c6e",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
