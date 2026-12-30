@@ -1,0 +1,19 @@
+CotabbyTests/Support/Presentation/Policy/MenuBarIconStateTests.swift
+  s_473c0a288ba360::t_a0be263dcbc1b7 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "539753ab0c51f01df2b759aa96cd6b2451ebc7e9",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
