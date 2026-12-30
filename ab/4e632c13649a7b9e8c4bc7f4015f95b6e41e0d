@@ -1,0 +1,21 @@
+CotabbyTests/Services/Focus/ExternalFieldMonitorTests.swift
+  s_af192e2ccaf405::t_0c3505ab411006 9,11
+CotabbyTests/Services/Presentation/MenuPanelControllerTests.swift
+  s_af192e2ccaf405::t_0f3314da5bd519 12-14,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ab4e632c13649a7b9e8c4bc7f4015f95b6e41e0d",
+  "prompts": {},
+  "sessions": {
+    "s_af192e2ccaf405": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0f5dc8b-0f9d-47e1-9365-c1e75cc8f18b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
