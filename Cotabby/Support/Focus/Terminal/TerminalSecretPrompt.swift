@@ -45,10 +45,16 @@ nonisolated enum TerminalSecretPrompt {
         let folded = line.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         if stems.contains(where: folded.contains) { return true }
         return folded.split(whereSeparator: \.isWhitespace)
-            // A path or an address names folders, not what is asked for.
-            .filter { !$0.contains("/") && !$0.contains("~") }
+            .filter { !isPath($0) }
             .flatMap { $0.split { !$0.isLetter && !$0.isNumber } }
             .contains { word in words.contains(String(word)) || endings.contains(where: word.hasSuffix) }
+    }
+
+    /// `~/secrets`, `/srv/keys`, `me@host:~/code`: where something is, not what is asked for. A slash
+    /// inside a word is not enough, because prompts also join two names with one (`API-Key/Token:`).
+    private static func isPath(_ token: Substring) -> Bool {
+        let start: Substring = token.drop { "'\"([{<".contains($0) }
+        return start.hasPrefix("/") || start.hasPrefix("~") || token.contains(":/") || token.contains(":~")
     }
 
     private static func isQuestion(_ line: String) -> Bool {
