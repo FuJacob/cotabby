@@ -1,0 +1,23 @@
+Cotabby/Services/Presentation/MenuPanelController.swift
+  s_473c0a288ba360::t_3b679bf5b4d61f 23-24,89,100-104,118-123,129-130,194-197,199-200,204-208,229,232-233,236,246-252
+Cotabby/Support/Presentation/Policy/MenuBarIconState.swift
+  s_473c0a288ba360::t_39b29818c346ed 21
+CotabbyTests/Support/Presentation/Policy/MenuBarIconStateTests.swift
+  s_473c0a288ba360::t_d02f00d2ea16f7 23-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8f39e629dd2fcd6341703e9c559075d731f43daa",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
