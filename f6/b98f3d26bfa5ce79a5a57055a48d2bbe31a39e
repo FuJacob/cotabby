@@ -1,0 +1,27 @@
+Cotabby/Services/Input/InputMonitor.swift
+  s_7e9c23c5ca70ec::t_7c3dfe0a6b298a 755-757
+Cotabby/Support/Spelling/AutomaticCorrectionUndo.swift
+  s_7e9c23c5ca70ec::t_b921cccbcbeb48 226-230,239
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorAutomaticCorrectionUndoTests.swift
+  s_7e9c23c5ca70ec::t_3272c5dd2a09c7 40-45,108-114
+CotabbyTests/Services/Input/InputMonitorTests.swift
+  s_7e9c23c5ca70ec::t_263ca52f8c0498 88,93-96
+CotabbyTests/Support/Spelling/AutomaticCorrectionUndoTests.swift
+  s_7e9c23c5ca70ec::t_978c5c2cadb361 374-380
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f6b98f3d26bfa5ce79a5a57055a48d2bbe31a39e",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
