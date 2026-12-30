@@ -1,0 +1,19 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_7ae8142b3dce7d 115,230,975,1366,1554,1561,1865,2728,3164,3220,5329,5787,5952,6198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2aa3496cb42c417b53a6b2e49a6bbe2f42f79c93",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
