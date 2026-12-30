@@ -91,6 +91,9 @@ struct ExternalFieldSummary: Equatable {
         switch snapshot.capability {
         case .supported:
             return .available
+        case .blocked(SystemAuthenticationDialogDetector.blockedReason):
+            // macOS's own password window, which is never read, so it has no context to call secure.
+            return .password
         case .blocked(let reason):
             // The detectors publish these constants verbatim. Any other block passes by itself, such as
             // selected text, which the next keystroke replaces.

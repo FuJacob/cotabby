@@ -266,6 +266,26 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
     }
 
+    /// "Allow", unlike "Always Allow", covers one read, so a second one would ask again.
+    func test_retry_readsAnAllowedKeyOnlyOnce() async throws {
+        let store = FlakyCredentialStore()
+        let (settings, connection, _) = makeRig(credentials: store)
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        ConnectorStubURLProtocol.clearRequests()
+        let readsBefore = store.keyReadCount
+
+        await connector.retry()
+
+        XCTAssertEqual(store.keyReadCount - readsBefore, 1)
+        let requests = ConnectorStubURLProtocol.requests
+        XCTAssertGreaterThanOrEqual(requests.count, 2, "Lists the models, then tests one")
+        for request in requests {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer sk-test")
+        }
+    }
+
     func test_retry_asksForAnUnreadableKeyOnlyOnce() async throws {
         let store = FlakyCredentialStore()
         let (settings, connection, _) = makeRig(credentials: store)
