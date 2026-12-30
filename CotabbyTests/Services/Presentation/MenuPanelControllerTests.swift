@@ -15,12 +15,15 @@ final class MenuPanelControllerTests: XCTestCase {
         )
         defer { controller.close() }
         let icon = CGRect(x: screen.frame.midX, y: screen.visibleFrame.maxY, width: 34, height: 24)
-        controller.open(at: .init(icon: icon, visibleFrame: screen.visibleFrame))
+        let anchor = MenuPanelController.Anchor(icon: icon, visibleFrame: screen.visibleFrame)
+        controller.open(at: anchor)
+        XCTAssertTrue(controller.panel.isVisible)
+        // Time for the hosted view to size the window. Any app switch on this machine meanwhile closes
+        // the menu, as it should, so visibility is only checked right after opening.
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
 
         let panel = controller.panel
         let top = icon.minY - MenuPanelPlacement.gapBelowIcon
-        XCTAssertTrue(panel.isVisible)
         XCTAssertTrue(panel.canBecomeKey, "Escape and Tab need the keyboard")
         XCTAssertEqual(panel.frame.width, MenuPanelView.width)
         XCTAssertEqual(panel.frame.minX, icon.minX, accuracy: 1)
@@ -30,6 +33,7 @@ final class MenuPanelControllerTests: XCTestCase {
         panel.setContentSize(NSSize(width: panel.frame.width, height: panel.frame.height + 60))
         XCTAssertEqual(panel.frame.maxY, top, accuracy: 1)
 
+        controller.open(at: anchor)
         panel.cancelOperation(nil)
         XCTAssertFalse(panel.isVisible)
     }
