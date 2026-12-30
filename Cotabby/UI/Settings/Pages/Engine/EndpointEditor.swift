@@ -194,10 +194,9 @@ final class EndpointEditor: ObservableObject {
 
     /// The key just read for `owner`, for a request to use instead of reading it once more. Nil when it
     /// has not been read or could not be.
-    private func keyReader(for owner: OpenAICompatibleAPIKeyOwner) -> (() -> String?)? {
+    private func justReadKey(for owner: OpenAICompatibleAPIKeyOwner) -> JustReadAPIKey? {
         guard !keys.needsSavedKey(for: owner.provider) else { return nil }
-        let key = keys.savedKey(for: owner)
-        return { key }
+        return JustReadAPIKey(owner: owner, key: keys.savedKey(for: owner))
     }
 
     // MARK: - Connecting
@@ -232,8 +231,8 @@ final class EndpointEditor: ObservableObject {
         // Nothing to approve or save, so this is a check of the server in use. Unlike Connect it goes on
         // to the test when the models cannot be listed: such a server may still write suggestions.
         if !hasChanges, isApproved {
-            let readKey = keyReader(for: owner)
-            Task { await connector.retry(readKey: readKey) }
+            let justRead = justReadKey(for: owner)
+            Task { await connector.retry(justRead: justRead) }
             return
         }
         let choice = modelDrafts.choice
@@ -263,11 +262,11 @@ final class EndpointEditor: ObservableObject {
     func listModelsIfNeeded() {
         guard settings.selectedEngine == .openAICompatible, isApproved else { return }
         readSavedKeyIfNeeded()
-        let readKey = keyReader(for: settings.openAICompatibleServerOwner)
+        let justRead = justReadKey(for: settings.openAICompatibleServerOwner)
         // A key that could not be read before may be readable now.
-        guard connection.state == .idle || (connection.listingFailure == .keyUnreadable && readKey != nil) else { return }
+        guard connection.state == .idle || (connection.listingFailure == .keyUnreadable && justRead != nil) else { return }
         let connector = self.connector
-        Task { await connector.refreshApproved(readKey: readKey) }
+        Task { await connector.refreshApproved(justRead: justRead) }
     }
 
     // MARK: - Model

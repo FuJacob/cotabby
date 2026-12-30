@@ -158,7 +158,11 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     ) async -> Bool {
         if !isConnect, state == .connecting {
             if connectGeneration == refreshGeneration { return false }
-            if let listing { return await listing.value }
+            if let listing {
+                let generation = refreshGeneration
+                let isShown = await listing.value
+                return isShown && refreshGeneration == generation
+            }
         }
         abandonListing()
         let generation = refreshGeneration
@@ -169,8 +173,10 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         self.listing = listing
         // A task of its own does not hear about the caller being cancelled.
         let isShown = await withTaskCancellationHandler { await listing.value } onCancel: { listing.cancel() }
+        // Checked again, because something newer may have begun between the answer and this line.
+        guard refreshGeneration == generation else { return false }
         // Over, so it cannot answer for a later refresh, which has to ask again.
-        if refreshGeneration == generation { self.listing = nil }
+        self.listing = nil
         return isShown
     }
 
