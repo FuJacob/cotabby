@@ -727,8 +727,8 @@ dev identity) that CotabbyDebugArtifacts owns:
 - ~/Library/Logs/Cotabby/ax-dump.txt: most recent Chrome focus AX tree, secure values redacted.
 - ~/Library/Logs/Cotabby/screenshots/: retained visual-context capture/OCR pairs.
 
-The flag works in release builds too, for user bug reports, and a release build shows "Debug logging
-is on" in the menu bar panel while it is set. Typing history's Delete All removes these artifacts.
+The flag works in release builds too, for user bug reports. Nothing in the interface shows that it is
+on. Typing history's Delete All removes these artifacts.
 
 Every prediction carries a request_id through coordinator, router, engine, and LLM-I/O records. Start
 with category focus for field/geometry failures, suggestion for state/acceptance failures, runtime for
