@@ -139,14 +139,10 @@ case "$MODE" in
   --telemetry|telemetry)
     open_app
     wait_for_app
-    /usr/bin/log stream --info --style compact --predicate "subsystem == \"$BUNDLE_ID\""
+    /usr/bin/log stream --info --style compact --predicate 'subsystem == "com.cotabby.app"'
     ;;
   --verify|verify)
     open_app
     wait_for_app
-    ;;
-  *)
-    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify]" >&2
-    exit 2
     ;;
 esac

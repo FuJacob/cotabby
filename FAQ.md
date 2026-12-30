@@ -52,11 +52,13 @@ Apart from a configured endpoint, Cotabby uses the network to download or search
 for models and to check for app updates. Those operations do not carry the text
 you type, your suggestions, or anything from your screen.
 
-For the technically curious: a normal install never writes your typed text to
-disk. Only special developer debug builds write local diagnostic logs, and even
-those stay on your Mac and are never transmitted. One exception is yours to turn on:
-with **Automatically Fix Typos**, a word you put back after a fix is saved on your Mac
-so that Cotabby leaves it alone. You can remove it under **Settings > Writing**.
+For the technically curious: by default, Cotabby doesn't save what you type to
+disk. Two features you can turn on do. **Typing History** keeps an encrypted record on
+your Mac, which is never sent to an endpoint. **Automatically Fix Typos** saves a word
+you put back after a fix, so that Cotabby leaves it alone; you can remove it under
+**Settings > Writing**. Launching Cotabby with the `-cotabby-debug` flag, meant for bug
+reports, also writes local diagnostic logs that can contain typed text. Cotabby never
+transmits them.
 
 ## 4. What are the system requirements?
 
@@ -115,7 +117,7 @@ text:
   the whole suggestion at once.
 - Keep typing to ignore the suggestion, or press `Esc` to dismiss it.
 
-All of these keys are rebindable in Settings, under Shortcuts, so you can pick
+You can change both accept keys in Settings, under Shortcuts, so you can pick
 whatever feels natural.
 
 ## 8. Which apps does Cotabby work in?
@@ -154,8 +156,8 @@ The endpoint engine's network requirements depend on the server you choose.
 
 Open Settings from the menu bar icon. A few of the things you can adjust:
 
-- Suggestion length, multi-line suggestions, and Fast Mode (which skips screen
-  context for faster results).
+- Suggestion length, multi-line suggestions, and whether Cotabby uses screen context
+  (turning it off can make suggestions faster).
 - Ghost text color and opacity, and whether suggestions appear inline or as a
   popup.
 - Engine and model selection, emoji style, slash macros, and your keyboard
@@ -163,8 +165,8 @@ Open Settings from the menu bar icon. A few of the things you can adjust:
 
 To pause Cotabby:
 
-- Turn off "Enable Globally" in the menu or General settings to disable it
-  everywhere without quitting.
+- Choose Pause in the menu, or turn off "Enable Globally" in General settings, to
+  stop it everywhere without quitting.
 - Add specific apps to the Disabled Apps list (or toggle it off for the app you
   are currently in) to silence it just there.
 - Set a global toggle shortcut in Settings, under Shortcuts, to flip it on and

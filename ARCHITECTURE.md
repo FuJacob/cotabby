@@ -668,7 +668,7 @@ Inline ghost text is built to occupy the pixels the accepted text will occupy:
 
 [ActivationIndicatorController.swift](Cotabby/Services/Presentation/ActivationIndicatorController.swift) owns
 the optional field/caret indicator. [FocusDebugOverlayController.swift](Cotabby/Services/Presentation/FocusDebugOverlayController.swift)
-is developer-only and gated by -cotabby-debug.
+is developer-only: compiled in for Debug builds and shown by the Show Development Debug Overlays setting.
 
 [InlineCommandCoordinator.swift](Cotabby/App/Coordinators/InlineFeatures/InlineCommandCoordinator.swift) arbitrates
 the single input-capture slot between:
