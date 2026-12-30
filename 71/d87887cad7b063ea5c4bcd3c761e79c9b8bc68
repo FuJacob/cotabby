@@ -1,0 +1,45 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_5fdfb56396fb3f 21,1125,1131,1357,1679,1979,2654,2658,5789,5873,6314,6398
+Cotabby/Support/Macros/MacroModels.swift
+  s_7e9c23c5ca70ec::t_50f3b1efd4d685 40-41
+Cotabby/UI/Settings/Pages/Suggestions/MisspellingChoice.swift
+  s_7e9c23c5ca70ec::t_33c3ec03e26ecd 7-8,49-59
+Cotabby/UI/Settings/Pages/Suggestions/SpellingGroup.swift
+  s_7e9c23c5ca70ec::t_aa178b126a7137 19-29,32-35
+Cotabby/UI/Settings/Pages/Suggestions/SpellingLists.swift
+  s_7e9c23c5ca70ec::t_137d7c2d8c5862 4,6,12-18,21-22,26,30-37,39
+Cotabby/UI/Settings/Pages/Suggestions/SuggestionsSummary.swift
+  s_7e9c23c5ca70ec::t_77799cecc8d273 10,13-14,17-22,35-52
+Cotabby/UI/Settings/Pages/Suggestions/TryItField.swift
+  s_7e9c23c5ca70ec::t_da09f955a5568b 7-8,20,49-63,67,69-74,77-78,82-83,86-103,109-110
+Cotabby/UI/Settings/Pages/Suggestions/TypeToInsertGroup.swift
+  s_7e9c23c5ca70ec::t_a4bf46b0595ffd 10-11,24-28,41-45
+Cotabby/UI/Settings/Pages/Suggestions/TypedCommandExamples.swift
+  s_7e9c23c5ca70ec::t_1969b5e843ca2f 4-5,7-10,12,14-15,17-21,30,34,38-42,44-45,47
+Cotabby/UI/Settings/Pages/SuggestionsPage.swift
+  s_7e9c23c5ca70ec::t_182cfb766ff6e9 6,11,13-14,20-21,26-28,31-33,39-40
+Cotabby/UI/Settings/Window/SettingsPageLayout.swift
+  s_7e9c23c5ca70ec::t_31d4c7d1f12637 103-104,108-109
+Cotabby/UI/Settings/Window/SettingsRowText.swift
+  s_7e9c23c5ca70ec::t_134d7cd98db1d3 44,50
+Cotabby/UI/Settings/Window/SettingsRows.swift
+  s_7e9c23c5ca70ec::t_b63d1dc11e21ea 50-106,122-123
+CotabbyTests/UI/Settings/Pages/SuggestionsPageTests.swift
+  s_7e9c23c5ca70ec::t_837a4d21d4dd56 9-21,37,86-96,108-111,113-123,127-150,161-183,187-216,236-242,245-247,250-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "71d87887cad7b063ea5c4bcd3c761e79c9b8bc68",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
