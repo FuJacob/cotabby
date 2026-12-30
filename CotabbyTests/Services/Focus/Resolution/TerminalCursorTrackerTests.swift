@@ -23,6 +23,10 @@ final class TerminalCursorTrackerTests: XCTestCase {
         /// What the capture shows; nil is a cursor blinked off or not found.
         var cursorColumn: (Terminal) -> Int? = { $0.currentLine.count % 80 }
 
+        /// Run while the window to capture is looked up, and right after the picture was taken.
+        var duringCapture: (Terminal) -> Void = { _ in }
+        var afterCapture: (Terminal) -> Void = { _ in }
+
         var captures: [TimeInterval] = []
         var textReads = 0
         var otherQueries = 0
@@ -99,8 +103,11 @@ final class TerminalCursorTrackerTests: XCTestCase {
             },
             isSecureInputOn: { terminal.otherQueries += 1; return terminal.isSecureInputOn },
             secondsSincePointerInput: { terminal.otherQueries += 1; return terminal.now - terminal.lastPointerInputAt },
-            measure: { textArea in
+            measure: { textArea, isWanted in
+                terminal.duringCapture(terminal)
+                guard isWanted() else { return .failure(.init(reason: "no-longer-wanted", isLasting: true)) }
                 terminal.captures.append(terminal.now)
+                terminal.afterCapture(terminal)
                 guard let column = terminal.cursorColumn(terminal) else { return .failure(.init(reason: "cursor-not-found")) }
                 return .success(TerminalCursorSighting(
                     cell: TerminalCursorCell(column: column, columns: 80, rowsAboveLastInk: 0),
@@ -335,6 +342,28 @@ final class TerminalCursorTrackerTests: XCTestCase {
         terminal.hasFocus = false
         await settle()
         XCTAssertEqual(terminal.captures.count, 0)
+    }
+
+    /// Looking up the window takes a while, and so does the picture.
+    func test_aCaptureInFlightIsDroppedWhenItIsNoLongerWanted() async {
+        let ends: [(String, (Terminal) -> Void)] = [
+            ("turned off", { $0.isTurnedOn = false }), ("a password prompt", { $0.isSecureInputOn = true })
+        ]
+        for (name, end) in ends {
+            let early = makeTerminal()
+            early.duringCapture = end
+            early.type("git che")
+            await settle()
+            XCTAssertEqual(early.captures.count, 0, name)
+
+            let late = makeTerminal()
+            late.afterCapture = end
+            late.type("git che")
+            await settle()
+            XCTAssertEqual(late.captures.count, 1, name)
+            XCTAssertEqual(late.confirmations, 0, name)
+            XCTAssertNil(late.caret, name)
+        }
     }
 
     func test_noCaptureAtAPasswordPrompt() async {

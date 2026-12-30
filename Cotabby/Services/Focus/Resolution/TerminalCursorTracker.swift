@@ -34,7 +34,9 @@ final class TerminalCursorTracker: TerminalCaretProviding {
     /// suggestion pipeline that there is now a line to complete.
     var onCaretConfirmed: () -> Void = {}
 
-    typealias Measure = @MainActor (TerminalTextArea) async -> Result<TerminalCursorSighting, TerminalCursorFailure>
+    /// The second argument says whether the picture is still wanted, to be asked right before it is taken.
+    typealias Measure = @MainActor (TerminalTextArea, @MainActor () -> Bool) async
+        -> Result<TerminalCursorSighting, TerminalCursorFailure>
 
     private let isTurnedOn: () -> Bool
     /// Monotonic seconds (system uptime).
@@ -76,7 +78,7 @@ final class TerminalCursorTracker: TerminalCaretProviding {
         wait: @escaping @MainActor (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
         isSecureInputOn: @escaping () -> Bool = { IsSecureEventInputEnabled() },
         secondsSincePointerInput: @escaping () -> TimeInterval = { TerminalCursorTracker.systemSecondsSincePointerInput() },
-        measure: @escaping Measure = { await TerminalCursorCapture.measure($0) }
+        measure: @escaping Measure = { await TerminalCursorCapture.measure($0, isWanted: $1) }
     ) {
         self.isTurnedOn = isTurnedOn
         self.now = now
@@ -204,8 +206,14 @@ final class TerminalCursorTracker: TerminalCaretProviding {
             guard !Task.isCancelled, let textArea = textAreaStillFocused() else { return }
 
             schedule.noteCapture(at: now())
-            let outcome = await measure(textArea)
+            // A password prompt or the setting being turned off can fall into the capture itself.
+            let isWanted = { [weak self] in
+                guard let self else { return false }
+                return !Task.isCancelled && self.isEnabled && !self.isSecureInputOn()
+            }
+            let outcome = await measure(textArea, isWanted)
             guard !Task.isCancelled else { return }
+            guard isWanted() else { return forget() }
             switch outcome {
             case let .success(found):
                 if await publishOnceTextIsCurrent(found) { return }

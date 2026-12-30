@@ -25,7 +25,10 @@ enum TerminalCursorCapture {
     /// the shortest dividers.
     private static let maximumCellHeight: CGFloat = 40
 
-    static func measure(_ textArea: TerminalTextArea) async -> Result<TerminalCursorSighting, TerminalCursorFailure> {
+    /// `isWanted` is asked right before the picture is taken, because finding the window takes a while.
+    static func measure(
+        _ textArea: TerminalTextArea, isWanted: @MainActor () -> Bool
+    ) async -> Result<TerminalCursorSighting, TerminalCursorFailure> {
         guard CGPreflightScreenCaptureAccess() else {
             return .failure(.init(reason: "no-screen-recording", isLasting: true))
         }
@@ -72,6 +75,7 @@ enum TerminalCursorCapture {
         // The configured cursor colour is an sRGB value, and on a wide-gamut display a saturated one is
         // painted as different numbers than the config file holds.
         streamConfiguration.colorSpaceName = CGColorSpace.sRGB
+        guard isWanted() else { return .failure(.init(reason: "no-longer-wanted", isLasting: true)) }
         guard let image = try? await SCScreenshotManager.captureImage(
             contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: streamConfiguration
         ) else { return .failure(.init(reason: "capture-failed")) }
