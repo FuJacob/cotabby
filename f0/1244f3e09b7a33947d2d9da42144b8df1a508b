@@ -1,0 +1,25 @@
+Cotabby/App/Core/AppDelegate.swift
+  s_7e9c23c5ca70ec::t_94e3d732d0dbbe 174,208
+Cotabby/Services/Presentation/MenuPanelController.swift
+  s_7e9c23c5ca70ec::t_ff961852586156 63,71-80
+Cotabby/Support/Settings/MenuBarRecoveryPolicy.swift
+  s_7e9c23c5ca70ec::t_5dda08decf45f0 1,36-37,47-57
+CotabbyTests/Support/Settings/MenuBarRecoveryPolicyTests.swift
+  s_7e9c23c5ca70ec::t_364659ca73d9b6 56-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f01244f3e09b7a33947d2d9da42144b8df1a508b",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
