@@ -79,11 +79,11 @@ struct HomePaneView: View {
 
     // MARK: - Hero
 
-    /// A soft accent wash behind the top of the page. Static (it does not scroll) so it reads as
+    /// A soft wash of the logo's royal ink behind the top of the page. Static (it does not scroll) so it reads as
     /// room lighting rather than content.
     private var heroBackdrop: some View {
         LinearGradient(
-            colors: [Color.accentColor.opacity(0.12), Color.accentColor.opacity(0)],
+            colors: [CotabbyBrand.ink.opacity(colorScheme == .dark ? 0.45 : 0.12), CotabbyBrand.ink.opacity(0)],
             startPoint: .top,
             endPoint: .bottom
         )
@@ -100,9 +100,9 @@ struct HomePaneView: View {
                 .scaledToFit()
                 .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                // The brand-blue glow the onboarding welcome hero casts, scaled to this logo size,
+                // The royal ink glow the onboarding welcome hero casts, scaled to this logo size,
                 // so finishing onboarding and landing on Home reads as one continuous surface.
-                .shadow(color: CotabbyBrand.accent.opacity(0.4), radius: 16, y: 6)
+                .shadow(color: CotabbyBrand.ink.opacity(0.4), radius: 16, y: 6)
                 .scaleEffect(hasAppeared ? 1 : 0.9)
                 .opacity(hasAppeared ? 1 : 0)
 

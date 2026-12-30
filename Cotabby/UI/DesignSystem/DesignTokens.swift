@@ -49,8 +49,13 @@ enum DesignColor {
     /// "Support us", the one block that is allowed to be friendly.
     static let support = dynamic(light: 0xA3195B, dark: 0xF7A8CD)
     static let supportSurface = dynamic(light: 0xFDE4EF, dark: 0xEC4899, darkAlpha: 0.17)
-    /// The logo's own blue, which is the same in light and dark.
-    static let brand = dynamic(light: 0x007AFF, dark: 0x007AFF)
+
+    /// Royal ink, the logo's background, which is the same in light and dark.
+    static let brandInk = dynamic(light: 0x1C3480, dark: 0x1C3480)
+    /// Brand icons, outlines and filled controls: royal ink, or the logo's off-white in dark mode.
+    static let brand = dynamic(light: 0x1C3480, dark: 0xFFF9F0)
+    /// Words on top of `brand`.
+    static let onBrand = dynamic(light: 0xFFF9F0, dark: 0x1C3480)
 
     /// An `NSColor` with a provider asks again whenever the appearance changes, so a view keeps one
     /// `Color` value and still follows light and dark.

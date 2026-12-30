@@ -151,13 +151,13 @@ struct WelcomeTemplateStepView: View {
 
 extension OnboardingTemplate {
     /// Per-tier tile tint, defined in the UI layer so the model type stays free of SwiftUI.
-    /// Green / brand blue / purple gives the three cards distinct, scannable identities.
+    /// Green / royal ink / purple gives the three cards distinct, scannable identities.
     var onboardingTint: Color {
         switch self {
         case .quick:
             .green
         case .everyday:
-            CotabbyBrand.accent
+            CotabbyBrand.ink
         case .powerful:
             .purple
         case .custom:
@@ -196,7 +196,7 @@ private struct TemplateCard: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(.regularMaterial)
                     .shadow(
-                        color: isActive ? CotabbyBrand.accent.opacity(0.18) : .black.opacity(0.07),
+                        color: isActive ? CotabbyBrand.ink.opacity(0.18) : .black.opacity(0.07),
                         radius: isActive ? 7 : 3,
                         y: 1
                     )
@@ -500,17 +500,9 @@ private struct RecommendedBadge: View {
     var body: some View {
         Text("Recommended")
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(CotabbyBrand.onAccent)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(
-                Capsule().fill(
-                    LinearGradient(
-                        colors: [CotabbyBrand.accentSoft, CotabbyBrand.accent],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            )
+            .background(CotabbyBrand.accent, in: Capsule())
     }
 }
