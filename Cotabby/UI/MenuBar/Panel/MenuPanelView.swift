@@ -37,7 +37,7 @@ struct MenuPanelView: View {
 
     private var header: some View {
         HStack(spacing: DesignSpacing.small) {
-            CatMark()
+            logo
             HStack(alignment: .firstTextBaseline, spacing: DesignSpacing.small) {
                 Text("Cotabby").font(DesignFont.brand).foregroundStyle(DesignColor.text)
                 if let version = content.version {
@@ -62,6 +62,18 @@ struct MenuPanelView: View {
         }
         // One height whichever control is there, so nothing moves when Cotabby is paused.
         .frame(height: 28)
+    }
+
+    private var logo: some View {
+        Image("CotabbyLogo")
+            .resizable()
+            .interpolation(.high)
+            // The artwork has a wide blue margin; at this size the cat needs that room.
+            .scaleEffect(1.3)
+            .offset(x: -1)
+            .frame(width: 22, height: 22)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .accessibilityHidden(true)
     }
 
     // MARK: - Status
