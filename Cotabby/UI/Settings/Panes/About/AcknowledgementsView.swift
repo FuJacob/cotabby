@@ -21,6 +21,9 @@ struct AcknowledgementsView: View {
                         if let licenses = URL(string: Self.licenseTexts) {
                             Link("Read the license texts", destination: licenses)
                         }
+                        if let notices = URL(string: Self.spellingNotices) {
+                            Link("Spelling and dictionary notices", destination: notices)
+                        }
                     }
                     .font(.caption)
                 }
@@ -45,6 +48,8 @@ struct AcknowledgementsView: View {
 
     private static let licenseTexts =
         "https://github.com/FuJacob/cotabby/tree/main/Cotabby/Resources/ThirdPartyLicenses"
+    /// SymSpell and the word lists, which that folder leaves to this file.
+    private static let spellingNotices = "https://github.com/FuJacob/cotabby/blob/main/THIRD_PARTY_LICENSES.md"
 
     private static let entries: [AcknowledgementEntry] = [
         AcknowledgementEntry(
@@ -56,8 +61,8 @@ struct AcknowledgementsView: View {
             url: "https://github.com/FuJacob/cotabby"
         ),
         AcknowledgementEntry(
-            name: "This build’s source & license",
-            summary: "Source code, build instructions, and the GNU Affero General Public License v3.0.",
+            name: "Cotabby’s license",
+            summary: "The GNU Affero General Public License v3.0.",
             url: "https://github.com/FuJacob/cotabby/blob/main/LICENSE"
         ),
         AcknowledgementEntry(
