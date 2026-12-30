@@ -1,0 +1,31 @@
+Cotabby/App/Coordinators/WelcomeCoordinator.swift
+  s_473c0a288ba360::t_5fc8c234402217 147
+Cotabby/Support/Onboarding/SetupEndpointCopy.swift
+  s_473c0a288ba360::t_51c1d9057bd163 32-36,85,90-92,108-111
+Cotabby/UI/Onboarding/Setup/SetupEndpointPage.swift
+  s_473c0a288ba360::t_d4a1af172e8463 221,270-274
+Cotabby/UI/Onboarding/Setup/SetupModel.swift
+  s_473c0a288ba360::t_f4385152138a49 36-40,56,65,71,88-92,103,151,163,168-180,296
+Cotabby/UI/Onboarding/Setup/SetupPermissionsPage.swift
+  s_473c0a288ba360::t_7108bf49ee60d9 76
+CotabbyTests/Support/Onboarding/SetupCopyTests.swift
+  s_473c0a288ba360::t_f75842845fafc8 95-105
+CotabbyTests/UI/Onboarding/SetupWindowTests.swift
+  s_473c0a288ba360::t_ed540ff4e15ea0 52-68,86-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bfb8f660ebc9a68d0be132815858301347818834",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
