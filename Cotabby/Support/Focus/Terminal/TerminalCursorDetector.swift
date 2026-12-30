@@ -106,7 +106,7 @@ nonisolated enum TerminalCursorDetector {
             let position = Double(cursorX - paddingLeft) / Double(columnPitch)
             let column = Int(position.rounded())
             guard abs(position - Double(column)) <= TerminalCursorDetector.cellEdgeTolerance,
-                  (0..<max(0, columns)).contains(column)
+                  column >= 0, column < columns
             else { return nil }
             return TerminalCursorCell(column: column, columns: columns, rowsAboveLastInk: rowsFromCursorToLastInk)
         }
