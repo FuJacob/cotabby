@@ -1,0 +1,43 @@
+Cotabby/App/Coordinators/WelcomeCoordinator.swift
+  s_473c0a288ba360::t_e6612d7d47b5da 234
+Cotabby/Support/Onboarding/SetupReadiness.swift
+  s_473c0a288ba360::t_e24364575697ab 27-37,39,44-47,49
+Cotabby/UI/Onboarding/Setup/SetupEndpointPage.swift
+  s_473c0a288ba360::t_71841c809c61dd 52
+Cotabby/UI/Onboarding/Setup/SetupHelloPage.swift
+  s_473c0a288ba360::t_043e9df5bed748 28-29,55-56
+Cotabby/UI/Onboarding/Setup/SetupModel.swift
+  s_473c0a288ba360::t_eead04843ed246 39,137,147-148,208-209,211,213-222,224-227,235,241-242,244
+Cotabby/UI/Onboarding/Setup/SetupPermissionsPage.swift
+  s_473c0a288ba360::t_319ebe23c5e28f 35,47,56,85
+Cotabby/UI/Onboarding/Setup/SetupTryItField.swift
+  s_473c0a288ba360::t_a477b2000e3c12 111,191-192,296
+Cotabby/UI/Onboarding/Setup/SetupTryItPage.swift
+  s_473c0a288ba360::t_8717254b38526b 20,36,46-48
+Cotabby/UI/Settings/Window/SettingsPhrases.swift
+  s_473c0a288ba360::t_d355ef15a5f85f 31-35
+CotabbyTests/Support/Onboarding/SetupReadinessTests.swift
+  s_473c0a288ba360::t_3901bc49864d4f 64-72
+CotabbyTests/UI/Onboarding/SetupEnginePagesTests.swift
+  s_473c0a288ba360::t_6e36c7b10c6672 53-54,56-60,66-71,159-188
+CotabbyTests/UI/Onboarding/SetupTryItAndDoneTests.swift
+  s_473c0a288ba360::t_c5f2c0a38f552c 41
+CotabbyTests/UI/Onboarding/SetupWindowTests.swift
+  s_473c0a288ba360::t_7d43eb359222ec 95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1c50cc85eeadd4f1352c9883dc2db4dfcb79b644",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
