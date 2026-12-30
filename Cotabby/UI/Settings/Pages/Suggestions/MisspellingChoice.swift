@@ -4,7 +4,8 @@ import Foundation
 ///
 /// It is stored as separate switches (see `TypoGate`): one makes Cotabby notice misspelled words at all,
 /// and the other two do nothing without it. As switches they allow combinations that mean the same, so the
-/// page offers the four outcomes instead. The stored settings stay as they are, because the current
+/// page offers the four outcomes instead, and with "Fix it" a switch for the one thing left to decide: whether
+/// a word Space does not fix is offered. The stored settings stay as they are, because the current
 /// Settings window and the suggestion pipeline still use them.
 enum MisspellingChoice: String, CaseIterable, Hashable {
     case ignore
@@ -45,10 +46,17 @@ extension SuggestionSettingsModel {
         // Choosing what is already chosen must not rewrite a combination made in the current window.
         guard choice != misspellingChoice else { return }
         // "Ignore it" leaves the other two alone: they do nothing until typos are noticed again.
-        if choice != .ignore {
-            // A word ended by a comma is never fixed by Space, so "Fix it" still offers that one.
-            setOfferTypoCorrections(choice == .offerFix || choice == .fix)
-            setAutomaticallyFixTypos(choice == .fix)
+        switch choice {
+        case .ignore:
+            break
+        case .stayQuiet, .offerFix:
+            setOfferTypoCorrections(choice == .offerFix)
+            setAutomaticallyFixTypos(false)
+        case .fix:
+            // Space never fixes a word ended by punctuation, so that one is offered, unless the user already had
+            // fixing without offers before turning typos off. The page has a switch for it.
+            if !automaticallyFixTypos { setOfferTypoCorrections(true) }
+            setAutomaticallyFixTypos(true)
         }
         setSuppressCompletionsOnTypo(choice != .ignore)
     }

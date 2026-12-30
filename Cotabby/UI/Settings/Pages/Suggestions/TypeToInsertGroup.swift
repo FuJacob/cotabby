@@ -5,10 +5,10 @@ import SwiftUI
 struct TypeToInsertGroup: View {
     @ObservedObject var settings: SuggestionSettingsModel
     let clearEmojiHistory: () -> Void
-    let open: (SuggestionsSheet) -> Void
 
     @State private var isConfirmingClear = false
-    /// The history itself is not shown anywhere, so the button has to say that something happened.
+    /// The history itself is not shown anywhere, so the button says for a moment that something happened. Only
+    /// for a moment: the next emoji used starts a new history, and that has to be clearable too.
     @State private var hasCleared = false
 
     var body: some View {
@@ -21,10 +21,11 @@ struct TypeToInsertGroup: View {
                 item: .inlineMacros, isOn: settings.binding(\.isMacroExpansionEnabled) { $0.setMacroExpansionEnabled($1) }
             )
             if settings.isMacroExpansionEnabled {
-                PageDetailRow(title: "Everything you can type") {
-                    Button("See all") { open(.typedCommands) }
-                        .buttonStyle(.designQuiet)
-                        .accessibilityLabel("See everything you can type")
+                SettingsExpandableRow(
+                    item: .inlineMacros, title: "What you can type",
+                    summary: "\(TypedCommandExample.inputs.count) examples", isNested: true
+                ) {
+                    TypedCommandExampleRows(acceptKey: settings.emojiPickerAcceptKeyLabel)
                 }
             }
         }
@@ -36,6 +37,11 @@ struct TypeToInsertGroup: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Cotabby forgets which emoji you use most. This can't be undone.")
+        }
+        .task(id: hasCleared) {
+            guard hasCleared else { return }
+            try? await Task.sleep(for: .seconds(2))
+            hasCleared = false
         }
     }
 

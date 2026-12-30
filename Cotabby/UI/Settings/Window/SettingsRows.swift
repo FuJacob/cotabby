@@ -23,7 +23,7 @@ struct SettingsRow<Control: View>: View {
             Spacer(minLength: 0)
             control().font(DesignFont.body)
         }
-        .settingsRowFrame(item, isNested: isNested, isHovering: $isHovering)
+        .settingsRowFrame(item, title: title, isNested: isNested, isHovering: $isHovering)
     }
 }
 
@@ -43,7 +43,64 @@ struct SettingsSwitchRow: View {
                 .frame(minHeight: SettingsRowMetrics.height)
         }
         .toggleStyle(.design)
-        .settingsRowFrame(item, isNested: isNested, isHovering: $isHovering)
+        .settingsRowFrame(item, title: title, isNested: isNested, isHovering: $isHovering)
+    }
+}
+
+/// A setting whose choices open below it on the page, for a list too long to show all the time. It starts
+/// closed, and opens by itself when search leads to it.
+struct SettingsExpandableRow<Details: View>: View {
+    let item: SettingsItem
+    var title: String?
+    var note: String?
+    /// The current choice in a few words, such as "English" or "3 words".
+    let summary: String
+    var isNested = false
+    @ViewBuilder let details: () -> Details
+
+    @State private var isExpanded = false
+    @State private var isHovering = false
+    @Environment(\.settingsHighlightedItem) private var highlightedItem
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DesignSpacing.edge) {
+                SettingsRowName(item: item, title: title, note: note, isHovering: isHovering)
+                Spacer(minLength: 0)
+                expandButton
+            }
+            .settingsRowFrame(item, title: title, isNested: isNested, isHovering: $isHovering)
+            // The whole row can be clicked, like a switch's. The button is what the keyboard and VoiceOver use.
+            .onTapGesture(perform: toggle)
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 0) { details() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, SettingsRowMetrics.nestedInset * (isNested ? 2 : 1))
+                    .padding(.bottom, DesignSpacing.small)
+            }
+        }
+        .onChange(of: highlightedItem, initial: true) { _, highlighted in
+            if highlighted == item { isExpanded = true }
+        }
+    }
+
+    private var expandButton: some View {
+        Button(action: toggle) {
+            HStack(spacing: 7) {
+                Text(summary).lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            }
+        }
+        .buttonStyle(.designQuiet)
+        .accessibilityLabel(title ?? item.row.title)
+        .accessibilityValue("\(summary), \(isExpanded ? "expanded" : "collapsed")")
+    }
+
+    private func toggle() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { isExpanded.toggle() }
     }
 }
 
@@ -62,7 +119,8 @@ private struct SettingsRowName: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
                 Text(title ?? item.row.title).font(DesignFont.body).foregroundStyle(DesignColor.text)
-                if let help = item.row.help {
+                // The help is about the whole item, so a row for part of it leaves it to the main row.
+                if title == nil, let help = item.row.help {
                     DesignHelpTip(text: help, isRevealed: isHovering)
                 }
             }
@@ -93,12 +151,18 @@ extension View {
     /// do this themselves; use it for anything else that stands for a setting, such as the try-it field.
     func settingsAnchor(_ item: SettingsItem) -> some View { modifier(SettingsAnchor(item: item)) }
 
-    fileprivate func settingsRowFrame(_ item: SettingsItem, isNested: Bool, isHovering: Binding<Bool>) -> some View {
-        frame(minHeight: SettingsRowMetrics.height)
+    fileprivate func settingsRowFrame(
+        _ item: SettingsItem, title: String?, isNested: Bool, isHovering: Binding<Bool>
+    ) -> some View {
+        let row = frame(minHeight: SettingsRowMetrics.height)
             .contentShape(Rectangle())
             .onHover { isHovering.wrappedValue = $0 }
-            .settingsAnchor(item)
-            .padding(.leading, isNested ? SettingsRowMetrics.nestedInset : 0)
+        return Group {
+            // Nested under a title of its own, it is a part of the setting above it. That row already stands
+            // for the setting, and search can only lead to one place.
+            if isNested, title != nil { row } else { row.settingsAnchor(item) }
+        }
+        .padding(.leading, isNested ? SettingsRowMetrics.nestedInset : 0)
     }
 }
 

@@ -45,4 +45,13 @@ nonisolated struct GhostTextColorPreset: Identifiable, Equatable {
         let normalized = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         return all.first { $0.hex?.uppercased() == normalized } ?? automatic
     }
+
+    /// The color suggestions are really drawn in. Cotabby once let people pick any color, and the overlay
+    /// still uses one saved then, so it is described as itself rather than as Automatic. `hex` is a value
+    /// from the settings model, which keeps only valid ones.
+    static func stored(hex: String?) -> GhostTextColorPreset {
+        let preset = matching(hex: hex)
+        guard preset == automatic, let hex else { return preset }
+        return GhostTextColorPreset(id: "custom", name: "Custom color", hex: hex)
+    }
 }
