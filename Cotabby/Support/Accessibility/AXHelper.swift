@@ -1191,6 +1191,22 @@ enum AXHelper {
             && settable.boolValue
     }
 
+    /// Whether an element that could not be read as a field still looks like one the user types in, so
+    /// the menu can say suggestions don't work there. A role alone is not enough: a read-only field
+    /// keeps its role, and a pop-up that only offers choices is an `AXComboBox` like one you type in.
+    ///
+    /// Both queries are autoclosures because each is a round trip to the other app, and most focused
+    /// elements are ruled out by their role.
+    static func isLikelyTextInput(
+        role: String,
+        explicitEditableFlag: @autoclosure () -> Bool?,
+        isValueSettable: @autoclosure () -> Bool
+    ) -> Bool {
+        guard isKnownEditableRole(role) else { return false }
+        if let isEditable = explicitEditableFlag() { return isEditable }
+        return role != kAXComboBoxRole as String || isValueSettable()
+    }
+
     static func isKnownEditableRole(_ role: String) -> Bool {
         knownEditableRoles.contains(role)
     }

@@ -163,7 +163,13 @@ struct FocusSnapshotResolver {
                 bundleIdentifier: bundleIdentifier,
                 capability: .unsupported(reason),
                 context: nil,
-                isFieldUnreadable: AXHelper.isKnownEditableRole(focusedRole)
+                isFieldUnreadable: AXHelper.isLikelyTextInput(
+                    role: focusedRole,
+                    explicitEditableFlag: AXHelper.boolValue(
+                        for: AXHelper.editableAttribute as CFString, on: focusedElement
+                    ),
+                    isValueSettable: AXHelper.isValueSettable(on: focusedElement)
+                )
             )
         }
 

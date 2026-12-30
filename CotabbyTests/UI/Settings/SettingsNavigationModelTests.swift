@@ -55,6 +55,19 @@ final class SettingsNavigationModelTests: XCTestCase {
         XCTAssertEqual(model.highlightedItem, .ghostTextSize)
     }
 
+    func test_revealingTheSameItemAgain_clearsItThenHighlightsItAgain() async throws {
+        let model = makeModel()
+        model.reveal(.batteryModel)
+
+        model.reveal(.batteryModel)
+
+        XCTAssertNil(model.highlightedItem, "Views react only when the value changes")
+        for _ in 0..<100 where model.highlightedItem == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(model.highlightedItem, .batteryModel)
+    }
+
     func test_openingAPaneCancelsAnActiveHighlight() {
         let model = makeModel()
         model.reveal(.batteryModel)
