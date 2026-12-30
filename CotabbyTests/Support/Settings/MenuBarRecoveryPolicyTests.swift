@@ -53,4 +53,28 @@ final class MenuBarRecoveryPolicyTests: XCTestCase {
             )
         }
     }
+
+    /// Positions measured on a MacBook whose menu bar was full.
+    func test_isHiddenByNotch() {
+        let rightOfNotch = CGRect(x: 1138, y: 1291, width: 918, height: 38)
+        let cases: [(name: String, x: CGFloat, isWindowVisible: Bool, notch: CGRect?, expected: Bool)] = [
+            ("behind the notch", 1015, false, rightOfNotch, true),
+            ("beside the notch, not drawn", 1152, false, rightOfNotch, true),
+            ("beside the notch, drawn", 1171, true, rightOfNotch, false),
+            ("near the clock", 1722, true, rightOfNotch, false),
+            ("near the clock, menu bar hides itself", 1722, false, rightOfNotch, false),
+            ("no notch, menu bar hides itself", 1015, false, nil, false)
+        ]
+        for testCase in cases {
+            XCTAssertEqual(
+                MenuBarRecoveryPolicy.isHiddenByNotch(
+                    icon: CGRect(x: testCase.x, y: 1290, width: 42, height: 39),
+                    isWindowVisible: testCase.isWindowVisible,
+                    rightOfNotch: testCase.notch
+                ),
+                testCase.expected,
+                testCase.name
+            )
+        }
+    }
 }
