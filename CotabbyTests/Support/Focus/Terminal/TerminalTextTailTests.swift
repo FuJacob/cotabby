@@ -10,7 +10,7 @@ final class TerminalTextTailTests: XCTestCase {
     private func tail(of text: String, isStrict: Bool = true, reads: ((Int) -> Void)? = nil) -> TerminalTextTail? {
         var count = 0
         defer { reads?(count) }
-        return TerminalTextTail.read(characterCount: text.count) { range in
+        return TerminalTextTail.read(characterCount: text.count, now: { 0 }) { range in
             count += 1
             guard NSMaxRange(range) <= text.utf16.count, let swiftRange = Range(range, in: text) else { return nil }
             let cuts = [range.location, NSMaxRange(range)].contains { offset in
@@ -58,7 +58,41 @@ final class TerminalTextTailTests: XCTestCase {
     }
 
     func test_noAnswerIsNoTail() {
-        XCTAssertNil(TerminalTextTail.read(characterCount: 0) { _ in "" })
-        XCTAssertNil(TerminalTextTail.read(characterCount: 50) { _ in nil })
+        XCTAssertNil(TerminalTextTail.read(characterCount: 0, now: { 0 }) { _ in "" })
+        XCTAssertNil(TerminalTextTail.read(characterCount: 50, now: { 0 }) { _ in nil })
+    }
+
+    // MARK: - A slow terminal
+
+    /// Reads a text whose every answer takes `seconds`; `answers` is how many come before the rest time out.
+    private func slowRead(secondsPerRead seconds: TimeInterval, answers: Int = .max) -> (tail: TerminalTextTail?, took: TimeInterval, reads: Int) {
+        let text = String(repeating: "🚀 deployed\n", count: 700) + "$ git che"
+        var clock: TimeInterval = 10
+        var reads = 0
+        let tail = TerminalTextTail.read(characterCount: text.count, now: { clock }) { range in
+            reads += 1
+            guard reads <= answers else {
+                clock += 0.05
+                return nil
+            }
+            clock += seconds
+            return Range(range, in: text).map { String(text[$0]) }
+        }
+        return (tail, clock - 10, reads)
+    }
+
+    /// "Past the end" and "no answer in time" look the same, and searching on would hold up the app.
+    func test_aTerminalThatDoesNotAnswerIsAskedOnce() {
+        let result = slowRead(secondsPerRead: 0, answers: 0)
+        XCTAssertNil(result.tail)
+        XCTAssertEqual(result.reads, 1)
+        XCTAssertEqual(slowRead(secondsPerRead: 0, answers: 5).reads, 6, "one that stops answering halfway")
+    }
+
+    func test_theWholeSearchHasATimeBudget() {
+        let result = slowRead(secondsPerRead: 0.02)
+        XCTAssertNil(result.tail)
+        XCTAssertLessThanOrEqual(result.took, TerminalTextTail.timeBudget + 0.05)
+        XCTAssertNotNil(slowRead(secondsPerRead: 0.001).tail, "an ordinary terminal is well inside it")
     }
 }

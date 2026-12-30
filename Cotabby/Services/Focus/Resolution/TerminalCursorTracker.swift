@@ -167,7 +167,7 @@ final class TerminalCursorTracker: TerminalCaretProviding {
     /// Matches a sighting to the terminal's text. The caller made sure both are newer than the last key.
     private func confirm(_ sighting: TerminalCursorSighting, text: TerminalTextReader) -> Published? {
         guard let count = text.characterCount(),
-              let tail = TerminalTextTail.read(characterCount: count, string: text.string)
+              let tail = TerminalTextTail.read(characterCount: count, now: now, string: text.string)
         else {
             log("Terminal caret not confirmed", reason: "text-unreadable")
             return nil
