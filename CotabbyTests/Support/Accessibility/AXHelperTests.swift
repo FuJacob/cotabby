@@ -328,6 +328,21 @@ final class AXHelperTests: XCTestCase {
         XCTAssertFalse(AXHelper.isKnownReadOnlyRole("AXGroup"))
     }
 
+    func test_likelyTextInput_leavesOutReadOnlyFieldsAndSelectOnlyComboBoxes() {
+        let field = kAXTextFieldRole as String
+        let comboBox = kAXComboBoxRole as String
+        func isLikely(_ role: String, flag: Bool?, settable: Bool) -> Bool {
+            AXHelper.isLikelyTextInput(role: role, explicitEditableFlag: flag, isValueSettable: settable)
+        }
+        XCTAssertTrue(isLikely(field, flag: nil, settable: false))
+        XCTAssertFalse(isLikely(field, flag: false, settable: true))
+        XCTAssertTrue(isLikely(comboBox, flag: nil, settable: true))
+        XCTAssertTrue(isLikely(comboBox, flag: true, settable: false))
+        XCTAssertFalse(isLikely(comboBox, flag: nil, settable: false))
+        XCTAssertFalse(isLikely(comboBox, flag: false, settable: true))
+        XCTAssertFalse(isLikely("AXButton", flag: true, settable: true))
+    }
+
     func test_webAreaEditability_requiresWritableValueWhenEditableFlagIsAbsent() {
         XCTAssertTrue(AXHelper.hasStrongEditabilitySignal(
             role: "AXWebArea", explicitEditableFlag: nil, isValueSettable: true
