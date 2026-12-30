@@ -1,0 +1,21 @@
+Cotabby/Services/Input/InputMonitor.swift
+  s_7e9c23c5ca70ec::t_41da4fe1d2c8d0 591,593-595
+CotabbyTests/Services/Input/InputMonitorTests.swift
+  s_7e9c23c5ca70ec::t_0ed582141a0fd7 345-365
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a2b92e46a26c79b226bb681c120fb9be723ad035",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
