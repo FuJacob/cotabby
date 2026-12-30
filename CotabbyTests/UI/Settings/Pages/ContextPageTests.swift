@@ -202,13 +202,14 @@ final class ContextPageTests: XCTestCase {
 
     func test_anImportStaysInSightWhenTypingHistoryIsTurnedOff() async throws {
         let store = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).typingHistoryStore
-        XCTAssertFalse(store.showsImport)
+        XCTAssertFalse(store.showsImport(startedHere: false))
         store.turn(on: true)
         await store.importCotypistExport(from: try makeTemporaryDirectory().appendingPathComponent("missing.json"))
         store.turn(on: false)
         XCTAssertFalse(store.showsOptions)
         XCTAssertNotEqual(store.importState, .idle)
-        XCTAssertTrue(store.showsImport, "It failed, and only this row says so")
+        XCTAssertTrue(store.showsImport(startedHere: true), "It failed, and only this row says so")
+        XCTAssertFalse(store.showsImport(startedHere: false), "Old news once the page is opened again")
     }
 
     func test_recordingTurnedOnInTheOldWindowIsNotHidden() throws {

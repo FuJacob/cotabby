@@ -21,18 +21,28 @@ struct ContextTagRow: View {
     private var isFull: Bool { tags.count >= limit }
 
     var body: some View {
-        // On the line while there is room, which there is for most people's one or two.
-        ViewThatFits(in: .horizontal) {
-            row {
-                HStack(spacing: 6) {
-                    chips
-                    adder.padding(.leading, 6)
+        if isTyping {
+            // One layout for as long as the field is there. Each layout has a field of its own, so resizing the
+            // window from one to the other would leave the field and save half a word.
+            stacked
+        } else {
+            // On the line while there is room, which there is for most people's one or two.
+            ViewThatFits(in: .horizontal) {
+                row {
+                    HStack(spacing: 6) {
+                        chips
+                        adder.padding(.leading, 6)
+                    }
                 }
+                stacked
             }
-            VStack(alignment: .leading, spacing: 0) {
-                row { adder }
-                TagFlowLayout(spacing: 6) { chips }.padding(.bottom, DesignSpacing.small)
-            }
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row { adder }
+            TagFlowLayout(spacing: 6) { chips }.padding(.bottom, DesignSpacing.small)
         }
     }
 

@@ -10,6 +10,8 @@ struct TypingHistoryGroup: View {
     @ObservedObject var store: TypingHistoryStore
 
     @State private var isConfirmingDelete = false
+    /// An import was started since the page was opened, so its result is news here.
+    @State private var hasImported = false
 
     var body: some View {
         SettingsGroup(title: "What you've typed before") {
@@ -22,7 +24,7 @@ struct TypingHistoryGroup: View {
                     recording
                     excludedApps
                 }
-                if store.showsImport { importing }
+                if store.showsImport(startedHere: hasImported) { importing }
                 if store.showsSavedEntries { savedEntries }
             }
             .padding(.leading, SettingsRowMetrics.nestedInset)
@@ -70,11 +72,14 @@ struct TypingHistoryGroup: View {
 
     private var importing: some View {
         SettingsSheetRow(name: "Import from Cotypist", note: TypingHistoryWording.importNote(store.importState)) {
-            Button("Choose file…", action: chooseExport)
-                .buttonStyle(.designQuiet)
-                .disabled(!store.canImport)
-                .opacity(store.canImport ? 1 : 0.5)
-                .accessibilityLabel("Choose a Cotypist export to import")
+            // With typing history off, the row is only there to say how the import went.
+            if store.showsOptions {
+                Button("Choose file…", action: chooseExport)
+                    .buttonStyle(.designQuiet)
+                    .disabled(!store.canImport)
+                    .opacity(store.canImport ? 1 : 0.5)
+                    .accessibilityLabel("Choose a Cotypist export to import")
+            }
         }
     }
 
@@ -104,6 +109,7 @@ struct TypingHistoryGroup: View {
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        hasImported = true
         Task { await store.importCotypistExport(from: url) }
     }
 }
@@ -125,8 +131,11 @@ extension TypingHistoryStore {
     /// The old window can record without using the history, and that must not go on unseen.
     var showsOptions: Bool { preferences.isUsingHistory || preferences.isRecording }
 
-    /// An import goes on when typing history is turned off, so how it went has to stay in sight.
-    var showsImport: Bool { showsOptions || importState != .idle }
+    /// An import goes on when typing history is turned off, so how it went has to stay in sight, until the
+    /// page is left.
+    func showsImport(startedHere: Bool) -> Bool {
+        showsOptions || importState == .importing || (startedHere && importState != .idle)
+    }
 
     /// Turning typing history off keeps what was saved, so what is there, and the way to delete it, stay.
     var showsSavedEntries: Bool {
