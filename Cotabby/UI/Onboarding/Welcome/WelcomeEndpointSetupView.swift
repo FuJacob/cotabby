@@ -182,8 +182,7 @@ struct WelcomeEndpointSetupView: View {
             Spacer(minLength: 8)
 
             Button(showsTestAgain ? "Test Again" : "Connect", action: connect)
-                .buttonStyle(.borderedProminent)
-                .tint(CotabbyBrand.accent)
+                .buttonStyle(.brandProminent)
                 .controlSize(.regular)
                 .disabled(status.isBusy)
         }
