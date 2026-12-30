@@ -1,0 +1,41 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_7e9c23c5ca70ec::t_e9889f4c54146c 496,618,1811,3926,5419,5944
+Cotabby/UI/Settings/Pages/Keys/AddAppDropdown.swift
+  s_7e9c23c5ca70ec::t_ec63706b335d2c 1,5-10,12,15-18,20-27,32-34,37-48
+Cotabby/UI/Settings/Pages/Keys/AppRules.swift
+  s_7e9c23c5ca70ec::t_0660e6304321c0 34-41
+Cotabby/UI/Settings/Pages/Keys/AppRulesTable.swift
+  s_7e9c23c5ca70ec::t_cc438b8da24a37 23-27,30,39,41-44
+Cotabby/UI/Settings/Pages/Keys/KeyShortcutControl.swift
+  s_7e9c23c5ca70ec::t_faa9311c4985f6 71-73
+Cotabby/UI/Settings/Pages/Keys/KeysWording.swift
+  s_7e9c23c5ca70ec::t_b196544cd6a0a6 51-62
+Cotabby/UI/Settings/Pages/KeysPage.swift
+  s_7e9c23c5ca70ec::t_042c294d65c325 1,11,14-15,18,29,33-38
+CotabbyTests/UI/Settings/Pages/KeysPageTests.swift
+  s_473c0a288ba360::t_74e5273068c5dc 99-179,199,230-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "670c80275b975b493299e0b66b24977c539d35b1",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
