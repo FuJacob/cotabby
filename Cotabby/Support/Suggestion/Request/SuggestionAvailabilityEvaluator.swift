@@ -136,6 +136,24 @@ enum SuggestionAvailabilityEvaluator {
         ].contains(reason)
     }
 
+    /// Whether a prediction teardown may leave the engine's decoded prompt in place.
+    ///
+    /// Selecting text or briefly losing the field blocks predictions, and often the same text comes
+    /// right back; dropping the prompt there made the next suggestion decode all of it again. It is
+    /// kept only when `disabledReason` is the snapshot's own capability state. Environment reasons
+    /// (off, paused, disabled app or site, permissions) and password or sign-in fields drop it: no
+    /// suggestion is due, so no earlier text should stay loaded.
+    static func shouldKeepPromptWhileDisabled(disabledReason: String, focusSnapshot: FocusSnapshot) -> Bool {
+        switch focusSnapshot.capability {
+        case .supported:
+            return false
+        case let .blocked(reason), let .unsupported(reason):
+            return reason == disabledReason
+                && reason != SystemAuthenticationDialogDetector.blockedReason
+                && !excludesFieldFromVisualContext(focusSnapshot)
+        }
+    }
+
     /// Whether a prediction teardown should leave the focused field's visual-context session alive.
     ///
     /// Predictions stop for transient states of a field the user is still in: ⌘A in a chat composer

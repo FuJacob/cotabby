@@ -1380,7 +1380,12 @@ extension SuggestionCoordinator {
     /// passes `preservingVisualContext` for exactly those states ("text is selected", a brief "no
     /// focused element" between field switches); every other caller decides by the current
     /// snapshot (see `shouldKeepVisualContextWhileDisabled`) so both agree on when it survives.
-    func disablePredictions(reason: String, preservingVisualContext: Bool = false) {
+    ///
+    /// `focusSnapshot` is the snapshot `reason` was read from, for callers handed one that may be
+    /// newer than the focus model's.
+    func disablePredictions(
+        reason: String, preservingVisualContext: Bool = false, focusSnapshot: FocusSnapshot? = nil
+    ) {
         suggestionPresentationTiming.clear()
         // In a field that stays blocked (capability, per-app, per-domain), every keystroke routes
         // here. Once the pipeline is already torn down for this exact reason there is nothing
@@ -1392,7 +1397,9 @@ extension SuggestionCoordinator {
 
         CotabbyLogger.suggestion.debug("Predictions disabled: \(reason)")
         cancelPredictionWork()
-        resetCachedGenerationContext()
+        resetCachedGenerationContext(keepingPrompt: SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
+            disabledReason: reason, focusSnapshot: focusSnapshot ?? focusModel.snapshot
+        ))
         if !preservingVisualContext,
            !shouldKeepVisualContextWhileDisabled(reason: reason, focusSnapshot: focusModel.snapshot) {
             visualContextCoordinator.cancel()
@@ -1474,15 +1481,25 @@ extension SuggestionCoordinator {
     /// Starts an ordered backend context reset without forcing synchronous input handlers to become
     /// async. `generateFromCurrentFocus` awaits this barrier before it builds the next request, so a
     /// reset caused by focus/settings changes cannot race with the following generation.
-    func resetCachedGenerationContext() {
+    ///
+    /// `keepingPrompt` lets the engine hold on to the prompt it already decoded, for changes after
+    /// which the same text may come back. A full reset still waiting to run is never downgraded.
+    func resetCachedGenerationContext(keepingPrompt: Bool = false) {
         pendingCacheReset?.cancel()
         let suggestionEngine = suggestionEngine
-        pendingCacheReset = Task { @MainActor in
+        let dropsPrompt = pendingCacheResetDropsPrompt || !keepingPrompt
+        pendingCacheResetDropsPrompt = dropsPrompt
+        pendingCacheReset = Task { @MainActor [weak self] in
             guard !Task.isCancelled else {
                 return
             }
 
-            await suggestionEngine.resetCachedGenerationContext()
+            self?.pendingCacheResetDropsPrompt = false
+            if dropsPrompt {
+                await suggestionEngine.resetCachedGenerationContext()
+            } else {
+                await suggestionEngine.leaveEditingContext()
+            }
         }
     }
 

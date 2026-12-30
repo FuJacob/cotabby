@@ -175,7 +175,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
 
     /// Decodes `prompt` into the autocomplete KV cache without sampling, so the next `generate`
     /// whose prompt extends this one only pays for the typed delta. This is the llama half of
-    /// prewarm-on-focus: a focus change destroys the previous field's sequence, and without a
+    /// prewarm-on-focus: a new field's prompt replaces the previous field's sequence, and without a
     /// prefill the first suggestion in every field pays the full cold prompt decode.
     func prefill(
         prompt: String,

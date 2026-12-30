@@ -474,6 +474,37 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.resetCount, 1)
     }
 
+    func test_selectingText_keepsTheEnginesPrompt() async {
+        let rig = retained(makeCoordinatorRig())
+        let selected = FocusSnapshot(
+            applicationName: "TestApp", bundleIdentifier: "com.example.TestApp",
+            capability: .blocked("Text is currently selected."), context: CotabbyTestFixtures.focusedInputSnapshot()
+        )
+
+        // The focus model still holds the previous snapshot here; the published one must decide.
+        rig.coordinator.handleFocusSnapshotChange(selected)
+        await rig.coordinator.awaitCachedGenerationContextResetIfNeeded()
+
+        XCTAssertEqual(rig.engine.leaveCount, 1)
+        XCTAssertEqual(rig.engine.resetCount, 0)
+    }
+
+    func test_resetKeepingThePrompt_neverReplacesAFullResetThatHasNotRun() async {
+        let rig = retained(makeCoordinatorRig())
+
+        rig.coordinator.resetCachedGenerationContext()
+        rig.coordinator.resetCachedGenerationContext(keepingPrompt: true)
+        await rig.coordinator.awaitCachedGenerationContextResetIfNeeded()
+        XCTAssertEqual(rig.engine.resetCount, 1)
+        XCTAssertEqual(rig.engine.leaveCount, 0)
+
+        // The full reset has run, so the next one may keep the prompt again.
+        rig.coordinator.resetCachedGenerationContext(keepingPrompt: true)
+        await rig.coordinator.awaitCachedGenerationContextResetIfNeeded()
+        XCTAssertEqual(rig.engine.resetCount, 1)
+        XCTAssertEqual(rig.engine.leaveCount, 1)
+    }
+
     // MARK: - Visual-context-triggered rescheduling
 
     func test_visualContextReady_reschedulesOnlyForTheSameField() {

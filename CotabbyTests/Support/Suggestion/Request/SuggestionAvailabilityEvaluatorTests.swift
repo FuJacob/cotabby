@@ -446,6 +446,34 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
         }
     }
 
+    // MARK: - shouldKeepPromptWhileDisabled
+
+    func test_keepPrompt_onlyForTheFieldsOwnStateOutsideSecretFields() {
+        let field = CotabbyTestFixtures.focusedInputSnapshot()
+        let secure = CotabbyTestFixtures.focusedInputSnapshot(isSecure: true)
+        let selected = FocusCapability.blocked(Self.textSelected)
+        let noField = "No focused text input."
+        let cases: [(label: String, reason: String, snapshot: FocusSnapshot, keeps: Bool)] = [
+            ("text selected", Self.textSelected, makeSnapshot(capability: selected, context: field), true),
+            ("no field", noField, makeSnapshot(capability: .unsupported(noField)), true),
+            ("turned off", Self.turnedOff, makeSnapshot(capability: selected, context: field), false),
+            ("supported field", Self.turnedOff, makeSnapshot(context: field), false),
+            ("password", Self.textSelected, makeSnapshot(capability: selected, context: secure), false),
+            ("sign-in", CredentialFieldDetector.blockedReason,
+             makeSnapshot(capability: .blocked(CredentialFieldDetector.blockedReason), context: field), false),
+            ("password dialog", SystemAuthenticationDialogDetector.blockedReason,
+             makeSnapshot(capability: .blocked(SystemAuthenticationDialogDetector.blockedReason)), false)
+        ]
+        for testCase in cases {
+            XCTAssertEqual(
+                SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
+                    disabledReason: testCase.reason, focusSnapshot: testCase.snapshot
+                ),
+                testCase.keeps, testCase.label
+            )
+        }
+    }
+
     // MARK: - shouldSchedulePredictionWhenVisualContextBecomesReady
 
     func test_visualContextReady_schedulesOnlyForTheSameSupportedFocusWithText() {
