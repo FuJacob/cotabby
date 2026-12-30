@@ -6,6 +6,9 @@ import SwiftUI
 struct ReferenceNotesRow: View {
     @ObservedObject var settings: SuggestionSettingsModel
 
+    /// Off while search results cover the page.
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsRow(item: .extendedContext) {
@@ -20,11 +23,9 @@ struct ReferenceNotesRow: View {
     }
 
     private var editor: some View {
-        TextEditor(text: settings.binding(\.extendedContext) { $0.setExtendedContext($1) })
+        box
             .font(DesignFont.body)
             .foregroundStyle(DesignColor.text)
-            // Without this the editor paints its own background over the page's.
-            .scrollContentBackground(.hidden)
             .padding(DesignSpacing.small)
             .frame(height: 96)
             .overlay(alignment: .topLeading) {
@@ -45,5 +46,19 @@ struct ReferenceNotesRow: View {
                     .allowsHitTesting(false)
             )
             .accessibilityLabel(SettingsItem.extendedContext.row.title)
+    }
+
+    /// Plain text while the page is off. SwiftUI leaves a disabled editor on macOS open to typing, so Tab
+    /// from the search field would lead into notes nobody can see, which save every letter.
+    @ViewBuilder
+    private var box: some View {
+        if isEnabled {
+            TextEditor(text: settings.binding(\.extendedContext) { $0.setExtendedContext($1) })
+                // Without this the editor paints its own background over the page's.
+                .scrollContentBackground(.hidden)
+        } else {
+            Text(settings.extendedContext)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
     }
 }
