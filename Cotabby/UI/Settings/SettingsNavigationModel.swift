@@ -13,6 +13,8 @@ import SwiftUI
 @MainActor
 final class SettingsNavigationModel: ObservableObject {
     @Published var selection: SettingsCategory = .home
+    /// The redesigned window's page. Both windows share this model until the current one is deleted.
+    @Published private(set) var page: SettingsPage = .home
     /// The setting search navigated to, while its arrival pulse is active. Distributed to rows
     /// through the `settingsHighlightedItem` environment value.
     @Published private(set) var highlightedItem: SettingsItem?
@@ -35,6 +37,12 @@ final class SettingsNavigationModel: ObservableObject {
         selection = category
     }
 
+    /// Plain navigation in the redesigned window.
+    func show(_ page: SettingsPage) {
+        cancelHighlight()
+        self.page = page
+    }
+
     /// Search navigation: selects the item's pane and pulses the row. The pane's scaffold watches
     /// `highlightedItem` to perform the scroll.
     ///
@@ -42,6 +50,7 @@ final class SettingsNavigationModel: ObservableObject {
     /// it for a moment first. Otherwise the pane would neither scroll back nor reopen its group.
     func reveal(_ item: SettingsItem) {
         selection = item.category
+        page = item.row.page
         let isRepeat = highlightedItem == item
         highlightedItem = isRepeat ? nil : item
 
@@ -96,6 +105,18 @@ extension EnvironmentValues {
     var settingsHighlightedItem: SettingsItem? {
         get { self[SettingsHighlightedItemKey.self] }
         set { self[SettingsHighlightedItemKey.self] = newValue }
+    }
+}
+
+private struct ShowSettingsPageKey: EnvironmentKey {
+    static let defaultValue: (SettingsPage) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    /// Opens another page of the redesigned window.
+    var showSettingsPage: (SettingsPage) -> Void {
+        get { self[ShowSettingsPageKey.self] }
+        set { self[ShowSettingsPageKey.self] = newValue }
     }
 }
 

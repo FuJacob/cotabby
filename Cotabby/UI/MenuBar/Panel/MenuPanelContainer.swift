@@ -33,35 +33,30 @@ extension MenuPanelServices {
         let app = applicationMonitor.latestExternalApplication
         // The field may belong to an app the user has since left, and then says nothing about this one.
         let field = fieldMonitor.latestField.flatMap { $0.bundleIdentifier == app?.bundleIdentifier ? $0 : nil }
-        return MenuBarStatusInput(
-            isGloballyEnabled: suggestionSettings.isGloballyEnabled,
-            pauseState: suggestionSettings.pauseState,
-            accessibility: .init(permissionManager.accessibilityGrant),
-            accessibilityPaneName: AccessibilitySettingsPane.current.title,
-            selectedEngine: suggestionSettings.selectedEngine,
-            appleIntelligence: appleIntelligence.state,
-            hasInstalledModel: !runtimeModel.availableModels.isEmpty,
-            modelState: runtimeModel.state,
-            endpoint: .init(
-                configurationError: suggestionSettings.openAICompatibleConfigurationError,
-                connection: connectionModel.lacksModelList ? .idle : connectionModel.state,
-                listingFailure: connectionModel.listingFailure,
-                health: connectionModel.health
-            ),
-            isPausedForLowPowerMode: lowPowerModeMonitor.isLowPowerModeEnabled
-                && suggestionSettings.isLowPowerModeAutoDisableEnabled,
-            disabledAppName: app.flatMap {
-                suggestionSettings.suggests(inApplication: $0.bundleIdentifier) ? nil : $0.displayName
-            },
-            needsGhosttySetting: app?.bundleIdentifier == TerminalAppDetector.ghosttyBundleIdentifier
-                && !suggestionSettings.suggestInGhostty,
-            disabledSiteHost: field?.siteHost.flatMap {
-                BrowserDomain.isHostDisabled($0, disabledDomains: PerDomainDisableSettings.disabledDomains()) ? $0 : nil
-            },
-            isTerminalApp: TerminalAppDetector.isTerminal(bundleIdentifier: app?.bundleIdentifier),
-            isDisabledIntegratedTerminal: field?.isIntegratedTerminal == true
-                && !suggestionSettings.suggestInIntegratedTerminals,
-            field: field?.field ?? .available
+        var input = statusServices.everywhereInput
+        input.disabledAppName = app.flatMap {
+            suggestionSettings.suggests(inApplication: $0.bundleIdentifier) ? nil : $0.displayName
+        }
+        input.needsGhosttySetting = app?.bundleIdentifier == TerminalAppDetector.ghosttyBundleIdentifier
+            && !suggestionSettings.suggestInGhostty
+        input.disabledSiteHost = field?.siteHost.flatMap {
+            BrowserDomain.isHostDisabled($0, disabledDomains: PerDomainDisableSettings.disabledDomains()) ? $0 : nil
+        }
+        input.isTerminalApp = TerminalAppDetector.isTerminal(bundleIdentifier: app?.bundleIdentifier)
+        input.isDisabledIntegratedTerminal = field?.isIntegratedTerminal == true
+            && !suggestionSettings.suggestInIntegratedTerminals
+        input.field = field?.field ?? .available
+        return input
+    }
+
+    var statusServices: CotabbyStatusServices {
+        CotabbyStatusServices(
+            permissionManager: permissionManager,
+            runtimeModel: runtimeModel,
+            suggestionSettings: suggestionSettings,
+            connectionModel: connectionModel,
+            appleIntelligence: appleIntelligence,
+            lowPowerModeMonitor: lowPowerModeMonitor
         )
     }
 }
@@ -257,8 +252,8 @@ struct MenuPanelContainer: View {
         case .allowAccessibility, .fixAccessibility: requestAccess(.accessibility, sourceFrame: sourceFrame)
         case .chooseEngine: openSettings(.engine)
         case .getModel: openSettings(.downloadModels)
-        case .retryModel: retryModel()
-        case .retryEndpoint: retryEndpoint()
+        case .retryModel: services.statusServices.retryModel()
+        case .retryEndpoint: services.statusServices.retryEndpoint()
         case .setUpEndpoint: openSettings(.endpointProvider)
         case .openEndpointSettings: openSettings(.endpointStatus)
         case .openBatterySettings: openSettings(.lowPowerModeAutoDisable)
@@ -288,16 +283,6 @@ struct MenuPanelContainer: View {
         } else {
             settings.disableApplication(bundleIdentifier: app.bundleIdentifier, displayName: app.displayName)
         }
-    }
-
-    private func retryModel() {
-        guard let filename = runtime.selectedModelFilename ?? runtime.availableModels.first?.filename else { return }
-        Task { await runtime.selectModel(filename) }
-    }
-
-    private func retryEndpoint() {
-        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
-        Task { await connector.retry() }
     }
 
     /// With power-based switching on, the engine and model belong to the current power source's profile.

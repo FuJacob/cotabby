@@ -1,0 +1,55 @@
+import Foundation
+
+/// File overview:
+/// Current settings in a few words, for the sentences at the top of the pages. Kept together so Home and
+/// the page a setting lives on describe it the same way.
+extension SuggestionSettingsModel {
+    /// "4–7 words"
+    var lengthPhrase: String {
+        guard isUsingCustomWordCountRange else {
+            return selectedWordCountPreset.displayLabel.replacingOccurrences(of: "-", with: "–")
+        }
+        let range = SuggestionWordRange.clamped(low: customWordCountLowWords, high: customWordCountHighWords)
+        return "\(range.lowWords)–\(range.highWords) words"
+    }
+
+    /// "gray text", or "blue popups"
+    var lookPhrase: String {
+        let preset = GhostTextColorPreset.matching(hex: customSuggestionTextColorHex)
+        let color = preset == .automatic ? "gray" : preset.name.lowercased()
+        return "\(color) \(mirrorPreference == .alwaysMirror ? "popups" : "text")"
+    }
+
+    /// Where the selected engine sends text: nil while everything stays on this Mac.
+    var textDestination: String? {
+        guard selectedEngine == .openAICompatible,
+              let configuration = try? openAICompatibleConfiguration,
+              configuration.hostScope != .loopback else { return nil }
+        return configuration.baseURL.host ?? "your endpoint"
+    }
+
+    /// What a suggestion is based on besides the text being typed, or nil when nothing else is read.
+    func contextPhrase(canReadScreen: Bool) -> String? {
+        let sources = [
+            !isFastModeEnabled && canReadScreen ? "your screen" : nil,
+            isClipboardContextEnabled ? "your clipboard" : nil
+        ].compactMap { $0 }
+        return sources.isEmpty ? nil : sources.joined(separator: " and ")
+    }
+}
+
+extension CotabbyStatusServices {
+    /// Who writes the suggestions: "Apple Intelligence", or the name of the chosen model.
+    var writerPhrase: String {
+        switch suggestionSettings.selectedEngine {
+        case .appleIntelligence:
+            return suggestionSettings.selectedEngine.displayLabel
+        case .llamaOpenSource:
+            let model = runtimeModel.availableModels.first { $0.filename == runtimeModel.selectedModelFilename }
+            return model?.displayName ?? "a model on this Mac"
+        case .openAICompatible:
+            let name = suggestionSettings.openAICompatibleModelName
+            return name.isEmpty ? "your endpoint" : name
+        }
+    }
+}

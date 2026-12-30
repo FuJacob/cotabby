@@ -122,9 +122,11 @@ Cotabby/
         │   ├── Controls/              settings editors, pickers, and previews
         │   └── Structure/             pane scaffolds, rows, cards, and search results
         ├── ModelManagement/           model catalog and browser views
-        └── Panes/
-            ├── About/                 product and acknowledgement panes
-            └── Engine/                engine pane and backend-specific extensions
+        ├── Pages/                     the redesigned window's pages, one file or folder each
+        ├── Panes/                     the current window's panes, until the redesign replaces them
+        │   ├── About/                 product and acknowledgement panes
+        │   └── Engine/                engine pane and backend-specific extensions
+        └── Window/                    the redesigned window: sidebar, search, row text, page layout
 ~~~
 
 Files left directly inside a subsystem are intentionally its root owners or a small cohesive set.
