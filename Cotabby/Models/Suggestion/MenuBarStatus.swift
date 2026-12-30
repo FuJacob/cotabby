@@ -95,6 +95,8 @@ nonisolated struct MenuBarStatusInput: Sendable {
         case refused(String)
         /// The server accepted the request but the model wrote nothing visible.
         case returnedNoText(String)
+        /// The saved API key could not be read, so the server was never asked.
+        case keyUnreadable(String)
         /// Cotabby stopped sending requests after the same refusal repeated.
         case pausedAfterRefusals(String)
     }

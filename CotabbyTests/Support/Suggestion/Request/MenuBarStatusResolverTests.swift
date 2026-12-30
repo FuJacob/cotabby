@@ -121,6 +121,7 @@ final class MenuBarStatusResolverTests: XCTestCase {
             (.returnedError("Why."), "Your endpoint returned an error"),
             (.refused("Why."), "Your endpoint refused the request"),
             (.returnedNoText("Why."), "Your endpoint sent back no text"),
+            (.keyUnreadable("Why."), "Can't read your API key"),
             (.pausedAfterRefusals("Why."), "Your endpoint keeps refusing requests")
         ]
         for testCase in cases {
