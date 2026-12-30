@@ -106,9 +106,36 @@ final class EndpointEditorTests: XCTestCase {
     func test_removingAKeyDeletesOnlyThatServersKey() throws {
         try settings.saveOpenAICompatibleAPIKey("secret", for: editor.owner)
         editor.setAddress("https://elsewhere.example.com/v1")
+        editor.askToRemoveKey()
         editor.removeKey()
         editor.setAddress("http://127.0.0.1:11434/v1")
         XCTAssertEqual(editor.key, "secret")
+    }
+
+    /// The welcome guide can connect another server while the question is open.
+    func test_theAnswerIsOnlyForTheServerTheQuestionWasAbout() throws {
+        answer(.models(["gemma3:4b"]))
+        for pageHasNoticed in [true, false] {
+            try settings.approveOpenAICompatibleEndpoint(baseURLString: "http://127.0.0.1:11434/v1", provider: .ollama)
+            try settings.saveOpenAICompatibleAPIKey("secret", for: editor.owner)
+            editor.readSavedKeyIfNeeded()
+            XCTAssertEqual(editor.key, "secret")
+            editor.setKey("")
+            editor.connect()
+            XCTAssertTrue(editor.isConfirmingKeyRemoval)
+
+            try settings.approveOpenAICompatibleEndpoint(baseURLString: "http://127.0.0.1:1234/v1", provider: .custom)
+            try settings.saveOpenAICompatibleAPIKey("other", for: editor.owner)
+            if pageHasNoticed {
+                editor.serverChanged()
+                XCTAssertFalse(editor.isConfirmingKeyRemoval)
+            }
+            editor.removeKey()
+
+            XCTAssertEqual(try settings.openAICompatibleAPIKey(), "other")
+            XCTAssertEqual(ScriptedEndpoint.requestedPaths, [])
+            editor.isConfirmingKeyRemoval = false
+        }
     }
 
     func test_anEditedKeyWaitsForConnect() {

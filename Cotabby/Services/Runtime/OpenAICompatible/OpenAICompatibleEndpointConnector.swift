@@ -134,10 +134,14 @@ struct OpenAICompatibleEndpointConnector {
             connection.setFailure(error)
             return
         }
-        // What happened while the models were listed. Filling in a missing model makes the app forget it, which
-        // is not a change by the user and must not hide a refused key.
-        let isSameChoice = connection.healthGeneration == generation
         let health = connection.health
+        // A suggestion was just refused the key. The test would reuse the key read above and report
+        // "working", while the next suggestion has to read the Keychain and is refused again. Filling in a
+        // missing model would hide the refusal too, so that waits until the key can be read.
+        if health.failure?.kind == .keyUnreadable { return }
+        // Read before a missing model is filled in, which starts a new generation without the user changing
+        // anything.
+        let isSameChoice = connection.healthGeneration == generation
         if listed.isListed { adoptPreferredModel() }
         // The server, key, model or format changed meanwhile, or another test began. This retry was for
         // the old choice and must not disturb what is known about the new one.
@@ -145,9 +149,6 @@ struct OpenAICompatibleEndpointConnector {
         // A real suggestion arrived while the models were listed. That is better proof than the tiny
         // test, which a reasoning model can fail by spending its few tokens thinking.
         if case .working = health { return }
-        // A suggestion was just refused the key. The test would reuse the key read above and report
-        // "working", while the next suggestion has to read the Keychain and is refused again.
-        if health.failure?.kind == .keyUnreadable { return }
         guard let configuration = try? settings.openAICompatibleApprovedConfiguration,
               !configuration.modelName.isEmpty else { return }
         // Still the right key: changing it would have started a new health generation.

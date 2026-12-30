@@ -29,7 +29,9 @@ final class EndpointEditor: ObservableObject {
     @Published private var typedModel: String?
     /// The question before a saved key is deleted. Nothing here deletes one without it.
     @Published var isConfirmingKeyRemoval = false
-    private var connectsAfterKeyRemoval = false
+    /// Whose key the question is about, and whether Connect asked it. Another server can be connected in the
+    /// welcome guide while it is open, and that one's key is not what the answer is for.
+    private var keyRemoval: (owner: OpenAICompatibleAPIKeyOwner, connects: Bool)?
 
     init(
         settings: SuggestionSettingsModel, connection: OpenAICompatibleConnectionModel, powerSource: PowerSourceMonitor
@@ -137,6 +139,10 @@ final class EndpointEditor: ObservableObject {
     func serverChanged() {
         forgetParametersDraft()
         forgetModelDrafts()
+        if let keyRemoval, keyRemoval.owner != owner {
+            isConfirmingKeyRemoval = false
+            keepKey()
+        }
     }
 
     // MARK: - API key
@@ -160,21 +166,23 @@ final class EndpointEditor: ObservableObject {
     }
 
     func askToRemoveKey() {
-        connectsAfterKeyRemoval = false
+        askToRemoveKey(connects: false)
+    }
+
+    private func askToRemoveKey(connects: Bool) {
+        keyRemoval = (owner, connects)
         isConfirmingKeyRemoval = true
     }
 
     /// The answer was no. A field emptied before Connect shows the key again, since it is still saved.
     func keepKey() {
-        guard connectsAfterKeyRemoval else { return }
-        connectsAfterKeyRemoval = false
-        keys.discardEdit(for: owner)
+        if let keyRemoval, keyRemoval.connects { keys.discardEdit(for: keyRemoval.owner) }
+        keyRemoval = nil
     }
 
     func removeKey() {
-        let owner = self.owner
-        let connects = connectsAfterKeyRemoval
-        connectsAfterKeyRemoval = false
+        guard let (owner, connects) = keyRemoval, owner == self.owner else { return keepKey() }
+        keyRemoval = nil
         do {
             try settings.saveOpenAICompatibleAPIKey(nil, for: owner)
             keys.finishEdit(for: owner)
@@ -219,8 +227,7 @@ final class EndpointEditor: ObservableObject {
         var typedKey = keys.typedKey(for: owner)
         if typedKey?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
             if keys.savedKey(for: owner) != nil {
-                connectsAfterKeyRemoval = true
-                isConfirmingKeyRemoval = true
+                askToRemoveKey(connects: true)
                 return
             }
             typedKey = nil

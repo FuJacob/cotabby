@@ -274,9 +274,8 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         modelChanges.cancel()
     }
 
-    /// Filling in the first model makes the app forget the refused key as well, and the test would then report
-    /// "working" with the key it read before.
-    func test_retry_keepsAKeyDenialWhenItFillsInTheModel() async throws {
+    /// Filling in the first model makes the app forget the refused key, and the status would say "Connected".
+    func test_retry_fillsInNoModelWhileTheKeyIsRefused() async throws {
         let (settings, connection, _) = makeRig()
         let release = try stubOpenAIHoldingModels()
         try settings.approveOpenAICompatibleEndpoint(baseURLString: "https://api.openai.com/v1", provider: .openAI)
@@ -292,7 +291,8 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         release()
         await retry.value
 
-        XCTAssertEqual(settings.openAICompatibleModelName, "gpt-6-luna")
+        XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable)
+        XCTAssertEqual(settings.openAICompatibleModelName, "")
         XCTAssertFalse(ConnectorStubURLProtocol.requests.contains { $0.url?.path.hasSuffix("/chat/completions") == true })
         modelChanges.cancel()
     }
@@ -417,11 +417,15 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         try settings.approveOpenAICompatibleEndpoint(baseURLString: "http://localhost:1234/v1", provider: .custom)
         let configuration = try settings.openAICompatibleApprovedConfiguration
         let release = try stubOpenAIHoldingModels()
-        let refreshes = (0..<2).map { _ in
-            Task { await connection.refresh(configuration: configuration, apiKey: nil) }
-        }
+        let first = Task { await connection.refresh(configuration: configuration, apiKey: nil) }
         while connection.state != .connecting { await Task.yield() }
-        for _ in 0..<5 { await Task.yield() }
+        // Nothing between the flag and joining the first request suspends, so once it is set they share it.
+        var hasJoined = false
+        let second = Task {
+            hasJoined = true
+            return await connection.refresh(configuration: configuration, apiKey: nil)
+        }
+        while !hasJoined { await Task.yield() }
         var isReplaced = false
         let answers = connection.objectWillChange.sink {
             guard !isReplaced else { return }
@@ -430,7 +434,7 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         }
         release()
 
-        for refresh in refreshes {
+        for refresh in [first, second] {
             let isShown = await refresh.value
             XCTAssertFalse(isShown)
         }
