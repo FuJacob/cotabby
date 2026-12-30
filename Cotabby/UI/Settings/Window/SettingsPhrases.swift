@@ -13,9 +13,9 @@ extension SuggestionSettingsModel {
         return "\(range.lowWords)–\(range.highWords) words"
     }
 
-    /// "gray text", or "blue popups"
+    /// "gray text", "blue popups", or "custom color text"
     var lookPhrase: String {
-        let preset = GhostTextColorPreset.matching(hex: customSuggestionTextColorHex)
+        let preset = GhostTextColorPreset.stored(hex: customSuggestionTextColorHex)
         let color = preset == .automatic ? "gray" : preset.name.lowercased()
         return "\(color) \(mirrorPreference == .alwaysMirror ? "popups" : "text")"
     }
