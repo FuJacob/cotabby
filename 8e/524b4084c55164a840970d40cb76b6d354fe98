@@ -1,0 +1,53 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_9276a01d6feeb5 42,55,82,96,187,343,441,704,759,1006,1012,1038,1141,1396,1457-1459,1538,1564,1571,1654,1762,1777,1811,1915,1923,1990,2002,2070,2336,2542,2610,2632,2687-2688,2971,3907,3914,3916,3918-3919,4629,4638-4639,4641-4642,5774,5905,5914-5915,5917,5919-5920,6318,6449,6458-6459,6461,6463-6464,6806,6906,6909,6911-6913
+Cotabby/Support/Onboarding/MacLanguages.swift
+  s_473c0a288ba360::t_f26168649e0e55 1-29
+Cotabby/Support/Onboarding/SetupDoneFacts.swift
+  s_473c0a288ba360::t_ad770cd8dacc52 1-130
+Cotabby/Support/Onboarding/SetupReadiness.swift
+  s_473c0a288ba360::t_8ad13004b801cb 1-62
+Cotabby/Support/Onboarding/SetupTryItScript.swift
+  s_473c0a288ba360::t_4ced8bbabc9cbd 1-108
+Cotabby/Support/Onboarding/SetupTryItWording.swift
+  s_473c0a288ba360::t_3136560dc15229 1-84
+Cotabby/UI/Onboarding/Setup/SetupDonePage.swift
+  s_473c0a288ba360::t_54757391b12575 3-4,7-131
+Cotabby/UI/Onboarding/Setup/SetupModel.swift
+  s_473c0a288ba360::t_cdb0769c1ea747 31-34,47,55,84-94,139-142,159,176
+Cotabby/UI/Onboarding/Setup/SetupModelPage.swift
+  s_473c0a288ba360::t_b4f3dcbbbf43e2 132-133
+Cotabby/UI/Onboarding/Setup/SetupReadinessReader.swift
+  s_473c0a288ba360::t_bed1e743c3c83e 1-43
+Cotabby/UI/Onboarding/Setup/SetupTryItField.swift
+  s_473c0a288ba360::t_7c4e3116dd8837 1-297
+Cotabby/UI/Onboarding/Setup/SetupTryItPage.swift
+  s_473c0a288ba360::t_95e038b16888a1 3-4,7-192
+CotabbyTests/Support/Onboarding/MacLanguagesTests.swift
+  s_473c0a288ba360::t_397702a52a511e 1-36
+CotabbyTests/Support/Onboarding/SetupDoneFactsTests.swift
+  s_473c0a288ba360::t_304ba4985d5a9b 1-128
+CotabbyTests/Support/Onboarding/SetupReadinessTests.swift
+  s_473c0a288ba360::t_1024db2534b33a 1-74
+CotabbyTests/Support/Onboarding/SetupTryItScriptTests.swift
+  s_473c0a288ba360::t_b602c7e8d6c8fa 1-150
+CotabbyTests/Support/Onboarding/SetupTryItWordingTests.swift
+  s_473c0a288ba360::t_f50ba62a635164 1-115
+CotabbyTests/UI/Onboarding/SetupTryItAndDoneTests.swift
+  s_473c0a288ba360::t_1cc3879b781c75 1-234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8e524b4084c55164a840970d40cb76b6d354fe98",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
