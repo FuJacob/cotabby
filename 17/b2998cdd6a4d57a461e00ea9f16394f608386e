@@ -1,0 +1,37 @@
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_473c0a288ba360::t_051a8f5f8d1756 536-539,541-542,546-554
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_473c0a288ba360::t_c963af975a1344 1693-1699
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_473c0a288ba360::t_5952b955988c7b 78-81,108,131,153,163-165
+Cotabby/Support/Suggestion/Request/MenuBarStatusResolver.swift
+  s_473c0a288ba360::t_110aa0b80dae32 71,79,93,114
+Cotabby/UI/MenuBar/Panel/MenuPanelContainer.swift
+  s_473c0a288ba360::t_bf4f58d90994d1 47,54,126,136,233-236,284,311-315
+Cotabby/UI/MenuBar/Panel/MenuPanelView.swift
+  s_473c0a288ba360::t_0557e07330cadf 142
+CotabbyTests/Models/Settings/SuggestionSettingsModelTests.swift
+  s_473c0a288ba360::t_bd0689c96ea033 352-364
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnectorTests.swift
+  s_473c0a288ba360::t_448fc26443cbe6 249,251-253
+CotabbyTests/Support/Suggestion/Request/MenuBarStatusResolverTests.swift
+  s_473c0a288ba360::t_9f1f2d35f44ae3 37,46,55,66,92,234
+CotabbyTests/UI/MenuBar/MenuPanelViewTests.swift
+  s_473c0a288ba360::t_bb5747d731d90f 75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "17b2998cdd6a4d57a461e00ea9f16394f608386e",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
