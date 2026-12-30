@@ -120,8 +120,8 @@ struct HuggingFaceBrowseState: Equatable {
         detail = .loading(repoId: repoId)
     }
 
-    /// Keeps only GGUF files, in a stable human-friendly order. A repository without any is a
-    /// failure rather than an empty list, because there is nothing the user can download from it.
+    /// Keeps only GGUF files, in a stable human-friendly order. A repository without any is an empty
+    /// list, not a failure: it was read fine, and asking again would not change the answer.
     mutating func finishDetail(repoId: String, files: [HFRepoFile]) {
         guard detail == .loading(repoId: repoId) else {
             return
@@ -129,9 +129,7 @@ struct HuggingFaceBrowseState: Equatable {
         let ggufFiles = files
             .filter(\.isGGUF)
             .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        detail = ggufFiles.isEmpty
-            ? .failed(repoId: repoId, message: "No GGUF files found in this repository.")
-            : .loaded(repoId: repoId, ggufFiles: ggufFiles)
+        detail = .loaded(repoId: repoId, ggufFiles: ggufFiles)
     }
 
     mutating func failDetail(repoId: String, message: String) {

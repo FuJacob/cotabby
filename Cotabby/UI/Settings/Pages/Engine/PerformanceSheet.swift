@@ -168,14 +168,22 @@ private struct PerformanceLine: View {
     }
 
     private var chart: some View {
-        Chart(points) { point in
-            LineMark(
-                x: .value("Time", point.date),
-                y: .value(title, point.value),
-                series: .value("Segment", point.segment)
-            )
-            .foregroundStyle(DesignColor.brand)
-            .interpolationMethod(.monotone)
+        Chart {
+            ForEach(points) { point in
+                LineMark(
+                    x: .value("Time", point.date),
+                    y: .value(title, point.value),
+                    series: .value("Segment", point.segment)
+                )
+                .foregroundStyle(DesignColor.brand)
+                .interpolationMethod(.monotone)
+            }
+            // A line needs two points. Without a dot, a first reading leaves the chart empty.
+            ForEach(PerformancePoint.alone(in: points)) { point in
+                PointMark(x: .value("Time", point.date), y: .value(title, point.value))
+                    .foregroundStyle(DesignColor.brand)
+                    .symbolSize(16)
+            }
         }
         .chartYScale(domain: 0...top)
         .chartXAxis(.hidden)
