@@ -1,0 +1,49 @@
+Cotabby/UI/Settings/Pages/Look/LookExample.swift
+  s_473c0a288ba360::t_0ac13f51952c90 1-109
+Cotabby/UI/Settings/Pages/Look/LookGroups.swift
+  s_473c0a288ba360::t_e21b4023b67cbb 1-136
+Cotabby/UI/Settings/Pages/LookPage.swift
+  s_473c0a288ba360::t_9a51836611e42b 3-5,7-11,14-69
+Cotabby/UI/Settings/Pages/Suggestions/MisspellingChoice.swift
+  s_473c0a288ba360::t_c1fa5ebb70b3d5 1-55
+Cotabby/UI/Settings/Pages/Suggestions/SpellingGroup.swift
+  s_473c0a288ba360::t_ba2f988c52c171 1-55
+Cotabby/UI/Settings/Pages/Suggestions/SpellingSheets.swift
+  s_473c0a288ba360::t_f66de0afa65abb 1-98
+Cotabby/UI/Settings/Pages/Suggestions/SuggestionContentGroups.swift
+  s_473c0a288ba360::t_e37c8dd2de1473 1-102
+Cotabby/UI/Settings/Pages/Suggestions/SuggestionsSummary.swift
+  s_473c0a288ba360::t_3d05a2ca058980 1-58
+Cotabby/UI/Settings/Pages/Suggestions/TryItField.swift
+  s_473c0a288ba360::t_9627ad597501be 1-74
+Cotabby/UI/Settings/Pages/Suggestions/TypeToInsertGroup.swift
+  s_473c0a288ba360::t_98557eead6ca1d 1-80
+Cotabby/UI/Settings/Pages/Suggestions/TypedCommandsSheet.swift
+  s_473c0a288ba360::t_8ee2d65fcba5c2 1-103
+Cotabby/UI/Settings/Pages/SuggestionsPage.swift
+  s_473c0a288ba360::t_bc641e656df0c8 3-6,8-19,22-42,45-54
+Cotabby/UI/Settings/Window/SettingsSheet.swift
+  s_473c0a288ba360::t_db6b93bbcf3142 1-155
+CotabbyTests/UI/Settings/Pages/LookPageTests.swift
+  s_473c0a288ba360::t_539ad376e2e880 1-74
+CotabbyTests/UI/Settings/Pages/SuggestionsPageTests.swift
+  s_473c0a288ba360::t_fb1e2813f55fbb 1-187
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_3f577f3136c770 32,97,131,315,357,381,389,547,606,633,689,694,764,793,861,884,910,922,1017,1049,1103,1119,1158,1284,1520,1545,1676,1722,1765,1782,1812,1918,1970,2068,2141,2168,2411,2561-2575,2974-2975,3775-3776,4755,4991-4999,5480-5481,5504,5605,5617,5619,5626,5670,5701-5703,5981-5982,6005,6106,6118,6120,6127,6171,6202-6204,6442,6605
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5b8d9698f9e89543549f0987c9ae313845f539c9",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
