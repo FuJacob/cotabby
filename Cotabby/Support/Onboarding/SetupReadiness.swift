@@ -17,8 +17,9 @@ enum SetupReadiness: Equatable {
     case needsAccessibility
     /// No engine that could write suggestions has been set up.
     case notSetUp
-    /// The engine is set up but failing. The message is the menu's.
-    case trouble(String)
+    /// The engine is set up but failing. The message is the menu's. `isAsked` is false while Cotabby sends it
+    /// nothing anyway: in Low Power Mode, or after an endpoint's repeated refusals.
+    case trouble(String, isAsked: Bool = true)
 
     init(input: MenuBarStatusInput, download: ModelDownloadState?, now: Date = Date()) {
         guard input.isGloballyEnabled else { self = .turnedOff; return }
@@ -43,7 +44,10 @@ enum SetupReadiness: Equatable {
         switch (status.tone, status.action) {
         case (.working, _): return .ready
         case (_, .chooseEngine), (_, .setUpEndpoint), (_, .getModel): return .notSetUp
-        case (.needsAttention, _): return .trouble(status.message)
+        case (.needsAttention, _):
+            var isAsked = !input.isPausedForLowPowerMode
+            if input.selectedEngine == .openAICompatible, case .pausedAfterRefusals = input.endpoint { isAsked = false }
+            return .trouble(status.message, isAsked: isAsked)
         case (.resting, .openBatterySettings): return .lowPower
         // Nothing else is resting outside an app or field, which setup does not look at.
         case (.resting, _): return input.selectedEngine == .openAICompatible ? .connecting : .loadingModel

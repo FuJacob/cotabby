@@ -56,7 +56,7 @@ struct SetupDoneFacts: Equatable {
         case .lowPower: "Suggestions come back when Low Power Mode ends. \(wayIn)"
         case .needsAccessibility: "Without it, Cotabby can't see what you type. \(wayIn)"
         case .notSetUp: "Suggestions need one. Choose it in Settings, under Engine. \(wayIn)"
-        case .trouble(let message): "\(message). You can fix it in Settings, under Engine. \(wayIn)"
+        case .trouble(let message, _): "\(message). You can fix it in Settings, under Engine. \(wayIn)"
         }
     }
 

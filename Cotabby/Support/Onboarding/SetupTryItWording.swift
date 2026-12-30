@@ -30,7 +30,8 @@ enum SetupTryItWording {
     /// Whether an endpoint would be asked. Nothing is sent while Cotabby is off, paused or not set up.
     private static func sendsText(_ readiness: SetupReadiness) -> Bool {
         switch readiness {
-        case .ready, .connecting, .trouble: true
+        case .ready, .connecting: true
+        case .trouble(_, let isAsked): isAsked
         default: false
         }
     }

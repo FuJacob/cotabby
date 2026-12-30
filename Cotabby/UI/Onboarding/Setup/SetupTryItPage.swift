@@ -17,7 +17,6 @@ struct SetupTryItView: View {
     @ObservedObject var model: SetupModel
     let readiness: SetupReadiness
     @ObservedObject private var settings: SuggestionSettingsModel
-    @ObservedObject private var connection: OpenAICompatibleConnectionModel
     @StateObject private var inlinePrediction: SystemInlinePredictionMonitor
     @State private var script: SetupTryItScript
     @State private var isFieldFocused = true
@@ -33,7 +32,6 @@ struct SetupTryItView: View {
         self.model = model
         self.readiness = readiness
         settings = model.services.settings
-        connection = model.services.connection
         _script = State(initialValue: script)
         _inlinePrediction = StateObject(wrappedValue: inlinePrediction ?? SystemInlinePredictionMonitor())
     }
@@ -43,9 +41,7 @@ struct SetupTryItView: View {
         SetupPageLayout(
             title: SetupTryItWording.title(script, keys: keys, readiness: readiness),
             message: Text(SetupTryItWording.line(
-                script, keys: keys, readiness: readiness,
-                // After repeated refusals Cotabby stops asking, so nothing is sent then.
-                usesEndpoint: settings.sendsTextToEndpoint && connection.pausedReason == nil
+                script, keys: keys, readiness: readiness, usesEndpoint: settings.sendsTextToEndpoint
             ))
         ) {
             field(keys)

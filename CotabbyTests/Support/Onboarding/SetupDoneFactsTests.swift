@@ -29,6 +29,7 @@ final class SetupDoneFactsTests: XCTestCase {
     func test_withoutAnEngineItSaysWhereToSetOneUp() {
         XCTAssertEqual(facts(.notSetUp).title, "One thing left. Set up an engine")
         XCTAssertTrue(facts(.notSetUp).line.contains("in Settings, under Engine"))
+        XCTAssertTrue(facts(.trouble("Endpoint error")).line.hasPrefix("Endpoint error. You can fix it"))
     }
 
     func test_aHiddenIconIsNotPromised() {

@@ -209,16 +209,17 @@ final class SetupModel: ObservableObject {
     /// Listening costs nothing while a download stays paused, however long that is.
     func windowClosed() {
         guard modelTier != nil, services.settings.selectedEngine == .llamaOpenSource, isDownloadUnfinished else { return }
-        let before = services.runtime.selectedModelFilename
+        let requestsBefore = services.runtime.selectionRequestCount
         Self.afterClosing = services.downloads.objectWillChange
             // The change is announced before it is made.
             .receive(on: DispatchQueue.main)
             .sink { [self] _ in
                 guard !isDownloadUnfinished else { return }
                 Self.afterClosing = nil
-                // With no model before, the runtime takes the first one that arrives. Nobody chose that one.
+                // Requests rather than the selected model: with none installed, the runtime takes the first one
+                // that arrives, and nobody chose that one.
                 guard services.settings.selectedEngine == .llamaOpenSource,
-                      before == nil || services.runtime.selectedModelFilename == before else { return }
+                      services.runtime.selectionRequestCount == requestsBefore else { return }
                 downloadStateChanged(to: downloadState)
             }
     }

@@ -97,7 +97,7 @@ final class SetupTryItWordingTests: XCTestCase {
                 }
             }
         }
-        for readiness in [SetupReadiness.turnedOff, .paused, .notSetUp] {
+        for readiness in [SetupReadiness.turnedOff, .paused, .notSetUp, .trouble("Endpoint error", isAsked: false)] {
             XCTAssertFalse(
                 SetupTryItWording.line(departed(), keys: tab, readiness: readiness, usesEndpoint: true).contains(notice)
             )

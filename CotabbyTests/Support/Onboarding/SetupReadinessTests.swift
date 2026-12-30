@@ -70,6 +70,15 @@ final class SetupReadinessTests: XCTestCase {
         input.selectedEngine = .openAICompatible
         input.endpoint = .notSetUp("No model")
         XCTAssertEqual(SetupReadiness(input: input, download: nil), .notSetUp)
+        // A failing endpoint is still named, as in the menu, but gets no text.
+        input.endpoint = .unreachable("Offline")
+        XCTAssertEqual(SetupReadiness(input: input, download: nil), .trouble("Can't reach endpoint", isAsked: false))
+        input.isPausedForLowPowerMode = false
+        XCTAssertEqual(SetupReadiness(input: input, download: nil), .trouble("Can't reach endpoint"))
+        input.endpoint = .pausedAfterRefusals("Bad key")
+        XCTAssertEqual(
+            SetupReadiness(input: input, download: nil), .trouble("Endpoint refused the request", isAsked: false)
+        )
     }
 
     private func input(_ engine: SuggestionEngineKind = .appleIntelligence) -> MenuBarStatusInput {

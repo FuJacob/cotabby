@@ -13,6 +13,9 @@ final class RuntimeBootstrapModel: ObservableObject {
     @Published private(set) var selectedModelFilename: String?
 
     private let runtimeManager: LlamaRuntimeManager
+    /// How often a model was asked for, as opposed to the first one found being taken on its own. Work that
+    /// ends later compares it to tell whether its choice is still the newest.
+    private(set) var selectionRequestCount = 0
     private let userDefaults: UserDefaults
     private var cancellables = Set<AnyCancellable>()
     private var activity: Activity = .idle
@@ -113,6 +116,7 @@ final class RuntimeBootstrapModel: ObservableObject {
         guard availableModels.contains(where: { $0.filename == filename }) else {
             return
         }
+        selectionRequestCount += 1
 
         if selectedModelFilename == filename, case .ready = state {
             return
@@ -171,10 +175,9 @@ final class RuntimeBootstrapModel: ObservableObject {
     /// resolves the selection on every prepare, so the next on-demand fallback or engine switch
     /// loads this model, replacing any model a previous fallback left loaded.
     func selectModelWithoutLoading(_ filename: String) {
-        guard availableModels.contains(where: { $0.filename == filename }),
-              selectedModelFilename != filename else {
-            return
-        }
+        guard availableModels.contains(where: { $0.filename == filename }) else { return }
+        selectionRequestCount += 1
+        guard selectedModelFilename != filename else { return }
 
         selectedModelFilename = filename
         persistSelectedModelFilename(filename)

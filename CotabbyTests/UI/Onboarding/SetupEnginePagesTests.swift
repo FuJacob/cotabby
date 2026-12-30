@@ -157,13 +157,29 @@ final class SetupEnginePagesTests: XCTestCase {
     }
 
     func test_aModelThatArrivesAfterTheWindowClosedIsStillUsed() async throws {
+        let (runtime, quick) = try await finishDownloadAfterClosing { _ in }
+        await poll { runtime.selectedModelFilename == quick }
+        XCTAssertEqual(runtime.selectedModelFilename, quick)
+    }
+
+    /// No model is installed when the window closes, so the first to arrive is taken without anyone choosing it.
+    func test_aModelChosenAfterTheWindowClosedIsKept() async throws {
+        let (runtime, quick) = try await finishDownloadAfterClosing { $0.selectModelWithoutLoading("alpha.gguf") }
+        await poll { runtime.availableModels.contains { $0.filename == quick } }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(runtime.selectedModelFilename, "alpha.gguf")
+    }
+
+    /// Closes setup during a download with no model installed, lets another model arrive, and then ends the
+    /// download with its file in place. Returns the runtime and the downloaded file's name.
+    private func finishDownloadAfterClosing(
+        choose: (RuntimeBootstrapModel) -> Void
+    ) async throws -> (RuntimeBootstrapModel, String) {
         let directory = try makeTemporaryDirectory()
-        let loader = GatedModelLoader()
-        let manager = try loader.makeManager(in: directory, filenames: ["alpha.gguf"])
+        let manager = try GatedModelLoader().makeManager(in: directory, filenames: [])
         let runtime = TestLifetime.retain(
             RuntimeBootstrapModel(runtimeManager: manager, userDefaults: IsolatedUserDefaults.make())
         )
-        runtime.selectModelWithoutLoading("alpha.gguf")
         let base = try SetupModelFixture.make(directory: directory).services
         let model = TestLifetime.retain(SetupModel(
             services: .init(
@@ -177,13 +193,18 @@ final class SetupEnginePagesTests: XCTestCase {
         let quick = try XCTUnwrap(model.model(for: .quick))
         base.downloads.pause(quick)
         await poll { base.downloads.state(for: quick).isPaused }
+        XCTAssertNil(runtime.selectedModelFilename)
         model.windowClosed()
 
+        try Data("not a real model".utf8).write(to: directory.appendingPathComponent("alpha.gguf"))
+        runtime.refreshAvailableModels()
+        XCTAssertEqual(runtime.selectedModelFilename, "alpha.gguf")
+        choose(runtime)
         try Data("not a real model".utf8).write(to: directory.appendingPathComponent(quick.filename))
         base.downloads.cancel(quick)
         base.downloads.refreshModelStates()
-        await poll { runtime.selectedModelFilename == quick.filename }
-        XCTAssertEqual(runtime.selectedModelFilename, quick.filename)
+        runtime.refreshAvailableModels()
+        return (runtime, quick.filename)
     }
 
     // MARK: - Endpoint
