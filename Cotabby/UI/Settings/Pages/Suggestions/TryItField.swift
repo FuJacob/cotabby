@@ -78,7 +78,9 @@ enum TryItPrivacyNote {
         switch state {
         case .following: break
         case .paused: return "While Cotabby is off or paused, \(promise)"
-        case .lacksAccess: return "Cotabby needs Accessibility access to work here. Until then, \(promise)"
+        // Home names the permission, which is called something else on newer versions of macOS, and says how to
+        // give it.
+        case .lacksAccess: return "Cotabby needs a permission to work here, see Home. Until then, \(promise)"
         }
         let keeper = keeper(isRecorded: isRecorded, isLogged: isLogged)
         switch engine {
