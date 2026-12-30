@@ -38,6 +38,7 @@ final class SetupTryItAndDoneTests: XCTestCase {
         let view = makeField()
         let before = view.string
         view.setSelectedRange(NSRange(location: 2, length: 3))
+        XCTAssertFalse(view.accessibilityHelp()?.contains("Cotabby suggests") ?? true)
         _ = view.handleKey(try tab())
         XCTAssertEqual(view.string, before)
         XCTAssertFalse(view.script.hasAccepted)

@@ -32,7 +32,7 @@ struct SetupPermissionsPage: View {
     private var message: Text {
         guard let notice = permissions.limitedAccessNotice(for: .accessibility) else {
             // Someone running setup again may be using an endpoint already.
-            return Text(settings.textDestination == nil
+            return Text(!settings.sendsTextToEndpoint
                 ? "Your text stays on this Mac, unless you pick an endpoint later."
                 : "Suggestions come from your endpoint, so what you type is sent there.")
         }
@@ -44,8 +44,7 @@ struct SetupPermissionsPage: View {
 struct SetupPermissionReminder: View {
     @ObservedObject var permissions: PermissionManager
     let guidance: PermissionGuidanceController
-    /// Nil when no key accepts suggestions.
-    let acceptKey: String?
+    @ObservedObject var settings: SuggestionSettingsModel
     let onDismiss: () -> Void
 
     var body: some View {
@@ -54,7 +53,7 @@ struct SetupPermissionReminder: View {
                 title: permissions.requiredPermissionsGranted ? "You're all set" : "Cotabby can't see what you type",
                 message: Text(message)
             )
-            SetupPermissionRows(permissions: permissions, guidance: guidance, acceptKey: acceptKey)
+            SetupPermissionRows(permissions: permissions, guidance: guidance, acceptKey: settings.setupTryItKeys.hintLabel)
             HStack {
                 Spacer()
                 if permissions.requiredPermissionsGranted {
@@ -83,6 +82,7 @@ struct SetupPermissionReminder: View {
 struct SetupPermissionRows: View {
     @ObservedObject var permissions: PermissionManager
     let guidance: PermissionGuidanceController
+    /// Nil when no key accepts suggestions.
     let acceptKey: String?
 
     var body: some View {

@@ -108,6 +108,7 @@ final class SetupTryItTextView: NSTextView {
     ) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
         needsDisplay = true
+        describeForVoiceOver()
     }
 
     private var endOfText: NSRange { NSRange(location: (string as NSString).length, length: 0) }
@@ -187,7 +188,8 @@ final class SetupTryItTextView: NSTextView {
             return true
         case 48 where modifiers.isEmpty:
             // While Tab accepts, a press too many should do nothing rather than throw the user out.
-            if !acceptsWithTab, !event.isARepeat { leaveField(forward: true) }
+            // With the sample hidden, though, Tab has nothing to accept.
+            if !acceptsWithTab || (script.isRunning && !isCaretAtEnd), !event.isARepeat { leaveField(forward: true) }
             return true
         default:
             return false
@@ -291,7 +293,7 @@ final class SetupTryItTextView: NSTextView {
     private func describeForVoiceOver() {
         let wayOut = "To continue, press Escape, then Return."
         setAccessibilityHelp(
-            script.isRunning ? "\(SetupTryItWording.spokenSuggestion(script, keys: keys)) \(wayOut)" : wayOut
+            script.isRunning && isCaretAtEnd ? "\(SetupTryItWording.spokenSuggestion(script, keys: keys)) \(wayOut)" : wayOut
         )
     }
 

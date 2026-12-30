@@ -28,6 +28,11 @@ extension SuggestionSettingsModel {
         return configuration.baseURL.host ?? "your endpoint"
     }
 
+    /// Whether typing reaches an endpoint outside this Mac now. An address the user has not approved gets nothing.
+    var sendsTextToEndpoint: Bool {
+        textDestination != nil && (try? openAICompatibleApprovedConfiguration) != nil
+    }
+
     /// What a suggestion is based on besides the text being typed, or nil when nothing else is read.
     func contextPhrase(canReadScreen: Bool) -> String? {
         let sources = [

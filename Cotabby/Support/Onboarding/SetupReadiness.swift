@@ -24,20 +24,29 @@ enum SetupReadiness: Equatable {
         guard input.isGloballyEnabled else { self = .turnedOff; return }
         guard input.pauseState?.activeState(at: now) == nil else { self = .paused; return }
         guard input.accessibility == .granted else { self = .needsAccessibility; return }
-        guard !input.isPausedForLowPowerMode else { self = .lowPower; return }
+        let withoutLowPower = Self.engine(input, download: download, now: now)
+        // Low Power Mode is why nothing appears only when nothing else is missing. Ending it cannot install a
+        // model or set up an endpoint.
+        switch withoutLowPower {
+        case .ready, .downloading, .loadingModel, .connecting:
+            self = input.isPausedForLowPowerMode ? .lowPower : withoutLowPower
+        default: self = withoutLowPower
+        }
+    }
+
+    private static func engine(_ input: MenuBarStatusInput, download: ModelDownloadState?, now: Date) -> SetupReadiness {
         if input.selectedEngine == .llamaOpenSource, !input.hasInstalledModel {
-            self = Self.withoutModel(download)
-            return
+            return withoutModel(download)
         }
 
         let status = MenuBarStatusResolver.resolve(input, now: now)
         switch (status.tone, status.action) {
-        case (.working, _): self = .ready
-        case (_, .chooseEngine), (_, .setUpEndpoint), (_, .getModel): self = .notSetUp
-        case (.needsAttention, _): self = .trouble(status.message)
-        case (.resting, .openBatterySettings): self = .lowPower
+        case (.working, _): return .ready
+        case (_, .chooseEngine), (_, .setUpEndpoint), (_, .getModel): return .notSetUp
+        case (.needsAttention, _): return .trouble(status.message)
+        case (.resting, .openBatterySettings): return .lowPower
         // Nothing else is resting outside an app or field, which setup does not look at.
-        case (.resting, _): self = input.selectedEngine == .openAICompatible ? .connecting : .loadingModel
+        case (.resting, _): return input.selectedEngine == .openAICompatible ? .connecting : .loadingModel
         }
     }
 

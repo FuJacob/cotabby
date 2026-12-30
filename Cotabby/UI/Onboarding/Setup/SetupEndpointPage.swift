@@ -49,7 +49,7 @@ struct SetupEndpointPage: View {
         }
         .onChange(of: editor.owner) {
             editor.serverChanged()
-            hasShownKey = false
+            hasShownKey = !editor.key.isEmpty
         }
         .onChange(of: editor.key.isEmpty) { _, isEmpty in
             if !isEmpty { hasShownKey = true }

@@ -50,19 +50,25 @@ final class SetupEnginePagesTests: XCTestCase {
         XCTAssertTrue(downloads.state(for: everyday).isPaused)
     }
 
+    /// The models folder is replaced by a file, so the second attempt fails before it would connect. Failing
+    /// shows that it was made.
     func test_goingBackToAModelWhoseDownloadIsStoppingStartsItAgain() async throws {
-        let model = try makeModel(engine: .llamaOpenSource)
+        let directory = try makeTemporaryDirectory().appendingPathComponent("models")
+        let model = try SetupModelFixture.make(directory: directory, step: .engineDetails)
+        model.chooseEngine(.llamaOpenSource)
+        try? FileManager.default.removeItem(at: directory)
+        try Data().write(to: directory)
         let (quick, everyday) = try downloadableModels(model)
         let downloads = model.services.downloads
         model.chooseModel(.quick)
         model.chooseModel(.everyday)
         model.chooseModel(.quick)
-        // Cancelled, stopped, and started again.
-        await poll { downloads.state(for: quick) == .idle }
-        await poll { downloads.state(for: quick).isDownloading }
-        downloads.pause(quick)
-        await poll { downloads.state(for: quick).isPaused && downloads.state(for: everyday) == .idle }
-        XCTAssertTrue(downloads.state(for: quick).isPaused)
+        func hasFailed() -> Bool {
+            if case .failed = downloads.state(for: quick) { return true }
+            return false
+        }
+        await poll { hasFailed() && downloads.state(for: everyday) == .idle }
+        XCTAssertTrue(hasFailed())
         XCTAssertEqual(downloads.state(for: everyday), .idle)
     }
 
@@ -148,6 +154,36 @@ final class SetupEnginePagesTests: XCTestCase {
         XCTAssertEqual(model.tierBeingDownloaded { $0 == .quick ? .failed("Offline") : .idle }, .quick)
         let small = try makeModel(engine: .llamaOpenSource, memoryGigabytes: 4)
         XCTAssertNil(small.tierBeingDownloaded { $0 == .powerful ? .paused(progress: 0.5) : .idle })
+    }
+
+    func test_aModelThatArrivesAfterTheWindowClosedIsStillUsed() async throws {
+        let directory = try makeTemporaryDirectory()
+        let loader = GatedModelLoader()
+        let manager = try loader.makeManager(in: directory, filenames: ["alpha.gguf"])
+        let runtime = TestLifetime.retain(
+            RuntimeBootstrapModel(runtimeManager: manager, userDefaults: IsolatedUserDefaults.make())
+        )
+        runtime.selectModelWithoutLoading("alpha.gguf")
+        let base = try SetupModelFixture.make(directory: directory).services
+        let model = TestLifetime.retain(SetupModel(
+            services: .init(
+                permissions: base.permissions, guidance: base.guidance, runtime: runtime, downloads: base.downloads,
+                settings: base.settings, appleIntelligence: base.appleIntelligence, connection: base.connection
+            ),
+            startingAt: .engineDetails, isReturningUser: false, onStepChange: { _ in }, onFinish: {}
+        ))
+        model.chooseEngine(.llamaOpenSource)
+        model.chooseModel(.quick)
+        let quick = try XCTUnwrap(model.model(for: .quick))
+        base.downloads.pause(quick)
+        await poll { base.downloads.state(for: quick).isPaused }
+        model.windowClosed()
+
+        try Data("not a real model".utf8).write(to: directory.appendingPathComponent(quick.filename))
+        base.downloads.cancel(quick)
+        base.downloads.refreshModelStates()
+        await poll { runtime.selectedModelFilename == quick.filename }
+        XCTAssertEqual(runtime.selectedModelFilename, quick.filename)
     }
 
     // MARK: - Endpoint

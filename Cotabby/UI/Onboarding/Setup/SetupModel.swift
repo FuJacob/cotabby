@@ -36,7 +36,7 @@ final class SetupModel: ObservableObject {
     /// Keeps asking for the chosen model until the runtime takes it.
     private var activation: Task<Void, Never>?
     /// A closed window waiting for its download. Shared, so that a choice in a newer window ends the wait.
-    private static var afterClosing: Task<Void, Never>?
+    private static var afterClosing: AnyCancellable?
     private let preferredLanguages: [String]
     private let onStepChange: (WelcomeStep) -> Void
     private let onFinish: () -> Void
@@ -134,7 +134,7 @@ final class SetupModel: ObservableObject {
     /// place setup starts one.
     func chooseModel(_ tier: OnboardingTemplate) {
         activation?.cancel()
-        Self.afterClosing?.cancel()
+        Self.afterClosing = nil
         modelTier = tier
         apply(tier)
         cancelStartedDownloads(except: chosenModel)
@@ -144,6 +144,8 @@ final class SetupModel: ObservableObject {
     /// Goes on with a download that Settings began, without changing whether it runs: one the user paused
     /// there stays paused.
     func adoptDownload(_ tier: OnboardingTemplate) {
+        activation?.cancel()
+        Self.afterClosing = nil
         modelTier = tier
         apply(tier)
     }
@@ -203,21 +205,26 @@ final class SetupModel: ObservableObject {
     }
 
     /// The window is gone, and with it what reports changes here. A download begun in it goes on, so this
-    /// stays until that ends and then puts the model to use, unless the user has chosen another since.
+    /// listens until that ends and then puts the model to use, unless the user has chosen another since.
+    /// Listening costs nothing while a download stays paused, however long that is.
     func windowClosed() {
-        guard modelTier != nil, services.settings.selectedEngine == .llamaOpenSource,
-              downloadState?.isDownloading == true || downloadState?.isPaused == true else { return }
+        guard modelTier != nil, services.settings.selectedEngine == .llamaOpenSource, isDownloadUnfinished else { return }
         let before = services.runtime.selectedModelFilename
-        Self.afterClosing?.cancel()
-        Self.afterClosing = Task {
-            while downloadState?.isDownloading == true || downloadState?.isPaused == true {
-                try? await Task.sleep(for: .seconds(1))
-                if Task.isCancelled { return }
+        Self.afterClosing = services.downloads.objectWillChange
+            // The change is announced before it is made.
+            .receive(on: DispatchQueue.main)
+            .sink { [self] _ in
+                guard !isDownloadUnfinished else { return }
+                Self.afterClosing = nil
+                // With no model before, the runtime takes the first one that arrives. Nobody chose that one.
+                guard services.settings.selectedEngine == .llamaOpenSource,
+                      before == nil || services.runtime.selectedModelFilename == before else { return }
+                downloadStateChanged(to: downloadState)
             }
-            guard services.settings.selectedEngine == .llamaOpenSource,
-                  services.runtime.selectedModelFilename == before else { return }
-            downloadStateChanged(to: downloadState)
-        }
+    }
+
+    private var isDownloadUnfinished: Bool {
+        downloadState?.isDownloading == true || downloadState?.isPaused == true
     }
 
     func useChosenModelIfAvailable() {
@@ -225,13 +232,16 @@ final class SetupModel: ObservableObject {
               services.runtime.availableModels.contains(where: { $0.filename == filename }),
               services.runtime.selectedModelFilename != filename else { return }
         let runtime = services.runtime
+        let settings = services.settings
         activation?.cancel()
         // The runtime ignores a choice while it is starting, and choosing Open Source is what starts it, with
         // the model used before. A minute is longer than any model takes to load.
         activation = Task {
             for _ in 0..<240 {
+                // Checked first: cancelling wakes the sleep below, and another engine wants no model loaded.
+                if Task.isCancelled || settings.selectedEngine != .llamaOpenSource { return }
                 await runtime.selectModel(filename)
-                if Task.isCancelled || runtime.selectedModelFilename == filename { return }
+                if runtime.selectedModelFilename == filename { return }
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }

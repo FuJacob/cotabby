@@ -61,6 +61,15 @@ final class SetupReadinessTests: XCTestCase {
         var input = input()
         input.isPausedForLowPowerMode = true
         XCTAssertEqual(SetupReadiness(input: input, download: nil), .lowPower)
+
+        // Ending Low Power Mode would not help with what is missing.
+        input.selectedEngine = .llamaOpenSource
+        input.hasInstalledModel = false
+        XCTAssertEqual(SetupReadiness(input: input, download: nil), .notSetUp)
+        XCTAssertEqual(SetupReadiness(input: input, download: .downloading(progress: 0.5)), .lowPower)
+        input.selectedEngine = .openAICompatible
+        input.endpoint = .notSetUp("No model")
+        XCTAssertEqual(SetupReadiness(input: input, download: nil), .notSetUp)
     }
 
     private func input(_ engine: SuggestionEngineKind = .appleIntelligence) -> MenuBarStatusInput {

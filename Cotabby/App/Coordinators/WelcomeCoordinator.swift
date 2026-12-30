@@ -231,7 +231,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         if NewInterfaceFlag.isEnabled {
             let reminder = NSHostingController(rootView: SetupPermissionReminder(
                 permissions: permissionManager, guidance: permissionGuidanceController,
-                acceptKey: suggestionSettings.setupTryItKeys.hintLabel,
+                settings: suggestionSettings,
                 onDismiss: { [weak self] in self?.dismissPermissionReminder() }
             ))
             let windowController = makeOnboardingWindowController(

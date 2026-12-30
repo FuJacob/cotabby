@@ -92,7 +92,7 @@ final class SetupWindowTests: XCTestCase {
                 XCTAssertGreaterThan(ViewSnapshot.distinctColorCount(image), 5)
             }
             let reminder = SetupPermissionReminder(
-                permissions: model.services.permissions, guidance: model.services.guidance, acceptKey: "Tab", onDismiss: {}
+                permissions: model.services.permissions, guidance: model.services.guidance, settings: model.services.settings, onDismiss: {}
             )
             let image = try ViewSnapshot.capture(reminder, dark: true, name: "setup-reminder-\(name)")
             XCTAssertGreaterThan(ViewSnapshot.distinctColorCount(image), 5)
