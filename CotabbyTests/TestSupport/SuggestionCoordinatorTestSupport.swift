@@ -266,7 +266,6 @@ final class RigVisualContextCoordinator: VisualContextCoordinating {
     var refreshContextProvider: (() -> FocusedInputSnapshot?)?
     private(set) var startedSessions: [FocusedInputSnapshot] = []
     private(set) var cancelCount = 0
-    var excerptValue: String?
 
     func startSessionIfNeeded(for snapshotContext: FocusedInputSnapshot, configuration: VisualContextConfiguration) {
         startedSessions.append(snapshotContext)
@@ -277,7 +276,7 @@ final class RigVisualContextCoordinator: VisualContextCoordinating {
     }
 
     func excerpt(for context: FocusedInputContext) -> String? {
-        excerptValue
+        nil
     }
 }
 

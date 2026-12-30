@@ -172,7 +172,7 @@ enum FocusCapability: Equatable {
     case blocked(String)
     case unsupported(String)
 
-    /// Short labels are better for menu bar UI than long diagnostic sentences.
+    /// Short label for logs and polling diagnostics.
     var shortLabel: String {
         switch self {
         case .supported:
@@ -634,7 +634,7 @@ nonisolated struct FocusedInputSnapshot: Equatable {
     }
 }
 
-/// Top-level focus state that the menu can render directly.
+/// Top-level focus state: the app in front, and what its focused field supports.
 struct FocusSnapshot: Equatable {
     let applicationName: String
     let bundleIdentifier: String?

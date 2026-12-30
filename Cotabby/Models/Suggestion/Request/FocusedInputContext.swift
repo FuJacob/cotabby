@@ -125,9 +125,8 @@ struct FocusedInputContext: Equatable, Sendable {
     /// Stable per-process key for the focused field, intentionally NOT including the input frame
     /// rect. The polling signature in `FocusTracker` bumps `focusChangeSequence` whenever the
     /// field's frame changes (e.g., a chat composer growing taller as the user types wraps onto a
-    /// second line). For consumers that should treat self-resizing as "same field" — chief among
-    /// them ghost-font stabilization — this key gives them a session identity that survives field
-    /// growth. `hashValue` is randomized per process, which is fine: the key is only ever compared
+    /// second line). For consumers that should treat self-resizing as "same field", such as the
+    /// evidence about its typeface, this key gives a session identity that survives field growth. `hashValue` is randomized per process, which is fine: the key is only ever compared
     /// within one process's lifetime.
     var focusedInputIdentityKey: UInt64 {
         var hasher = Hasher()

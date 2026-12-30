@@ -2,7 +2,7 @@ import SwiftUI
 
 /// File overview:
 /// The gray box that says how Cotabby is doing: one short message and at most one button. It is the
-/// menu's status, and the same box is meant for the settings pages.
+/// menu's status.
 ///
 /// It takes no color for the kind of status. The words say what is wrong, and only a problem brings a
 /// filled button, so the box itself stays quiet.

@@ -21,15 +21,9 @@ final class ChromiumAccessibilityEnablerTests: XCTestCase {
     /// How long reading an app's bundle holds the poll up.
     private var bundleReadDuration: TimeInterval = 0
     private var defaults: UserDefaults!
-    private var suiteName = ""
 
     override func setUp() async throws {
-        suiteName = "ChromiumAccessibilityEnablerTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suiteName)
+        defaults = IsolatedUserDefaults.make()
     }
 
     // MARK: - An app found by detection

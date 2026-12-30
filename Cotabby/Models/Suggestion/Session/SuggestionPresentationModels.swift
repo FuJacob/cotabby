@@ -29,13 +29,13 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
     /// When `true`, the text near the caret is Right-to-Left (Arabic, Hebrew, etc.) and the ghost
     /// text overlay should appear to the left of the caret instead of the right.
     let isRightToLeft: Bool
-    /// Identifies the focus session that produced this geometry. `OverlayController` keys its
-    /// per-session font-size stabilization on this value, so a field switch (or focus loss) starts
-    /// a fresh size baseline. Defaults to 0 for tests that do not exercise session-scoped behavior.
+    /// Identifies the focus session that produced this geometry.
+    /// `SuggestionOverlayStabilityGate` compares it, so geometry from an earlier focus session is
+    /// never kept for the current one. Defaults to 0 for tests that do not exercise session-scoped behavior.
     let focusChangeSequence: UInt64
-    /// Stable identity for the focused input field, used to scope ghost-font stabilization.
+    /// Stable identity for the focused input field, used to scope what was learned about its font.
     /// Unlike `focusChangeSequence`, this does NOT change when the field resizes (e.g., a chat
-    /// composer growing taller as text wraps), so the stabilizer's per-session minimum survives
+    /// composer growing taller as text wraps), so that evidence survives
     /// self-growing inputs. It DOES change when the user focuses a genuinely different field.
     /// Defaults to 0 for tests that do not exercise session-scoped behavior.
     let focusedInputIdentityKey: UInt64
