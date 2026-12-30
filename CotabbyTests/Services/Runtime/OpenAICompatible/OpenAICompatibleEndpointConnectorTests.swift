@@ -15,8 +15,9 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
     }
 
     private func makeRig(
-        credentials: OpenAICompatibleCredentialStoring = InMemoryOpenAICompatibleCredentialStore()
+        credentials customCredentials: OpenAICompatibleCredentialStoring? = nil
     ) -> (SuggestionSettingsModel, OpenAICompatibleConnectionModel, OpenAICompatibleCredentialStoring) {
+        let credentials = customCredentials ?? InMemoryOpenAICompatibleCredentialStore()
         let settings = SuggestionSettingsModel(
             configuration: .standard,
             userDefaults: IsolatedUserDefaults.make(),
