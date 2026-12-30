@@ -1,0 +1,23 @@
+AGENTS.md
+  s_473c0a288ba360::t_62a4464b1c5bf4 284
+ARCHITECTURE.md
+  s_473c0a288ba360::t_842b5b5dde75d7 730-731
+Cotabby/Support/Logging/CotabbyDebugArtifacts.swift
+  s_473c0a288ba360::t_7af52b69834629 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7f175bcd9267ef335558df4b4cf411725fc992d2",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
