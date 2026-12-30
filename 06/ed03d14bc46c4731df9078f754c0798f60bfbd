@@ -1,0 +1,19 @@
+Cotabby/Services/Focus/Resolution/TerminalCursorTracker.swift
+  s_7e9c23c5ca70ec::t_9718b1b2a016ec 216-217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "06ed03d14bc46c4731df9078f754c0798f60bfbd",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
