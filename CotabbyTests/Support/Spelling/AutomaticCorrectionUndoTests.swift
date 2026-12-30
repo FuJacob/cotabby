@@ -296,6 +296,26 @@ final class AutomaticCorrectionUndoTests: XCTestCase {
         XCTAssertNil(observe("I use cottaby ", &undo))
     }
 
+    /// Cotabby deletes one UTF-16 unit per Backspace and an app may delete a whole character, so here
+    /// only the user's own keys may put the word back.
+    func test_aCorrectionWithAMultiUnitCharacterIsOnlyFollowed() {
+        func shown() -> Undo {
+            var undo = Undo()
+            undo.recordFix(of: "cafv", with: .init(deletingUTF16Count: 5, replacementText: "cafe\u{301} "), in: field("A cafv "), at: 0)
+            observe("A cafe\u{301} ", &undo)
+            return undo
+        }
+        var undo = shown()
+        undo.noteKey(.backspace, at: 1)
+        XCTAssertFalse(undo.isWaitingForApp)
+        observe("A cafe\u{301}", &undo)
+        for _ in 0..<2 { XCTAssertNil(restoration(&undo, "A cafe\u{301}")) }
+
+        undo = shown()
+        undo.noteKey(.otherEdit, at: 1)
+        XCTAssertEqual(observe("A cafv ", &undo), "cafv")
+    }
+
     // MARK: - Long documents
 
     /// A long field reports only the text near the caret, and the start of that window moves.

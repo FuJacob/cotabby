@@ -81,6 +81,10 @@ nonisolated struct AutomaticCorrectionUndo {
         /// gets there. Until it has, nothing is edited, and an original word in the field proves nothing.
         var wasShown = false
 
+        /// Cotabby deletes with one Backspace per UTF-16 unit, while an app may delete a whole character.
+        /// If the two differ, the user can still put the word back, but Cotabby does not do it for them.
+        var canRestore: Bool { correction.utf16.count == correction.count }
+
         /// Whether `key` means that the user is now changing the word by hand.
         func isEdited(by key: Key) -> Bool {
             switch phase {
@@ -112,11 +116,9 @@ nonisolated struct AutomaticCorrectionUndo {
     ) {
         fix = nil
         let correction = String(replacement.replacementText.dropLast())
-        // Outside this shape one Backspace per UTF-16 unit could delete more or less than the word.
-        guard replacement.replacementText.last == " ", correction.utf16.count == correction.count,
-              let place = AutomaticCorrectionMemory.Place(
-                  precedingText: snapshot.precedingText, bundleIdentifier: snapshot.bundleIdentifier
-              ) else { return }
+        guard replacement.replacementText.last == " ", let place = AutomaticCorrectionMemory.Place(
+            precedingText: snapshot.precedingText, bundleIdentifier: snapshot.bundleIdentifier
+        ) else { return }
 
         func expectation(_ text: String) -> Expectation? {
             SuggestionContinuationPlan.correcting(
@@ -132,7 +134,7 @@ nonisolated struct AutomaticCorrectionUndo {
     /// Follows one key the user pressed. The app has not handled it yet.
     mutating func noteKey(_ key: Key, at uptime: TimeInterval) {
         guard let current = fix else { return }
-        if current.phase == .applied, current.wasShown, key == .backspace, uptime - current.appliedAt <= Self.armedDuration {
+        if current.phase == .applied, current.wasShown, key == .backspace, current.canRestore, uptime - current.appliedAt <= Self.armedDuration {
             fix?.phase = .deletingSpace(until: uptime + Self.deletionDuration, keyDownCount: nil)
         } else if current.isEdited(by: key) {
             fix?.phase = .editing
