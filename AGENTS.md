@@ -281,7 +281,7 @@ It also creates better tests.
 Cotabby has a structured logging system built for AI-assisted debugging. During development the app
 is launched with `-cotabby-debug`, which enables on-disk JSONL sinks in addition to the always-on
 Console.app stream. The flag also works in release builds, so a user can collect diagnostics for a
-bug report; a release build launched with it says "Debug logging is on" in the menu bar panel.
+bug report. Nothing in the interface shows that it is on.
 
 **Log file locations** (only populated when `-cotabby-debug` is set). Every debug artifact lives in
 one owner-only (0700) directory, `~/Library/Logs/<app>/`, with 0600 files; `CotabbyDebugArtifacts`

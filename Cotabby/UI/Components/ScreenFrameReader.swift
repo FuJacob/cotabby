@@ -28,7 +28,7 @@ struct ScreenFrameReader: NSViewRepresentable {
 
 /// Invisible AppKit measuring view used by `ScreenFrameReader`.
 ///
-/// The view reports after window attachment and layout because menu-bar popovers and onboarding
+/// The view reports after window attachment and layout because the menu bar panel and onboarding
 /// windows can move independently. Re-reading the rect protects the overlay animation from stale
 /// geometry when the parent window is repositioned before the user clicks.
 final class ScreenFrameTrackingView: NSView {

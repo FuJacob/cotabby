@@ -35,7 +35,8 @@ struct SettingsContainerView: View {
     @AppStorage("cotabbySettingsSelectedCategoryV2")
     private var storedCategoryRawValue: String = SettingsCategory.home.rawValue
 
-    @StateObject private var navigation = SettingsNavigationModel()
+    /// Owned by `SettingsCoordinator`, so the menu can open Settings on a particular item.
+    @ObservedObject var navigation: SettingsNavigationModel
     // Settings should behave like a traditional two-column preferences window: the sidebar is
     // always visible, but SwiftUI can still manage the native navigation/split-view chrome.
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -82,7 +83,12 @@ struct SettingsContainerView: View {
         // an exact column size forever.
         .frame(maxWidth: .infinity, minHeight: 560, maxHeight: .infinity)
         .onAppear {
-            navigation.selection = SettingsCategory.restored(fromStoredRawValue: storedCategoryRawValue)
+            // Opened for one item, the window already has its pane; otherwise return to the last one.
+            if navigation.highlightedItem == nil {
+                navigation.selection = SettingsCategory.restored(fromStoredRawValue: storedCategoryRawValue)
+            } else {
+                storedCategoryRawValue = navigation.selection.rawValue
+            }
             permissionManager.refresh()
         }
         .onChange(of: navigation.selection) { _, newValue in

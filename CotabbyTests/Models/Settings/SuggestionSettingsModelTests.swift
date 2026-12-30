@@ -349,6 +349,19 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     /// The search for Ghostty's cursor takes pictures of the terminal, so every way to turn suggestions off
     /// there has to stop it.
+    func test_suggestsInGhosttyOnlyWithItsOwnSwitchOn() {
+        let model = makeModel()
+        let ghostty = TerminalAppDetector.ghosttyBundleIdentifier
+        XCTAssertTrue(model.suggests(inApplication: "com.example.Editor"))
+        XCTAssertFalse(model.suggests(inApplication: ghostty), "Off until the user turns it on")
+
+        model.setSuggestInGhostty(true)
+        XCTAssertTrue(model.suggests(inApplication: ghostty))
+
+        model.disableApplication(bundleIdentifier: ghostty, displayName: "Ghostty")
+        XCTAssertFalse(model.suggests(inApplication: ghostty))
+    }
+
     func test_looksForGhosttyCursorOnlyWhileSuggestionsRunThere() {
         let ghostty = "com.mitchellh.ghostty"
         let model = makeModel()
@@ -1591,7 +1604,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         XCTAssertNotNil(model.pauseState?.expirationDate)
         XCTAssertTrue(model.isTemporarilyPaused)
-        XCTAssertEqual(model.pauseStatusText?.hasPrefix("Paused until"), true)
         let reloaded = makeModel()
         XCTAssertTrue(reloaded.isTemporarilyPaused, "An unexpired pause must survive a relaunch")
         reloaded.clearPause()
@@ -1600,7 +1612,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         XCTAssertNil(model.pauseState)
         XCTAssertFalse(model.isTemporarilyPaused)
-        XCTAssertNil(model.pauseStatusText)
         XCTAssertFalse(makeModel().isTemporarilyPaused)
     }
 
@@ -1952,11 +1963,13 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
 /// Works like the in-memory store, except that the chosen steps fail: an intermittent Keychain.
 @MainActor
-private final class FlakyCredentialStore: OpenAICompatibleCredentialStoring {
+final class FlakyCredentialStore: OpenAICompatibleCredentialStoring {
     enum Step { case readKey, saveKey, readLegacy, deleteLegacy, saveOwner, readApproval, saveApproval }
 
     private let base: InMemoryOpenAICompatibleCredentialStore
     var failing: Set<Step> = []
+    var error: Error = URLError(.userAuthenticationRequired)
+    private(set) var keyReadCount = 0
     var undeletableProvider: OpenAICompatibleProvider?
 
     init(legacyAPIKey: String? = nil, approvedOriginRecord: String? = nil) {
@@ -1969,10 +1982,11 @@ private final class FlakyCredentialStore: OpenAICompatibleCredentialStoring {
     deinit {}
 
     private func attempt(_ step: Step) throws {
-        if failing.contains(step) { throw URLError(.userAuthenticationRequired) }
+        if failing.contains(step) { throw error }
     }
 
     func readAPIKey(for provider: OpenAICompatibleProvider) throws -> OpenAICompatibleSavedAPIKey? {
+        keyReadCount += 1
         try attempt(.readKey)
         return try base.readAPIKey(for: provider)
     }

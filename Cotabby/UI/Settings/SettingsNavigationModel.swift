@@ -13,6 +13,8 @@ import SwiftUI
 @MainActor
 final class SettingsNavigationModel: ObservableObject {
     @Published var selection: SettingsCategory = .home
+    /// The redesigned window's page. Both windows share this model until the current one is deleted.
+    @Published private(set) var page: SettingsPage = .home
     /// The setting search navigated to, while its arrival pulse is active. Distributed to rows
     /// through the `settingsHighlightedItem` environment value.
     @Published private(set) var highlightedItem: SettingsItem?
@@ -25,6 +27,8 @@ final class SettingsNavigationModel: ObservableObject {
     /// How long the arrival pulse stays before fading. Long enough to catch the eye after the
     /// pane switch and scroll settle, short enough to never read as a stuck selection.
     private static let highlightDuration: Duration = .seconds(2.4)
+    /// Long enough for SwiftUI to draw once without the highlight, too short to notice.
+    private static let repeatGap: Duration = .milliseconds(50)
 
     /// Plain pane navigation (sidebar click, Home quick link). Cancels any in-flight highlight so
     /// a stale pulse cannot replay when the user later returns to that pane.
@@ -33,14 +37,30 @@ final class SettingsNavigationModel: ObservableObject {
         selection = category
     }
 
+    /// Plain navigation in the redesigned window.
+    func show(_ page: SettingsPage) {
+        cancelHighlight()
+        self.page = page
+    }
+
     /// Search navigation: selects the item's pane and pulses the row. The pane's scaffold watches
     /// `highlightedItem` to perform the scroll.
+    ///
+    /// SwiftUI reacts only to a changed value, so asking again for the item already highlighted clears
+    /// it for a moment first. Otherwise the pane would neither scroll back nor reopen its group.
     func reveal(_ item: SettingsItem) {
         selection = item.category
-        highlightedItem = item
+        page = item.row.page
+        let isRepeat = highlightedItem == item
+        highlightedItem = isRepeat ? nil : item
 
         highlightClearTask?.cancel()
         highlightClearTask = Task { [weak self] in
+            if isRepeat {
+                try? await Task.sleep(for: Self.repeatGap)
+                guard !Task.isCancelled else { return }
+                self?.highlightedItem = item
+            }
             try? await Task.sleep(for: Self.highlightDuration)
             guard !Task.isCancelled else { return }
             self?.highlightedItem = nil
@@ -57,6 +77,12 @@ final class SettingsNavigationModel: ObservableObject {
     }
 
     func consumeSearchFocusRequest() {
+        pendingSearchFocus = false
+    }
+
+    /// The window closed. Whatever it was pointing out must not replay when it opens again.
+    func windowDidClose() {
+        cancelHighlight()
         pendingSearchFocus = false
     }
 
@@ -79,6 +105,18 @@ extension EnvironmentValues {
     var settingsHighlightedItem: SettingsItem? {
         get { self[SettingsHighlightedItemKey.self] }
         set { self[SettingsHighlightedItemKey.self] = newValue }
+    }
+}
+
+private struct ShowSettingsPageKey: EnvironmentKey {
+    static let defaultValue: (SettingsPage) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    /// Opens another page of the redesigned window.
+    var showSettingsPage: (SettingsPage) -> Void {
+        get { self[ShowSettingsPageKey.self] }
+        set { self[ShowSettingsPageKey.self] = newValue }
     }
 }
 

@@ -24,7 +24,6 @@ struct SuggestionWordRange: Equatable, Hashable, Sendable {
         return SuggestionWordRange(lowWords: clampedLow, highWords: clampedHigh)
     }
 
-    var compactLabel: String { "\(lowWords)-\(highWords) w" }
     var promptInstruction: String { "Return only the next \(lowWords) to \(highWords) words." }
 }
 

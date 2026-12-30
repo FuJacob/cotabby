@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import XCTest
 @testable import Cotabby
 
@@ -13,8 +14,10 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeRig() -> (SuggestionSettingsModel, OpenAICompatibleConnectionModel, OpenAICompatibleCredentialStoring) {
-        let credentials = InMemoryOpenAICompatibleCredentialStore()
+    private func makeRig(
+        credentials customCredentials: OpenAICompatibleCredentialStoring? = nil
+    ) -> (SuggestionSettingsModel, OpenAICompatibleConnectionModel, OpenAICompatibleCredentialStoring) {
+        let credentials = customCredentials ?? InMemoryOpenAICompatibleCredentialStore()
         let settings = SuggestionSettingsModel(
             configuration: .standard,
             userDefaults: IsolatedUserDefaults.make(),
@@ -224,6 +227,204 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertEqual(ConnectorStubURLProtocol.requests.compactMap { $0.url?.path }, ["/v1/models", "/v1/chat/completions"])
         XCTAssertEqual(settings.openAICompatibleModelName, "gpt-6-luna")
         XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
+    }
+
+    func test_retry_testsTheSavedModelEvenWhenTheServerWillNotListModels() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let answer = try XCTUnwrap(ConnectorStubURLProtocol.handler)
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(
+            baseURLString: "https://one.example.com/v1", provider: .custom, typedAPIKey: nil,
+            choice: OpenAICompatibleConnectChoice(modelName: "my-finetune")
+        )
+        ConnectorStubURLProtocol.handler = { request in
+            guard request.url?.path.hasSuffix("/models") == true else { return try answer(request) }
+            return (HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        await connector.retry()
+
+        XCTAssertEqual(connection.listingFailure, .rejected)
+        XCTAssertTrue(connection.lacksModelList, "Not a problem to report before a suggestion fails")
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "my-finetune"), "\(connection.health)")
+
+        connection.setFailure(URLError(.notConnectedToInternet))
+        XCTAssertFalse(connection.lacksModelList, "Describes only the latest listing")
+    }
+
+    func test_retry_testsTheSavedModelEvenWhenListingModelsTimesOut() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let answer = try XCTUnwrap(ConnectorStubURLProtocol.handler)
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        ConnectorStubURLProtocol.handler = { request in
+            guard request.url?.path.hasSuffix("/models") == true else { return try answer(request) }
+            throw URLError(.timedOut)
+        }
+
+        await connector.retry()
+
+        XCTAssertEqual(connection.listingFailure, .unavailable)
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
+    }
+
+    /// "Allow", unlike "Always Allow", covers one read, so a second one would ask again.
+    func test_retry_readsAnAllowedKeyOnlyOnce() async throws {
+        let store = FlakyCredentialStore()
+        let (settings, connection, _) = makeRig(credentials: store)
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        ConnectorStubURLProtocol.clearRequests()
+        let readsBefore = store.keyReadCount
+
+        await connector.retry()
+
+        XCTAssertEqual(store.keyReadCount - readsBefore, 1)
+        let requests = ConnectorStubURLProtocol.requests
+        XCTAssertGreaterThanOrEqual(requests.count, 2, "Lists the models, then tests one")
+        for request in requests {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer sk-test")
+        }
+    }
+
+    func test_retry_asksForAnUnreadableKeyOnlyOnce() async throws {
+        let store = FlakyCredentialStore()
+        let (settings, connection, _) = makeRig(credentials: store)
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        store.error = KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey)
+        store.failing = [.readKey]
+        ConnectorStubURLProtocol.clearRequests()
+        let readsBefore = store.keyReadCount
+
+        await connector.retry()
+
+        XCTAssertEqual(store.keyReadCount - readsBefore, 1, "Each read can bring up a Keychain prompt")
+        XCTAssertEqual(connection.listingFailure, .keyUnreadable)
+        XCTAssertTrue(ConnectorStubURLProtocol.requests.isEmpty)
+    }
+
+    func test_refresh_usesTheKeySettingsHasJustReadInsteadOfAskingAgain() async throws {
+        let store = FlakyCredentialStore()
+        let (settings, connection, _) = makeRig(credentials: store)
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        ConnectorStubURLProtocol.clearRequests()
+        let readsBefore = store.keyReadCount
+
+        await connector.refreshApproved(readKey: { "sk-test" })
+
+        XCTAssertEqual(store.keyReadCount, readsBefore)
+        XCTAssertEqual(ConnectorStubURLProtocol.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer sk-test")
+    }
+
+    func test_retry_leavesAServerChosenMeanwhileAlone() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        let release = try stubOpenAIHoldingModels()
+        ConnectorStubURLProtocol.clearRequests()
+
+        let retry = Task { await connector.retry() }
+        while connection.state != .connecting { await Task.yield() }
+        // What the app does when the server or key changes.
+        connection.invalidate()
+        release()
+        await retry.value
+
+        XCTAssertFalse(ConnectorStubURLProtocol.requests.contains { $0.url?.path.hasSuffix("/chat/completions") == true })
+        XCTAssertEqual(connection.health, .unknown)
+    }
+
+    func test_retry_trustsASuggestionThatArrivedWhileModelsWereListed() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        let release = try stubOpenAIHoldingModels()
+        ConnectorStubURLProtocol.clearRequests()
+
+        let retry = Task { await connector.retry() }
+        while connection.state != .connecting { await Task.yield() }
+        connection.recordGenerationSuccess(
+            model: "gpt-6-luna", latency: 0.1, generation: connection.healthGeneration
+        )
+        release()
+        await retry.value
+
+        XCTAssertFalse(ConnectorStubURLProtocol.requests.contains { $0.url?.path.hasSuffix("/chat/completions") == true })
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
+    }
+
+    func test_retry_keepsAKeyDenialThatArrivedWhileModelsWereListed() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        let release = try stubOpenAIHoldingModels()
+        ConnectorStubURLProtocol.clearRequests()
+
+        let retry = Task { await connector.retry() }
+        while connection.state != .connecting { await Task.yield() }
+        connection.recordGenerationFailure(
+            KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey),
+            generation: connection.healthGeneration
+        )
+        release()
+        await retry.value
+
+        XCTAssertFalse(ConnectorStubURLProtocol.requests.contains { $0.url?.path.hasSuffix("/chat/completions") == true })
+        XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable)
+    }
+
+    /// The test sends the key it was given, so its outcome must not hide that suggestions can't read one.
+    func test_runTest_keepsAKeyDenialThatArrivedWhileItRan() async throws {
+        for testFails in [false, true] {
+            let (settings, connection, _) = makeRig()
+            stubOpenAI()
+            let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+            try await connector.connect(
+                baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test"
+            )
+            let answer = try XCTUnwrap(ConnectorStubURLProtocol.handler)
+            let gate = DispatchSemaphore(value: 0)
+            ConnectorStubURLProtocol.handler = { request in
+                _ = gate.wait(timeout: .now() + 10)
+                if testFails { throw URLError(.timedOut) }
+                return try answer(request)
+            }
+
+            let test = Task { await connector.runTest() }
+            while connection.health != .testing { await Task.yield() }
+            connection.recordGenerationFailure(
+                KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey),
+                generation: connection.healthGeneration
+            )
+            gate.signal()
+            await test.value
+
+            XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable, "test fails: \(testFails)")
+        }
+    }
+
+    func test_aServerErrorIsNotReportedAsUnreachable() async throws {
+        let (settings, connection, _) = makeRig()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        ConnectorStubURLProtocol.handler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        try await connector.connect(baseURLString: "https://one.example.com/v1", provider: .custom, typedAPIKey: nil)
+        XCTAssertEqual(connection.listingFailure, .errored)
+
+        ConnectorStubURLProtocol.handler = { _ in throw URLError(.cannotConnectToHost) }
+        await connector.refreshApproved()
+        XCTAssertEqual(connection.listingFailure, .unavailable)
     }
 
     func test_aModelTypedWhileModelsAreListedIsKept() async throws {

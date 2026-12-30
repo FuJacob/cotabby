@@ -123,7 +123,8 @@ final class KeychainOpenAICompatibleCredentialStore: OpenAICompatibleCredentialS
     }
 }
 
-private struct KeychainCredentialError: LocalizedError {
+/// Internal so the connection can tell a Keychain problem from a server that does not answer.
+struct KeychainCredentialError: LocalizedError {
     nonisolated enum Subject {
         case apiKey
         case approvedServer
@@ -141,8 +142,8 @@ private struct KeychainCredentialError: LocalizedError {
 
     var errorDescription: String? {
         if let message = SecCopyErrorMessageString(status, nil) as String? {
-            return "\(subject.displayName) could not be updated: \(message)"
+            return "\(subject.displayName) could not be accessed: \(message)"
         }
-        return "\(subject.displayName) could not be updated (Keychain status \(status))."
+        return "\(subject.displayName) could not be accessed (Keychain status \(status))."
     }
 }
