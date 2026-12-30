@@ -111,6 +111,7 @@ Cotabby/
 │   └── Utilities/                    small cross-subsystem value helpers
 └── UI/
     ├── Components/                   application-wide reusable views
+    ├── DesignSystem/                 tokens, type, and controls of the redesigned interface
     ├── InlineFeatures/               emoji picker and macro reference surfaces
     ├── MenuBar/                      menu-bar status and popover content
     ├── Onboarding/
