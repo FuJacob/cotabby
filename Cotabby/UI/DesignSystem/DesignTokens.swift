@@ -34,8 +34,13 @@ enum DesignColor {
 
     /// The user has something to fix. Never decoration.
     static let attention = dynamic(light: 0xF0A030, dark: 0xF0A030)
-    /// The logo's own blue, which is the same in light and dark.
-    static let brand = dynamic(light: 0x007AFF, dark: 0x007AFF)
+
+    /// Royal ink, the logo's background, which is the same in light and dark.
+    static let brandInk = dynamic(light: 0x1C3480, dark: 0x1C3480)
+    /// Brand icons, outlines and filled controls: royal ink, or the logo's off-white in dark mode.
+    static let brand = dynamic(light: 0x1C3480, dark: 0xFFF9F0)
+    /// Words on top of `brand`.
+    static let onBrand = dynamic(light: 0xFFF9F0, dark: 0x1C3480)
 
     /// An `NSColor` with a provider asks again whenever the appearance changes, so a view keeps one
     /// `Color` value and still follows light and dark.
