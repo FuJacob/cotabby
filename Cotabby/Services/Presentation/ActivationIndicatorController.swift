@@ -24,6 +24,12 @@ final class ActivationIndicatorController {
     /// anything shows (#767). So nothing `AppDelegate.init` reaches may build SwiftUI content.
     private(set) var panel: NonActivatingPanel?
 
+    // Xcode 26.0-26.3 emits an isolated deinit for a stored-property @MainActor class whose
+    // teardown double-frees when a test-scoped instance deallocates ("pointer being freed was not
+    // allocated"). The app keeps its one instance for the whole process, and the tests create and
+    // release theirs on the main thread, so a nonisolated deinit is equivalent.
+    nonisolated deinit {}
+
     /// Shows or hides the field-edge Cotabby icon indicator.
     func show(
         enabled: Bool,
