@@ -1,0 +1,25 @@
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_7e9c23c5ca70ec::t_c1412bd49e5a12 138-144
+Cotabby/UI/Settings/Pages/Engine/EndpointEditor.swift
+  s_7e9c23c5ca70ec::t_50ae1391d9df5f 32-34,142-145,169-173,179-180,184-185,230
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnectorTests.swift
+  s_7e9c23c5ca70ec::t_6a93ec1b9a4341 277-278,294-295,420,422-428,437
+CotabbyTests/UI/Settings/Pages/EndpointEditorTests.swift
+  s_7e9c23c5ca70ec::t_06be5069517876 109,115-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "13891dc5e3d3ec8c0f9b0bf9a6a1c10e36e7ca27",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
