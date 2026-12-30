@@ -46,7 +46,7 @@ final class MenuBarIconStateTests: XCTestCase {
         XCTAssertEqual(label(), "Cotabby")
         XCTAssertEqual(label { $0.pauseState = .indefinitely }, "Cotabby, Paused")
         XCTAssertEqual(label { $0.disabledAppName = "Slack" }, "Cotabby, Off in Slack")
-        XCTAssertEqual(label { $0.accessibility = .missing }, "Cotabby, Accessibility is off")
+        XCTAssertEqual(label { $0.accessibility = .missing }, "Cotabby, Needs permission")
     }
 
     func test_voiceOverReadsWhyItIsOff_whileTheEngineIsStillStarting() {
