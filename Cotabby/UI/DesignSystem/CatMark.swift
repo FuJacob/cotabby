@@ -34,12 +34,13 @@ struct CatMarkShape: Shape {
         path.addPath(Self.ear(tip: CGPoint(x: 0.36, y: 0.02), left: CGPoint(x: 0.24, y: 0.44), right: CGPoint(x: 0.60, y: 0.22)))
         path.addPath(Self.ear(tip: CGPoint(x: 0.99, y: 0.20), left: CGPoint(x: 0.66, y: 0.24), right: CGPoint(x: 0.94, y: 0.56)))
         path.addEllipse(in: CGRect(x: 0.23, y: 0.17, width: 0.73, height: 0.62))
-        // The body, showing below the head and cut off by the cursor's side.
+        // The body, showing below the head and cut off by the cursor's side. Drawn clockwise like the
+        // head: shapes wound in opposite directions cancel out where they overlap.
         path.move(to: CGPoint(x: 0.23, y: 0.60))
-        path.addLine(to: CGPoint(x: 0.23, y: 0.95))
+        path.addLine(to: CGPoint(x: 0.76, y: 0.66))
         path.addCurve(
-            to: CGPoint(x: 0.76, y: 0.66),
-            control1: CGPoint(x: 0.52, y: 1.02), control2: CGPoint(x: 0.74, y: 0.90)
+            to: CGPoint(x: 0.23, y: 0.95),
+            control1: CGPoint(x: 0.74, y: 0.90), control2: CGPoint(x: 0.52, y: 1.02)
         )
         path.closeSubpath()
         return path.applying(Self.fit(rect))
