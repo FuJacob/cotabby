@@ -138,8 +138,10 @@ struct EngineAndModelPaneView: View {
 
             endpointAPIKeyDrafts = OpenAICompatibleAPIKeyDrafts()
             loadEndpointAPIKey()
+            // A key that could not be read before may be readable now, so that failure is tried again too.
             if suggestionSettings.selectedEngine == .openAICompatible,
-               openAICompatibleConnectionModel.state == .idle {
+               openAICompatibleConnectionModel.state == .idle
+                || openAICompatibleConnectionModel.listingFailure == .keyUnreadable {
                 refreshApprovedEndpointModels()
             }
         }

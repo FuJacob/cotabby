@@ -169,6 +169,11 @@ final class MenuBarStatusResolverTests: XCTestCase {
             resolve { $0.disabledAppName = "Slack" },
             MenuBarStatus(tone: .resting, message: "Off in Slack", action: .turnOnInApp)
         )
+        let ghostty = resolve {
+            $0.disabledAppName = "Ghostty"
+            $0.needsGhosttySetting = true
+        }
+        XCTAssertEqual(ghostty.action, .openGhosttySettings, "Settings explains the pictures it needs")
     }
 
     func test_offOnSite() {
