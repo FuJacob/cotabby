@@ -50,7 +50,8 @@ struct LookExample: View {
             layout: MirrorOverlayLayout(
                 panelFrame: .zero,
                 fontSize: LookExampleSize.popup(
-                    matchesText: settings.matchesHostTextSize, multiplier: settings.ghostTextSizeMultiplier
+                    matchesText: settings.matchesHostTextSize, multiplier: settings.ghostTextSizeMultiplier,
+                    smallest: settings.ghostFontSizeFloor, largest: settings.ghostFontSizeCeiling
                 ),
                 suggestionText: "have the draft ready", highlightedPrefix: "have", isRightToLeft: false,
                 isBold: settings.isGhostTextBold, isItalic: settings.isGhostTextItalic
@@ -63,7 +64,7 @@ struct LookExample: View {
 }
 
 /// How large the example's suggestion is. It follows the overlay's rules: matching the text sets the
-/// size and both limits aside, and the limits do not apply to the popup, which has a size of its own.
+/// size and both limits aside, and the popup scales from a size of its own.
 enum LookExampleSize {
     /// The size of the example's typed text (`DesignFont.summary`), standing in for the user's app.
     static let typed: CGFloat = 15
@@ -71,15 +72,20 @@ enum LookExampleSize {
     static let popupBase: CGFloat = 13
 
     static func inline(matchesText: Bool, multiplier: Double, smallest: Double, largest: Double) -> CGFloat {
-        guard !matchesText else { return typed }
-        return GhostFontSizeLimits.clamped(
-            typed * CGFloat(multiplier), floor: CGFloat(smallest), ceiling: CGFloat(largest)
-        )
+        size(typed, matchesText: matchesText, multiplier: multiplier, smallest: smallest, largest: largest)
     }
 
-    static func popup(matchesText: Bool, multiplier: Double) -> CGFloat {
+    static func popup(matchesText: Bool, multiplier: Double, smallest: Double, largest: Double) -> CGFloat {
+        size(popupBase, matchesText: matchesText, multiplier: multiplier, smallest: smallest, largest: largest)
+    }
+
+    private static func size(
+        _ base: CGFloat, matchesText: Bool, multiplier: Double, smallest: Double, largest: Double
+    ) -> CGFloat {
         guard !matchesText else { return typed }
-        return max(GhostFontSizeLimits.absoluteMinimumPointSize, popupBase * CGFloat(multiplier))
+        return GhostFontSizeLimits.clamped(
+            base * CGFloat(multiplier), floor: CGFloat(smallest), ceiling: CGFloat(largest)
+        )
     }
 }
 
@@ -98,12 +104,19 @@ enum LookSentence {
 }
 
 extension SuggestionSettingsModel {
-    var lookColor: GhostTextColorPreset { .matching(hex: customSuggestionTextColorHex) }
+    var lookColor: GhostTextColorPreset { .stored(hex: customSuggestionTextColorHex) }
 }
 
 extension GhostTextColorPreset {
     /// Automatic is the gray the overlay falls back to, which depends on light and dark.
     func color(isDark: Bool) -> Color {
         SuggestionTextColorCodec.color(fromHex: hex) ?? GhostTextPalette.automaticTextColor(dark: isDark)
+    }
+
+    /// White, or a saved color so close to it that it disappears on a light background too. The weights are
+    /// how bright the eye finds red, green and blue; the palette's brightest color, yellow, comes to 0.7.
+    var isNearlyWhite: Bool {
+        guard let color = SuggestionTextColorCodec.nsColor(fromHex: hex) else { return false }
+        return 0.2126 * color.redComponent + 0.7152 * color.greenComponent + 0.0722 * color.blueComponent > 0.85
     }
 }
