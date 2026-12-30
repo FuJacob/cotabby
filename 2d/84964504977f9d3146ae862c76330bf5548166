@@ -1,0 +1,25 @@
+Cotabby/Services/Focus/Resolution/FocusSnapshotResolver.swift
+  s_7e9c23c5ca70ec::t_cadca422b429e4 386-389,394,399-403,409-411,413,422-430
+CotabbyTests/Services/Focus/Resolution/FocusSnapshotResolverTerminalTests.swift
+  s_7e9c23c5ca70ec::t_2ea8c8cfeda802 1-75
+CotabbyTests/Services/Focus/Resolution/TerminalCursorTrackerTests.swift
+  s_7e9c23c5ca70ec::t_47e2e938e122fb 246,342-343
+CotabbyTests/Services/Suggestion/SuggestionInserterTests.swift
+  s_7e9c23c5ca70ec::t_b03129761b1bbd 36-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2d84964504977f9d3146ae862c76330bf5548166",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
