@@ -385,7 +385,7 @@ enum SuggestionTextNormalizer {
     /// hallucinate. Matching is anchored to this known set so legitimate user text that merely
     /// contains a colon ("Note: buy milk", "TODO: ship it") is never treated as scaffolding.
     /// Ordered longest-first at match time so "Text before the caret:" wins over "Text before".
-    private static let scaffoldingLabels: [String] = [
+    private nonisolated static let scaffoldingLabels: [String] = [
         "Text before the caret:",
         "Text before caret:",
         "Text after the caret:",
@@ -405,7 +405,17 @@ enum SuggestionTextNormalizer {
     /// `scaffoldingLabels` ordered longest-first, computed once. The ordering is what makes
     /// "Text before the caret:" win over a shorter sibling; sorting on every call repeated that
     /// work on the per-prediction critical path for an identical result.
-    private static let labelsByLengthDescending: [String] = scaffoldingLabels.sorted { $0.count > $1.count }
+    private nonisolated static let labelsByLengthDescending: [String] = scaffoldingLabels.sorted { $0.count > $1.count }
+
+    /// Whether `text` (already stripped of leading whitespace) opens with a known prompt-scaffolding
+    /// label. Shared with `DecodeStopPolicy` so a blank-line early stop never mistakes a leading
+    /// label ("Task:\n\nreal text") for real content before the paragraph break.
+    nonisolated static func startsWithScaffoldingLabel(_ text: Substring) -> Bool {
+        guard text.contains(":") else { return false }
+        return labelsByLengthDescending.contains {
+            text.range(of: $0, options: [.caseInsensitive, .anchored]) != nil
+        }
+    }
 
     /// Removes a leading run of known prompt-scaffolding labels (see `scaffoldingLabels`), whether
     /// each sits on its own line or inline before the continuation. Only labels at the very start

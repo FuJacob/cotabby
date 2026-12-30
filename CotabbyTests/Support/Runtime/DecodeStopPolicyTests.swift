@@ -82,6 +82,7 @@ final class DecodeStopPolicyTests: XCTestCase {
         // These strings land in the decode log's `stop_reason` field that jq recipes filter on.
         XCTAssertEqual(Reason.sentenceBoundary.rawValue, "sentence_boundary")
         XCTAssertEqual(Reason.scaffoldingMarker.rawValue, "scaffolding_marker")
+        XCTAssertEqual(Reason.blankLine.rawValue, "blank_line")
     }
 
     func testSentenceStopWaitsForTheMinimumWordCount() {
@@ -91,5 +92,75 @@ final class DecodeStopPolicyTests: XCTestCase {
             DecodeStopPolicy.verdict(accumulated: " the report by Friday.", tokensGenerated: 6, minimumWords: 4),
             .sentenceBoundary
         )
+    }
+
+    func test_verdict_blankLineStopsMultiLineAfterContentEvenBelowMinimumWords() {
+        // Normalizer truncates multi-line completions at the first blank line after content, so
+        // decoding a second paragraph after `\n\n` is always discarded work.
+        XCTAssertEqual(
+            DecodeStopPolicy.verdict(accumulated: " meeting?\n\n", tokensGenerated: 3, minimumWords: 4, singleLine: false),
+            .blankLine
+        )
+        XCTAssertEqual(
+            DecodeStopPolicy.verdict(accumulated: " done\r\n\r\n", tokensGenerated: 2, minimumWords: 4, singleLine: false),
+            .blankLine
+        )
+        // Leading blank lines are stripped before the normalizer's paragraph cut; never stop there.
+        XCTAssertNil(
+            DecodeStopPolicy.verdict(accumulated: "\n\nYes, I can", tokensGenerated: 4, minimumWords: 4, singleLine: false)
+        )
+        // Single-line completions do not use the multi-line blank-line stop.
+        XCTAssertNil(
+            DecodeStopPolicy.verdict(accumulated: " meeting?\n\n", tokensGenerated: 3, minimumWords: 4, singleLine: true)
+        )
+        // Respects minimumTokens (used by decode throughput microbench to disable early stops).
+        XCTAssertNil(
+            DecodeStopPolicy.verdict(accumulated: " meeting?\n\n", tokensGenerated: 3, minimumTokens: 10_000, singleLine: false)
+        )
+        // Does not stop inside think/control-marker text or after a leading scaffolding label.
+        XCTAssertNil(
+            DecodeStopPolicy.verdict(accumulated: "<think>plan\n\nstep 2", tokensGenerated: 5, minimumWords: 4, singleLine: false)
+        )
+        XCTAssertNil(
+            DecodeStopPolicy.verdict(accumulated: "Task:\n\nreal text", tokensGenerated: 4, minimumWords: 4, singleLine: false)
+        )
+    }
+
+    /// The stop may only skip text the normalizer throws away. Each case replays a completion as it
+    /// would stream in and checks that cutting it at the stop shows the same suggestion.
+    @MainActor
+    func test_verdict_blankLineStopNeverChangesTheShownSuggestion() {
+        let cases: [(preceding: String, raw: String, stops: Bool)] = [
+            ("Let me know if ", "that works.\n\nBest regards", true),
+            ("Items:\n\nmilk", " and eggs\n\nbread and butter", true),
+            ("Let me know if ", "\n\nthat works for you", false),
+            ("Let me know if ", "Continuation:\n\nthat works for you", false),
+            ("Let me know if ", "<think>plan\n\nmore</think>that works for you", false),
+            // The model repeats the writer's own two paragraphs before continuing them.
+            ("Hi Sam,\n\nThanks", "Hi Sam,\n\nThanks for the quick reply", false)
+        ]
+        for testCase in cases {
+            let request = CotabbyTestFixtures.suggestionRequest(
+                prefixText: testCase.preceding, prompt: "Format: email\n" + testCase.preceding,
+                precedingText: testCase.preceding, isMultiLineEnabled: true
+            )
+            var streamed = ""
+            var stopped = false
+            for (index, character) in testCase.raw.enumerated() {
+                streamed.append(character)
+                if DecodeStopPolicy.verdict(
+                    accumulated: streamed, tokensGenerated: index + 1, minimumWords: 100, prompt: request.prompt
+                ) == .blankLine {
+                    stopped = true
+                    break
+                }
+            }
+            XCTAssertEqual(stopped, testCase.stops, testCase.raw)
+            let shown = SuggestionTextNormalizer.normalizeDetailed(streamed, for: request).text
+            XCTAssertFalse(shown.isEmpty, testCase.raw)
+            XCTAssertEqual(
+                shown, SuggestionTextNormalizer.normalizeDetailed(testCase.raw, for: request).text, testCase.raw
+            )
+        }
     }
 }

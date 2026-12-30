@@ -167,6 +167,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             return runEngineSampledDecode(
                 sequenceID: sequenceID,
                 options: options,
+                prompt: prompt,
                 healingPrefix: preparation.healingPrefix,
                 onPartialRawText: onPartialRawText
             )
@@ -356,6 +357,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     private func runEngineSampledDecode(
         sequenceID: Int32,
         options: LlamaGenerationOptions,
+        prompt: String,
         healingPrefix: [UInt8],
         onPartialRawText: ((String) -> Void)? = nil
     ) -> LlamaGenerationOutput {
@@ -428,7 +430,9 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 accumulated: generatedText,
                 tokensGenerated: tokensGenerated,
                 minimumTokens: options.sentenceStopMinimumTokens,
-                minimumWords: options.sentenceStopMinimumWords
+                minimumWords: options.sentenceStopMinimumWords,
+                singleLine: options.singleLine,
+                prompt: prompt
             ) {
                 stopReason = earlyStop.rawValue
                 break
