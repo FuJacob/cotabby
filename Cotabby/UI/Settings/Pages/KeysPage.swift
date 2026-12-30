@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// File overview:
@@ -7,12 +8,14 @@ struct KeysPage: View {
     @ObservedObject private var settings: SuggestionSettingsModel
     @ObservedObject private var permissions: PermissionManager
 
+    @Environment(\.isSearchingSettings) private var isSearching
     @State private var recording: KeyRecordingTarget?
-    @State private var isAddingApp = false
 
-    init(services: SettingsServices) {
+    /// - Parameter recording: a key to record from the start, which only tests need.
+    init(services: SettingsServices, recording: KeyRecordingTarget? = nil) {
         settings = services.settings
         permissions = services.permissions
+        _recording = State(initialValue: recording)
     }
 
     var body: some View {
@@ -23,16 +26,16 @@ struct KeysPage: View {
         } groups: {
             everywhereGroup
             SettingsGroup(title: SettingsItem.disabledApps.row.title) {
-                AppRulesTable(settings: settings, recording: $recording) {
-                    // A recorder left listening would swallow the keys meant for the sheet.
-                    recording = nil
-                    isAddingApp = true
-                }
-                .settingsAnchor(.disabledApps)
+                AppRulesTable(settings: settings, recording: $recording).settingsAnchor(.disabledApps)
             }
             terminalsGroup
         }
-        .sheet(isPresented: $isAddingApp) { AddAppSheet(settings: settings) }
+        // A recorder takes every key press, so one left listening would make the first letter of a search the
+        // new accept key.
+        .onChange(of: isSearching) { if isSearching { recording = nil } }
+        // The search field can still have the keyboard from before. Without giving it up, clicking the field
+        // again would change nothing, and the line above would not notice.
+        .onChange(of: recording) { if recording != nil { NSApp.keyWindow?.makeFirstResponder(nil) } }
     }
 
     private var sentence: [SettingsSentencePart] {
