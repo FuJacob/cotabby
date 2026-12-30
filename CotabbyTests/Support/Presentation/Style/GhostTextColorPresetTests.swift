@@ -50,6 +50,14 @@ final class GhostTextColorPresetTests: XCTestCase {
         XCTAssertEqual(GhostTextColorPreset.matching(hex: "010203"), .automatic)
     }
 
+    func test_stored_keepsAColorThatIsNotInThePalette() {
+        XCTAssertEqual(GhostTextColorPreset.stored(hex: nil), .automatic)
+        XCTAssertEqual(GhostTextColorPreset.stored(hex: "3B82F6").id, "blue")
+        let custom = GhostTextColorPreset.stored(hex: "010203")
+        XCTAssertEqual(custom.hex, "010203")
+        XCTAssertFalse(GhostTextColorPreset.all.contains(custom))
+    }
+
     func test_allPresetHexesAreValidAndDecodable() {
         for preset in GhostTextColorPreset.all where preset.hex != nil {
             XCTAssertNotNil(

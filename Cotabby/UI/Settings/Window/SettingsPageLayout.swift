@@ -100,10 +100,13 @@ struct SettingsSummaryBox<Content: View>: View {
 struct SettingsExample: View {
     let typed: String
     let suggestion: String
+    /// Nil for an example whose length is what it shows.
+    var lineLimit: Int? = 2
 
     var body: some View {
         (Text(typed + " ") + Text(suggestion).fontWeight(.regular).foregroundColor(DesignColor.suggestion))
-            .lineLimit(2)
+            .lineLimit(lineLimit)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel("Example: \(typed) \(suggestion)")
     }

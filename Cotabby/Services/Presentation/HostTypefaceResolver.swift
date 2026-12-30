@@ -124,6 +124,13 @@ final class HostTypefaceResolver {
     /// ghost size to recover the host's (and the one that multiplies it back in).
     private var flooredSizeMultiplier: CGFloat { max(ghostSizeMultiplier, 0.01) }
 
+    /// The user's smallest and largest ghost size, for the inline path and the card alike. Matching the
+    /// host's size sets them aside (zero is no limit); only the legibility backstop stays.
+    var userSizeLimits: (smallest: CGFloat, largest: CGFloat) {
+        guard !suggestionSettings.matchesHostTextSize else { return (0, 0) }
+        return (CGFloat(suggestionSettings.ghostFontSizeFloor), CGFloat(suggestionSettings.ghostFontSizeCeiling))
+    }
+
     /// The user's ghost-size floor and ceiling (Settings → Appearance → Ghost Text Size Limits) are
     /// absolute bounds over whatever the host resolution produced: they say what the user is willing
     /// to read, so a host that reports 6pt or a runaway caret estimate cannot override them. The face
@@ -131,12 +138,9 @@ final class HostTypefaceResolver {
     /// the unclamped host size (`resolveFont`) so the field's own measurement is not polluted by the
     /// limit.
     private func applyingUserSizeLimits(_ resolution: GhostFontResolver.Resolution) -> GhostFontResolver.Resolution {
-        // Matching the host's size sets the user's limits aside; only the legibility backstop stays.
-        let matches = suggestionSettings.matchesHostTextSize
+        let limits = userSizeLimits
         let clamped = GhostFontSizeLimits.clamped(
-            resolution.font.pointSize,
-            floor: matches ? 0 : CGFloat(suggestionSettings.ghostFontSizeFloor),
-            ceiling: matches ? 0 : CGFloat(suggestionSettings.ghostFontSizeCeiling)
+            resolution.font.pointSize, floor: limits.smallest, ceiling: limits.largest
         )
         guard abs(clamped - resolution.font.pointSize) > 0.01 else { return resolution }
         return GhostFontResolver.Resolution(

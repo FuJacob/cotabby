@@ -909,6 +909,7 @@ final class OverlayController: SuggestionOverlayControlling {
             forBundleIdentifier: geometry.bundleIdentifier
         )
         let visibleFrame = targetScreenVisibleFrame(for: geometry.caretRect)
+        let sizeLimits = typefaces.userSizeLimits
         let layout = MirrorOverlayLayout.make(
             suggestion: text,
             geometry: geometry,
@@ -917,6 +918,8 @@ final class OverlayController: SuggestionOverlayControlling {
             autoAcceptTrailingPunctuation: suggestionSettings.autoAcceptTrailingPunctuation,
             sizeMultiplier: typefaces.ghostSizeMultiplier,
             hostFontSize: typefaces.mirrorHostFontSize(for: geometry),
+            smallestFontSize: sizeLimits.smallest,
+            largestFontSize: sizeLimits.largest,
             isBold: suggestionSettings.isGhostTextBold,
             isItalic: suggestionSettings.isGhostTextItalic,
             reason: reason

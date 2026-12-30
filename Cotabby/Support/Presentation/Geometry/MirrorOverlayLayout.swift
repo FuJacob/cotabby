@@ -52,9 +52,6 @@ struct MirrorOverlayLayout: Equatable {
         /// Fixed font size for the suggestion in the card. Sized for legibility at typical viewing
         /// distance, not to match the host editor (mirror is explicitly a preview, not a forgery).
         static let fontSize: CGFloat = 13
-        /// Hard legibility floor after the user's size multiplier.
-        static let absoluteMinimumFontSize = GhostFontSizeLimits.absoluteMinimumPointSize
-
         /// Tight visual gap between the bottom of the input field (or caret rect) and the top of
         /// the card. The card already has a distinct backdrop, so it does not need a full text-row
         /// buffer to read as separate UI.
@@ -93,6 +90,8 @@ struct MirrorOverlayLayout: Equatable {
         autoAcceptTrailingPunctuation: Bool = true,
         sizeMultiplier: CGFloat = 1,
         hostFontSize: CGFloat? = nil,
+        smallestFontSize: CGFloat = 0,
+        largestFontSize: CGFloat = 0,
         isBold: Bool = false,
         isItalic: Bool = false,
         reason: CompletionRenderMode.MirrorReason
@@ -104,12 +103,15 @@ struct MirrorOverlayLayout: Equatable {
         )
         // Mirror mode's font is fixed (the caret height is untrustworthy here), but the user's
         // "Ghost Text Size" knob still scales it so suggestions stay one consistent size across both
-        // display modes. The shared legibility floor guards a low multiplier; the keycap pill keeps
-        // its own fixed size, so its width reservation below is intentionally left unscaled.
+        // display modes. The user's smallest and largest sizes hold here as they do inline, over the
+        // shared legibility floor; the keycap pill keeps its own fixed size, so its width reservation
+        // below is intentionally left unscaled.
         // With Match Original Text Size on, the host's reported size replaces the fixed one (the
         // caret height is what is untrustworthy here, not a size the host states outright).
         let baseFontSize = hostFontSize.flatMap { $0 > 0 && $0.isFinite ? $0 : nil } ?? Metrics.fontSize
-        let scaledFontSize = max(Metrics.absoluteMinimumFontSize, baseFontSize * sizeMultiplier)
+        let scaledFontSize = GhostFontSizeLimits.clamped(
+            baseFontSize * sizeMultiplier, floor: smallestFontSize, ceiling: largestFontSize
+        )
         let measuredTextWidth = measuredWidth(
             of: normalizedSuggestion, highlightedPrefix: highlightedPrefix,
             fontSize: scaledFontSize, isBold: isBold, isItalic: isItalic

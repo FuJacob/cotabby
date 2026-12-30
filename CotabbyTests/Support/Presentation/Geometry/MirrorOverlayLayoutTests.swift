@@ -27,6 +27,8 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         autoAcceptTrailingPunctuation: Bool = true,
         sizeMultiplier: CGFloat = 1,
         hostFontSize: CGFloat? = nil,
+        smallestFontSize: CGFloat = 0,
+        largestFontSize: CGFloat = 0,
         caretQuality: CaretGeometryQuality = .exact,
         isCaretLineVerticallyUncalibrated: Bool = false,
         reason: CompletionRenderMode.MirrorReason = .userPreference
@@ -45,6 +47,8 @@ final class MirrorOverlayLayoutTests: XCTestCase {
             autoAcceptTrailingPunctuation: autoAcceptTrailingPunctuation,
             sizeMultiplier: sizeMultiplier,
             hostFontSize: hostFontSize,
+            smallestFontSize: smallestFontSize,
+            largestFontSize: largestFontSize,
             reason: reason
         )
     }
@@ -422,6 +426,14 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         XCTAssertEqual(makeLayout(hostFontSize: 0).fontSize, 13)
         XCTAssertEqual(makeLayout(hostFontSize: .nan).fontSize, 13)
         XCTAssertEqual(makeLayout(hostFontSize: 6).fontSize, GhostFontSizeLimits.absoluteMinimumPointSize)
+    }
+
+    func test_make_keepsTheFontInsideTheUsersLimits() {
+        let raised = makeLayout(smallestFontSize: 20, largestFontSize: 48)
+        XCTAssertEqual(raised.fontSize, 20)
+        // The card grows with its text: ceil(20 * 1.6) + 8.
+        XCTAssertEqual(raised.panelFrame.height, 40)
+        XCTAssertEqual(makeLayout(sizeMultiplier: 2, smallestFontSize: 11, largestFontSize: 16).fontSize, 16)
     }
 
     // MARK: - Text normalization and highlight
