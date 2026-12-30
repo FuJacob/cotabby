@@ -48,6 +48,21 @@ enum KeysWording {
         return note + ". If you use a Ghostty theme, set cursor-color in its config file"
     }
 
+    /// What removing an app from the list leads to. Terminals have their own rules, which the list does not
+    /// change: most never get suggestions, and Ghostty waits for its own switch because it takes pictures.
+    static func removalNote(
+        bundleIdentifier: String, suggestsInGhostty: Bool, canReadScreen: Bool
+    ) -> String {
+        if TerminalAppDetector.isTerminal(bundleIdentifier: bundleIdentifier) {
+            return "Cotabby doesn't suggest in this terminal."
+        }
+        if bundleIdentifier == TerminalAppDetector.ghosttyBundleIdentifier {
+            if !suggestsInGhostty { return "Cotabby won't suggest there until you turn on Suggest in Ghostty." }
+            if !canReadScreen { return "Cotabby won't suggest there until you allow Screen Recording." }
+        }
+        return "Cotabby will suggest there and use your normal keys."
+    }
+
     /// The settings model names a conflicting key by its old name. This is the name on the row.
     static func rowName(forConflict name: String) -> String {
         guard let action = ShortcutAction.allCases.first(where: { $0.displayName == name }) else { return name }
