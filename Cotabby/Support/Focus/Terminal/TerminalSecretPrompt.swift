@@ -16,14 +16,16 @@ import Foundation
 ///
 /// Used by `TerminalScreenTextMapper` once it knows where the typed text begins. Pure.
 nonisolated enum TerminalSecretPrompt {
-    /// `label` is the row up to the typed text. `lineAbove` is asked only when the row itself says
-    /// nothing, as when a form puts its question on one line and the field on the next.
+    /// `label` is the row up to the typed text. `lineAbove` counts too unless the row is a shell prompt,
+    /// because a form can put its question on one line and the field on the next.
     static func asks(_ label: String, lineAbove: String?) -> Bool {
-        if label.contains(where: { $0.isLetter || $0.isNumber }) {
-            return namesSecret(label) && (isQuestion(label) || !isShellPrompt(label))
-        }
-        guard let lineAbove, !isShellPrompt(label) else { return false }
-        return namesSecret(lineAbove) && isQuestion(lineAbove)
+        if namesSecret(label) { return isQuestion(label) || !isShellPrompt(label) }
+        guard let lineAbove, !isShellPrompt(label), namesSecret(lineAbove) else { return false }
+        // `Enter password` above a bare `> ` needs no question mark; only a finished sentence is let
+        // through there. A row with words of its own (`Value: `, `me@mac ~/code> `) stands under all
+        // kinds of output, so there the line above has to end as a question.
+        let hasOwnWords = label.contains { $0.isLetter || $0.isNumber }
+        return isQuestion(lineAbove) || (!hasOwnWords && !isSentence(lineAbove))
     }
 
     /// Found anywhere in a word, because languages build words with them (`Datenbankpasswort`).
@@ -50,15 +52,20 @@ nonisolated enum TerminalSecretPrompt {
             .contains { word in words.contains(String(word)) || endings.contains(where: word.hasSuffix) }
     }
 
-    /// `~/secrets`, `/srv/keys`, `me@host:~/code`: where something is, not what is asked for. A slash
-    /// inside a word is not enough, because prompts also join two names with one (`API-Key/Token:`).
+    /// `~/secrets`, `/srv/keys`, `../keys`, `me@host:~/code`: where something is, not what is asked for.
+    /// A slash inside a word is not enough, because prompts also join two names with one
+    /// (`API-Key/Token:`). A prompt that shows `project/code>` therefore gets no suggestions.
     private static func isPath(_ token: Substring) -> Bool {
         let start: Substring = token.drop { "'\"([{<".contains($0) }
-        return start.hasPrefix("/") || start.hasPrefix("~") || token.contains(":/") || token.contains(":~")
+        return ["/", "~", "./", "../"].contains(where: start.hasPrefix) || token.contains(":/") || token.contains(":~")
     }
 
     private static func isQuestion(_ line: String) -> Bool {
         line.last { !$0.isWhitespace && !isBorder($0) }.map { ":?>]=›".contains($0) } ?? false
+    }
+
+    private static func isSentence(_ line: String) -> Bool {
+        line.last { !$0.isWhitespace && !isBorder($0) }.map { ".!。".contains($0) } ?? false
     }
 
     private static func isShellPrompt(_ line: String) -> Bool {

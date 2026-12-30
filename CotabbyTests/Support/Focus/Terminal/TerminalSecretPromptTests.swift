@@ -24,7 +24,7 @@ final class TerminalSecretPromptTests: XCTestCase {
     func test_shellPromptsAndOrdinaryLinesAreNot() {
         let labels = [
             "$ ", "% ", "", "> ", "❯ ", "➜  ~ ", "me@mac ~ % ", "me@mac ~/code/cotabby % ", "➜  code git:(main) ✗ ", "[me@host keys]$ ",
-            "/src/token (main) $ ", "~/secrets $ ", "➜  code git:(main) ", "me@mac ~/code> ", "me@host:~/keys> ", "Name: ", "Continue? [y/N] ", "Encoder: ", "Pinned version: ", "Keyboard layout: ", "mysql> ",
+            "/src/token (main) $ ", "~/secrets $ ", "➜  code git:(main) ", "me@mac ~/code> ", "me@host:~/keys> ", "./code> ", "../keys> ", "Name: ", "Continue? [y/N] ", "Encoder: ", "Pinned version: ", "Keyboard layout: ", "mysql> ",
             "Bob Miller 555-0117 private no|"
         ]
         for label in labels {
@@ -37,7 +37,21 @@ final class TerminalSecretPromptTests: XCTestCase {
         XCTAssertTrue(TerminalSecretPrompt.asks("> ", lineAbove: "Paste your token:"))
         XCTAssertTrue(TerminalSecretPrompt.asks("│ ", lineAbove: "│ API key?  │"))
         XCTAssertFalse(TerminalSecretPrompt.asks("$ ", lineAbove: "Paste your token:"))
-        XCTAssertFalse(TerminalSecretPrompt.asks("Name: ", lineAbove: "Paste your token:"))
         XCTAssertFalse(TerminalSecretPrompt.asks("> ", lineAbove: "The token parser is done."))
+    }
+
+    func test_aQuestionAboveNeedsNoPunctuationWhenTheFieldIsBare() {
+        XCTAssertTrue(TerminalSecretPrompt.asks("> ", lineAbove: "Enter password"))
+        XCTAssertTrue(TerminalSecretPrompt.asks("", lineAbove: "Enter password"))
+        XCTAssertTrue(TerminalSecretPrompt.asks("│ ", lineAbove: "│ API key     │"))
+        XCTAssertFalse(TerminalSecretPrompt.asks("$ ", lineAbove: "Enter password"))
+    }
+
+    /// `Value:` says nothing about what it wants; the line above does.
+    func test_aFieldWithANeutralLabelTakesTheQuestionAbove() {
+        XCTAssertTrue(TerminalSecretPrompt.asks("Value: ", lineAbove: "Enter your API token:"))
+        XCTAssertFalse(TerminalSecretPrompt.asks("Value: ", lineAbove: "Enter your name:"))
+        XCTAssertFalse(TerminalSecretPrompt.asks("me@mac ~/work> ", lineAbove: "Found 3 token files"))
+        XCTAssertFalse(TerminalSecretPrompt.asks("me@mac ~ % ", lineAbove: "Enter your API token:"))
     }
 }

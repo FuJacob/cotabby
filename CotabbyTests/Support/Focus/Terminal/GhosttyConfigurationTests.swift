@@ -57,6 +57,13 @@ final class GhosttyConfigurationTests: XCTestCase {
         }
     }
 
+    /// Each of these would trap on the way to pixels.
+    func testPaddingThatIsNoWholeNumberFallsBackToTheDefault() {
+        for value in ["nan", "inf", "-inf", "1e300", "-4", "99999999999"] {
+            XCTAssertEqual(GhosttyConfiguration.parse("window-padding-x = \(value)").paddingLeft, GhosttyConfiguration.defaultPadding, value)
+        }
+    }
+
     func testLaterLinesWinAndCommentsAreIgnored() {
         let config = GhosttyConfiguration.parse("cursor-color = #000000\n# cursor-color = #ff0000\ncursor-color = #010203")
         XCTAssertEqual(config.cursorColor, TerminalRGBColor(red: 1, green: 2, blue: 3))

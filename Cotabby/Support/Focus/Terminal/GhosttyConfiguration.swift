@@ -48,9 +48,11 @@ nonisolated struct GhosttyConfiguration: Equatable, Sendable {
         }
         // An empty value resets a setting to its default, which is the same as not setting it.
         values = values.filter { !$0.value.isEmpty }
+        // Whole numbers, as in Ghostty. `Double` would also read `nan` and `1e300`, which trap when the
+        // padding becomes a number of pixels.
         let padding = (values["window-padding-x"] ?? "")
             .split(separator: ",")
-            .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            .compactMap { UInt32($0.trimmingCharacters(in: .whitespaces)) }
             .map { CGFloat($0) }
         return GhosttyConfiguration(
             cursorColor: cursorColor(in: values),

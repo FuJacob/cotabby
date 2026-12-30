@@ -369,7 +369,9 @@ final class TerminalCursorTrackerTests: XCTestCase {
     /// Looking up the window takes a while, and so does the picture.
     func test_aCaptureInFlightIsDroppedWhenItIsNoLongerWanted() async {
         let ends: [(String, (Terminal) -> Void)] = [
-            ("turned off", { $0.isTurnedOn = false }), ("a password prompt", { $0.isSecureInputOn = true })
+            ("turned off", { $0.isTurnedOn = false }), ("a password prompt", { $0.isSecureInputOn = true }),
+            ("another app", { $0.hasFocus = false }),
+            ("another tab", { $0.textArea = TerminalTextArea(processIdentifier: 42, elementIdentity: "tab-2", frame: $0.textArea.frame) })
         ]
         for (name, end) in ends {
             let early = makeTerminal()
