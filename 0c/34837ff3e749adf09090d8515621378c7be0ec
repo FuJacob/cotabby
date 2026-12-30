@@ -1,0 +1,31 @@
+Cotabby/UI/Settings/Pages/Keys/AddAppDropdown.swift
+  s_7e9c23c5ca70ec::t_9ca7c3016807a3 2,26-27,30-34
+Cotabby/UI/Settings/Pages/Keys/AppRulesTable.swift
+  s_7e9c23c5ca70ec::t_c1a4bd37294c57 7-8,45-46
+Cotabby/UI/Settings/Pages/Keys/KeysWording.swift
+  s_7e9c23c5ca70ec::t_9010b873af6b2e 53-55,59-61
+Cotabby/UI/Settings/Pages/KeysPage.swift
+  s_7e9c23c5ca70ec::t_a69307a2f9e9d3 29-30
+Cotabby/UI/Settings/Window/SettingsRowText.swift
+  s_7e9c23c5ca70ec::t_894afde10db425 219-220,230,232-233,236,246,251
+CotabbyTests/UI/Settings/Pages/KeysPageTests.swift
+  s_7e9c23c5ca70ec::t_597ea090fdbe52 110-113,119-122,205,247
+CotabbyTests/UI/Settings/Window/SettingsRowTextTests.swift
+  s_7e9c23c5ca70ec::t_add69ed272b4a3 44,63-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0c34837ff3e749adf09090d8515621378c7be0ec",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
