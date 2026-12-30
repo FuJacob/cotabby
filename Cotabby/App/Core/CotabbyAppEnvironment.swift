@@ -313,7 +313,8 @@ final class CotabbyAppEnvironment {
                 welcomeCoordinator?.showWelcome()
             },
             clearEmojiHistory: { emojiUsageStore.clear() },
-            typingHistoryStore: typingHistoryStore
+            typingHistoryStore: typingHistoryStore,
+            lowPowerModeMonitor: lowPowerModeMonitor
         )
 
         let interactionState = SuggestionInteractionState()
