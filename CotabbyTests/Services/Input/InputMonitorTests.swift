@@ -343,6 +343,16 @@ final class InputMonitorTests: XCTestCase {
         XCTAssertEqual(reports(), ["app:other:", "ordinary"], "what the arrow key is comes from the observer")
     }
 
+    /// Paused or off in this app: a Left Arrow then moves the cursor without changing any text, so nothing
+    /// else would tell that the line known before the pause no longer holds.
+    func test_aKeyCotabbyDoesNotActOnIsReportedWithoutWhatItIs() {
+        let monitor = makeMonitor()
+        monitor.shouldProcessEventsProvider = { false }
+        let reports = recordReports(on: monitor, accepts: false)
+        XCTAssertNil(monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 1, characters: "s")))
+        XCTAssertEqual(reports(), ["app:other:"])
+    }
+
     /// While macOS keeps a tap disabled, keys go to the app unseen. Either tap may have missed one: the
     /// accept tap a Tab, which the observer leaves to it.
     func test_aTapTheSystemDisabledReportsAKeyNobodyRead() throws {

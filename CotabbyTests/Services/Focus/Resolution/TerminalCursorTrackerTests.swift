@@ -302,6 +302,25 @@ final class TerminalCursorTrackerTests: XCTestCase {
         XCTAssertEqual(terminal.captures.count, 1, "one letter identifies no line, and the older ones are gone")
     }
 
+    /// Suggestions are paused, the user goes back one character, and suggestions resume. The text is the
+    /// same as before, so only the forgotten line keeps the old caret from being used again.
+    func test_aCaretDoesNotSurviveAKeyWhilePaused() async {
+        let terminal = makeTerminal()
+        terminal.type("git che")
+        await settle()
+        XCTAssertNotNil(terminal.caret)
+
+        terminal.isTurnedOn = false
+        terminal.press(.other, keyCode: 0)
+        terminal.isTurnedOn = true
+        terminal.caret = nil
+        terminal.resolve()
+        XCTAssertNil(terminal.caret)
+        terminal.type("ck")
+        await settle()
+        XCTAssertNil(terminal.caret, "what was typed before the pause no longer counts")
+    }
+
     func test_turnedOffNothingRuns() async {
         let terminal = makeTerminal()
         terminal.isTurnedOn = false

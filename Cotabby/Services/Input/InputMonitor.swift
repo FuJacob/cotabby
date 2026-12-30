@@ -535,7 +535,7 @@ final class InputMonitor {
             // Short-circuit before classification when Cotabby won't act on events for the
             // current app. Even though this tap is listen-only, classification still does work
             // on the main actor that we should skip when nothing will use the result.
-            guard shouldProcessEventsProvider() else {
+            guard processesObservedKey() else {
                 return Unmanaged.passUnretained(event)
             }
 
@@ -571,10 +571,18 @@ final class InputMonitor {
     /// Production still enters through `handleObserverTap`; this method exists so tests can verify
     /// ownership rules without depending on CoreGraphics event allocation.
     func handleObserverKeyDown(_ keyEvent: InputMonitorKeyEvent) -> CapturedInputEvent? {
-        guard shouldProcessEventsProvider() else {
+        guard processesObservedKey() else {
             return nil
         }
         return routeObserverKeyDown(keyEvent)
+    }
+
+    /// A key Cotabby does not act on (paused, or off in this app) is still reported, without a look at
+    /// what it is: it can move the cursor, and what was known about the line must not outlive it.
+    private func processesObservedKey() -> Bool {
+        if shouldProcessEventsProvider() { return true }
+        reportUnreadKey()
+        return false
     }
 
     /// Active accept tap: only consumes the configured accept keys, so the focused application
