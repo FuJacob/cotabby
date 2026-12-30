@@ -29,7 +29,7 @@ struct SuggestionsPage: View {
         } groups: {
             SettingsGroup(title: SettingsItem.contextLivePreview.row.title, isFirst: true) {
                 TryItField(acceptKey: settings.tryItAcceptKey, note: TryItPrivacyNote.text(
-                    engine: settings.selectedEngine, isFollowing: services.status.isFollowingTyping,
+                    engine: settings.selectedEngine, state: services.status.tryItState,
                     isRecorded: typingHistory.recordsTryItField, isLogged: CotabbyDebugOptions.isEnabled
                 ))
                 .settingsAnchor(.contextLivePreview)

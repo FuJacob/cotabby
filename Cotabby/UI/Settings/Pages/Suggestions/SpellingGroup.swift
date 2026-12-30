@@ -17,9 +17,10 @@ struct SpellingGroup: View {
                 )
             }
             if settings.misspellingChoice == .fix {
-                // Only Space fixes a word, so one with a comma after it is offered instead, or left as it is.
+                // Only Space fixes a word, so one with a comma or a question mark after it is offered instead, or
+                // left as it is.
                 SettingsSwitchRow(
-                    item: .offerTypoCorrections, title: "Offer a fix when a comma follows", isNested: true,
+                    item: .offerTypoCorrections, title: "Offer a fix when punctuation follows", isNested: true,
                     isOn: settings.binding(\.offerTypoCorrections) { $0.setOfferTypoCorrections($1) }
                 )
             }

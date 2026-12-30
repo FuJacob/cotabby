@@ -66,16 +66,25 @@ extension SuggestionSettingsModel {
 /// Where the text typed into the try-it field goes. It runs the real suggestions, so this has to match
 /// whether Cotabby is following along at all, the chosen engine, and everything that keeps typed text.
 enum TryItPrivacyNote {
+    /// Whether Cotabby reacts to typing in the field, and if not, what is in the way.
+    enum State { case following, paused, lacksAccess }
+
     /// `isLogged` is debug logging, which writes each request with its text to a file.
-    static func text(engine: SuggestionEngineKind, isFollowing: Bool, isRecorded: Bool, isLogged: Bool) -> String {
-        // Off or paused, there is no request and typing history does not record either. Debug logs also cover
-        // things that keep working then, such as commands typed after a slash, so they get no promise.
-        guard isFollowing else { return "Cotabby is off or paused, so nothing here is \(isLogged ? "sent" : "saved or sent")." }
+    static func text(engine: SuggestionEngineKind, state: State, isRecorded: Bool, isLogged: Bool) -> String {
+        // Then there is no request and typing history does not record either. Only for that long, though: text
+        // left in the field counts again afterwards. Debug logs also cover things that keep working, such as
+        // commands typed after a slash, so they get no promise.
+        let promise = "this text isn't \(isLogged ? "sent" : "saved or sent")."
+        switch state {
+        case .following: break
+        case .paused: return "While Cotabby is off or paused, \(promise)"
+        case .lacksAccess: return "Cotabby needs Accessibility access to work here. Until then, \(promise)"
+        }
         let keeper = keeper(isRecorded: isRecorded, isLogged: isLogged)
         switch engine {
         case .appleIntelligence, .llamaOpenSource:
-            guard let keeper else { return "Nothing here is saved or sent." }
-            return "Nothing here is sent. \(keeper), so it's saved on this Mac."
+            guard let keeper else { return "This text isn't saved or sent." }
+            return "This text isn't sent. \(keeper), so it's saved on this Mac."
         case .openAICompatible:
             // Cotabby can only speak for itself: what an endpoint keeps is up to that server.
             let sent = "Sent to your endpoint, which may keep it."
@@ -95,11 +104,12 @@ enum TryItPrivacyNote {
 }
 
 extension CotabbyStatusServices {
-    /// Whether Cotabby reacts to typing. Suggestions and typing history stop together: both ask
-    /// `SuggestionAvailabilityEvaluator` for these same reasons.
-    var isFollowingTyping: Bool {
-        suggestionSettings.isGloballyEnabled && !suggestionSettings.isTemporarilyPaused
-            && permissionManager.accessibilityGranted && !everywhereInput.isPausedForLowPowerMode
+    /// Suggestions and typing history stop together: both ask `SuggestionAvailabilityEvaluator` for these
+    /// same reasons.
+    var tryItState: TryItPrivacyNote.State {
+        guard permissionManager.accessibilityGranted else { return .lacksAccess }
+        let isOn = suggestionSettings.isGloballyEnabled && !suggestionSettings.isTemporarilyPaused
+        return isOn && !everywhereInput.isPausedForLowPowerMode ? .following : .paused
     }
 }
 
