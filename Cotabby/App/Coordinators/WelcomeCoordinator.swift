@@ -90,6 +90,11 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
             return
         }
 
+        if NewInterfaceFlag.isEnabled {
+            showSetup()
+            return
+        }
+
         let progress = self.progress
 
         let hostingController = NSHostingController(
@@ -121,6 +126,30 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
             title: "Welcome to Cotabby",
             contentSize: progress.resumeStep.preferredWindowSize,
             contentViewController: hostingController
+        )
+        welcomeWindowController = windowController
+        present(windowController)
+    }
+
+    /// The redesigned setup. Every step is the same size, so this window is never resized.
+    private func showSetup() {
+        let model = SetupModel(
+            services: .init(
+                permissions: permissionManager, guidance: permissionGuidanceController, runtime: runtimeModel,
+                downloads: modelDownloadManager, settings: suggestionSettings,
+                appleIntelligence: foundationModelAvailabilityService, connection: openAICompatibleConnectionModel
+            ),
+            startingAt: .resuming(
+                progress.resumeStep, hasRequiredPermissions: permissionManager.requiredPermissionsGranted
+            ),
+            isReturningUser: progress.isReturningUser,
+            onStepChange: { [weak self] in self?.recordProgress(reaching: $0) },
+            onFinish: { [weak self] in self?.completeOnboarding() }
+        )
+        let windowController = makeOnboardingWindowController(
+            title: "Welcome to Cotabby",
+            contentSize: SetupWindowView.size,
+            contentViewController: NSHostingController(rootView: SetupWindowView(model: model))
         )
         welcomeWindowController = windowController
         present(windowController)
@@ -194,6 +223,19 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func showPermissionReminder() {
+        if NewInterfaceFlag.isEnabled {
+            let reminder = NSHostingController(rootView: SetupPermissionReminder(
+                permissions: permissionManager, guidance: permissionGuidanceController,
+                onDismiss: { [weak self] in self?.dismissPermissionReminder() }
+            ))
+            let windowController = makeOnboardingWindowController(
+                title: "Cotabby Permissions", contentSize: reminder.view.fittingSize, contentViewController: reminder
+            )
+            permissionReminderWindowController = windowController
+            present(windowController)
+            return
+        }
+
         let hostingController = NSHostingController(
             rootView: PermissionReminderView(
                 permissionManager: permissionManager,
