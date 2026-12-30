@@ -342,4 +342,25 @@ final class InputMonitorTests: XCTestCase {
         _ = monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: 125))
         XCTAssertEqual(reports(), ["app:other:", "ordinary"], "what the arrow key is comes from the observer")
     }
+
+    /// While macOS keeps a tap disabled, keys go to the app unseen. Either tap may have missed one: the
+    /// accept tap a Tab, which the observer leaves to it.
+    func test_aTapTheSystemDisabledReportsAKeyNobodyRead() throws {
+        let event = try XCTUnwrap(CGEvent(source: nil))
+        for type in [CGEventType.tapDisabledByTimeout, .tapDisabledByUserInput] {
+            let observer = makeMonitor()
+            let observed = recordReports(on: observer, accepts: false)
+            _ = observer.handleObserverTap(type: type, event: event)
+            XCTAssertEqual(observed(), ["app:other:"])
+
+            let monitor = makeMonitor()
+            let reports = recordReports(on: monitor, accepts: false)
+            _ = monitor.handleAcceptTap(type: type, event: event)
+            XCTAssertEqual(reports(), [], "a tap that Cotabby itself paused has missed nothing")
+
+            _ = monitor.acceptTapLifecycle.setReason(.suggestion, active: true, hasPermission: true)
+            _ = monitor.handleAcceptTap(type: type, event: event)
+            XCTAssertEqual(reports(), ["app:other:"])
+        }
+    }
 }

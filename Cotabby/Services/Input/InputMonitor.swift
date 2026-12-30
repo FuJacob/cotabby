@@ -588,9 +588,11 @@ final class InputMonitor {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // Only undo a system-initiated disable; a tap Cotabby paused between suggestions stays off.
-            if let acceptTap, acceptTapLifecycle.isTapEnabled {
+            if acceptTapLifecycle.isTapEnabled {
                 CotabbyLogger.app.warning("Accept tap was disabled by system, re-enabling")
-                acceptTap.setEnabled(true)
+                acceptTap?.setEnabled(true)
+                // An accept key can have reached the app meanwhile. The observer left it to this tap.
+                reportUnreadKey()
             }
             return Unmanaged.passUnretained(event)
 
