@@ -1661,6 +1661,19 @@ final class SuggestionSettingsModel: ObservableObject {
         store.saveDisabledAppRules(updatedRules)
     }
 
+    /// Whether the user has Cotabby off in this app: everywhere, for a while, or for the app alone.
+    func isTurnedOff(forBundleIdentifier bundleIdentifier: String?) -> Bool {
+        !isGloballyEnabled || isTemporarilyPaused || isApplicationDisabled(bundleIdentifier: bundleIdentifier)
+    }
+
+    /// Whether Ghostty's cursor may be looked for right now (`TerminalCursorTracker`). That takes
+    /// pictures of the terminal which serve only suggestions, so it stops with them.
+    func looksForGhosttyCursor(isLowPowerModeEnabled: Bool) -> Bool {
+        suggestInGhostty
+            && !isTurnedOff(forBundleIdentifier: TerminalAppDetector.ghosttyBundleIdentifier)
+            && !(isLowPowerModeAutoDisableEnabled && isLowPowerModeEnabled)
+    }
+
     func isApplicationDisabled(bundleIdentifier: String?) -> Bool {
         guard let normalizedBundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(bundleIdentifier)
         else {

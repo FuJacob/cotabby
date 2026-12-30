@@ -324,6 +324,32 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     // MARK: - Power profiles
 
+    /// The search for Ghostty's cursor takes pictures of the terminal, so every way to turn suggestions off
+    /// there has to stop it.
+    func test_looksForGhosttyCursorOnlyWhileSuggestionsRunThere() {
+        let ghostty = "com.mitchellh.ghostty"
+        let model = makeModel()
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: false), "off by default")
+        model.setSuggestInGhostty(true)
+        XCTAssertTrue(model.looksForGhosttyCursor(isLowPowerModeEnabled: false))
+
+        model.setGloballyEnabled(false)
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: false), "off")
+        model.setGloballyEnabled(true)
+        model.pauseSuggestions(for: .oneHour)
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: false), "paused")
+        model.clearPause()
+        model.disableApplication(bundleIdentifier: ghostty, displayName: "Ghostty")
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: false), "off in Ghostty")
+        XCTAssertFalse(model.isTurnedOff(forBundleIdentifier: "com.apple.TextEdit"))
+        XCTAssertFalse(model.isTurnedOff(forBundleIdentifier: nil))
+        model.removeDisabledApplication(bundleIdentifier: ghostty)
+        XCTAssertTrue(model.looksForGhosttyCursor(isLowPowerModeEnabled: false))
+
+        model.setLowPowerModeAutoDisableEnabled(true)
+        XCTAssertFalse(model.looksForGhosttyCursor(isLowPowerModeEnabled: true), "Low Power Mode")
+    }
+
     func test_powerProfiles_mapEngineAndFilenameIntoProfileValues() {
         let model = makeModel()
         model.setPowerProfileEngine(.appleIntelligence, for: .battery)

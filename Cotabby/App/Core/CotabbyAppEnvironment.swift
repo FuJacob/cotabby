@@ -99,12 +99,11 @@ final class CotabbyAppEnvironment {
         inputMonitor.onGlobalToggleHotkey = { [weak suggestionSettings] in
             suggestionSettings?.toggleGloballyEnabled()
         }
-        // Finds the caret of Ghostty, which reports none, while the user has that turned on. Paused with
-        // suggestions in Low Power Mode, because its captures serve nothing else. It lives as long as
-        // focus tracking, which holds it through the resolver.
+        // Finds the caret of Ghostty, which reports none, while the user has that turned on and
+        // suggestions are not off or paused. It lives as long as focus tracking, which holds it through
+        // the resolver.
         let terminalCursorTracker = TerminalCursorTracker(isTurnedOn: {
-            suggestionSettings.suggestInGhostty
-                && !(suggestionSettings.isLowPowerModeAutoDisableEnabled && lowPowerModeMonitor.isLowPowerModeEnabled)
+            suggestionSettings.looksForGhosttyCursor(isLowPowerModeEnabled: lowPowerModeMonitor.isLowPowerModeEnabled)
         })
         // Stop the deep AX walk when Cotabby is disabled for the focused app or while Calendar's
         // fragile date/time editor is active. The latter is interaction-scoped: Calendar text fields
@@ -116,13 +115,7 @@ final class CotabbyAppEnvironment {
             // complete inside its own UI; the focus tracker recognises it by this AX identifier.
             selfCaptureAllowedElementIdentifier: ContextLivePreview.accessibilityIdentifier,
             isCaptureSuppressedForBundle: { bundleIdentifier in
-                guard suggestionSettings.isGloballyEnabled,
-                      !suggestionSettings.isTemporarilyPaused
-                else { return true }
-                if let bundleIdentifier,
-                   suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleIdentifier) {
-                    return true
-                }
+                if suggestionSettings.isTurnedOff(forBundleIdentifier: bundleIdentifier) { return true }
                 return calendarAccessibilityCaptureGuard.shouldSuppressCapture(
                     for: bundleIdentifier
                 )
