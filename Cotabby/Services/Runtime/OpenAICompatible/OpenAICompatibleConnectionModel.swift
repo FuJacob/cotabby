@@ -75,6 +75,10 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         return nil
     }
 
+    /// Whether listing failed only because the server offers no model list. It may still write suggestions,
+    /// so nothing is known to be wrong until one fails.
+    private(set) var lacksModelList = false
+
     /// The problem worth an attention dot and a callout: a failed connection first, then failing
     /// suggestions. Nil when nothing is known to be wrong.
     var attentionDetail: String? {
@@ -101,6 +105,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// The server or credentials changed: forget the catalog and everything known about health.
     func invalidate() {
         refreshGeneration &+= 1
+        lacksModelList = false
         phase = .idle
         resetHealth()
     }
@@ -123,6 +128,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     func setFailure(_ error: Error) {
         refreshGeneration &+= 1
         let failure = Self.failure(for: error)
+        lacksModelList = false
         phase = .failed(failure.message, kind: failure.kind)
     }
 
@@ -144,6 +150,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         let generation = refreshGeneration
         if isConnect { connectGeneration = generation }
         phase = .connecting(retained: models)
+        lacksModelList = false
         do {
             let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
             guard refreshGeneration == generation else { return false }
@@ -153,6 +160,9 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return false
         } catch {
             guard refreshGeneration == generation else { return false }
+            if case .server(let answer) = error as? OpenAICompatibleClientError {
+                lacksModelList = [404, 405, 501].contains(answer.statusCode)
+            }
             phase = .failed(error.localizedDescription, kind: Self.failure(for: error).kind)
             return false
         }
