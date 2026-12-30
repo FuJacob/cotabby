@@ -40,9 +40,11 @@ struct ContextSources: Equatable {
             sent.typingHistory = false
             if sent.place == .appName { sent.place = .nothing }
             let stay = sent.isOne ? " stays" : " stay"
+            let kept = (place == .appName ? ["The app's name"] : [])
+                + (typingHistory ? [place == .appName ? "your typing history" : "Your typing history"] : [])
             return sent.subject + [
                 .plain(stay + " on this Mac until your battery settings switch to "), .strong(host), .plain(".")
-            ]
+            ] + (kept.isEmpty ? [] : [.plain(" ")] + Self.list(kept) + [.plain(kept.count == 1 ? " always stays." : " always stay.")])
         case .notConnected:
             return [.plain("Nothing is sent to your endpoint until you connect.")]
         }

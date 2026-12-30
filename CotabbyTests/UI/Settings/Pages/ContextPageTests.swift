@@ -30,13 +30,19 @@ final class ContextPageTests: XCTestCase {
         )
     }
 
-    /// Typing history and Apple's own look at the app's name never reach an endpoint, so a sentence about
-    /// a switch to one must not list them.
+    /// Typing history and Apple's own look at the app's name never reach an endpoint, so what will be sent
+    /// must not list them. They are used until then, so they are not left out either.
     func test_aLaterSwitchToAnEndpointNamesOnlyWhatItWillGet() {
         let sources = ContextSources(place: .appName, notes: true, typingHistory: true)
         XCTAssertEqual(
             text(sources.sentence(.endpointLater("api.example.com"))),
-            "What you type and your notes stay on this Mac until your battery settings switch to api.example.com."
+            "What you type and your notes stay on this Mac until your battery settings switch to api.example.com. "
+                + "The app's name and your typing history always stay."
+        )
+        XCTAssertEqual(
+            text(ContextSources(place: .names, typingHistory: true).sentence(.endpointLater("api.example.com"))),
+            "What you type and where you're typing stay on this Mac until your battery settings switch to "
+                + "api.example.com. Your typing history always stays."
         )
     }
 

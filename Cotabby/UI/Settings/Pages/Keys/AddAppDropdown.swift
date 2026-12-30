@@ -16,7 +16,7 @@ struct AddAppDropdown: View {
         DesignDropdown(accessibilityName: "Add an app", value: "Add app") {
             let apps = AppRule.unlisted(openApps, in: settings.appRules)
             ForEach(apps, id: \.bundleIdentifier) { app in
-                Button(app.displayName) { add([app]) }
+                Button(InstalledApps.label(for: app, among: apps)) { add([app]) }
             }
             if !apps.isEmpty { Divider() }
             Button("Choose from Applications…", action: choose)
