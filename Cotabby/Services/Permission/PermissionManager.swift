@@ -44,8 +44,8 @@ final class PermissionManager: ObservableObject {
     /// already call `refresh()` when they appear. So instead of a forever-running 2s poll (a 0.5 Hz
     /// main-thread wake for the whole session, long after every grant is already in place), we
     /// refresh on activation, and when the user leaves System Settings for any app, so the menu bar icon
-    /// warns about a permission that was just turned off. We keep the short catch-up poll alive ONLY while a required permission
-    /// is still missing — the onboarding window where snappy feedback matters. Once the required set
+    /// warns about a permission that was just turned off. We keep the short catch-up poll alive ONLY
+    /// while a required permission is still missing — the onboarding window where snappy feedback matters. Once the required set
     /// is granted the timer is torn down, so an established user pays zero idle wakeups here.
     ///
     /// - Parameters:
