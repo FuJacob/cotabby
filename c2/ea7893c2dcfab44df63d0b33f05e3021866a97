@@ -1,0 +1,47 @@
+ARCHITECTURE.md
+  s_473c0a288ba360::t_48380aa8e18f68 691-692
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_473c0a288ba360::t_8d49dfec8df902 24,31,35
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_473c0a288ba360::t_32b66809254a75 1584-1585
+Cotabby/Models/Suggestion/MenuBarStatus.swift
+  s_473c0a288ba360::t_9e862ddd260e52 4
+Cotabby/Models/Suggestion/Session/SuggestionPauseModels.swift
+  s_473c0a288ba360::t_115f8ea727f71f 15
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_473c0a288ba360::t_942be6efe2cacf 117
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_473c0a288ba360::t_57ccf92d70f321 160
+Cotabby/UI/Components/ScreenFrameReader.swift
+  s_473c0a288ba360::t_46fa9ed50fa6b1 31
+Cotabby/UI/DesignSystem/DesignSystemGallery.swift
+  s_473c0a288ba360::t_91b24d777fefe7 29
+Cotabby/UI/MenuBar/Panel/MenuPanelView.swift
+  s_473c0a288ba360::t_615ddf108ffb95 51
+CotabbyTests/Models/Suggestion/Session/SuggestionPauseModelsTests.swift
+  s_473c0a288ba360::t_b7a2a8d0348f86 11-15
+CotabbyTests/Support/Suggestion/Request/MenuBarStatusResolverTests.swift
+  s_473c0a288ba360::t_7f21448062daa0 4
+CotabbyTests/Support/Suggestion/Request/MenuBarStatusSourcesTests.swift
+  s_473c0a288ba360::t_02578db3e03dbb 4
+README.md
+  s_473c0a288ba360::t_d4bae3e70ce602 118
+SOURCE_LAYOUT.md
+  s_473c0a288ba360::t_684efe15f73023 89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c2ea7893c2dcfab44df63d0b33f05e3021866a97",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
