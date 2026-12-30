@@ -129,8 +129,8 @@ struct SetupModelPage: View {
     }
 }
 
-/// The row above says the same in words, so VoiceOver skips this.
-private struct SetupDownloadBar: View {
+/// How far a download is, here and on the last page. The row above says the same in words, so VoiceOver skips it.
+struct SetupDownloadBar: View {
     let progress: Double
 
     var body: some View {

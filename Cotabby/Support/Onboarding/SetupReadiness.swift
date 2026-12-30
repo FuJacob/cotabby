@@ -1,0 +1,62 @@
+import Foundation
+
+/// Whether real suggestions can appear yet, and if not, why. The last pages of setup must not promise what
+/// is still downloading, turned off or not set up.
+///
+/// It follows the menu's own status, so setup and the menu agree, and adds the download setup started.
+enum SetupReadiness: Equatable {
+    case ready
+    case downloading(percent: Int?)
+    case downloadPaused
+    case downloadFailed
+    case loadingModel
+    case connecting
+    case turnedOff
+    case paused
+    case lowPower
+    case needsAccessibility
+    /// No engine that could write suggestions has been set up.
+    case notSetUp
+    /// The engine is set up but failing. The message is the menu's.
+    case trouble(String)
+
+    init(input: MenuBarStatusInput, download: ModelDownloadState?, now: Date = Date()) {
+        guard input.isGloballyEnabled else { self = .turnedOff; return }
+        guard input.pauseState?.activeState(at: now) == nil else { self = .paused; return }
+        guard input.accessibility == .granted else { self = .needsAccessibility; return }
+        if input.selectedEngine == .llamaOpenSource, !input.hasInstalledModel {
+            self = Self.withoutModel(download)
+            return
+        }
+
+        let status = MenuBarStatusResolver.resolve(input, now: now)
+        switch (status.tone, status.action) {
+        case (.working, _): self = .ready
+        case (_, .chooseEngine), (_, .setUpEndpoint), (_, .getModel): self = .notSetUp
+        case (.needsAttention, _): self = .trouble(status.message)
+        case (.resting, .openBatterySettings): self = .lowPower
+        // Nothing else is resting outside an app or field, which setup does not look at.
+        case (.resting, _): self = input.selectedEngine == .openAICompatible ? .connecting : .loadingModel
+        }
+    }
+
+    private static func withoutModel(_ download: ModelDownloadState?) -> SetupReadiness {
+        switch download {
+        case .downloading: .downloading(percent: download?.percent)
+        case .paused: .downloadPaused
+        case .failed: .downloadFailed
+        // The file is there and is about to be noticed.
+        case .downloaded: .loadingModel
+        case .idle, nil: .notSetUp
+        }
+    }
+}
+
+extension ModelDownloadState {
+    /// Nil until the size is known.
+    var percent: Int? { progressFraction.map(SetupPercent.rounded) }
+}
+
+enum SetupPercent {
+    static func rounded(_ fraction: Double) -> Int { Int((min(max(fraction, 0), 1) * 100).rounded()) }
+}

@@ -28,6 +28,10 @@ final class SetupModel: ObservableObject {
     /// The Open Source model chosen here, as one of the three starting points. Choosing one downloads it.
     @Published private(set) var modelTier: OnboardingTemplate?
 
+    /// How far the download had got when it last reported, since a failed one no longer says.
+    @Published private(set) var lastDownloadProgress: Double?
+
+    private let preferredLanguages: [String]
     private let onStepChange: (WelcomeStep) -> Void
     private let onFinish: () -> Void
     /// Downloads this setup started, so changing the choice never cancels one begun in Settings.
@@ -40,6 +44,7 @@ final class SetupModel: ObservableObject {
         startingAt step: SetupStep,
         isReturningUser: Bool,
         hardware: HardwareCapability = HardwareCapabilityProbe.current(),
+        preferredLanguages: [String] = Locale.preferredLanguages,
         onStepChange: @escaping (WelcomeStep) -> Void,
         onFinish: @escaping () -> Void
     ) {
@@ -47,6 +52,7 @@ final class SetupModel: ObservableObject {
         self.step = step
         self.isReturningUser = isReturningUser
         self.hardware = hardware
+        self.preferredLanguages = preferredLanguages
         self.onStepChange = onStepChange
         self.onFinish = onFinish
         if isReturningUser || step > .engineDetails {
@@ -75,7 +81,17 @@ final class SetupModel: ObservableObject {
     /// Leaves the engine for Settings: nothing is saved or downloaded.
     func setUpLater() { go(to: .tryIt) }
 
-    func finish() { onFinish() }
+    func finish() {
+        startWithMacLanguages()
+        onFinish()
+    }
+
+    /// Someone new who has not chosen languages starts with the Mac's own instead of English alone.
+    private func startWithMacLanguages() {
+        let settings = services.settings
+        guard !isReturningUser, settings.responseLanguages == LanguageCatalog.defaultLanguages else { return }
+        settings.setLanguages(MacLanguages.responseLanguages(preferred: preferredLanguages))
+    }
 
     private func go(to step: SetupStep) {
         self.step = step
@@ -120,7 +136,10 @@ final class SetupModel: ObservableObject {
 
     /// The model picked here or, after a relaunch, one whose download was started here before.
     var chosenModel: DownloadableRuntimeModel? {
-        guard engine == .llamaOpenSource else { return nil }
+        // After the engine pages, what counts is the engine in use: "Set up later" leaves `engine` on one
+        // that was looked at but never saved.
+        let engineInUse = step >= .tryIt ? services.settings.selectedEngine : engine
+        guard engineInUse == .llamaOpenSource else { return nil }
         if let modelTier { return model(for: modelTier) }
         return OnboardingTemplate.curatedTiers.lazy.compactMap(model(for:)).first {
             switch self.services.downloads.state(for: $0) {
@@ -137,6 +156,7 @@ final class SetupModel: ObservableObject {
     func downloadStateChanged(to state: ModelDownloadState?) {
         // Chosen again while its cancelled download was still stopping.
         if state == .idle, let model = chosenModel, stoppingDownloads.contains(model.id) { startDownload() }
+        if case .downloading = state { lastDownloadProgress = state?.progressFraction }
         guard state == .downloaded else { return }
         services.downloads.refreshModelStates()
         services.runtime.refreshAvailableModels()
@@ -153,6 +173,7 @@ final class SetupModel: ObservableObject {
 
     private func startDownload() {
         guard let model = chosenModel else { return }
+        lastDownloadProgress = nil
         if services.downloads.isModelInstalled(filename: model.filename) {
             downloadStateChanged(to: .downloaded)
             return
