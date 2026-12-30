@@ -100,6 +100,16 @@ final class SetupTryItTextView: NSTextView {
         describeForVoiceOver()
     }
 
+    /// The sample goes on from the end of the sentence, so it is hidden and cannot be accepted anywhere else.
+    private var isCaretAtEnd: Bool { selectedRange() == endOfText }
+
+    override func setSelectedRanges(
+        _ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool
+    ) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        needsDisplay = true
+    }
+
     private var endOfText: NSRange { NSRange(location: (string as NSString).length, length: 0) }
 
     override func viewDidMoveToWindow() {
@@ -159,10 +169,11 @@ final class SetupTryItTextView: NSTextView {
         guard !isRecordingKey, !hasMarkedText() else { return false }
         let keyCode = CGKeyCode(event.keyCode)
         let modifiers = ShortcutModifierMask(nsEventFlags: event.modifierFlags)
-        if script.isRunning, let action = keys.action(keyCode: keyCode, modifiers: modifiers) {
+        if script.isRunning, isCaretAtEnd, let action = keys.action(keyCode: keyCode, modifiers: modifiers) {
             accept(action, event: event)
             return true
         }
+        script.otherKeyPressed()
         switch keyCode {
         case 53 where modifiers.isEmpty:
             // The way out by keyboard: after this, Return presses Continue.
@@ -176,7 +187,7 @@ final class SetupTryItTextView: NSTextView {
             return true
         case 48 where modifiers.isEmpty:
             // While Tab accepts, a press too many should do nothing rather than throw the user out.
-            if !script.isRunning, !acceptsWithTab, !event.isARepeat { leaveField(forward: true) }
+            if !acceptsWithTab, !event.isARepeat { leaveField(forward: true) }
             return true
         default:
             return false
@@ -238,7 +249,7 @@ final class SetupTryItTextView: NSTextView {
     /// The suggestion is drawn, never put in the text, so nothing has to be taken out again as the user types.
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard script.isRunning, !hasMarkedText(), let font, let layoutManager, let textContainer,
+        guard script.isRunning, isCaretAtEnd, !hasMarkedText(), let font, let layoutManager, let textContainer,
               layoutManager.numberOfGlyphs > 0 else { return }
         layoutManager.ensureLayout(for: textContainer)
         let last = layoutManager.numberOfGlyphs - 1

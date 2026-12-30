@@ -25,7 +25,7 @@ struct SetupWindowView: View {
             // The title bar is see-through, so the page draws under it and leaves room itself.
             .ignoresSafeArea()
             .onAppear { model.windowAppeared() }
-            .onChange(of: model.downloadState) { _, state in model.downloadStateChanged(to: state) }
+            .onChange(of: model.downloadState, initial: true) { _, state in model.downloadStateChanged(to: state) }
             .onChange(of: runtime.availableModels) { _, _ in model.useChosenModelIfAvailable() }
     }
 

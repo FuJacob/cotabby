@@ -82,6 +82,9 @@ struct SetupTryItScript: Equatable {
         return accept(remaining)
     }
 
+    /// Another key was pressed, so two presses around it are not a double tap.
+    mutating func otherKeyPressed() { doubleTap.reset() }
+
     /// Any change to the field that was not an accept. Typing the suggestion itself moves it along, as it
     /// does with a real one. Anything else ends the script.
     mutating func textChanged(to text: String) {

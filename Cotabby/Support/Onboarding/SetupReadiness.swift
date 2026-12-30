@@ -24,6 +24,7 @@ enum SetupReadiness: Equatable {
         guard input.isGloballyEnabled else { self = .turnedOff; return }
         guard input.pauseState?.activeState(at: now) == nil else { self = .paused; return }
         guard input.accessibility == .granted else { self = .needsAccessibility; return }
+        guard !input.isPausedForLowPowerMode else { self = .lowPower; return }
         if input.selectedEngine == .llamaOpenSource, !input.hasInstalledModel {
             self = Self.withoutModel(download)
             return

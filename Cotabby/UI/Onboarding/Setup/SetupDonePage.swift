@@ -62,7 +62,7 @@ struct SetupDoneView: View {
                 HairlineDivider()
                 HStack {
                     Spacer()
-                    if facts.hasFailedDownload {
+                    if facts.isBlockedByDownload {
                         Button("Close", action: finish).buttonStyle(.designQuiet)
                     } else {
                         Button(facts.finishTitle, action: finish)
@@ -72,6 +72,20 @@ struct SetupDoneView: View {
                 }
                 .frame(minHeight: 32)
             }
+        }
+    }
+
+    /// The page's main button only when nothing works without the model.
+    @ViewBuilder
+    private func retryButton(reason: String) -> some View {
+        let button = Button("Retry", action: retry)
+            .help(reason)
+            .accessibilityLabel("Retry the download")
+            .accessibilityHint(reason)
+        if facts.isBlockedByDownload {
+            button.buttonStyle(.setupPrimary).keyboardShortcut(.defaultAction)
+        } else {
+            button.buttonStyle(.designPlain)
         }
     }
 
@@ -86,12 +100,7 @@ struct SetupDoneView: View {
                         .monospacedDigit()
                 }
                 if case .failed(let reason) = facts.download {
-                    Button("Retry", action: retry)
-                        .buttonStyle(.setupPrimary)
-                        .keyboardShortcut(.defaultAction)
-                        .help(reason)
-                        .accessibilityLabel("Retry the download")
-                        .accessibilityHint(reason)
+                    retryButton(reason: reason)
                 } else if case .paused = facts.download {
                     Button("Resume", action: retry)
                         .buttonStyle(.designPlain)
@@ -115,7 +124,10 @@ private struct SetupDoneFeatureRow: View {
             }
         case .emoji(let closesItself):
             SetupRow(title: "Insert an emoji") {
-                example(closesItself ? ":smile:" : ":smile", gives: "😄", spoken: "Type colon smile for a smiling face")
+                example(
+                    closesItself ? ":smile:" : ":smile", gives: "😄",
+                    spoken: "Type colon smile\(closesItself ? " colon" : "") for a smiling face"
+                )
             }
         case .math:
             SetupRow(title: "Do quick math") {

@@ -34,6 +34,18 @@ final class SetupTryItAndDoneTests: XCTestCase {
         XCTAssertEqual(view.script.remaining, "have the draft ready by Friday")
     }
 
+    func test_theSampleIsOnlyAcceptedAtTheEndOfTheText() throws {
+        let view = makeField()
+        let before = view.string
+        view.setSelectedRange(NSRange(location: 2, length: 3))
+        _ = view.handleKey(try tab())
+        XCTAssertEqual(view.string, before)
+        XCTAssertFalse(view.script.hasAccepted)
+        view.setSelectedRange(NSRange(location: (before as NSString).length, length: 0))
+        _ = view.handleKey(try tab())
+        XCTAssertTrue(view.script.hasAccepted)
+    }
+
     func test_tabNeverTypesATab() throws {
         let view = makeField()
         view.keys = SetupTryItKeys(shortcuts: .init(acceptWord: .unbound, acceptEntireSuggestion: .unbound))

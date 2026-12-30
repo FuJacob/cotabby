@@ -27,6 +27,8 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     private let userDefaults: UserDefaults
 
     private var welcomeWindowController: NSWindowController?
+    /// Kept with the new setup window, to tell it when that window closes.
+    private var setupModel: SetupModel?
     private var permissionReminderWindowController: NSWindowController?
 
     init(
@@ -152,6 +154,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
             contentViewController: NSHostingController(rootView: SetupWindowView(model: model))
         )
         welcomeWindowController = windowController
+        setupModel = model
         present(windowController)
     }
 
@@ -165,6 +168,8 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         if closingWindow == welcomeWindowController?.window {
             permissionGuidanceController.dismiss()
             welcomeWindowController = nil
+            setupModel?.windowClosed()
+            setupModel = nil
         } else if closingWindow == permissionReminderWindowController?.window {
             permissionGuidanceController.dismiss()
             permissionReminderWindowController = nil
@@ -226,6 +231,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         if NewInterfaceFlag.isEnabled {
             let reminder = NSHostingController(rootView: SetupPermissionReminder(
                 permissions: permissionManager, guidance: permissionGuidanceController,
+                acceptKey: suggestionSettings.setupTryItKeys.hintLabel,
                 onDismiss: { [weak self] in self?.dismissPermissionReminder() }
             ))
             let windowController = makeOnboardingWindowController(

@@ -5,18 +5,24 @@ import SwiftUI
 struct SetupPermissionsPage: View {
     @ObservedObject var model: SetupModel
     @ObservedObject private var permissions: PermissionManager
+    @ObservedObject private var settings: SuggestionSettingsModel
 
     init(model: SetupModel) {
         self.model = model
+        settings = model.services.settings
         permissions = model.services.permissions
     }
 
     var body: some View {
         SetupPageLayout(title: title, message: message) {
-            SetupPermissionRows(permissions: permissions, guidance: model.services.guidance)
+            SetupPermissionRows(
+                permissions: permissions, guidance: model.services.guidance, acceptKey: settings.setupTryItKeys.hintLabel
+            )
         } footer: {
             SetupFooter(model: model, canContinue: permissions.requiredPermissionsGranted)
         }
+        // The helper beside System Settings belongs to this page.
+        .onDisappear { model.services.guidance.dismiss() }
     }
 
     private var title: String {
@@ -25,7 +31,10 @@ struct SetupPermissionsPage: View {
 
     private var message: Text {
         guard let notice = permissions.limitedAccessNotice(for: .accessibility) else {
-            return Text("Your text stays on this Mac, unless you pick an endpoint later.")
+            // Someone running setup again may be using an endpoint already.
+            return Text(settings.textDestination == nil
+                ? "Your text stays on this Mac, unless you pick an endpoint later."
+                : "Suggestions come from your endpoint, so what you type is sent there.")
         }
         return Text(notice)
     }
@@ -35,6 +44,8 @@ struct SetupPermissionsPage: View {
 struct SetupPermissionReminder: View {
     @ObservedObject var permissions: PermissionManager
     let guidance: PermissionGuidanceController
+    /// Nil when no key accepts suggestions.
+    let acceptKey: String?
     let onDismiss: () -> Void
 
     var body: some View {
@@ -43,7 +54,7 @@ struct SetupPermissionReminder: View {
                 title: permissions.requiredPermissionsGranted ? "You're all set" : "Cotabby can't see what you type",
                 message: Text(message)
             )
-            SetupPermissionRows(permissions: permissions, guidance: guidance)
+            SetupPermissionRows(permissions: permissions, guidance: guidance, acceptKey: acceptKey)
             HStack {
                 Spacer()
                 if permissions.requiredPermissionsGranted {
@@ -72,11 +83,12 @@ struct SetupPermissionReminder: View {
 struct SetupPermissionRows: View {
     @ObservedObject var permissions: PermissionManager
     let guidance: PermissionGuidanceController
+    let acceptKey: String?
 
     var body: some View {
         SetupSection {
             SetupPermissionRow(
-                permission: .accessibility, note: "To see the text you're typing and notice Tab",
+                permission: .accessibility, note: "To see the text you're typing" + (acceptKey.map { " and notice \($0)" } ?? ""),
                 grant: permissions.accessibilityGrant, guidance: guidance
             )
             SetupPermissionRow(

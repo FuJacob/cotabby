@@ -5,9 +5,10 @@ import XCTest
 final class SetupDoneFactsTests: XCTestCase {
     // MARK: - Titles
 
-    func test_readyIsOnlySaidWhenItIsTrueOrAboutToBe() {
-        for readiness in [SetupReadiness.ready, .downloading(percent: 80), .loadingModel, .connecting] {
-            XCTAssertEqual(facts(readiness).title, "You're ready. Start typing anywhere")
+    func test_readyIsOnlySaidWhenItIsTrue() {
+        XCTAssertEqual(facts(.ready).title, "You're ready. Start typing anywhere")
+        for readiness in [SetupReadiness.downloading(percent: 80), .loadingModel, .connecting] {
+            XCTAssertEqual(facts(readiness).title, "You're set up. Suggestions start soon")
         }
         for readiness in [
             SetupReadiness.downloadPaused, .turnedOff, .paused, .lowPower, .needsAccessibility, .notSetUp, .trouble("Endpoint error")
@@ -15,6 +16,14 @@ final class SetupDoneFactsTests: XCTestCase {
             XCTAssertFalse(facts(readiness).title.contains("ready"), facts(readiness).title)
             XCTAssertTrue(facts(readiness).visibleFeatures.isEmpty)
         }
+    }
+
+    func test_aFailedDownloadDoesNotHideAnEngineThatWorks() {
+        let working = facts(.ready, .failed("Offline"))
+        XCTAssertEqual(working.title, "You're ready. Start typing anywhere")
+        XCTAssertFalse(working.visibleFeatures.isEmpty)
+        XCTAssertEqual(working.downloadStatus, "Didn't download")
+        XCTAssertEqual(facts(.trouble("Model error"), .downloaded).downloadStatus, "Downloaded")
     }
 
     func test_withoutAnEngineItSaysWhereToSetOneUp() {

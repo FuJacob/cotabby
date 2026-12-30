@@ -49,6 +49,23 @@ final class SetupWindowTests: XCTestCase {
         XCTAssertEqual(model.step, .tryIt)
     }
 
+    func test_backReturnsToWhereSettingUpWasPostponed() throws {
+        let model = try SetupModelFixture.make(directory: makeTemporaryDirectory(), step: .engine)
+        model.chooseEngine(.openAICompatible)
+        model.setUpLater()
+        model.goBack()
+        XCTAssertEqual(model.step, .engine)
+
+        model.confirmEngine()
+        model.setUpLater()
+        model.goBack()
+        XCTAssertEqual(model.step, .engineDetails)
+
+        model.confirmEndpoint()
+        model.goBack()
+        XCTAssertEqual(model.step, .engineDetails)
+    }
+
     func test_someoneWhoSetUpBeforeKeepsTheirSettings() throws {
         for isReturning in [true, false] {
             let model = try SetupModelFixture.make(
@@ -75,7 +92,7 @@ final class SetupWindowTests: XCTestCase {
                 XCTAssertGreaterThan(ViewSnapshot.distinctColorCount(image), 5)
             }
             let reminder = SetupPermissionReminder(
-                permissions: model.services.permissions, guidance: model.services.guidance, onDismiss: {}
+                permissions: model.services.permissions, guidance: model.services.guidance, acceptKey: "Tab", onDismiss: {}
             )
             let image = try ViewSnapshot.capture(reminder, dark: true, name: "setup-reminder-\(name)")
             XCTAssertGreaterThan(ViewSnapshot.distinctColorCount(image), 5)

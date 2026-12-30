@@ -14,15 +14,25 @@ enum SetupTryItWording {
     static func line(
         _ script: SetupTryItScript, keys: SetupTryItKeys, readiness: SetupReadiness, usesEndpoint: Bool
     ) -> String {
+        // Typing sends text whether or not a key accepts the result, and even while the endpoint has trouble.
+        let sent = usesEndpoint && sendsText(readiness) ? " What you type here goes to your endpoint." : ""
         // Once a word is accepted, the other key matters more than when real suggestions start.
-        if script.isRunning, script.hasAccepted { return otherKey(keys) }
-        if keys.hintLabel == nil { return "No key accepts suggestions yet. Set one below." }
+        if script.isRunning, script.hasAccepted { return otherKey(keys) + sent }
+        if keys.hintLabel == nil { return "No key accepts suggestions yet. Set one below." + sent }
         if readiness != .ready {
-            return (script.isRunning ? "This one is a sample. " : "That was a sample. ") + wait(readiness)
+            return (script.isRunning ? "This one is a sample. " : "That was a sample. ") + wait(readiness) + sent
         }
         let start = script.isRunning ? "" : "Type anything. "
-        if usesEndpoint { return start + firstKey(keys) + " What you type here goes to your endpoint." }
+        if !sent.isEmpty { return start + firstKey(keys) + sent }
         return start + firstKey(keys) + (script.isRunning ? " You can also type your own." : "")
+    }
+
+    /// Whether an endpoint would be asked. Nothing is sent while Cotabby is off, paused or not set up.
+    private static func sendsText(_ readiness: SetupReadiness) -> Bool {
+        switch readiness {
+        case .ready, .connecting, .trouble: true
+        default: false
+        }
     }
 
     /// Read out by VoiceOver, which cannot show gray text after the caret.

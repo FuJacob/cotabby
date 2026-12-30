@@ -57,12 +57,12 @@ final class SetupEnginePagesTests: XCTestCase {
         model.chooseModel(.quick)
         model.chooseModel(.everyday)
         model.chooseModel(.quick)
-        await poll { downloads.state(for: quick) == .idle && downloads.state(for: everyday) == .idle }
-        // The window reports the change; there is none here.
-        model.downloadStateChanged(to: .idle)
-        XCTAssertTrue(downloads.state(for: quick).isDownloading)
+        // Cancelled, stopped, and started again.
+        await poll { downloads.state(for: quick) == .idle }
+        await poll { downloads.state(for: quick).isDownloading }
         downloads.pause(quick)
-        await poll { downloads.state(for: quick).isPaused }
+        await poll { downloads.state(for: quick).isPaused && downloads.state(for: everyday) == .idle }
+        XCTAssertTrue(downloads.state(for: quick).isPaused)
         XCTAssertEqual(downloads.state(for: everyday), .idle)
     }
 
@@ -89,6 +89,65 @@ final class SetupEnginePagesTests: XCTestCase {
         await poll { model.services.downloads.state(for: quick) == .idle }
         XCTAssertEqual(model.services.downloads.state(for: quick), .idle)
         XCTAssertNil(model.modelTier)
+    }
+
+    func test_goingOnWithAPausedDownloadChoosesItAndLeavesItPaused() async throws {
+        let model = try makeModel(engine: .llamaOpenSource)
+        model.services.settings.selectEngine(.appleIntelligence)
+        let (quick, _) = try downloadableModels(model)
+        let downloads = model.services.downloads
+        downloads.download(quick)
+        downloads.pause(quick)
+        await poll { downloads.state(for: quick).isPaused }
+        model.adoptDownload(.quick)
+        XCTAssertEqual(model.modelTier, .quick)
+        XCTAssertEqual(model.services.settings.selectedEngine, .llamaOpenSource)
+        XCTAssertTrue(downloads.state(for: quick).isPaused)
+    }
+
+    func test_aModelChosenWhileTheRuntimeStartsIsUsedOnceItHas() async throws {
+        let directory = try makeTemporaryDirectory()
+        let chosen = try XCTUnwrap(
+            OnboardingTemplateRecommender.resolvePlan(for: .quick, engine: .llamaOpenSource).modelToDownload
+        ).filename
+        let loader = GatedModelLoader()
+        loader.holdLoads()
+        let manager = try loader.makeManager(in: directory, filenames: ["alpha.gguf", chosen])
+        let defaults = IsolatedUserDefaults.make()
+        let runtime = TestLifetime.retain(RuntimeBootstrapModel(runtimeManager: manager, userDefaults: defaults))
+        runtime.selectModelWithoutLoading("alpha.gguf")
+        let base = try SetupModelFixture.make(directory: directory).services
+        let model = TestLifetime.retain(SetupModel(
+            services: .init(
+                permissions: base.permissions, guidance: base.guidance, runtime: runtime, downloads: base.downloads,
+                settings: base.settings, appleIntelligence: base.appleIntelligence, connection: base.connection
+            ),
+            startingAt: .engineDetails, isReturningUser: false, onStepChange: { _ in }, onFinish: {}
+        ))
+        model.chooseEngine(.llamaOpenSource)
+
+        runtime.startIfNeeded()
+        try await loader.waitForStartedLoads(1)
+        model.chooseModel(.quick)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(runtime.selectedModelFilename, "alpha.gguf", "ignored while starting")
+
+        loader.release(call: 0)
+        try await loader.waitForStartedLoads(2)
+        loader.release(call: 1)
+        XCTAssertEqual(runtime.selectedModelFilename, chosen)
+        XCTAssertEqual(loader.startedFilenames, ["alpha.gguf", chosen])
+    }
+
+    func test_theDownloadToGoOnWithIsTheMostUsefulOne() throws {
+        let model = try makeModel(engine: .llamaOpenSource)
+        XCTAssertNil(model.tierBeingDownloaded { _ in .downloaded })
+        XCTAssertEqual(
+            model.tierBeingDownloaded { $0 == .quick ? .failed("Offline") : .downloading(progress: nil) }, .everyday
+        )
+        XCTAssertEqual(model.tierBeingDownloaded { $0 == .quick ? .failed("Offline") : .idle }, .quick)
+        let small = try makeModel(engine: .llamaOpenSource, memoryGigabytes: 4)
+        XCTAssertNil(small.tierBeingDownloaded { $0 == .powerful ? .paused(progress: 0.5) : .idle })
     }
 
     // MARK: - Endpoint

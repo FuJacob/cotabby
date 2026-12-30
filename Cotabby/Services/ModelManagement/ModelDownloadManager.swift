@@ -90,6 +90,8 @@ final class ModelDownloadManager: ObservableObject {
 
     private let runtimeDirectoryURL: URL
     private var runtimeSearchDirectories: [URL]
+    /// Set by tests only.
+    private let fixedSearchDirectories: [URL]?
     /// GGUF filenames discovered across every search directory, recomputed whenever the search set
     /// or on-disk contents change. Cached so the per-model install check in
     /// `refreshModelStates` does not re-walk the (recursively scanned) directories once per model.
@@ -109,6 +111,7 @@ final class ModelDownloadManager: ObservableObject {
         let primaryDirectoryURL =
             runtimeDirectoryURL ?? BundledRuntimeLocator.userRuntimeDirectoryURL()
         self.runtimeDirectoryURL = primaryDirectoryURL
+        fixedSearchDirectories = searchDirectories
         runtimeSearchDirectories = searchDirectories ?? Self.resolveSearchDirectories(primary: primaryDirectoryURL)
 
         refreshModelStates()
@@ -166,7 +169,8 @@ final class ModelDownloadManager: ObservableObject {
     /// Reloads the set of search directories (e.g. after the LM Studio toggle changes in Settings).
     /// Updates the installed-filename cache and all model states to match the new search paths.
     func refreshSearchDirectories() {
-        runtimeSearchDirectories = Self.resolveSearchDirectories(primary: runtimeDirectoryURL)
+        runtimeSearchDirectories = fixedSearchDirectories
+            ?? Self.resolveSearchDirectories(primary: runtimeDirectoryURL)
         refreshModelStates()
     }
 

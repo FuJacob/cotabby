@@ -18,10 +18,14 @@ struct SetupDoneFacts: Equatable {
         return false
     }
 
+    /// A failed download matters less while another model or engine already works.
+    var isBlockedByDownload: Bool { hasFailedDownload && readiness != .ready }
+
     var title: String {
-        if hasFailedDownload { return "One thing left. Your model didn't download" }
+        if isBlockedByDownload { return "One thing left. Your model didn't download" }
         return switch readiness {
-        case .ready, .downloading, .loadingModel, .connecting: "You're ready. Start typing anywhere"
+        case .ready: "You're ready. Start typing anywhere"
+        case .downloading, .loadingModel, .connecting: "You're set up. Suggestions start soon"
         case .downloadPaused, .downloadFailed: "One thing left. Your download is paused"
         case .turnedOff: "You're set up, but Cotabby is off"
         case .paused, .lowPower: "You're set up, but Cotabby is paused"
@@ -40,7 +44,7 @@ struct SetupDoneFacts: Equatable {
     }
 
     var line: String {
-        if case .failed(let reason) = download { return Self.shortReason(reason) }
+        if isBlockedByDownload, case .failed(let reason) = download { return Self.shortReason(reason) }
         return switch readiness {
         case .ready, .downloading, .loadingModel, .connecting:
             isMenuBarIconVisible
@@ -63,7 +67,7 @@ struct SetupDoneFacts: Equatable {
 
     /// Examples only where they would work right away.
     var visibleFeatures: [SetupDoneFeature] {
-        guard !hasFailedDownload else { return [] }
+        guard !isBlockedByDownload else { return [] }
         return switch readiness {
         case .ready, .downloading, .loadingModel, .connecting: features
         default: []
@@ -74,8 +78,14 @@ struct SetupDoneFacts: Equatable {
         switch download {
         case .downloading: download?.percent.map { "Downloading \($0)%" } ?? "Starting download"
         case .paused: download?.percent.map { "Paused at \($0)%" } ?? "Paused"
-        case .failed: stoppedAt.map { "Stopped at \(SetupPercent.rounded($0))%" }
-        case .downloaded: readiness == .loadingModel ? "Loading" : "Ready"
+        case .failed:
+            stoppedAt.map { "Stopped at \(SetupPercent.rounded($0))%" } ?? (isBlockedByDownload ? nil : "Didn't download")
+        case .downloaded:
+            switch readiness {
+            case .ready: "Ready"
+            case .loadingModel: "Loading"
+            default: "Downloaded"
+            }
         case .idle, nil: nil
         }
     }

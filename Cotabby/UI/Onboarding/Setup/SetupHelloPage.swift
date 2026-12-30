@@ -25,7 +25,7 @@ struct SetupHelloPage: View {
             Spacer(minLength: 0)
             example
             Text(
-                "Cotabby finishes your sentences in any app. Press \(settings.acceptanceKeyLabel) to accept. "
+                "Cotabby finishes your sentences in any app. Press \(acceptKey) to accept. "
                     + "It's free, open source, and runs on your Mac unless you choose otherwise."
             )
             .font(DesignFont.setupMessage)
@@ -46,12 +46,15 @@ struct SetupHelloPage: View {
         .setupPagePadding()
     }
 
+    /// Tab when no key is set: this page shows how Cotabby works, and a later one is for setting the key.
+    private var acceptKey: String { settings.setupTryItKeys.hintLabel ?? "Tab" }
+
     private var example: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             (Text("Thanks for ").fontWeight(.medium).foregroundColor(DesignColor.text)
                 + Text("the quick reply!").foregroundColor(DesignColor.suggestion))
                 .font(DesignFont.setupExample)
-            DesignKeycap(label: settings.acceptanceKeyLabel)
+            DesignKeycap(label: acceptKey)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("You type: Thanks for. Cotabby suggests: the quick reply!")

@@ -39,7 +39,8 @@ struct TryItField: View {
         .padding(.vertical, 5)
         // The text view keeps its text to itself on purpose, so this only listens for whether it has any.
         .onReceive(NotificationCenter.default.publisher(for: NSText.didChangeNotification)) { change in
-            guard let textView = change.object as? NSTextView,
+            // Setup's practice field borrows the same identifier, and both windows can be open.
+            guard let textView = change.object as? NSTextView, !(textView is SetupTryItTextView),
                   textView.accessibilityIdentifier() == ContextLivePreview.accessibilityIdentifier else { return }
             isEmpty = textView.string.isEmpty
         }

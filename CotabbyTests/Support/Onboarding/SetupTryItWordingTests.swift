@@ -85,6 +85,25 @@ final class SetupTryItWordingTests: XCTestCase {
         XCTAssertEqual(line(.init(), phrases), "Tab takes the next phrase. You can also type your own.")
     }
 
+    func test_theEndpointIsNamedWheneverTypingWouldReachIt() {
+        let notice = "What you type here goes to your endpoint."
+        for readiness in [SetupReadiness.ready, .connecting, .trouble("Endpoint refused the request")] {
+            for keys in [tab, none] {
+                for script in [SetupTryItScript(), departed()] {
+                    XCTAssertTrue(
+                        SetupTryItWording.line(script, keys: keys, readiness: readiness, usesEndpoint: true)
+                            .hasSuffix(notice), "\(readiness)"
+                    )
+                }
+            }
+        }
+        for readiness in [SetupReadiness.turnedOff, .paused, .notSetUp] {
+            XCTAssertFalse(
+                SetupTryItWording.line(departed(), keys: tab, readiness: readiness, usesEndpoint: true).contains(notice)
+            )
+        }
+    }
+
     // MARK: - Helpers
 
     private func title(_ script: SetupTryItScript, _ keys: SetupTryItKeys, _ readiness: SetupReadiness = .ready) -> String {

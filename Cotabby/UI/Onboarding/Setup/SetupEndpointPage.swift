@@ -9,6 +9,8 @@ struct SetupEndpointPage: View {
     @ObservedObject private var settings: SuggestionSettingsModel
     @ObservedObject private var connection: OpenAICompatibleConnectionModel
     @StateObject private var editor: EndpointEditor
+    /// Clearing the field to paste another key must not take the field away.
+    @State private var hasShownKey = false
     @Environment(\.openURL) private var openURL
 
     /// `editor` is made by the page, except in tests that draw one with changes in it.
@@ -45,7 +47,13 @@ struct SetupEndpointPage: View {
             // Asks only a server that receives the user's text already; see `EndpointEditor`.
             editor.listModelsIfNeeded()
         }
-        .onChange(of: editor.owner) { editor.serverChanged() }
+        .onChange(of: editor.owner) {
+            editor.serverChanged()
+            hasShownKey = false
+        }
+        .onChange(of: editor.key.isEmpty) { _, isEmpty in
+            if !isEmpty { hasShownKey = true }
+        }
     }
 
     // MARK: - State
@@ -88,7 +96,7 @@ struct SetupEndpointPage: View {
     }
 
     /// Continue uses the saved server, so it is not offered while another one is on screen.
-    private var canContinue: Bool { isReady && !editor.isDrafting && editor.summary.action != .connect }
+    private var canContinue: Bool { isReady && !editor.hasChanges && editor.summary.action != .connect }
 
     /// Not offered once the page can be finished.
     private var setUpLater: (() -> Void)? {
@@ -128,7 +136,7 @@ struct SetupEndpointPage: View {
     /// Most servers on this Mac need no key, so theirs shows only once there is one or a request was refused.
     private var showsKey: Bool {
         OnboardingEndpointSetupRules.showsAPIKeyField(for: editor.provider)
-            || !editor.key.isEmpty
+            || !editor.key.isEmpty || hasShownKey
             || (status == .failed && failure == .rejected)
     }
 

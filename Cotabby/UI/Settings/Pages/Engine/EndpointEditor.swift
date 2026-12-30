@@ -66,7 +66,7 @@ final class EndpointEditor: ObservableObject {
         ))
     }
 
-    private var hasChanges: Bool { isDrafting || keys.hasUnsavedEdit(for: owner) }
+    var hasChanges: Bool { isDrafting || keys.hasUnsavedEdit(for: owner) }
 
     private var isBusy: Bool {
         OpenAICompatibleConnectionStatus(state: connection.state, health: connection.health).isBusy

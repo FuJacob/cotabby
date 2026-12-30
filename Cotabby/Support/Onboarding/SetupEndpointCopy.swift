@@ -37,7 +37,7 @@ struct SetupEndpointCopy: Equatable {
         let isInUse = serverInUse != nil && other.isEmpty
         let goesNow = isInUse && serverInUse?.receivesTextNow == true
         if phase == .unreachable {
-            parts = Self.unreachable(shown, provider: provider, goesNow: goesNow)
+            parts = Self.unreachable(shown, provider: provider, goesNow: goesNow) + other
             return
         }
 
@@ -50,12 +50,9 @@ struct SetupEndpointCopy: Equatable {
             Part(text: shown.name, isServer: true),
             Part(text: Self.place(shown))
         ]
-        if phase == .notConnected {
-            if !other.isEmpty {
-                line += other
-            } else if !isInUse {
-                line.append(Part(text: " Nothing is sent until you connect."))
-            }
+        line += other
+        if phase == .notConnected, other.isEmpty, !isInUse {
+            line.append(Part(text: " Nothing is sent until you connect."))
         }
         parts = line
     }

@@ -33,12 +33,7 @@ struct SetupModelPage: View {
     /// Also recognizes a download that was already going when the window opened.
     private var selectedTier: OnboardingTemplate? {
         if let tier = model.modelTier { return tier }
-        return OnboardingTemplate.curatedTiers.first {
-            switch state(of: $0) {
-            case .downloading, .paused, .failed: true
-            case .idle, .downloaded: false
-            }
-        }
+        return model.tierBeingDownloaded(state: state(of:))
     }
 
     private var canContinue: Bool {
@@ -61,10 +56,8 @@ struct SetupModelPage: View {
     }
 
     private func goOn() {
-        // Going on with a download that was already running chooses it, so it is used once it is here.
-        if model.modelTier == nil, let selectedTier, state(of: selectedTier).isDownloading {
-            model.chooseModel(selectedTier)
-        }
+        // Going on with a download that was already there chooses it, so it is used once it is here.
+        if model.modelTier == nil, let selectedTier { model.adoptDownload(selectedTier) }
         model.goForward()
     }
 

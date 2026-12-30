@@ -31,6 +31,12 @@ final class SetupModel: ObservableObject {
     /// How far the download had got when it last reported, since a failed one no longer says.
     @Published private(set) var lastDownloadProgress: Double?
 
+    /// Where "Set up later" was pressed. Back from Try it goes there, not to a page that was never shown.
+    private var postponedFrom: SetupStep?
+    /// Keeps asking for the chosen model until the runtime takes it.
+    private var activation: Task<Void, Never>?
+    /// A closed window waiting for its download. Shared, so that a choice in a newer window ends the wait.
+    private static var afterClosing: Task<Void, Never>?
     private let preferredLanguages: [String]
     private let onStepChange: (WelcomeStep) -> Void
     private let onFinish: () -> Void
@@ -71,15 +77,20 @@ final class SetupModel: ObservableObject {
     func windowAppeared() { onStepChange(step.stored) }
 
     func goForward() {
+        if step < .tryIt { postponedFrom = nil }
         if let next = step.next(engine: engine) { go(to: next) }
     }
 
     func goBack() {
-        if let previous = step.previous(engine: engine) { go(to: previous) }
+        let skippedFrom = step == .tryIt ? postponedFrom : nil
+        if let previous = skippedFrom ?? step.previous(engine: engine) { go(to: previous) }
     }
 
     /// Leaves the engine for Settings: nothing is saved or downloaded.
-    func setUpLater() { go(to: .tryIt) }
+    func setUpLater() {
+        postponedFrom = step
+        go(to: .tryIt)
+    }
 
     func finish() {
         startWithMacLanguages()
@@ -122,10 +133,19 @@ final class SetupModel: ObservableObject {
     /// Picking a model is the user's go-ahead for a download of a gigabyte or more, so this is the only
     /// place setup starts one.
     func chooseModel(_ tier: OnboardingTemplate) {
+        activation?.cancel()
+        Self.afterClosing?.cancel()
         modelTier = tier
         apply(tier)
         cancelStartedDownloads(except: chosenModel)
         startDownload()
+    }
+
+    /// Goes on with a download that Settings began, without changing whether it runs: one the user paused
+    /// there stays paused.
+    func adoptDownload(_ tier: OnboardingTemplate) {
+        modelTier = tier
+        apply(tier)
     }
 
     func retryDownload() { startDownload() }
@@ -141,11 +161,24 @@ final class SetupModel: ObservableObject {
         let engineInUse = step >= .tryIt ? services.settings.selectedEngine : engine
         guard engineInUse == .llamaOpenSource else { return nil }
         if let modelTier { return model(for: modelTier) }
-        return OnboardingTemplate.curatedTiers.lazy.compactMap(model(for:)).first {
-            switch self.services.downloads.state(for: $0) {
-            case .downloading, .paused, .failed: true
-            case .idle, .downloaded: false
-            }
+        // Someone with a working model may have another download in Settings that setup knows nothing about.
+        guard services.runtime.availableModels.isEmpty else { return nil }
+        return tierBeingDownloaded { tier in
+            self.model(for: tier).map(self.services.downloads.state(for:)) ?? .idle
+        }.flatMap(model(for:))
+    }
+
+    /// The download to go on with when none was chosen in this window: one that is running before one that
+    /// is paused or has failed, and never a model this Mac cannot run.
+    func tierBeingDownloaded(state: (OnboardingTemplate) -> ModelDownloadState) -> OnboardingTemplate? {
+        let tiers = OnboardingTemplate.curatedTiers.filter {
+            !OnboardingTemplateRecommender.availability(
+                for: $0, hardware: hardware, engine: .llamaOpenSource
+            ).isDisabled
+        }
+        return tiers.first { state($0).isDownloading } ?? tiers.first { state($0).isPaused } ?? tiers.first {
+            if case .failed = state($0) { return true }
+            return false
         }
     }
 
@@ -154,13 +187,37 @@ final class SetupModel: ObservableObject {
     /// Downloads finish on their own time, so the window reports changes here: first the file has to be
     /// noticed on disk, then the model it holds can be put to use.
     func downloadStateChanged(to state: ModelDownloadState?) {
-        // Chosen again while its cancelled download was still stopping.
-        if state == .idle, let model = chosenModel, stoppingDownloads.contains(model.id) { startDownload() }
-        if case .downloading = state { lastDownloadProgress = state?.progressFraction }
+        if case .downloading = state {
+            lastDownloadProgress = state?.progressFraction
+        }
+        // Read again rather than taken from `state`, which can arrive after the download was restarted.
+        if let model = chosenModel, !services.downloads.state(for: model).isDownloading,
+           !services.downloads.state(for: model).isPaused {
+            // It ended. If Settings starts it again, that one is not setup's to cancel.
+            startedDownloads.remove(model.id)
+        }
         guard state == .downloaded else { return }
         services.downloads.refreshModelStates()
         services.runtime.refreshAvailableModels()
         useChosenModelIfAvailable()
+    }
+
+    /// The window is gone, and with it what reports changes here. A download begun in it goes on, so this
+    /// stays until that ends and then puts the model to use, unless the user has chosen another since.
+    func windowClosed() {
+        guard modelTier != nil, services.settings.selectedEngine == .llamaOpenSource,
+              downloadState?.isDownloading == true || downloadState?.isPaused == true else { return }
+        let before = services.runtime.selectedModelFilename
+        Self.afterClosing?.cancel()
+        Self.afterClosing = Task {
+            while downloadState?.isDownloading == true || downloadState?.isPaused == true {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+            }
+            guard services.settings.selectedEngine == .llamaOpenSource,
+                  services.runtime.selectedModelFilename == before else { return }
+            downloadStateChanged(to: downloadState)
+        }
     }
 
     func useChosenModelIfAvailable() {
@@ -168,7 +225,16 @@ final class SetupModel: ObservableObject {
               services.runtime.availableModels.contains(where: { $0.filename == filename }),
               services.runtime.selectedModelFilename != filename else { return }
         let runtime = services.runtime
-        Task { await runtime.selectModel(filename) }
+        activation?.cancel()
+        // The runtime ignores a choice while it is starting, and choosing Open Source is what starts it, with
+        // the model used before. A minute is longer than any model takes to load.
+        activation = Task {
+            for _ in 0..<240 {
+                await runtime.selectModel(filename)
+                if Task.isCancelled || runtime.selectedModelFilename == filename { return }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
 
     private func startDownload() {
@@ -179,9 +245,8 @@ final class SetupModel: ObservableObject {
             return
         }
         let state = services.downloads.state(for: model)
-        // Started by `downloadStateChanged` once it has stopped.
-        if stoppingDownloads.contains(model.id), state.isDownloading { return }
-        stoppingDownloads.remove(model.id)
+        // Started by `startAgainOnceStopped`.
+        if stoppingDownloads.contains(model.id) { return }
         if !state.isDownloading, !state.isPaused { startedDownloads.insert(model.id) }
         services.downloads.download(model)
     }
@@ -189,6 +254,7 @@ final class SetupModel: ObservableObject {
     /// Another engine is in use now, so a model picked earlier is no longer wanted.
     private func dropChosenModel() {
         modelTier = nil
+        activation?.cancel()
         cancelStartedDownloads(except: nil)
     }
 
@@ -199,8 +265,20 @@ final class SetupModel: ObservableObject {
             let state = services.downloads.state(for: other)
             guard state.isDownloading || state.isPaused else { continue }
             startedDownloads.remove(other.id)
-            if state.isDownloading { stoppingDownloads.insert(other.id) }
             services.downloads.cancel(other)
+            if state.isDownloading { startAgainOnceStopped(other) }
+        }
+    }
+
+    /// Starts a cancelled download again if it was chosen again before it had stopped.
+    private func startAgainOnceStopped(_ model: DownloadableRuntimeModel) {
+        stoppingDownloads.insert(model.id)
+        Task {
+            while services.downloads.state(for: model).isDownloading {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            stoppingDownloads.remove(model.id)
+            if chosenModel?.id == model.id { startDownload() }
         }
     }
 
