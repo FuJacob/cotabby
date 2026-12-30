@@ -11,13 +11,14 @@ nonisolated enum SuggestionPauseDuration: CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    /// For a menu that is already titled "Pause".
     var menuLabel: String {
         switch self {
-        case .fifteenMinutes: return "Pause for 15 Minutes"
-        case .thirtyMinutes: return "Pause for 30 Minutes"
-        case .oneHour: return "Pause for 1 Hour"
-        case .untilTomorrow: return "Pause Until Tomorrow"
-        case .indefinitely: return "Pause Until I Turn It Back On"
+        case .fifteenMinutes: return "For 15 minutes"
+        case .thirtyMinutes: return "For 30 minutes"
+        case .oneHour: return "For 1 hour"
+        case .untilTomorrow: return "Until tomorrow"
+        case .indefinitely: return "Until I turn it back on"
         }
     }
 
@@ -68,30 +69,5 @@ nonisolated enum SuggestionPauseState: Codable, Equatable, Sendable {
 
     func activeState(at date: Date = Date()) -> SuggestionPauseState? {
         isActive(at: date) ? self : nil
-    }
-
-    func statusText(
-        at now: Date = Date(),
-        calendar: Calendar = .current
-    ) -> String? {
-        guard isActive(at: now) else { return nil }
-
-        switch self {
-        case .indefinitely:
-            return "Paused until enabled"
-        case let .until(expiration):
-            let tomorrow = calendar.date(
-                byAdding: .day,
-                value: 1,
-                to: calendar.startOfDay(for: now)
-            )
-            if let tomorrow, expiration == tomorrow {
-                return "Paused until tomorrow"
-            }
-            if calendar.isDate(expiration, inSameDayAs: now) {
-                return "Paused until \(expiration.formatted(date: .omitted, time: .shortened))"
-            }
-            return "Paused until \(expiration.formatted(date: .abbreviated, time: .shortened))"
-        }
     }
 }

@@ -86,7 +86,7 @@ Cotabby/
 │   ├── Logging/                      debug options, artifact paths, request IDs, and JSONL handlers
 │   ├── Macros/
 │   │   └── Evaluators/               deterministic arithmetic/date/unit evaluators
-│   ├── Onboarding/                   flow steps, recommendation rules, inline-prediction nudge
+│   ├── Onboarding/                   flow steps, recommendation rules, macOS prediction switch
 │   ├── Presentation/
 │   │   ├── Geometry/                 caret, anchor, direction, and overlay layout
 │   │   ├── Policy/                   render-mode, fade, and stability decisions
@@ -112,8 +112,9 @@ Cotabby/
 │   └── Utilities/                    small cross-subsystem value helpers
 └── UI/
     ├── Components/                   application-wide reusable views
+    ├── DesignSystem/                 tokens, type, and controls of the redesigned interface
     ├── InlineFeatures/               emoji picker and macro reference surfaces
-    ├── MenuBar/                      menu-bar status and popover content
+    ├── MenuBar/                      the menu's content, bindings, and bug-report link
     ├── Onboarding/
     │   └── Welcome/                  composed welcome flow and step views
     ├── Overlays/                     SwiftUI overlay content
@@ -122,9 +123,11 @@ Cotabby/
         │   ├── Controls/              settings editors, pickers, and previews
         │   └── Structure/             pane scaffolds, rows, cards, and search results
         ├── ModelManagement/           model catalog and browser views
-        └── Panes/
-            ├── About/                 product and acknowledgement panes
-            └── Engine/                engine pane and backend-specific extensions
+        ├── Pages/                     the redesigned window's pages, one file or folder each
+        ├── Panes/                     the current window's panes, until the redesign replaces them
+        │   ├── About/                 product and acknowledgement panes
+        │   └── Engine/                engine pane and backend-specific extensions
+        └── Window/                    the redesigned window: sidebar, search, row text, page layout
 ~~~
 
 Files left directly inside a subsystem are intentionally its root owners or a small cohesive set.
