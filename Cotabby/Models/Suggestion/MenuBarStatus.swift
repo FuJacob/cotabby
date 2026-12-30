@@ -89,6 +89,8 @@ nonisolated struct MenuBarStatusInput: Sendable {
         case notSetUp(String)
         case connecting
         case unreachable(String)
+        /// The server answered, but with a problem of its own, such as a rate limit or a crash.
+        case returnedError(String)
         /// The server answered and refused the request, such as for a revoked key.
         case refused(String)
         /// The server accepted the request but the model wrote nothing visible.

@@ -226,6 +226,59 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
     }
 
+    func test_retry_testsTheSavedModelEvenWhenTheServerWillNotListModels() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let answer = try XCTUnwrap(ConnectorStubURLProtocol.handler)
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(
+            baseURLString: "https://one.example.com/v1", provider: .custom, typedAPIKey: nil,
+            choice: OpenAICompatibleConnectChoice(modelName: "my-finetune")
+        )
+        ConnectorStubURLProtocol.handler = { request in
+            guard request.url?.path.hasSuffix("/models") == true else { return try answer(request) }
+            return (HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        await connector.retry()
+
+        XCTAssertEqual(connection.listingFailure, .rejected)
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "my-finetune"), "\(connection.health)")
+    }
+
+    func test_retry_leavesAServerChosenMeanwhileAlone() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        let release = try stubOpenAIHoldingModels()
+        ConnectorStubURLProtocol.clearRequests()
+
+        let retry = Task { await connector.retry() }
+        while connection.state != .connecting { await Task.yield() }
+        // What the app does when the server or key changes.
+        connection.invalidate()
+        release()
+        await retry.value
+
+        XCTAssertFalse(ConnectorStubURLProtocol.requests.contains { $0.url?.path.hasSuffix("/chat/completions") == true })
+        XCTAssertEqual(connection.health, .unknown)
+    }
+
+    func test_aServerErrorIsNotReportedAsUnreachable() async throws {
+        let (settings, connection, _) = makeRig()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        ConnectorStubURLProtocol.handler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        try await connector.connect(baseURLString: "https://one.example.com/v1", provider: .custom, typedAPIKey: nil)
+        XCTAssertEqual(connection.listingFailure, .errored)
+
+        ConnectorStubURLProtocol.handler = { _ in throw URLError(.cannotConnectToHost) }
+        await connector.refreshApproved()
+        XCTAssertEqual(connection.listingFailure, .unavailable)
+    }
+
     func test_aModelTypedWhileModelsAreListedIsKept() async throws {
         let (settings, connection, _) = makeRig()
         let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)

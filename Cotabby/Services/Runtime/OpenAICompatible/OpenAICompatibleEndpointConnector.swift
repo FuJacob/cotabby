@@ -107,6 +107,24 @@ struct OpenAICompatibleEndpointConnector {
         }
     }
 
+    /// "Try Again" for the approved server: lists its models, then sends the test generation.
+    ///
+    /// Unlike Connect, the test also runs when the server answered but would not list models. Some
+    /// servers never do, and still write suggestions with a model typed by hand.
+    func retry() async {
+        // Cotabby stops asking after repeated refusals; forgetting them is what lets this try again.
+        connection.resetHealth()
+        let generation = connection.healthGeneration
+        await refreshApproved()
+        // The server, key, model or format changed meanwhile, or another test began. This retry was for
+        // the old choice and must not disturb what is known about the new one.
+        guard connection.healthGeneration == generation else { return }
+        if case .failed = connection.state, connection.listingFailure == .unavailable { return }
+        guard let configuration = try? settings.openAICompatibleApprovedConfiguration,
+              !configuration.modelName.isEmpty else { return }
+        await connection.runTest(configuration: configuration, apiKey: try settings.openAICompatibleAPIKey())
+    }
+
     /// One tiny generation, so the status says whether suggestions work rather than only whether
     /// the server listed models. Skipped when listing failed: that error is the one to read first.
     /// It re-reads the approved configuration so the test uses the model `adoptPreferredModel` chose.

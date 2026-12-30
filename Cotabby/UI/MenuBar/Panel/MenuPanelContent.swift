@@ -32,6 +32,7 @@ struct MenuPanelContent {
         let isOn: Bool
     }
 
+    var appName = "Cotabby"
     var version: String?
     var status: MenuBarStatus
     var engine: Picker

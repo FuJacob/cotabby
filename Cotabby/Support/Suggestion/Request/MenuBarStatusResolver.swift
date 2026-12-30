@@ -140,6 +140,8 @@ nonisolated enum MenuBarStatusResolver {
             )
         case let .unreachable(message):
             (lead, detail) = ("Can't reach your endpoint", message)
+        case let .returnedError(message):
+            (lead, detail) = ("Your endpoint returned an error", message)
         case let .refused(message):
             (lead, detail) = ("Your endpoint refused the request", message)
         case let .returnedNoText(message):

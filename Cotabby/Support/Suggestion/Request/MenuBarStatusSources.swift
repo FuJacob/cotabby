@@ -18,11 +18,11 @@ extension MenuBarStatusInput.Endpoint {
     /// - Parameters:
     ///   - configurationError: `SuggestionSettingsModel.openAICompatibleConfigurationError`, which is set
     ///     while there is no approved server with a chosen model.
-    ///   - isListingRefused: the server answered the model list with a refusal, so it was reached.
+    ///   - listingFailure: why the model list failed, which says whether the server was reached.
     init(
         configurationError: String?,
         connection: OpenAICompatibleConnectionState,
-        isListingRefused: Bool,
+        listingFailure: OpenAICompatibleEndpointFailure.Kind?,
         health: OpenAICompatibleEndpointHealth
     ) {
         // Health first: it comes from real suggestions, so an endpoint that is writing them works even
@@ -46,7 +46,7 @@ extension MenuBarStatusInput.Endpoint {
         case .connecting:
             self = .connecting
         case .failed(let message) where configurationError == nil:
-            self = isListingRefused ? .refused(message) : .unreachable(message)
+            self = Self.failed(.init(kind: listingFailure ?? .unavailable, message: message))
         case .idle, .ready, .failed:
             self = configurationError.map(Self.notSetUp) ?? .available
         }
@@ -55,6 +55,7 @@ extension MenuBarStatusInput.Endpoint {
     private static func failed(_ failure: OpenAICompatibleEndpointFailure) -> Self {
         switch failure.kind {
         case .unavailable: .unreachable(failure.message)
+        case .errored: .returnedError(failure.message)
         case .rejected: .refused(failure.message)
         case .noVisibleText: .returnedNoText(failure.message)
         case .paused: .pausedAfterRefusals(failure.message)
@@ -99,8 +100,8 @@ struct ExternalFieldSummary: Equatable {
             ]
             return lasting.contains(reason) ? .unsupported : .available
         case .unsupported:
-            // Without a context no text field has focus, so there is no field to complain about.
-            return snapshot.context == nil ? .available : .unsupported
+            // With neither, no text field has focus, so there is no field to complain about.
+            return snapshot.context != nil || snapshot.isFieldUnreadable ? .unsupported : .available
         }
     }
 }

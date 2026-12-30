@@ -40,7 +40,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         /// picker does not empty out while the endpoint is re-queried.
         case connecting(retained: [OpenAICompatibleModelOption])
         case ready([OpenAICompatibleModelOption])
-        case failed(String, isRefusal: Bool)
+        case failed(String, kind: OpenAICompatibleEndpointFailure.Kind)
     }
 
     @Published private var phase: Phase = .idle
@@ -68,11 +68,11 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         }
     }
 
-    /// Whether the server answered the model list with a refusal, such as for a wrong key. It was
-    /// reached, so the menu must not say otherwise.
-    var isListingRefused: Bool {
-        if case .failed(_, isRefusal: true) = phase { return true }
-        return false
+    /// Why listing models failed. A server that answered was reached, so the menu must not say
+    /// otherwise. Nil unless `state` is `.failed`.
+    var listingFailure: OpenAICompatibleEndpointFailure.Kind? {
+        if case .failed(_, let kind) = phase { return kind }
+        return nil
     }
 
     /// The problem worth an attention dot and a callout: a failed connection first, then failing
@@ -121,7 +121,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     func setFailure(_ message: String) {
         refreshGeneration &+= 1
-        phase = .failed(message, isRefusal: false)
+        phase = .failed(message, kind: .unavailable)
     }
 
     /// Returns whether this call's own catalog is now the one shown. False when listing failed or
@@ -151,7 +151,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return false
         } catch {
             guard refreshGeneration == generation else { return false }
-            phase = .failed(error.localizedDescription, isRefusal: Self.failure(for: error).kind == .rejected)
+            phase = .failed(error.localizedDescription, kind: Self.failure(for: error).kind)
             return false
         }
     }
@@ -313,8 +313,15 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     }
 
     private static func failure(for error: Error) -> OpenAICompatibleEndpointFailure {
-        let kind: OpenAICompatibleEndpointFailure.Kind =
-            OpenAICompatibleFailureStreak.refusalSignature(for: error) == nil ? .unavailable : .rejected
+        let kind: OpenAICompatibleEndpointFailure.Kind
+        if OpenAICompatibleFailureStreak.refusalSignature(for: error) != nil {
+            kind = .rejected
+        } else if error is OpenAICompatibleClientError || error is DecodingError {
+            // Both describe a reply, so there was one.
+            kind = .errored
+        } else {
+            kind = .unavailable
+        }
         return .init(kind: kind, message: error.localizedDescription)
     }
 

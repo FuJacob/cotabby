@@ -26,7 +26,10 @@ enum DesignColor {
     /// blue keeps meaning "Cotabby's cursor" and nothing else.
     static let controlOn = dynamic(light: 0x1B1C20, dark: 0xEDEDF0)
     static let onControl = dynamic(light: 0xFFFFFF, dark: 0x18191C)
-    static let controlOff = dynamic(light: 0xCFD1D8, dark: 0x44464D)
+    /// Dark enough in light mode for the switch to stand out from the window (3:1).
+    static let controlOff = dynamic(light: 0x8C8F99, dark: 0x44464D)
+    /// Behind a filled button that cannot be pressed. Paler than `controlOff`, so its words stay readable.
+    static let controlDisabled = dynamic(light: 0xCFD1D8, dark: 0x44464D)
     static let knobOff = dynamic(light: 0xFFFFFF, dark: 0xC9CAD0)
 
     /// Cotabby is working. The only accent.

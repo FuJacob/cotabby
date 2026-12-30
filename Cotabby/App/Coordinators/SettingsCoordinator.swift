@@ -156,6 +156,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
 
         if closingWindow == settingsWindowController?.window {
             settingsWindowController = nil
+            navigation.windowDidClose()
             // Drop back to a menu-bar-only app so the Dock tile and switcher entry disappear. The
             // status item, input monitor, and focus tracking are independent of activation policy.
             applyActivationPolicy()
