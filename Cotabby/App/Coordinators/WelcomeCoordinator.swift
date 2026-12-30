@@ -144,6 +144,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
             startingAt: .resuming(
                 progress.resumeStep, hasRequiredPermissions: permissionManager.requiredPermissionsGranted
             ),
+            interruptedAt: .resuming(progress.resumeStep, hasRequiredPermissions: true),
             isReturningUser: progress.isReturningUser,
             onStepChange: { [weak self] in self?.recordProgress(reaching: $0) },
             onFinish: { [weak self] in self?.completeOnboarding() }

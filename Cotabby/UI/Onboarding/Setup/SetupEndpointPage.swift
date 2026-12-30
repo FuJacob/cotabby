@@ -218,7 +218,7 @@ struct SetupEndpointPage: View {
                 connectButton("Connect").buttonStyle(.setupPrimary)
             case .failed:
                 statusWord(
-                    isUnreachable ? "Can't connect" : failure == nil ? "Can't list models" : "Not working",
+                    isUnreachable ? "Can't connect" : connection.lacksModelList ? "Can't list models" : "Not working",
                     DesignColor.attentionText
                 )
                 // A failed test does not block Continue, and only one button is filled.
@@ -267,8 +267,11 @@ struct SetupEndpointPage: View {
         case .busy, .needsConnect:
             return nil
         case .failed:
-            if let failure { return isUnreachable ? nil : SetupEndpointCopy.problem(failure) }
-            return "This endpoint doesn't list its models. You can set it up later in Settings."
+            // First, because without a list there is no way on from this page, whatever else failed.
+            if connection.lacksModelList {
+                return "This endpoint doesn't list its models. You can set it up later in Settings."
+            }
+            return isUnreachable ? nil : failure.map(SetupEndpointCopy.problem)
         case .connected:
             return modelProblem ?? editor.modelProblem
         }

@@ -49,6 +49,23 @@ final class SetupWindowTests: XCTestCase {
         XCTAssertEqual(model.step, .tryIt)
     }
 
+    func test_puttingItOffAfterAFailedDownloadKeepsTheEngineThatWorked() async throws {
+        // The models folder is a file, so the download fails before it would connect.
+        let directory = try makeTemporaryDirectory().appendingPathComponent("models")
+        let model = try SetupModelFixture.make(directory: directory, step: .engineDetails)
+        try? FileManager.default.removeItem(at: directory)
+        try Data().write(to: directory)
+        model.services.settings.selectEngine(.appleIntelligence)
+        model.chooseEngine(.llamaOpenSource)
+        model.chooseModel(.quick)
+        XCTAssertEqual(model.services.settings.selectedEngine, .llamaOpenSource)
+        for _ in 0..<400 where model.downloadState?.isDownloading == true { try await Task.sleep(for: .milliseconds(5)) }
+
+        model.setUpLater()
+        XCTAssertEqual(model.services.settings.selectedEngine, .appleIntelligence)
+        XCTAssertEqual(model.step, .tryIt)
+    }
+
     func test_backReturnsToWhereSettingUpWasPostponed() throws {
         let model = try SetupModelFixture.make(directory: makeTemporaryDirectory(), step: .engine)
         model.chooseEngine(.openAICompatible)
@@ -64,6 +81,23 @@ final class SetupWindowTests: XCTestCase {
         model.confirmEndpoint()
         model.goBack()
         XCTAssertEqual(model.step, .engineDetails)
+    }
+
+    /// Accessibility was turned off after an unfinished setup had got past the engine.
+    func test_allowingAccessibilityAgainGoesBackToWhereSetupWas() throws {
+        let services = try SetupModelFixture.make(directory: makeTemporaryDirectory()).services
+        services.settings.selectEngine(.openAICompatible)
+        let model = TestLifetime.retain(SetupModel(
+            services: services, startingAt: .permissions, interruptedAt: .tryIt, isReturningUser: false,
+            onStepChange: { _ in }, onFinish: {}
+        ))
+        XCTAssertEqual(model.engine, .openAICompatible, "The engine saved before is kept")
+        model.goForward()
+        XCTAssertEqual(model.step, .tryIt)
+
+        while model.step > .permissions { model.goBack() }
+        model.goForward()
+        XCTAssertEqual(model.step, .engine, "Only the first time")
     }
 
     func test_someoneWhoSetUpBeforeKeepsTheirSettings() throws {

@@ -33,6 +33,11 @@ final class SetupModel: ObservableObject {
 
     /// Where "Set up later" was pressed. Back from Try it goes there, not to a page that was never shown.
     private var postponedFrom: SetupStep?
+    /// The step an unfinished setup had reached when it had to open on Permissions instead. Continue goes back
+    /// there, so nobody chooses an engine twice.
+    private var interruptedStep: SetupStep?
+    /// The engine in use before a model was chosen here, to go back to if that model never arrives.
+    private var engineBeforeModel: SuggestionEngineKind?
     /// Keeps asking for the chosen model until the runtime takes it.
     private var activation: Task<Void, Never>?
     /// A closed window waiting for its download. Shared, so that a choice in a newer window ends the wait.
@@ -48,6 +53,7 @@ final class SetupModel: ObservableObject {
     init(
         services: Services,
         startingAt step: SetupStep,
+        interruptedAt interruptedStep: SetupStep? = nil,
         isReturningUser: Bool,
         hardware: HardwareCapability = HardwareCapabilityProbe.current(),
         preferredLanguages: [String] = Locale.preferredLanguages,
@@ -56,12 +62,13 @@ final class SetupModel: ObservableObject {
     ) {
         self.services = services
         self.step = step
+        self.interruptedStep = interruptedStep
         self.isReturningUser = isReturningUser
         self.hardware = hardware
         self.preferredLanguages = preferredLanguages
         self.onStepChange = onStepChange
         self.onFinish = onFinish
-        if isReturningUser || step > .engineDetails {
+        if isReturningUser || max(step, interruptedStep ?? step) > .engineDetails {
             engine = services.settings.selectedEngine
         } else {
             engine = services.appleIntelligence.isAvailable ? .appleIntelligence : .llamaOpenSource
@@ -78,6 +85,11 @@ final class SetupModel: ObservableObject {
 
     func goForward() {
         if step < .tryIt { postponedFrom = nil }
+        if step == .permissions, let interruptedStep, interruptedStep > step {
+            self.interruptedStep = nil
+            go(to: interruptedStep)
+            return
+        }
         if let next = step.next(engine: engine) { go(to: next) }
     }
 
@@ -88,6 +100,7 @@ final class SetupModel: ObservableObject {
 
     /// Leaves the engine for Settings: nothing is saved or downloaded.
     func setUpLater() {
+        restoreEngineIfModelIsMissing()
         postponedFrom = step
         go(to: .tryIt)
     }
@@ -135,6 +148,7 @@ final class SetupModel: ObservableObject {
     func chooseModel(_ tier: OnboardingTemplate) {
         activation?.cancel()
         Self.afterClosing = nil
+        if engineBeforeModel == nil { engineBeforeModel = services.settings.selectedEngine }
         modelTier = tier
         apply(tier)
         cancelStartedDownloads(except: chosenModel)
@@ -146,8 +160,22 @@ final class SetupModel: ObservableObject {
     func adoptDownload(_ tier: OnboardingTemplate) {
         activation?.cancel()
         Self.afterClosing = nil
+        if engineBeforeModel == nil { engineBeforeModel = services.settings.selectedEngine }
         modelTier = tier
         apply(tier)
+    }
+
+    /// Choosing a model saves Open Source at once. If its download failed or was cancelled, putting setup off
+    /// must not leave someone without the engine that worked before.
+    private func restoreEngineIfModelIsMissing() {
+        guard let engineBeforeModel, let modelTier else { return }
+        switch model(for: modelTier).map(services.downloads.state(for:)) {
+        case .downloading, .paused, .downloaded: return
+        case .idle, .failed, nil: break
+        }
+        self.engineBeforeModel = nil
+        dropChosenModel()
+        services.settings.selectEngine(engineBeforeModel)
     }
 
     func retryDownload() { startDownload() }
@@ -265,6 +293,7 @@ final class SetupModel: ObservableObject {
     /// Another engine is in use now, so a model picked earlier is no longer wanted.
     private func dropChosenModel() {
         modelTier = nil
+        engineBeforeModel = nil
         activation?.cancel()
         cancelStartedDownloads(except: nil)
     }

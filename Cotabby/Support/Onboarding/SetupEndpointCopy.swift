@@ -29,8 +29,11 @@ struct SetupEndpointCopy: Equatable {
     init(
         address: String, provider: OpenAICompatibleProvider, serverInUse: OpenAICompatibleServerInUse?, phase: Phase
     ) {
-        let other = Self.otherServer(than: address, serverInUse: serverInUse)
-        guard let shown = Self.server(at: address) else {
+        // Two servers are never shown under the same shortened name.
+        let shortNames = [address, serverInUse?.baseURLString].map { $0.flatMap { Self.server(at: $0) } }
+        let isAmbiguous = shortNames[0]?.name == shortNames[1]?.name && shortNames[0]?.origin != shortNames[1]?.origin
+        let other = Self.otherServer(than: address, serverInUse: serverInUse, inFull: isAmbiguous)
+        guard let shown = Self.server(at: address, inFull: isAmbiguous) else {
             parts = [Part(text: "Enter an address to see where your text will go.")] + other
             return
         }
@@ -79,13 +82,14 @@ struct SetupEndpointCopy: Equatable {
         let origin: OpenAICompatibleEndpointOrigin
     }
 
-    private static func server(at address: String) -> Server? {
+    private static func server(at address: String, inFull: Bool = false) -> Server? {
         guard let configuration = try? OpenAICompatibleEndpointConfiguration(
             baseURLString: address, modelName: "", apiMode: .chatCompletions
         ), let origin = OpenAICompatibleEndpointOrigin(url: configuration.baseURL) else { return nil }
         let host = origin.host.contains(":") ? "[\(origin.host)]" : origin.host
-        // Keeps the end of a very long name, which is the part that says whose server it is.
-        let shortHost = host.count > 44 ? "…\(host.suffix(43))" : host
+        // Keeps mostly the end of a very long name, which says whose server it is, and enough of the start to
+        // tell two servers of one service apart.
+        let shortHost = host.count > 44 && !inFull ? "\(host.prefix(12))…\(host.suffix(31))" : host
         return Server(
             name: configuration.baseURL.port.map { "\(shortHost):\($0)" } ?? shortHost,
             scope: configuration.hostScope, isEncrypted: origin.scheme == "https", origin: origin
@@ -101,8 +105,10 @@ struct SetupEndpointCopy: Equatable {
     }
 
     /// Said when Connect would move text away from a server that receives it already.
-    private static func otherServer(than address: String, serverInUse: OpenAICompatibleServerInUse?) -> [Part] {
-        guard let serverInUse, let inUse = server(at: serverInUse.baseURLString),
+    private static func otherServer(
+        than address: String, serverInUse: OpenAICompatibleServerInUse?, inFull: Bool
+    ) -> [Part] {
+        guard let serverInUse, let inUse = server(at: serverInUse.baseURLString, inFull: inFull),
               inUse.origin != server(at: address)?.origin else { return [] }
         let name = Part(text: inUse.name, isServer: true)
         return serverInUse.receivesTextNow

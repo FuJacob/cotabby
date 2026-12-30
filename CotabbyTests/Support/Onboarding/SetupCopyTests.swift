@@ -92,6 +92,17 @@ final class SetupCopyTests: XCTestCase {
         XCTAssertEqual(note(.powerful, gigabytes: 4), "Writes best. Needs more memory than this Mac has")
     }
 
+    func test_twoServersNeverLookTheSame() {
+        let domain = "." + String(repeating: "region.", count: 6) + "models.example.com"
+        for (new, old) in [("alpha", "beta"), ("customer-production-1", "customer-production-2")] {
+            let text = line(
+                "https://\(new)\(domain)/v1", .custom, inUse: server("https://\(old)\(domain)/v1", .custom, now: true)
+            )
+            XCTAssertTrue(text.contains(new), text)
+            XCTAssertTrue(text.contains(old), text)
+        }
+    }
+
     // MARK: - Helpers
 
     private func line(

@@ -73,7 +73,7 @@ struct SetupPermissionReminder: View {
     }
 
     private var message: String {
-        if permissions.requiredPermissionsGranted { return "Suggestions work again." }
+        if permissions.requiredPermissionsGranted { return "Cotabby can see what you type again." }
         return permissions.limitedAccessNotice(for: .accessibility) ?? "Turn Accessibility back on to get suggestions."
     }
 }
