@@ -50,12 +50,15 @@ enum KeysWording {
 
     /// What removing an app from the list leads to. Terminals have their own rules, which the list does not
     /// change: most never get suggestions, and Ghostty waits for its own switch because it takes pictures.
-    static func removalNote(bundleIdentifier: String, suggestsInGhostty: Bool) -> String {
+    static func removalNote(
+        bundleIdentifier: String, suggestsInGhostty: Bool, canReadScreen: Bool
+    ) -> String {
         if TerminalAppDetector.isTerminal(bundleIdentifier: bundleIdentifier) {
             return "Cotabby doesn't suggest in this terminal."
         }
-        if bundleIdentifier == TerminalAppDetector.ghosttyBundleIdentifier, !suggestsInGhostty {
-            return "Cotabby won't suggest there until you turn on Suggest in Ghostty."
+        if bundleIdentifier == TerminalAppDetector.ghosttyBundleIdentifier {
+            if !suggestsInGhostty { return "Cotabby won't suggest there until you turn on Suggest in Ghostty." }
+            if !canReadScreen { return "Cotabby won't suggest there until you allow Screen Recording." }
         }
         return "Cotabby will suggest there and use your normal keys."
     }

@@ -216,22 +216,24 @@ private struct SettingsRowSearchEntry: SettingsSearchable {
 
 /// One line of the search results.
 struct SettingsSearchResult: Identifiable, Equatable {
+    /// The setting it names. Several can open the same row.
+    let id: SettingsItem
     /// The row it opens.
     let item: SettingsItem
     let title: String
     let place: String
 
-    var id: SettingsItem { item }
-
     init(match: SettingsItem, visibility: SettingsRowVisibility) {
         item = match.visibleRow(visibility)
         let page = item.row.page.title
         // The settings of another engine all open the choice of engine. "Engine" alone would not say what
-        // that has to do with the search, so these keep their own name and say which engine to choose.
+        // that has to do with the search, so these are named as they will be once that engine is chosen.
         if let engine = match.sharedRow.engine, engine != visibility.engine {
-            title = match.sharedRow.row.title
+            id = match.sharedRow
+            title = id.row.title
             place = "\(page), with \(engine.displayLabel)"
         } else {
+            id = item
             title = item.row.title
             place = page
         }
@@ -241,11 +243,11 @@ struct SettingsSearchResult: Identifiable, Equatable {
 enum SettingsRowSearch {
     private static let entries = SettingsItem.allCases.filter(\.isOffered).map(SettingsRowSearchEntry.init)
 
-    /// Best match first, each visible row once.
+    /// Best match first, each setting named once.
     static func results(for query: String, visibility: SettingsRowVisibility) -> [SettingsSearchResult] {
         var seen: Set<SettingsItem> = []
         return SettingsSearchRanker.rank(query, in: entries)
             .map { SettingsSearchResult(match: $0.item, visibility: visibility) }
-            .filter { seen.insert($0.item).inserted }
+            .filter { seen.insert($0.id).inserted }
     }
 }

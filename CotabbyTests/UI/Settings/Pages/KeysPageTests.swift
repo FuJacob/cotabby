@@ -107,13 +107,19 @@ final class KeysPageTests: XCTestCase {
 
     /// Removing an app never turns on what is off for privacy, so the question must not promise suggestions.
     func test_removingATerminalPromisesNothing() throws {
-        func note(_ identifier: String, _ suggestsInGhostty: Bool) -> String {
-            KeysWording.removalNote(bundleIdentifier: identifier, suggestsInGhostty: suggestsInGhostty)
+        func note(_ identifier: String, _ suggestsInGhostty: Bool, canReadScreen: Bool = true) -> String {
+            KeysWording.removalNote(
+                bundleIdentifier: identifier, suggestsInGhostty: suggestsInGhostty, canReadScreen: canReadScreen
+            )
         }
         let promise = note(slack.bundleIdentifier, false)
         XCTAssertTrue(promise.hasPrefix("Cotabby will suggest there"), promise)
         XCTAssertEqual(note(TerminalAppDetector.ghosttyBundleIdentifier, true), promise)
         XCTAssertTrue(note(TerminalAppDetector.ghosttyBundleIdentifier, false).contains("Suggest in Ghostty"))
+        // Its cursor is found in pictures of the window, so the switch alone is not enough.
+        let blind = note(TerminalAppDetector.ghosttyBundleIdentifier, true, canReadScreen: false)
+        XCTAssertTrue(blind.contains("Screen Recording"), blind)
+        XCTAssertEqual(note(slack.bundleIdentifier, false, canReadScreen: false), promise)
         XCTAssertNotEqual(note("com.apple.Terminal", true), promise)
 
         let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
@@ -196,7 +202,7 @@ final class KeysPageTests: XCTestCase {
         let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
         fill(settings)
         let target = KeyRecordingTarget(action: .acceptWord, bundleIdentifier: slack.bundleIdentifier)
-        let table = AppRulesTable(settings: settings, recording: .constant(target))
+        let table = AppRulesTable(settings: settings, canReadScreen: true, recording: .constant(target))
         try draw(table.frame(width: 602).padding(DesignSpacing.page).background(DesignColor.background), "keys-recording")
     }
 
@@ -238,7 +244,7 @@ private struct RecordingTable: View {
     @ObservedObject var recording: RecordingBox
 
     var body: some View {
-        AppRulesTable(settings: settings, recording: $recording.target).frame(width: 602, height: 400)
+        AppRulesTable(settings: settings, canReadScreen: true, recording: $recording.target).frame(width: 602, height: 400)
     }
 }
 

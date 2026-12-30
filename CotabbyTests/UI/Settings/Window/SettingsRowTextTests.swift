@@ -41,7 +41,7 @@ final class SettingsRowTextTests: XCTestCase {
 
     func test_searchShowsEachRowOnce() {
         let results = SettingsRowSearch.results(for: "misspelled", visibility: visibility)
-        XCTAssertEqual(results.count, Set(results.map(\.item)).count)
+        XCTAssertEqual(results.count, Set(results.map(\.title)).count)
         XCTAssertTrue(results.contains { $0.item == .offerTypoCorrections })
         XCTAssertTrue(SettingsRowSearch.results(for: "zzzz", visibility: visibility).isEmpty)
     }
@@ -59,6 +59,12 @@ final class SettingsRowTextTests: XCTestCase {
         let shown = try first("API key", .openAICompatible)
         XCTAssertEqual(shown.item, .endpointAPIKey)
         XCTAssertEqual(shown.place, "Engine")
+
+        // Both lead to the choice of engine, and each says something the other does not.
+        let models = SettingsRowSearch.results(for: "model", visibility: .init(engine: .appleIntelligence))
+        XCTAssertTrue(models.contains { $0.id == .selectedModel && $0.place == "Engine, with Open Source" })
+        XCTAssertTrue(models.contains { $0.id == .endpointModel && $0.place == "Engine, with Endpoint" })
+        XCTAssertEqual(models.count, Set(models.map(\.id)).count)
 
         // Its row is there whichever engine is chosen, so it needs no more than the page.
         let engine = try first("engine", .appleIntelligence)

@@ -4,6 +4,8 @@ import SwiftUI
 /// The apps that differ from everywhere else: whether Cotabby suggests there, and which keys it uses.
 struct AppRulesTable: View {
     @ObservedObject var settings: SuggestionSettingsModel
+    /// Only matters for what removing Ghostty leads to.
+    let canReadScreen: Bool
     @Binding var recording: KeyRecordingTarget?
 
     @State private var removing: AppRule?
@@ -40,7 +42,8 @@ struct AppRulesTable: View {
             Button("Cancel", role: .cancel) {}
         } message: { rule in
             Text(KeysWording.removalNote(
-                bundleIdentifier: rule.bundleIdentifier, suggestsInGhostty: settings.suggestInGhostty
+                bundleIdentifier: rule.bundleIdentifier, suggestsInGhostty: settings.suggestInGhostty,
+                canReadScreen: canReadScreen
             ))
         }
     }

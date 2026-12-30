@@ -26,7 +26,8 @@ struct KeysPage: View {
         } groups: {
             everywhereGroup
             SettingsGroup(title: SettingsItem.disabledApps.row.title) {
-                AppRulesTable(settings: settings, recording: $recording).settingsAnchor(.disabledApps)
+                AppRulesTable(settings: settings, canReadScreen: permissions.screenRecordingGranted, recording: $recording)
+                    .settingsAnchor(.disabledApps)
             }
             terminalsGroup
         }

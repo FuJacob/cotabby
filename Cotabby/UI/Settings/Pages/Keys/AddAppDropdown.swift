@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// File overview:
@@ -22,11 +23,14 @@ struct AddAppDropdown: View {
         }
         .fixedSize()
         .onAppear { openApps = InstalledApps.running() }
-        // Opening another app means leaving this one, so the list is right again on the way back.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            openApps = InstalledApps.running()
-        }
+        // Apps also open and quit in the background, without anyone leaving this window.
+        .onReceive(Self.changes) { _ in openApps = InstalledApps.running() }
     }
+
+    private static let changes = Publishers.Merge(
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification),
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+    )
 
     private func add(_ apps: [ApplicationBundleMetadata]) {
         recording = nil
