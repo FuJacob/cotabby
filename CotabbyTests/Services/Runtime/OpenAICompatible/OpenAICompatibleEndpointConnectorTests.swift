@@ -308,6 +308,21 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertTrue(ConnectorStubURLProtocol.requests.isEmpty)
     }
 
+    func test_refresh_usesTheKeySettingsHasJustReadInsteadOfAskingAgain() async throws {
+        let store = FlakyCredentialStore()
+        let (settings, connection, _) = makeRig(credentials: store)
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        ConnectorStubURLProtocol.clearRequests()
+        let readsBefore = store.keyReadCount
+
+        await connector.refreshApproved(readKey: { "sk-test" })
+
+        XCTAssertEqual(store.keyReadCount, readsBefore)
+        XCTAssertEqual(ConnectorStubURLProtocol.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer sk-test")
+    }
+
     func test_retry_leavesAServerChosenMeanwhileAlone() async throws {
         let (settings, connection, _) = makeRig()
         stubOpenAI()
