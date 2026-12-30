@@ -1,0 +1,39 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_64a25999d8ff15 310,603,747,836,1029,1048,1106,1123,1302,1350,1454,1569,1616,1656,1767,1933,2068,2389,2488,2648-2649,2652,2935,3876-3877,4595,5857,5859-5861,5864,6394,6396-6398,6401,6844-6845
+Cotabby/Services/ModelManagement/ModelDownloadManager.swift
+  s_473c0a288ba360::t_49137c9d68c439 106-108,112
+Cotabby/Support/Onboarding/SetupCopy.swift
+  s_473c0a288ba360::t_b9bf636a9302a1 1-30
+Cotabby/Support/Onboarding/SetupEndpointCopy.swift
+  s_473c0a288ba360::t_7d398364a93981 1-125
+Cotabby/UI/Onboarding/Setup/SetupEndpointPage.swift
+  s_473c0a288ba360::t_e53b0b063fa57e 1-306
+Cotabby/UI/Onboarding/Setup/SetupEnginePage.swift
+  s_473c0a288ba360::t_0700419077a74e 3-4,7,9-48,51-105
+Cotabby/UI/Onboarding/Setup/SetupModel.swift
+  s_473c0a288ba360::t_6e28ba4b857a89 33-36,92-95,102,111,138-139,158-182
+Cotabby/UI/Onboarding/Setup/SetupModelPage.swift
+  s_473c0a288ba360::t_8b0a3ea273ac73 1-148
+CotabbyTests/Support/Onboarding/SetupCopyTests.swift
+  s_473c0a288ba360::t_ef3bcb2e5abad4 1-107
+CotabbyTests/TestSupport/SettingsServicesFixture.swift
+  s_473c0a288ba360::t_85ebd26ddec94c 31
+CotabbyTests/UI/Onboarding/SetupEnginePagesTests.swift
+  s_473c0a288ba360::t_361a98309cacbc 1-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7a9c457a251911d9c76386eceebe9a09f0c9a440",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
