@@ -80,8 +80,7 @@ struct AboutPaneView: View {
                 Link(destination: supportURL) {
                     Label("Support Cotabby", systemImage: "heart.fill")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.blue)
+                .buttonStyle(.brandProminent)
             }
         }
     }

@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// Design intent: this is the first thing a new user sees, so it leads with the product (a live
 /// ghost-text demo on the very first screen) before it asks for anything, and every step shares
-/// one visual vocabulary from `OnboardingStyle` (brand-blue backdrop, tinted icon tiles, card
+/// one visual vocabulary from `OnboardingStyle` (royal ink backdrop, tinted icon tiles, card
 /// chrome, staggered reveals). Steps slide horizontally like Setup Assistant pages; the window
 /// keeps one width and only morphs vertically (see `WelcomeStep.preferredWindowSize`).
 ///
@@ -305,7 +305,7 @@ extension WelcomeView {
                     .scaledToFit()
                     .frame(width: 84, height: 84)
                     .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
-                    .shadow(color: CotabbyBrand.accent.opacity(0.45), radius: 22, y: 8)
+                    .shadow(color: CotabbyBrand.ink.opacity(0.45), radius: 22, y: 8)
                     .onboardingReveal(0)
 
                 VStack(spacing: 8) {

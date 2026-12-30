@@ -1572,10 +1572,6 @@ final class SuggestionSettingsModel: ObservableObject {
         pauseState?.isActive() == true
     }
 
-    var pauseStatusText: String? {
-        pauseState?.statusText()
-    }
-
     func pauseSuggestions(for duration: SuggestionPauseDuration) {
         let newState = duration.pauseState()
         guard pauseState != newState else { return }
@@ -1585,8 +1581,8 @@ final class SuggestionSettingsModel: ObservableObject {
         schedulePauseExpirationIfNeeded()
     }
 
-    /// Clears both disable mechanisms used by the menu-bar recovery action. This makes the single
-    /// "Enable Cotabby" button reliable whether a pause or the older global switch disabled it.
+    /// Clears both ways Cotabby can be stopped, so the menu's "Resume" and "Turn On" always start it
+    /// again, whether a pause, the global switch, or both stopped it.
     func enableCotabby() {
         clearPause()
         setGloballyEnabled(true)
@@ -1688,6 +1684,13 @@ final class SuggestionSettingsModel: ObservableObject {
     /// Whether the user has Cotabby off in this app: everywhere, for a while, or for the app alone.
     func isTurnedOff(forBundleIdentifier bundleIdentifier: String?) -> Bool {
         !isGloballyEnabled || isTemporarilyPaused || isApplicationDisabled(bundleIdentifier: bundleIdentifier)
+    }
+
+    /// Whether the user's settings let Cotabby suggest in this app. Ghostty also needs its own switch,
+    /// which is off until the user turns it on; without it no suggestion can appear there.
+    func suggests(inApplication bundleIdentifier: String) -> Bool {
+        !isApplicationDisabled(bundleIdentifier: bundleIdentifier)
+            && (suggestInGhostty || bundleIdentifier != TerminalAppDetector.ghosttyBundleIdentifier)
     }
 
     /// Whether Ghostty's cursor may be looked for right now (`TerminalCursorTracker`). That takes
