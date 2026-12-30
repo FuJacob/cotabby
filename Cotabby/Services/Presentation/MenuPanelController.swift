@@ -39,10 +39,11 @@ final class MenuPanelController: NSObject {
     init(services: MenuPanelServices, coordinator: SuggestionCoordinator) {
         self.services = services
         self.coordinator = coordinator
+        Self.setStartingPosition()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
         // Lets macOS remember where the user dragged the icon.
-        statusItem.autosaveName = "CotabbyMenu"
+        statusItem.autosaveName = Self.iconName
         // Command-dragging the icon off the menu bar hides it, the same as the switch in Settings.
         statusItem.behavior = .removalAllowed
         configureButton()
@@ -51,6 +52,28 @@ final class MenuPanelController: NSObject {
     }
 
     // MARK: - Icon
+
+    /// The name macOS saves the icon's position under.
+    private static let iconName = "CotabbyMenu"
+
+    /// macOS puts a new icon to the left of all the others. On a full menu bar that is behind the notch,
+    /// where nobody can see or click it, so Cotabby asks for a place near the clock instead.
+    ///
+    /// The key is the one AppKit itself saves a dragged icon's position under. It is not documented; if
+    /// macOS ever ignores it, the icon only goes back to the left end. It is written once, so an icon the
+    /// user has moved stays where they put it.
+    static func setStartingPosition(in defaults: UserDefaults = .standard) {
+        let key = "NSStatusItem Preferred Position \(iconName)"
+        guard defaults.object(forKey: key) == nil else { return }
+        // Points from the right edge of the screen, well clear of the notch on the smallest MacBook.
+        defaults.set(260, forKey: key)
+    }
+
+    /// Whether the user can see the icon. `isVisible` stays true for an icon macOS has hidden behind the
+    /// notch, so this asks the icon's own window.
+    var isIconOnScreen: Bool {
+        statusItem.isVisible && statusItem.button?.window?.occlusionState.contains(.visible) == true
+    }
 
     private func configureButton() {
         guard let button = statusItem.button else { return }

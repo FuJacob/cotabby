@@ -32,7 +32,8 @@ enum MenuBarRecoveryPolicy {
     /// An existing Settings window wins over the status item, because handing a minimized window to
     /// AppKit leaves it parked in the Dock. AppKit's `hasVisibleWindows` flag is deliberately not an
     /// input: once Settings is ruled out, a visible Welcome or permission window is not a way back to
-    /// Cotabby's controls, so only the status item's visibility decides.
+    /// Cotabby's controls, so only the status item's visibility decides. That means whether the user can
+    /// see it now: macOS hides icons behind the notch when the menu bar is full.
     static func reopenAction(
         isMenuBarIconVisible: Bool,
         isSettingsWindowOpen: Bool

@@ -7,6 +7,20 @@ import XCTest
 /// real one off screen whenever the menu bar is hidden.
 @MainActor
 final class MenuPanelControllerTests: XCTestCase {
+    func test_startingPosition_isSetOnce_soADraggedIconStaysPut() throws {
+        let suite = "MenuPanelControllerTests.startingPosition"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "NSStatusItem Preferred Position CotabbyMenu"
+
+        MenuPanelController.setStartingPosition(in: defaults)
+        XCTAssertEqual(defaults.integer(forKey: key), 260)
+
+        defaults.set(900, forKey: key)
+        MenuPanelController.setStartingPosition(in: defaults)
+        XCTAssertEqual(defaults.integer(forKey: key), 900)
+    }
+
     func test_opensUnderItsIcon_staysThereWhenItsContentGrows_andCloses() throws {
         let screen = try XCTUnwrap(NSScreen.screens.first)
         let environment = CotabbyAppEnvironment()
