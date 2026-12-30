@@ -24,7 +24,7 @@ extension CotabbyPermissionKind {
     var onboardingTint: Color {
         switch self {
         case .accessibility:
-            CotabbyBrand.accent
+            CotabbyBrand.ink
         case .screenRecording:
             .teal
         }
@@ -166,8 +166,7 @@ private struct OnboardingPermissionCard: View {
         switch emphasis {
         case .setup:
             button
-                .buttonStyle(.borderedProminent)
-                .tint(CotabbyBrand.accent)
+                .buttonStyle(.brandProminent)
         case .reminder where isOptional:
             button
                 .buttonStyle(.bordered)
