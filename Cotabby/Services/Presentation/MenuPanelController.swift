@@ -260,9 +260,15 @@ final class MenuPanelController: NSObject {
     /// A click on another display's copy closes here, and is remembered for `togglePanel` to ignore.
     private func closeUnlessIconAnswers(_ click: NSEvent) {
         let iconAnswers = Self.iconClicks.contains(NSEvent.EventTypeMask(type: click.type))
-        if iconAnswers, iconFrame?.contains(NSEvent.mouseLocation) == true { return }
+        if iconAnswers, iconFrame?.contains(Self.screenLocation(of: click)) == true { return }
         closingPressCount = mousePressCount
         close()
+    }
+
+    /// Where the click landed. `NSEvent.mouseLocation` is where the pointer is now, and it can have moved
+    /// onto or off the icon since. An event without a window already carries screen coordinates.
+    static func screenLocation(of click: NSEvent) -> CGPoint {
+        click.window?.convertPoint(toScreen: click.locationInWindow) ?? click.locationInWindow
     }
 
     private func observeReasonsToClose() {

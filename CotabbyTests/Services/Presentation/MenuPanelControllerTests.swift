@@ -43,4 +43,29 @@ final class MenuPanelControllerTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertFalse(panel.isVisible, "Its place on screen is out of date")
     }
+
+    /// Clicks in other apps arrive without a window, clicks in Cotabby's own windows relative to theirs.
+    func test_aClicksLocationIsWhereItLanded_notWhereThePointerIs() throws {
+        let point = CGPoint(x: 12, y: 34)
+        func click(windowNumber: Int) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+        }
+        XCTAssertEqual(MenuPanelController.screenLocation(of: try click(windowNumber: 0)), point)
+
+        let window = NSWindow(
+            contentRect: CGRect(x: 200, y: 300, width: 80, height: 80), styleMask: .borderless,
+            backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let inWindow = try click(windowNumber: window.windowNumber)
+        XCTAssertNotNil(inWindow.window)
+        XCTAssertEqual(
+            MenuPanelController.screenLocation(of: inWindow),
+            CGPoint(x: window.frame.minX + point.x, y: window.frame.minY + point.y)
+        )
+    }
 }
