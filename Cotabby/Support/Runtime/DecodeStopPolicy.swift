@@ -21,7 +21,7 @@ import Foundation
 ///   as that break arrives skips decoding the discarded second paragraph while preserving identical
 ///   normalized output. Leading blank lines, `<think>` blocks, control markers, and leading
 ///   scaffolding labels stay exempt because the normalizer strips them before looking for `\n\n`,
-///   and so does a break the model repeats from the prompt.
+///   and so does a break after text the model only repeats from the prompt.
 ///
 /// All checks inspect only the already-accumulated string (at most a few hundred characters), so
 /// they add no per-token vocabulary work in the decode loop.
@@ -94,8 +94,8 @@ nonisolated enum DecodeStopPolicy {
         }
         // A leading scaffolding label ("Task:\n\nreal text") is stripped before the blank-line cut.
         guard !SuggestionTextNormalizer.startsWithScaffoldingLabel(prefix) else { return false }
-        // A model that starts by repeating the writer's text has that copy removed before the cut, so
-        // a paragraph break it repeats from the prompt is not the end of the suggestion.
-        return !prompt.contains(body[..<blankLine.upperBound])
+        // A model that starts by repeating the writer's text has that copy removed before the cut.
+        // When everything before the break is such a copy, the break is not the suggestion's end.
+        return !prompt.contains(prefix.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }

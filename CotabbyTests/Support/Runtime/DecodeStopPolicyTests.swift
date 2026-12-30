@@ -137,7 +137,11 @@ final class DecodeStopPolicyTests: XCTestCase {
             ("Let me know if ", "Continuation:\n\nthat works for you", false),
             ("Let me know if ", "<think>plan\n\nmore</think>that works for you", false),
             // The model repeats the writer's own two paragraphs before continuing them.
-            ("Hi Sam,\n\nThanks", "Hi Sam,\n\nThanks for the quick reply", false)
+            ("Hi Sam,\n\nThanks", "Hi Sam,\n\nThanks for the quick reply", false),
+            // The model repeats the writer's text and starts a new paragraph.
+            ("Hi Sam,", "Hi Sam,\n\nThanks for the update", false),
+            ("Let me know if ", "Let me know if \n\nthat works", false),
+            ("Let me know if ", "Let me know if that works.\n\nBest regards", true)
         ]
         for testCase in cases {
             let request = CotabbyTestFixtures.suggestionRequest(
