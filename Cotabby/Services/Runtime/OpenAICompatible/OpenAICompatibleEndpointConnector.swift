@@ -135,6 +135,9 @@ struct OpenAICompatibleEndpointConnector {
         // A real suggestion arrived while the models were listed. That is better proof than the tiny
         // test, which a reasoning model can fail by spending its few tokens thinking.
         if case .working = connection.health { return }
+        // A suggestion was just refused the key. The test would reuse the key read above and report
+        // "working", while the next suggestion has to read the Keychain and is refused again.
+        if connection.health.failure?.kind == .keyUnreadable { return }
         guard let configuration = try? settings.openAICompatibleApprovedConfiguration,
               !configuration.modelName.isEmpty else { return }
         // Still the right key: changing it would have started a new health generation.

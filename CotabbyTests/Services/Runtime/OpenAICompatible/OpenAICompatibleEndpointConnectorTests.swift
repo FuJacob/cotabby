@@ -343,6 +343,52 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
     }
 
+    func test_retry_keepsAKeyDenialThatArrivedWhileModelsWereListed() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        let release = try stubOpenAIHoldingModels()
+        ConnectorStubURLProtocol.clearRequests()
+
+        let retry = Task { await connector.retry() }
+        while connection.state != .connecting { await Task.yield() }
+        connection.recordGenerationFailure(
+            KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey),
+            generation: connection.healthGeneration
+        )
+        release()
+        await retry.value
+
+        XCTAssertFalse(ConnectorStubURLProtocol.requests.contains { $0.url?.path.hasSuffix("/chat/completions") == true })
+        XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable)
+    }
+
+    /// The test sends the key it was given, so its success must not hide that suggestions can't read one.
+    func test_runTest_keepsAKeyDenialThatArrivedWhileItRan() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        let answer = try XCTUnwrap(ConnectorStubURLProtocol.handler)
+        let gate = DispatchSemaphore(value: 0)
+        ConnectorStubURLProtocol.handler = { request in
+            _ = gate.wait(timeout: .now() + 10)
+            return try answer(request)
+        }
+
+        let test = Task { await connector.runTest() }
+        while connection.health != .testing { await Task.yield() }
+        connection.recordGenerationFailure(
+            KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey),
+            generation: connection.healthGeneration
+        )
+        gate.signal()
+        await test.value
+
+        XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable)
+    }
+
     func test_aServerErrorIsNotReportedAsUnreachable() async throws {
         let (settings, connection, _) = makeRig()
         let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
