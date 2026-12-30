@@ -1,0 +1,29 @@
+Cotabby/Services/ModelManagement/ModelDownloadManager.swift
+  s_7e9c23c5ca70ec::t_1c8464a3694111 207-209,211-212,217,222
+Cotabby/Support/Runtime/HuggingFaceBrowseState.swift
+  s_7e9c23c5ca70ec::t_28a7b34328738a 123-124,132
+Cotabby/UI/Settings/ModelManagement/HuggingFaceModelBrowserView.swift
+  s_7e9c23c5ca70ec::t_ef9a0115ef050c 131-135
+Cotabby/UI/Settings/Pages/Engine/ModelBrowserSheet.swift
+  s_7e9c23c5ca70ec::t_5a1d554b6d96dd 79-81
+CotabbyTests/Services/ModelManagement/ModelDownloadManagerTests.swift
+  s_7e9c23c5ca70ec::t_181d27e264c8cc 42-56
+CotabbyTests/Support/Runtime/HuggingFaceBrowseStateTests.swift
+  s_7e9c23c5ca70ec::t_f5528e37177f94 174,179-180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "89fc6e1fd612247d931600dce5fe127554ef5e03",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
