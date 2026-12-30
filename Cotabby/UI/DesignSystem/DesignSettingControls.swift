@@ -94,9 +94,9 @@ struct DesignTextField: View {
     var body: some View {
         Group {
             if isSecure {
-                SecureField("", text: $text, prompt: promptText)
+                SecureField("", text: $text)
             } else {
-                TextField("", text: $text, prompt: promptText)
+                TextField("", text: $text)
             }
         }
         .textFieldStyle(.plain)
@@ -105,6 +105,7 @@ struct DesignTextField: View {
         .multilineTextAlignment(isFocused ? .leading : .trailing)
         .focused($isFocused)
         .onSubmit(onSubmit)
+        .designPrompt(prompt, isShown: text.isEmpty, alignment: isFocused ? .leading : .trailing)
         .padding(.horizontal, DesignSpacing.small)
         .padding(.vertical, 5)
         .background(
@@ -116,8 +117,23 @@ struct DesignTextField: View {
         .frame(width: width)
         .accessibilityLabel(accessibilityName)
     }
+}
 
-    private var promptText: Text { Text(prompt).foregroundColor(DesignColor.textSecondary) }
+extension View {
+    /// What an empty text field shows. SwiftUI's own prompt takes the color of typed text on macOS, so an
+    /// empty field would look filled in.
+    func designPrompt(_ prompt: String, isShown: Bool, alignment: Alignment = .leading) -> some View {
+        overlay(alignment: alignment) {
+            if isShown {
+                Text(prompt)
+                    .foregroundStyle(DesignColor.textSecondary)
+                    .lineLimit(1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityHint(isShown ? prompt : "")
+    }
 }
 
 // MARK: - Key
@@ -150,11 +166,19 @@ struct DesignHelpTip: View {
     var isRevealed = true
 
     @State private var isHovering = false
+    /// Opened by resting the pointer on it, and closes when the pointer leaves.
+    @State private var isPeeking = false
+    /// Opened with a click, and stays until another click.
     @State private var isPinned = false
     @FocusState private var isFocused: Bool
 
+    private var isOpen: Bool { isPeeking || isPinned }
+
     var body: some View {
-        Button { isPinned.toggle() } label: {
+        Button {
+            isPinned.toggle()
+            isPeeking = false
+        } label: {
             Image(systemName: "questionmark.circle")
                 .font(.system(size: 12))
                 .foregroundStyle(DesignColor.textSecondary)
@@ -162,15 +186,23 @@ struct DesignHelpTip: View {
         }
         .buttonStyle(.plain)
         .focused($isFocused)
-        .opacity(isRevealed || isPinned || isFocused ? 1 : 0)
+        .opacity(isRevealed || isOpen || isFocused ? 1 : 0)
         .onHover { isHovering = $0 }
         .task(id: isHovering) {
             // A short wait, so moving the pointer across a page does not open one after another.
-            guard isHovering, !isPinned else { return }
+            guard isHovering, !isPinned else {
+                isPeeking = false
+                return
+            }
             try? await Task.sleep(for: .milliseconds(250))
-            if !Task.isCancelled { isPinned = true }
+            if !Task.isCancelled, !isPinned { isPeeking = true }
         }
-        .popover(isPresented: $isPinned, arrowEdge: .bottom) {
+        .popover(isPresented: Binding(get: { isOpen }, set: { isOpen in
+            // SwiftUI only ever closes it here, after a click elsewhere or Escape.
+            guard !isOpen else { return }
+            isPinned = false
+            isPeeking = false
+        }), arrowEdge: .bottom) {
             Text(text)
                 .font(DesignFont.caption)
                 .foregroundStyle(DesignColor.text)
@@ -179,7 +211,6 @@ struct DesignHelpTip: View {
                 .frame(width: 246, alignment: .leading)
                 .padding(DesignSpacing.medium)
         }
-        .onChange(of: isHovering) { _, isHovering in if !isHovering { isPinned = false } }
         .accessibilityLabel("Help")
         .accessibilityHint(text)
     }

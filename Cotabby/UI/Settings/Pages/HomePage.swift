@@ -14,7 +14,8 @@ struct HomePage: View {
     @ObservedObject private var connection: OpenAICompatibleConnectionModel
     @ObservedObject private var appleIntelligence: FoundationModelAvailabilityService
     @ObservedObject private var lowPowerMode: LowPowerModeMonitor
-    /// macOS owns this one, and its own Settings can change it, so it is read again on every visit.
+    /// macOS owns this one, and its own Settings can change it, so it is read again whenever
+    /// Cotabby comes to the front.
     @State private var opensAtLogin = LaunchAtLogin.isEnabled
 
     @State private var isConfirmingReset = false
@@ -111,6 +112,9 @@ struct HomePage: View {
                     // macOS can refuse, and the switch should show what is true.
                     opensAtLogin = LaunchAtLogin.isEnabled
                 }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    opensAtLogin = LaunchAtLogin.isEnabled
+                }
             SettingsSwitchRow(
                 item: .showMenuBarIcon,
                 note: settings.isMenuBarIconVisible ? nil : "Open Cotabby again to get back here",
@@ -205,7 +209,8 @@ enum HomeSentence {
         // An endpoint's own error can run to paragraphs; its settings show all of it.
         if status.tone == .needsAttention, let detail = status.detail { return [.plain(shortened(detail))] }
         var parts: [SettingsSentencePart] = [
-            .plain("Suggesting "), .link(settings.lengthPhrase, .suggestions),
+            // Paused or still loading, the setup is worth showing, but not as if it were happening.
+            .plain(status.tone == .working ? "Suggesting " : "Normally suggests "), .link(settings.lengthPhrase, .suggestions),
             .plain(" in "), .link(settings.lookPhrase, .look),
             .plain(" with "), .link(services.status.writerPhrase, .engine)
         ]

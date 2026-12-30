@@ -34,7 +34,10 @@ extension SuggestionSettingsModel {
             !isFastModeEnabled && canReadScreen ? "your screen" : nil,
             isClipboardContextEnabled ? "your clipboard" : nil
         ].compactMap { $0 }
-        return sources.isEmpty ? nil : sources.joined(separator: " and ")
+        // On its own it is worth naming. Beside the others it would only make the sentence longer, and the
+        // Context page lists everything.
+        if sources.isEmpty { return isSurfaceContextEnabled ? "the app and window name" : nil }
+        return sources.joined(separator: " and ")
     }
 }
 

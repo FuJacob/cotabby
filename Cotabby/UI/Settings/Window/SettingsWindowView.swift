@@ -157,13 +157,14 @@ struct SettingsWindowSidebar: View {
     }
 
     private var searchField: some View {
-        TextField("", text: $searchText, prompt: Text("Search").foregroundColor(DesignColor.textSecondary))
+        TextField("", text: $searchText)
             .textFieldStyle(.plain)
             .font(DesignFont.body)
             .foregroundStyle(DesignColor.text)
             .focused(isSearchFocused)
             .onSubmit(openFirstResult)
             .onExitCommand { searchText = "" }
+            .designPrompt("Search", isShown: searchText.isEmpty)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(DesignColor.selection, in: RoundedRectangle(cornerRadius: 7, style: .continuous))

@@ -49,7 +49,12 @@ struct AboutPage: View {
             }
             SettingsGroup(title: "Uninstall") {
                 SettingsRow(item: .uninstall) {
-                    Button("Show data folder", action: showDataFolder).buttonStyle(.designQuiet)
+                    if let dataFolder {
+                        Button("Show data folder") { NSWorkspace.shared.activateFileViewerSelecting([dataFolder]) }
+                            .buttonStyle(.designQuiet)
+                    } else {
+                        Text("No data saved yet")
+                    }
                 }
             }
         }
@@ -70,14 +75,11 @@ struct AboutPage: View {
             .accessibilityLabel(accessibilityLabel)
     }
 
-    private func showDataFolder() {
+    /// Everything Cotabby saves besides its settings. Nil until there is something in it: the folder around
+    /// it belongs to every other app, so opening that instead could get their data deleted.
+    private var dataFolder: URL? {
         let folder = BundledRuntimeLocator.userRuntimeDirectoryURL().deletingLastPathComponent()
-        // Before any model is downloaded the folder may not exist, and Finder would show nothing.
-        if FileManager.default.fileExists(atPath: folder.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([folder])
-        } else {
-            NSWorkspace.shared.open(folder.deletingLastPathComponent())
-        }
+        return FileManager.default.fileExists(atPath: folder.path) ? folder : nil
     }
 }
 

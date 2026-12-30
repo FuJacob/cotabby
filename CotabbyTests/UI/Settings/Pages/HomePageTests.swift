@@ -26,6 +26,22 @@ final class HomePageTests: XCTestCase {
         XCTAssertEqual(sentence(services), "Download a model to start, or choose another engine.")
     }
 
+    func test_theSentenceDoesNotClaimToSuggestWhilePaused() throws {
+        let services = try SettingsServicesFixture.make(directory: makeTemporaryDirectory())
+        services.settings.selectEngine(.appleIntelligence)
+        services.settings.pauseSuggestions(for: .indefinitely)
+        XCTAssertTrue(sentence(services).hasPrefix("Normally suggests "), sentence(services))
+    }
+
+    func test_theAppAndWindowNameIsNamedWhenNothingElseIsRead() throws {
+        let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
+        settings.setClipboardContextEnabled(false)
+        settings.setSurfaceContextEnabled(true)
+        XCTAssertEqual(settings.contextPhrase(canReadScreen: false), "the app and window name")
+        settings.setSurfaceContextEnabled(false)
+        XCTAssertNil(settings.contextPhrase(canReadScreen: false))
+    }
+
     func test_aLongEndpointErrorIsShortened() {
         XCTAssertEqual(HomeSentence.shortened("Short"), "Short")
         XCTAssertEqual(HomeSentence.shortened("one two three", limit: 8), "one two…")
@@ -34,6 +50,7 @@ final class HomePageTests: XCTestCase {
     func test_homeAndAboutDraw() throws {
         for (name, accessibility) in [("ready", AccessibilityGrant.full), ("attention", .notGranted)] {
             let services = try SettingsServicesFixture.make(directory: makeTemporaryDirectory(), accessibility: accessibility)
+            services.settings.selectEngine(.appleIntelligence)
             let navigation = TestLifetime.retain(SettingsNavigationModel())
             for page in [SettingsPage.home, .about] {
                 for dark in [true, false] {
