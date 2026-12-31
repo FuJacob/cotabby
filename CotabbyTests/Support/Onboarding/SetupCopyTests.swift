@@ -17,7 +17,7 @@ final class SetupCopyTests: XCTestCase {
         )
         XCTAssertEqual(
             line("http://192.168.1.20:8080/v1", .custom),
-            "Your text and any context you turn on will go to 192.168.1.20:8080, on your network, without encryption."
+            "Your text, any context you turn on and your API key, if you use one, will go to 192.168.1.20:8080, on your network, without encryption."
                 + " Nothing is sent until you connect."
         )
     }

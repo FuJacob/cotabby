@@ -44,7 +44,15 @@ struct SetupEndpointCopy: Equatable {
 
         // Off this Mac it matters that more than the typed words can be sent.
         let isLocal = shown.scope == .loopback
-        let subject = isLocal ? "Your text" : "Your text and any context you turn on"
+        // An unencrypted key can be read on the way too. Said without knowing whether there is one, because a
+        // saved key may not have been read yet.
+        let subject = if isLocal {
+            "Your text"
+        } else if shown.scope == .localNetwork, !shown.isEncrypted {
+            "Your text, any context you turn on and your API key, if you use one,"
+        } else {
+            "Your text and any context you turn on"
+        }
         let verb = goesNow ? (isLocal ? "goes to" : "go to") : "will go to"
         var line = [
             Part(text: "\(phase == .connected ? "Connected. " : "")\(subject) \(verb) "),

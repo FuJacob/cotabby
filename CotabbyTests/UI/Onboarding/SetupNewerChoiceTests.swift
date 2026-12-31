@@ -77,6 +77,25 @@ final class SetupNewerChoiceTests: XCTestCase {
         XCTAssertEqual(runtime.selectedModelFilename, "alpha.gguf")
     }
 
+    func test_aModelChosenDuringTheDownloadIsKept() async throws {
+        for isSwitching in [false, true] {
+            let (model, runtime, directory, quick) = try makeModelWithoutQuick()
+            let (settings, power) = (model.services.settings, model.services.powerSource)
+            try install("beta.gguf", in: directory, runtime)
+            settings.setPowerBasedModelSwitchingEnabled(isSwitching)
+            model.adoptDownload(.quick)
+            if isSwitching { settings.setPowerProfile(.llama(filename: "beta.gguf"), for: power.source) }
+            runtime.selectModelWithoutLoading("beta.gguf")
+            try install(quick, in: directory, runtime)
+            model.useChosenModelIfAvailable()
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertEqual(runtime.selectedModelFilename, "beta.gguf")
+            if isSwitching {
+                XCTAssertEqual(settings.powerProfile(for: power.source), .llama(filename: "beta.gguf"))
+            }
+        }
+    }
+
     // MARK: - The practice field
 
     func test_tabLeavesTheFieldOnceTheSampleIsOver() throws {
