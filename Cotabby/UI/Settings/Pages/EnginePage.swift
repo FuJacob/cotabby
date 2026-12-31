@@ -7,7 +7,7 @@ import SwiftUI
 struct EnginePage: View {
     /// The screens behind the page's buttons.
     private enum Screen: String, Identifiable {
-        case models, endpointModel, performance
+        case models, performance
 
         var id: String { rawValue }
     }
@@ -20,9 +20,9 @@ struct EnginePage: View {
     @ObservedObject private var appleIntelligence: FoundationModelAvailabilityService
     /// Lives as long as the page, so half-made endpoint changes are dropped by leaving it.
     @StateObject private var editor: EndpointEditor
+    @StateObject private var disk: EngineDiskUseMonitor
 
     @State private var screen: Screen?
-    @State private var diskUse = EngineDiskUse()
 
     init(services: SettingsServices) {
         self.services = services
@@ -30,7 +30,12 @@ struct EnginePage: View {
         runtime = services.runtime
         connection = services.connection
         appleIntelligence = services.appleIntelligence
-        _editor = StateObject(wrappedValue: EndpointEditor(settings: services.settings, connection: services.connection))
+        _editor = StateObject(wrappedValue: EndpointEditor(
+            settings: services.settings, connection: services.connection, powerSource: services.powerSourceMonitor
+        ))
+        _disk = StateObject(wrappedValue: EngineDiskUseMonitor(
+            runtime: services.runtime, directoryPath: services.modelDownloadManager.modelsDirectoryPath
+        ))
     }
 
     var body: some View {
@@ -54,9 +59,6 @@ struct EnginePage: View {
             // Whether the endpoint in use still answers is what people open this page to see. Only a
             // server they already approved is asked.
             editor.listModelsIfNeeded()
-        }
-        .onChange(of: runtime.availableModels, initial: true) { _, models in
-            diskUse = EngineDiskUse.measure(models, directoryPath: services.modelDownloadManager.modelsDirectoryPath)
         }
         .onChange(of: editor.owner) { editor.serverChanged() }
         .sheet(item: $screen, content: sheet)
@@ -132,7 +134,9 @@ struct EnginePage: View {
 
     private func select(_ engine: SuggestionEngineKind) {
         guard isSelectable(engine) else { return }
-        settings.selectEngine(engine)
+        settings.chooseEngine(
+            engine, localModel: runtime.selectedModelFilename, on: services.powerSourceMonitor.source
+        )
         if engine == .openAICompatible { editor.listModelsIfNeeded() }
     }
 
@@ -146,16 +150,13 @@ struct EnginePage: View {
         case .llamaOpenSource:
             OpenSourceGroup(
                 services: services, settings: settings, runtime: runtime,
-                downloads: services.modelDownloadManager, diskUse: diskUse
+                downloads: services.modelDownloadManager, diskUse: disk.use
             ) { screen = .models }
         case .openAICompatible:
             EndpointGroups(
                 editor: editor, settings: settings, connection: connection,
                 hasFilledButtonAbove: isSummaryFilled(status)
-            ) {
-                editor.listModelsIfNeeded()
-                screen = .endpointModel
-            }
+            )
         }
     }
 
@@ -179,9 +180,7 @@ struct EnginePage: View {
     private func sheet(_ screen: Screen) -> some View {
         switch screen {
         case .models:
-            ModelBrowserSheet(services: services, diskUse: diskUse)
-        case .endpointModel:
-            EndpointModelSheet(editor: editor, settings: settings, connection: connection)
+            ModelBrowserSheet(services: services, diskUse: disk.use)
         case .performance:
             PerformanceSheet(
                 settings: settings, system: services.systemMetricsStore,

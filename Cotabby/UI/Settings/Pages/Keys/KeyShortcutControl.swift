@@ -68,6 +68,9 @@ struct KeyRecordingField: View {
                 )
             Button("Cancel", action: cancel).buttonStyle(.designQuiet)
         }
+        // Gone for any reason, such as its app leaving the list from the menu bar. Otherwise it would start
+        // listening by itself when the row comes back.
+        .onDisappear(perform: cancel)
     }
 }
 

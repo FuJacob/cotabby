@@ -116,6 +116,21 @@ final class EnginePageTests: XCTestCase {
         XCTAssertEqual(EngineDiskUse().downloaded, "None yet")
     }
 
+    /// Looking again finds the same model, so nothing about the list says that its file has changed.
+    func test_diskUseIsMeasuredOnEveryLookForModels() throws {
+        let services = try makeServices(.llamaOpenSource, models: ["a.gguf"])
+        let folder = services.modelDownloadManager.modelsDirectoryPath
+        let monitor = TestLifetime.retain(EngineDiskUseMonitor(runtime: services.runtime, directoryPath: folder))
+        EngineModelActions.refresh(services)
+        XCTAssertEqual(monitor.use.sizes, ["a.gguf": 2_000])
+        let models = services.runtime.availableModels
+
+        try Data(count: 9_000).write(to: URL(fileURLWithPath: folder).appendingPathComponent("a.gguf"))
+        EngineModelActions.refresh(services)
+        XCTAssertEqual(services.runtime.availableModels, models)
+        XCTAssertEqual(monitor.use.sizes, ["a.gguf": 9_000])
+    }
+
     func test_aDownloadRowSaysWhatStoppedIt() {
         func words(_ state: ModelDownloadState) -> ModelDownloadWords {
             ModelDownloadWords(title: "tabby-2-mini", note: "1.4 GB", state: state)
@@ -134,6 +149,8 @@ final class EnginePageTests: XCTestCase {
         let readings = SystemReadings(samples: shares.indices.map { sample($0, gpu: shares[$0]) })
         XCTAssertEqual(readings.gpu.map(\.value), [10, 20, 30])
         XCTAssertEqual(readings.gpu.map(\.segment), [1, 2, 2])
+        XCTAssertEqual(PerformancePoint.alone(in: readings.gpu).map(\.value), [10], "Drawn as a dot, not a line")
+        XCTAssertTrue(PerformancePoint.alone(in: readings.cpu).isEmpty)
         XCTAssertEqual(readings.cpu.count, 5)
         XCTAssertEqual(readings.gpuLabel, "30%")
         XCTAssertEqual(SystemReadings(samples: []).cpuLabel, "Measuring…")
@@ -229,15 +246,34 @@ final class EnginePageTests: XCTestCase {
         try draw(group.padding(28).frame(width: 640).background(DesignColor.background), name: "engine-hugging-face")
     }
 
-    func test_theEndpointModelSheetDraws() throws {
+    func test_theModelRowDrawsWithAndWithoutAList() async throws {
+        let long = "example-lab/a-model-with-a-remarkably-long-name-instruct-2512-q4_k_m:latest"
+        try await drawEndpoint(.models([long, "gemma3:4b"]), model: long, name: "long-name")
+        try await drawEndpoint(.models(["gemma3:4b"]), model: "gone:1b", name: "not-listed") { $0.openModelField() }
+        try await drawEndpoint(.status(404), model: "my-model", name: "no-list") { $0.typeModel("my-other-model") }
+        try await drawEndpoint(.status(404), model: "", name: "no-list-no-model")
+        try await drawEndpoint(.models(["gemma3:4b"]), model: "gemma3:4b", name: "draft") { $0.selectProvider(.openAI) }
+    }
+
+    /// The endpoint's groups alone, with an editor the test can reach.
+    private func drawEndpoint(
+        _ listing: ScriptedEndpoint.Listing, model: String, name: String, change: (EndpointEditor) -> Void = { _ in }
+    ) async throws {
         let services = try approvedEndpoint()
-        let editor = TestLifetime.retain(EndpointEditor(settings: services.settings, connection: services.connection))
-        func sheet() -> some View {
-            EndpointModelSheet(editor: editor, settings: services.settings, connection: services.connection)
+        services.settings.setOpenAICompatibleModelName(model)
+        let connection = ScriptedEndpoint.makeConnection(listing: listing)
+        let editor = TestLifetime.retain(EndpointEditor(
+            settings: services.settings, connection: connection, powerSource: services.powerSourceMonitor
+        ))
+        await editor.connector.refreshApproved()
+        services.settings.setOpenAICompatibleModelName(model)
+        change(editor)
+        let groups = VStack(alignment: .leading, spacing: 0) {
+            EndpointGroups(
+                editor: editor, settings: services.settings, connection: connection, hasFilledButtonAbove: false
+            )
         }
-        try draw(sheet(), name: "engine-endpoint-model")
-        editor.selectProvider(.openAI)
-        try draw(sheet(), name: "engine-endpoint-model-draft")
+        try draw(groups.padding(28).frame(width: 674).background(DesignColor.background), name: "engine-endpoint-\(name)")
     }
 
     func test_thePerformanceSheetDrawsAndMeasuresOnlyWhileOpen() throws {
@@ -245,6 +281,13 @@ final class EnginePageTests: XCTestCase {
         try drawPerformance(services, name: "empty")
 
         services.settings.setPerformanceTrackingEnabled(true)
+        let single = try makeServices(.llamaOpenSource)
+        single.settings.setPerformanceTrackingEnabled(true)
+        single.performanceMetricsStore.record(
+            modelName: mini, latencyMs: 180, timestamp: Date(timeIntervalSince1970: 1_790_000_000)
+        )
+        try drawPerformance(single, name: "single")
+
         for (index, latency) in [180, 240, 160, 212, 184].enumerated() {
             services.performanceMetricsStore.record(
                 modelName: mini, latencyMs: latency, timestamp: Date(timeIntervalSince1970: 1_790_000_000 + Double(index * 9))

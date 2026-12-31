@@ -82,6 +82,11 @@ nonisolated struct OpenAICompatibleAPIKeyDrafts: Equatable {
         typed[owner] = text
     }
 
+    /// Drops the edit for `owner`, so the field shows the saved key again.
+    mutating func discardEdit(for owner: OpenAICompatibleAPIKeyOwner) {
+        typed[owner] = nil
+    }
+
     /// The address was edited. An address that names no server (half-typed or invalid) has no identity
     /// of its own, so what was typed or went wrong beside one must not show up beside the next.
     mutating func discardUnaddressedEdits() {

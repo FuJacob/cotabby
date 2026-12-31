@@ -73,7 +73,7 @@ struct EndpointConnectionSummary: Equatable {
             return Self(word: "Working, \(milliseconds) ms", tone: .good, action: .test)
         }
         if input.lacksModelList {
-            return Self(word: "Connected", note: "This endpoint doesn't list its models. Type a model ID", action: .test)
+            return Self(word: "Connected", note: "This endpoint doesn't list its models. Type a name below", action: .test)
         }
         if case .ready(let count) = input.state {
             return Self(word: "Connected", note: count == 1 ? "1 model" : "\(count) models", action: .test)
