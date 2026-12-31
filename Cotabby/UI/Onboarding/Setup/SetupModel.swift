@@ -42,6 +42,9 @@ final class SetupModel: ObservableObject {
     private var engineBeforeModel: SuggestionEngineKind?
     /// Keeps asking for the chosen model until the runtime takes it.
     private var activation: Task<Void, Never>?
+    /// The power source the model was chosen on, until the model is in use. From then on a newer choice in
+    /// Settings counts, and another download finishing must not bring this one back.
+    private var modelPowerSource: PowerSource?
     /// A closed window waiting for its download. Shared, so that a choice in a newer window ends the wait.
     private static var afterClosing: AnyCancellable?
     private let preferredLanguages: [String]
@@ -153,6 +156,7 @@ final class SetupModel: ObservableObject {
         Self.afterClosing = nil
         rememberEngine()
         modelTier = tier
+        modelPowerSource = services.powerSource.source
         apply(tier)
         cancelStartedDownloads(except: chosenModel)
         startDownload()
@@ -165,6 +169,7 @@ final class SetupModel: ObservableObject {
         Self.afterClosing = nil
         rememberEngine()
         modelTier = tier
+        modelPowerSource = services.powerSource.source
         apply(tier)
     }
 
@@ -264,32 +269,57 @@ final class SetupModel: ObservableObject {
 
     private var isDownloadUnfinished: Bool {
         downloadState?.isDownloading == true || downloadState?.isPaused == true
+            // Stopped to be started again, which is about to happen.
+            || chosenModel.map { stoppingDownloads.contains($0.id) } == true
     }
 
     func useChosenModelIfAvailable() {
-        guard let modelTier, let filename = model(for: modelTier)?.filename,
-              services.runtime.availableModels.contains(where: { $0.filename == filename }),
-              services.runtime.selectedModelFilename != filename else { return }
+        guard let modelTier, let modelPowerSource, let filename = model(for: modelTier)?.filename,
+              services.runtime.availableModels.contains(where: { $0.filename == filename }) else { return }
+        guard saveForPowerSource(filename, modelPowerSource) else { return }
+        guard services.runtime.selectedModelFilename != filename else {
+            self.modelPowerSource = nil
+            return
+        }
         let runtime = services.runtime
         let settings = services.settings
         activation?.cancel()
         // The runtime ignores a choice while it is starting, and choosing Open Source is what starts it, with
         // the model used before. A minute is longer than any model takes to load.
         let requestsBefore = runtime.selectionRequestCount
-        if settings.isPowerBasedModelSwitchingEnabled {
-            settings.setPowerProfile(.llama(filename: filename), for: services.powerSource.source)
-        }
         activation = Task {
             for _ in 0..<240 {
                 // The runtime took a choice, this one or a newer one from Settings. Either way this is done.
-                if runtime.selectionRequestCount != requestsBefore { return }
+                if runtime.selectionRequestCount != requestsBefore {
+                    if !Task.isCancelled { self.modelPowerSource = nil }
+                    return
+                }
                 // Checked first: cancelling wakes the sleep below, and another engine wants no model loaded.
                 if Task.isCancelled || settings.selectedEngine != .llamaOpenSource { return }
                 await runtime.selectModel(filename)
-                if runtime.selectedModelFilename == filename { return }
+                if runtime.selectedModelFilename == filename {
+                    if !Task.isCancelled { self.modelPowerSource = nil }
+                    return
+                }
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
+    }
+
+    /// With a separate engine on battery, a finished model belongs to the power source it was chosen on.
+    /// Returns whether the model is the one to use now.
+    private func saveForPowerSource(_ filename: String, _ source: PowerSource) -> Bool {
+        let settings = services.settings
+        guard settings.isPowerBasedModelSwitchingEnabled else { return true }
+        // Another engine chosen for that power source meanwhile is the newer choice.
+        guard case .llama = settings.powerProfile(for: source) else { return false }
+        settings.setPowerProfile(.llama(filename: filename), for: source)
+        // Plugged in or unplugged since: the other profile says what runs now.
+        guard services.powerSource.source == source else {
+            modelPowerSource = nil
+            return false
+        }
+        return true
     }
 
     private func startDownload() {
@@ -309,6 +339,7 @@ final class SetupModel: ObservableObject {
     /// Another engine is in use now, so a model picked earlier is no longer wanted.
     private func dropChosenModel() {
         modelTier = nil
+        modelPowerSource = nil
         engineBeforeModel = nil
         activation?.cancel()
         cancelStartedDownloads(except: nil)

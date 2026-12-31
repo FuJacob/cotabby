@@ -17,6 +17,9 @@ final class EndpointEditor: ObservableObject {
     private let connection: OpenAICompatibleConnectionModel
     /// Says whose battery setting a chosen model belongs to.
     private let powerSource: PowerSourceMonitor
+    /// False in setup, where the engine waits for Continue. A model saved for the power source in use would
+    /// switch to the endpoint at once.
+    private let choosesEngine: Bool
 
     /// Each draft is nil while it matches what is saved.
     @Published private var providerDraft: OpenAICompatibleProvider?
@@ -34,11 +37,13 @@ final class EndpointEditor: ObservableObject {
     private var keyRemoval: (owner: OpenAICompatibleAPIKeyOwner, connects: Bool)?
 
     init(
-        settings: SuggestionSettingsModel, connection: OpenAICompatibleConnectionModel, powerSource: PowerSourceMonitor
+        settings: SuggestionSettingsModel, connection: OpenAICompatibleConnectionModel, powerSource: PowerSourceMonitor,
+        choosesEngine: Bool = true
     ) {
         self.settings = settings
         self.connection = connection
         self.powerSource = powerSource
+        self.choosesEngine = choosesEngine
     }
 
     /// Avoids the isolated-deinit crash on macOS 14, like the app's other main-actor models.
@@ -257,7 +262,7 @@ final class EndpointEditor: ObservableObject {
 
     /// The drafts are saved now, and no request has been sent yet.
     private func finishConnect(_ owner: OpenAICompatibleAPIKeyOwner, model: String?) {
-        if let model, !model.isEmpty { settings.chooseEndpointModel(model, on: powerSource.source) }
+        if let model, !model.isEmpty { saveModel(model) }
         addressDraft = nil
         providerDraft = nil
         modelDrafts.finishConnect()
@@ -295,7 +300,15 @@ final class EndpointEditor: ObservableObject {
     func pickModel(_ name: String) {
         typedModel = nil
         if let name = modelDrafts.pickModel(name, isDrafting: isDrafting) {
+            saveModel(name)
+        }
+    }
+
+    private func saveModel(_ name: String) {
+        if choosesEngine || settings.selectedEngine == .openAICompatible {
             settings.chooseEndpointModel(name, on: powerSource.source)
+        } else {
+            settings.setOpenAICompatibleModelName(name)
         }
     }
 

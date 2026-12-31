@@ -20,7 +20,7 @@ struct SetupEndpointPage: View {
         connection = model.services.connection
         _editor = StateObject(wrappedValue: editor ?? EndpointEditor(
             settings: model.services.settings, connection: model.services.connection,
-            powerSource: model.services.powerSource
+            powerSource: model.services.powerSource, choosesEngine: false
         ))
     }
 

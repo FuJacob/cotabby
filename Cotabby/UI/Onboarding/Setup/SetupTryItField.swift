@@ -57,6 +57,8 @@ final class SetupTryItTextView: NSTextView {
     }
 
     private var keyMonitor: Any?
+    /// When the last of the sample was accepted.
+    private var sampleAcceptedAt: TimeInterval?
 
     // Keeps the runner's back-deployed isolated deinit out of it, as in `EndpointEditor`.
     nonisolated deinit {}
@@ -187,16 +189,19 @@ final class SetupTryItTextView: NSTextView {
             leaveField(forward: false)
             return true
         case 48 where modifiers.isEmpty:
-            // While Tab accepts, a press too many should do nothing rather than throw the user out.
-            // With the sample hidden, though, Tab has nothing to accept.
-            if !acceptsWithTab || (script.isRunning && !isCaretAtEnd), !event.isARepeat { leaveField(forward: true) }
+            // Tab got here, so there was nothing for it to accept. Right after the sample that is a press too
+            // many, which should do nothing rather than throw the user out.
+            if !event.isARepeat, !isJustAfterSample(event) { leaveField(forward: true) }
             return true
         default:
             return false
         }
     }
 
-    private var acceptsWithTab: Bool { keys.action(keyCode: 48, modifiers: []) != nil }
+    private func isJustAfterSample(_ event: NSEvent) -> Bool {
+        guard let sampleAcceptedAt, keys.action(keyCode: 48, modifiers: []) != nil else { return false }
+        return event.timestamp - sampleAcceptedAt < 1
+    }
 
     private func leaveField(forward: Bool) {
         guard let window else { return }
@@ -217,6 +222,7 @@ final class SetupTryItTextView: NSTextView {
         case .acceptAll: script.acceptAll(addsSpace: keys.addsSpace)
         }
         guard let accepted else { return }
+        if !script.isRunning { sampleAcceptedAt = event.timestamp }
         // The script has moved already, so the change this reports matches it and is not taken for typing.
         insertText(accepted, replacementRange: endOfText)
         setSelectedRange(endOfText)
@@ -227,6 +233,17 @@ final class SetupTryItTextView: NSTextView {
     override func didChangeText() {
         super.didChangeText()
         needsDisplay = true
+        endSampleIfTextDiffers()
+    }
+
+    /// An input method can keep what it composed without changing the text again, so this is its only sign.
+    override func unmarkText() {
+        let wasComposing = hasMarkedText()
+        super.unmarkText()
+        if wasComposing { endSampleIfTextDiffers() }
+    }
+
+    private func endSampleIfTextDiffers() {
         guard script.isRunning, !hasMarkedText() else { return }
         let previous = script
         script.textChanged(to: string)
