@@ -76,7 +76,7 @@ extension SuggestionCoordinator {
         }
 
         if let disabledReason = currentDisabledReason(focusSnapshot: snapshot) {
-            disablePredictions(reason: disabledReason, preservingVisualContext: true)
+            disablePredictions(reason: disabledReason, preservingVisualContext: true, focusSnapshot: snapshot)
         } else {
             handleSupportedSnapshot(snapshot)
         }
@@ -118,7 +118,7 @@ extension SuggestionCoordinator {
                         .contains(focusedContext.precedingText)
             } ?? false
             cancelPredictionWork()
-            resetCachedGenerationContext()
+            resetCachedGenerationContext(keepingPrompt: true)
             dropFieldScopedCaches()
             retireSuggestion(reason: "Overlay hidden because the focused field changed.", clearDiagnostics: true)
             // Adopt the new field now. The comparison above reads the context the last generation

@@ -161,7 +161,7 @@ struct FocusSnapshotResolver {
         switch candidateResolution {
         case .resolved(let candidate):
             resolvedCandidate = candidate
-        case .unresolved(let bestPartial, let focusedEditableFlag):
+        case .unresolved(let bestPartial, let focusedEditableFlag, let sawUnreadableField):
             let reason = Self.unsupportedReason(role: focusedRole, bestPartial: bestPartial)
             logUnsupportedFocusIfNeeded(applicationName: applicationName, reason: reason)
             return FocusSnapshot(
@@ -171,7 +171,8 @@ struct FocusSnapshotResolver {
                 context: nil,
                 isFieldUnreadable: AXHelper.isLikelyTextInput(
                     role: focusedRole, explicitEditableFlag: focusedEditableFlag
-                )
+                ),
+                hasUnreadableFieldNearby: sawUnreadableField
             )
         }
 
@@ -682,6 +683,7 @@ struct FocusSnapshotResolver {
     ) -> FocusCandidateResolution {
         var bestPartial: FocusCapabilityCandidateEvaluation?
         var focusedEditableFlag: Bool?
+        var sawUnreadableField = false
         var snapshotted = Set<String>()
 
         func recordShortfall(
@@ -719,6 +721,12 @@ struct FocusSnapshotResolver {
                 return candidate
             }
             recordShortfall(of: element, capabilities: candidate.resolverCandidate, evaluation: evaluation)
+            // Focus can sit on a wrapper while the user types in the field inside it.
+            // Uses the resolver's own idea of an editable, so a writable web area counts as well.
+            sawUnreadableField = sawUnreadableField || candidate.isSecure
+                || (candidate.resolverCandidate.hasStrongEditabilitySignal
+                    && !candidate.resolverCandidate.isKnownReadOnlyRole
+                    && candidate.explicitEditableFlag != false)
             return nil
         }
 
@@ -758,7 +766,9 @@ struct FocusSnapshotResolver {
             }
         }
 
-        return .unresolved(bestPartial: bestPartial, focusedEditableFlag: focusedEditableFlag)
+        return .unresolved(
+            bestPartial: bestPartial, focusedEditableFlag: focusedEditableFlag, sawUnreadableField: sawUnreadableField
+        )
     }
 
     /// Prefers a plain "not a text input" reason when the focused role is chrome or the best
@@ -1776,7 +1786,10 @@ private enum FocusCandidateResolution {
     case resolved(AXFocusCandidate)
     /// No candidate qualified. The closest one's gaps explain why; nil when nothing was evaluated.
     /// The focused element's own `AXEditable` comes along, already read, when it was looked at.
-    case unresolved(bestPartial: FocusCapabilityCandidateEvaluation?, focusedEditableFlag: Bool?)
+    /// `sawUnreadableField` says a text or secure field was among the elements that fell short.
+    case unresolved(
+        bestPartial: FocusCapabilityCandidateEvaluation?, focusedEditableFlag: Bool?, sawUnreadableField: Bool
+    )
 }
 
 /// The focused element together with its already-read role pair, so candidate snapshotting can

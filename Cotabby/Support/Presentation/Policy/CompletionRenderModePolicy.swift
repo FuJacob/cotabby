@@ -6,7 +6,7 @@ import Foundation
 /// to mirror mode. `alwaysInline` and `alwaysMirror` let power users pin a strategy when the
 /// auto rule misfires for their host mix.
 ///
-/// The preference is global (Appearance settings Picker and the menu bar). Note that under `auto`
+/// The preference is global (the display picker in Settings). Note that under `auto`
 /// a mid-line caret promotes inline to the card; see `CompletionRenderModePolicy.mode(for:)`.
 enum MirrorPreference: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
     case auto
@@ -15,7 +15,7 @@ enum MirrorPreference: String, Codable, CaseIterable, Identifiable, Equatable, S
 
     var id: String { rawValue }
 
-    /// Human-readable label for Settings UI and the menu bar pop-up. Kept here so the UI code does
+    /// Human-readable label for Settings UI. Kept here so the UI code does
     /// not have to repeat the mapping; the policy is the single source of truth for both the rule
     /// and the copy. Phrased in user-facing terms ("popup") rather than the internal "mirror" name.
     var displayLabel: String {

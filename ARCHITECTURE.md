@@ -397,6 +397,11 @@ Cache reuse is based on actual native restoration, not a permanent model-family 
 attention can trim its suffix; recurrent/hybrid or sliding-window memory uses one bounded partial
 state checkpoint near the prompt tail, with at most eight tokens replayed. A miss falls back to a
 cold prompt. Checkpoints live only in memory, are size-capped, and are cleared with the sequence.
+The decoded prompt outlives a selection, a lost field, and a move to another field, because the same
+text often comes back and only identical tokens are ever reused. Turning Cotabby off, pausing or
+excluding it, a settings or model change, a password, sign-in, search or Mail header field, a field
+that cannot be read (it may be one of those), a browser page without a field while any site is turned
+off (it may be that site), a macOS password dialog, and a locked or sleeping Mac drop it.
 Sampler history is rebuilt from the current prompt so discarded suggestions do not affect the next
 request. Native memory may retain a generated tail between requests; the app tracks only the
 validated prompt prefix and restores exactly the shared prefix before the next decode. Deferring

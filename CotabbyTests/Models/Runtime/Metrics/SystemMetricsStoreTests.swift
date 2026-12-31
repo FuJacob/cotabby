@@ -62,7 +62,6 @@ final class SystemMetricsStoreTests: XCTestCase {
         runOnMainActor {
             SystemMetricsStore(
                 sampleInterval: sampleInterval,
-                physicalMemoryBytes: 8_589_934_592,
                 sampler: { probe.next() },
                 gpuSampler: { gpu?.read() ?? .unavailable },
                 uptime: { gpu?.uptime() ?? 0 }
@@ -171,12 +170,11 @@ final class SystemMetricsStoreTests: XCTestCase {
 
     // MARK: - Lifecycle and reference counting
 
-    func test_init_startsEmptyAndKeepsInjectedPhysicalMemory() {
+    func test_init_startsEmpty() {
         let store = makeStore(probe: SamplerProbe())
 
         runOnMainActor {
             XCTAssertTrue(store.samples.isEmpty)
-            XCTAssertEqual(store.physicalMemoryBytes, 8_589_934_592)
         }
     }
 
@@ -308,7 +306,6 @@ final class SystemMetricsStoreTests: XCTestCase {
             runOnMainActor {
                 let store = SystemMetricsStore(
                     sampleInterval: 0.01,
-                    physicalMemoryBytes: 1_024,
                     sampler: { probe.next() }
                 )
                 store.beginSampling()
@@ -327,11 +324,9 @@ final class SystemMetricsStoreTests: XCTestCase {
 
     // MARK: - Default configuration
 
-    func test_defaultConfiguration_usesRealSamplerAndHostMemory() {
+    func test_defaultConfiguration_usesRealSampler() {
         runOnMainActor {
             let store = SystemMetricsStore()
-
-            XCTAssertEqual(store.physicalMemoryBytes, ProcessInfo.processInfo.physicalMemory)
 
             store.beginSampling()
             XCTAssertEqual(store.samples.count, 1)

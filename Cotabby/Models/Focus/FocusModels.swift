@@ -172,7 +172,7 @@ enum FocusCapability: Equatable {
     case blocked(String)
     case unsupported(String)
 
-    /// Short labels are better for menu bar UI than long diagnostic sentences.
+    /// Short label for logs and polling diagnostics.
     var shortLabel: String {
         switch self {
         case .supported:
@@ -634,7 +634,7 @@ nonisolated struct FocusedInputSnapshot: Equatable {
     }
 }
 
-/// Top-level focus state that the menu can render directly.
+/// Top-level focus state: the app in front, and what its focused field supports.
 struct FocusSnapshot: Equatable {
     let applicationName: String
     let bundleIdentifier: String?
@@ -643,6 +643,10 @@ struct FocusSnapshot: Equatable {
     /// A text field has focus but could not be read, so there is no `context`. Without this, that looks
     /// the same as no field having focus at all.
     var isFieldUnreadable = false
+    /// The focused element is or surrounds a text field that could not be read, for example a web
+    /// wrapper around a password box. Kept apart from `isFieldUnreadable`, which the menu shows to the
+    /// user: a field merely near the focus must not change that, but earlier text must not stay loaded.
+    var hasUnreadableFieldNearby = false
 
     static let inactive = FocusSnapshot(
         applicationName: "No active application",

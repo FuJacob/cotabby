@@ -45,13 +45,8 @@ final class SuggestionDebugLogger {
         }
     }
 
-    private let colorizedOutput: Bool
+    private let colorizedOutput = ProcessInfo.processInfo.environment["NO_COLOR"] == nil
     private var lastLoggedMessage: String?
-
-    init(colorizedOutput: Bool? = nil) {
-        let shouldUseColor = ProcessInfo.processInfo.environment["NO_COLOR"] == nil
-        self.colorizedOutput = colorizedOutput ?? shouldUseColor
-    }
 
     // All stored state is thread-safe to release (a Bool and an optional String). The nonisolated
     // deinit prevents Swift from scheduling the teardown through the back-deployment main-actor
