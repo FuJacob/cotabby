@@ -156,7 +156,8 @@ final class SetupEnginePagesTests: XCTestCase {
         let model = TestLifetime.retain(SetupModel(
             services: .init(
                 permissions: base.permissions, guidance: base.guidance, runtime: runtime, downloads: base.downloads,
-                settings: base.settings, appleIntelligence: base.appleIntelligence, connection: base.connection
+                settings: base.settings, appleIntelligence: base.appleIntelligence, connection: base.connection,
+                powerSource: base.powerSource
             ),
             startingAt: .engineDetails, isReturningUser: false, onStepChange: { _ in }, onFinish: {}
         ))
@@ -206,7 +207,8 @@ final class SetupEnginePagesTests: XCTestCase {
         let model = TestLifetime.retain(SetupModel(
             services: .init(
                 permissions: base.permissions, guidance: base.guidance, runtime: runtime, downloads: base.downloads,
-                settings: base.settings, appleIntelligence: base.appleIntelligence, connection: base.connection
+                settings: base.settings, appleIntelligence: base.appleIntelligence, connection: base.connection,
+                powerSource: base.powerSource
             ),
             startingAt: .engineDetails, isReturningUser: false, onStepChange: { _ in }, onFinish: {}
         ))
@@ -316,7 +318,10 @@ final class SetupEnginePagesTests: XCTestCase {
     }
 
     private func makeEditor(_ model: SetupModel) -> EndpointEditor {
-        TestLifetime.retain(EndpointEditor(settings: model.services.settings, connection: model.services.connection))
+        TestLifetime.retain(EndpointEditor(
+            settings: model.services.settings, connection: model.services.connection,
+            powerSource: model.services.powerSource
+        ))
     }
 
     private func listModels(_ model: SetupModel, provider: OpenAICompatibleProvider, address: String) async throws {

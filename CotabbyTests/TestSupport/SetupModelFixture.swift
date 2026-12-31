@@ -24,7 +24,7 @@ enum SetupModelFixture {
                 permissions: services.permissions, guidance: services.permissionGuidanceController,
                 runtime: services.runtime, downloads: services.modelDownloadManager,
                 settings: services.settings, appleIntelligence: services.appleIntelligence,
-                connection: services.connection
+                connection: services.connection, powerSource: services.powerSourceMonitor
             ),
             startingAt: step,
             isReturningUser: isReturningUser,

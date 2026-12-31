@@ -27,6 +27,7 @@ enum SettingsServicesFixture {
         )
         return TestLifetime.retain(SettingsServices(
             status: status,
+            powerSourceMonitor: PowerSourceMonitor(),
             permissionGuidanceController: PermissionGuidanceController(permissionManager: permissions),
             modelDownloadManager: ModelDownloadManager(runtimeDirectoryURL: directory, searchDirectories: [directory]),
             huggingFaceSearchService: HuggingFaceSearchService(

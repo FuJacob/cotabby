@@ -19,7 +19,8 @@ struct SetupEndpointPage: View {
         settings = model.services.settings
         connection = model.services.connection
         _editor = StateObject(wrappedValue: editor ?? EndpointEditor(
-            settings: model.services.settings, connection: model.services.connection
+            settings: model.services.settings, connection: model.services.connection,
+            powerSource: model.services.powerSource
         ))
     }
 
@@ -42,6 +43,16 @@ struct SetupEndpointPage: View {
         }
         // However long an address or a message is, the buttons stay in the window.
         .lineLimit(3)
+        // Connect asks this when a saved key was cleared from the field, and does nothing until it is answered.
+        .confirmationDialog(
+            "Remove the API key for \(editor.profile.displayName)?",
+            isPresented: $editor.isConfirmingKeyRemoval, titleVisibility: .visible
+        ) {
+            Button("Remove Key", role: .destructive, action: editor.removeKey)
+            Button("Cancel", role: .cancel, action: editor.keepKey)
+        } message: {
+            Text("It is deleted from your Keychain. To use this endpoint with a key again, paste it here.")
+        }
         .onAppear {
             if showsKey { editor.readSavedKeyIfNeeded() }
             // Asks only a server that receives the user's text already; see `EndpointEditor`.
@@ -289,28 +300,13 @@ struct SetupEndpointPage: View {
     // MARK: - Model
 
     private var modelRow: some View {
-        let choices = editor.modelChoices
-        return row("Model") {
+        row("Model") {
             DesignDropdown(
                 accessibilityName: "Model", value: editor.modelName.isEmpty ? "Choose a model" : editor.modelName
             ) {
-                modelSection("Recommended", choices.recommended)
-                modelSection(choices.recommended.isEmpty ? "On this endpoint" : "Other models", choices.others)
-                modelSection("Won't work well", choices.reasoningOnly)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func modelSection(_ title: String, _ models: [String]) -> some View {
-        if !models.isEmpty {
-            Section(title) {
-                ForEach(models, id: \.self) { name in
-                    // A toggle in a menu is an item with a checkmark.
-                    Toggle(name, isOn: Binding(
-                        get: { name == editor.modelName }, set: { _ in editor.pickModel(name) }
-                    ))
-                }
+                EndpointModelMenuItems(
+                    menu: editor.modelMenu, chosen: editor.modelName, choose: editor.pickModel, typeName: nil
+                )
             }
         }
     }

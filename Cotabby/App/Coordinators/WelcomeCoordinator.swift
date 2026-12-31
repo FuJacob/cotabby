@@ -24,6 +24,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     private let foundationModelAvailabilityService: FoundationModelAvailabilityService
     /// Shared with Settings so a server connected during onboarding shows as connected there too.
     private let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
+    private let powerSourceMonitor: PowerSourceMonitor
     private let userDefaults: UserDefaults
 
     private var welcomeWindowController: NSWindowController?
@@ -39,6 +40,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         suggestionSettings: SuggestionSettingsModel,
         foundationModelAvailabilityService: FoundationModelAvailabilityService,
         openAICompatibleConnectionModel: OpenAICompatibleConnectionModel,
+        powerSourceMonitor: PowerSourceMonitor,
         userDefaults: UserDefaults = .standard
     ) {
         self.permissionManager = permissionManager
@@ -48,6 +50,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         self.suggestionSettings = suggestionSettings
         self.foundationModelAvailabilityService = foundationModelAvailabilityService
         self.openAICompatibleConnectionModel = openAICompatibleConnectionModel
+        self.powerSourceMonitor = powerSourceMonitor
         self.userDefaults = userDefaults
     }
 
@@ -139,7 +142,8 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
             services: .init(
                 permissions: permissionManager, guidance: permissionGuidanceController, runtime: runtimeModel,
                 downloads: modelDownloadManager, settings: suggestionSettings,
-                appleIntelligence: foundationModelAvailabilityService, connection: openAICompatibleConnectionModel
+                appleIntelligence: foundationModelAvailabilityService, connection: openAICompatibleConnectionModel,
+                powerSource: powerSourceMonitor
             ),
             startingAt: .resuming(
                 progress.resumeStep, hasRequiredPermissions: permissionManager.requiredPermissionsGranted

@@ -16,6 +16,8 @@ final class SetupModel: ObservableObject {
         let settings: SuggestionSettingsModel
         let appleIntelligence: FoundationModelAvailabilityService
         let connection: OpenAICompatibleConnectionModel
+        /// Says whose battery setting a choice made here belongs to.
+        let powerSource: PowerSourceMonitor
     }
 
     let services: Services
@@ -183,7 +185,7 @@ final class SetupModel: ObservableObject {
         dropChosenModel()
         // Another engine was chosen in Settings meanwhile, and that choice is the newer one.
         guard services.settings.selectedEngine == .llamaOpenSource else { return }
-        services.settings.selectEngine(engineBeforeModel)
+        useEngine(engineBeforeModel)
     }
 
     func retryDownload() { startDownload() }
@@ -274,6 +276,9 @@ final class SetupModel: ObservableObject {
         // The runtime ignores a choice while it is starting, and choosing Open Source is what starts it, with
         // the model used before. A minute is longer than any model takes to load.
         let requestsBefore = runtime.selectionRequestCount
+        if settings.isPowerBasedModelSwitchingEnabled {
+            settings.setPowerProfile(.llama(filename: filename), for: services.powerSource.source)
+        }
         activation = Task {
             for _ in 0..<240 {
                 // The runtime took a choice, this one or a newer one from Settings. Either way this is done.
@@ -333,9 +338,16 @@ final class SetupModel: ObservableObject {
         }
     }
 
+    /// With a separate engine on battery, a choice that is not saved for the power source in use is undone.
+    private func useEngine(_ engine: SuggestionEngineKind) {
+        services.settings.chooseEngine(
+            engine, localModel: services.runtime.selectedModelFilename, on: services.powerSource.source
+        )
+    }
+
     private func apply(_ tier: OnboardingTemplate) {
         let settings = services.settings
-        settings.selectEngine(engine)
+        useEngine(engine)
         guard !isReturningUser else { return }
         let plan = OnboardingTemplateRecommender.resolvePlan(for: tier, engine: engine)
         settings.selectWordCountPreset(plan.wordCountPreset)

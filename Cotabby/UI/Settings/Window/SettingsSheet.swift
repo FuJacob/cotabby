@@ -125,7 +125,7 @@ private struct SettingsSheetRowName: View {
     }
 }
 
-/// Small print under a group.
+/// Small print under a group or a list.
 struct SettingsSheetNote: View {
     let text: String
 
