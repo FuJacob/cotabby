@@ -510,6 +510,29 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
         XCTAssertTrue(keeps(bundleIdentifier: "com.apple.TextEdit", disabledDomains: ["example.com"]))
     }
 
+    /// A field in a browser can come without its page's address too, and selecting text there must not keep
+    /// text the user wants gone from that site.
+    func test_keepPrompt_endsOnSelectedTextWhenTheSiteIsUnknown() {
+        func keeps(url: String?, bundleIdentifier: String, disabledDomains: Set<String>) -> Bool {
+            SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
+                disabledReason: Self.textSelected,
+                disabledDomains: disabledDomains,
+                focusSnapshot: makeSnapshot(
+                    bundleIdentifier: bundleIdentifier,
+                    capability: .blocked(Self.textSelected),
+                    context: CotabbyTestFixtures.focusedInputSnapshot(
+                        bundleIdentifier: bundleIdentifier, focusedURLString: url
+                    )
+                )
+            )
+        }
+        let chrome = "com.google.Chrome"
+        XCTAssertFalse(keeps(url: nil, bundleIdentifier: chrome, disabledDomains: ["example.com"]))
+        XCTAssertTrue(keeps(url: nil, bundleIdentifier: chrome, disabledDomains: []))
+        XCTAssertTrue(keeps(url: "https://github.com", bundleIdentifier: chrome, disabledDomains: ["example.com"]))
+        XCTAssertTrue(keeps(url: nil, bundleIdentifier: "com.apple.TextEdit", disabledDomains: ["example.com"]))
+    }
+
     // MARK: - shouldSchedulePredictionWhenVisualContextBecomesReady
 
     func test_visualContextReady_schedulesOnlyForTheSameSupportedFocusWithText() {

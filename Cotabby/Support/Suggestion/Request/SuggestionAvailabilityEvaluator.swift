@@ -146,8 +146,8 @@ enum SuggestionAvailabilityEvaluator {
     /// without a field: the tracker publishes those for a locked or sleeping Mac, a password dialog or
     /// an excluded app. And so does a field that could not be read: its snapshot has no context to say
     /// whether it is one of those fields, so it is treated as if it were, also inside a wrapper.
-    /// A browser page without a field does not say which site it is, so once the user has turned any
-    /// site off, that page may be one of them and drops the prompt too.
+    /// A browser page does not always say which site it is: never without a field, and sometimes not with
+    /// one. Once the user has turned any site off, such a page may be one of them and drops the prompt too.
     static func shouldKeepPromptWhileDisabled(
         disabledReason: String, disabledDomains: Set<String>, focusSnapshot: FocusSnapshot
     ) -> Bool {
@@ -157,6 +157,7 @@ enum SuggestionAvailabilityEvaluator {
         case let .blocked(reason):
             return reason == disabledReason
                 && focusSnapshot.context != nil
+                && !mayBeOnDisabledSite(focusSnapshot, disabledDomains: disabledDomains)
                 && !excludesFieldFromVisualContext(focusSnapshot)
         case let .unsupported(reason):
             return reason == disabledReason
