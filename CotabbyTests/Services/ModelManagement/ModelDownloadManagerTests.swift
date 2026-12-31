@@ -39,6 +39,21 @@ final class ModelDownloadManagerTests: XCTestCase {
         XCTAssertFalse(manager.canDeleteModel(filename: "nonexistent.gguf"))
     }
 
+    /// With LM Studio's models included, its file is listed under the link's name. Offering to delete that
+    /// would promise the file's space back while only the link went away.
+    func test_aLinkedModelIsNeverDeleted() throws {
+        let target = try makeTemporaryDirectory().appendingPathComponent("linked.gguf")
+        try "content".write(to: target, atomically: true, encoding: .utf8)
+        let link = tempDir.appendingPathComponent("linked.gguf")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+
+        let manager = makeManager()
+        XCTAssertFalse(manager.canDeleteModel(filename: "linked.gguf"))
+        manager.deleteModel(filename: "linked.gguf")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
+        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: link.path))
+    }
+
     func test_deleteModel_removesFileAndRefreshesState() throws {
         let testFile = tempDir.appendingPathComponent("to-delete.gguf")
         try "content".write(to: testFile, atomically: true, encoding: .utf8)

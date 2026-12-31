@@ -14,6 +14,8 @@ import IOKit.ps
 final class PowerSourceMonitor: ObservableObject {
     @Published private(set) var isPluggedIn = true
 
+    var source: PowerSource { PowerSource(isPluggedIn: isPluggedIn) }
+
     private var wakeObserver: NSObjectProtocol?
     private var runLoopSource: CFRunLoopSource?
 

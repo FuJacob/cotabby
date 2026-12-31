@@ -94,6 +94,98 @@ final class KeysPageTests: XCTestCase {
     func test_runningAppsAreListedOnceByName() {
         let notes = ApplicationBundleMetadata(bundleIdentifier: "com.apple.Notes", displayName: "Notes")
         XCTAssertEqual(InstalledApps.sortedOnce([slack, notes, slack]), [notes, slack])
+        let beta = ApplicationBundleMetadata(bundleIdentifier: "com.example.beta", displayName: slack.displayName)
+        XCTAssertEqual(InstalledApps.label(for: notes, among: [notes, slack, beta]), notes.displayName)
+        XCTAssertEqual(
+            InstalledApps.label(for: beta, among: [notes, slack, beta]), "\(slack.displayName) (com.example.beta)"
+        )
+    }
+
+    func test_onlyAppsThatAreNotInTheListCanBeAdded() {
+        let notes = ApplicationBundleMetadata(bundleIdentifier: "com.apple.Notes", displayName: "Notes")
+        let rules = AppRule.joined(
+            disabled: [DisabledApplicationRule(bundleIdentifier: slack.bundleIdentifier, displayName: "Slack")], overrides: []
+        )
+        XCTAssertEqual(AppRule.unlisted([notes, slack], in: rules), [notes])
+        XCTAssertFalse(InstalledApps.running().contains { $0.bundleIdentifier == Bundle.main.bundleIdentifier })
+    }
+
+    /// Removing an app never turns on what is off for privacy, so the question must not promise suggestions.
+    func test_removingATerminalPromisesNothing() throws {
+        func note(_ identifier: String, _ suggestsInGhostty: Bool, canReadScreen: Bool = true) -> String {
+            KeysWording.removalNote(
+                bundleIdentifier: identifier, suggestsInGhostty: suggestsInGhostty, canReadScreen: canReadScreen
+            )
+        }
+        let promise = note(slack.bundleIdentifier, false)
+        XCTAssertTrue(promise.hasPrefix("Cotabby will suggest there"), promise)
+        XCTAssertEqual(note(TerminalAppDetector.ghosttyBundleIdentifier, true), promise)
+        XCTAssertTrue(note(TerminalAppDetector.ghosttyBundleIdentifier, false).contains("Suggest in Ghostty"))
+        // Its cursor is found in pictures of the window, so the switch alone is not enough.
+        let blind = note(TerminalAppDetector.ghosttyBundleIdentifier, true, canReadScreen: false)
+        XCTAssertTrue(blind.contains("Screen Recording"), blind)
+        XCTAssertEqual(note(slack.bundleIdentifier, false, canReadScreen: false), promise)
+        XCTAssertNotEqual(note("com.apple.Terminal", true), promise)
+
+        let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
+        settings.disableApplication(bundleIdentifier: TerminalAppDetector.ghosttyBundleIdentifier, displayName: "Ghostty")
+        settings.removeAppRule(try XCTUnwrap(settings.appRules.first))
+        XCTAssertTrue(settings.appRules.isEmpty)
+        XCTAssertFalse(settings.suggests(inApplication: TerminalAppDetector.ghosttyBundleIdentifier))
+    }
+
+    // MARK: - Recording
+
+    /// The menu bar can take an app out of the list while its key is being recorded, and put it back later.
+    func test_aRecorderThatLeftTheScreenDoesNotStartAgain() throws {
+        let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
+        settings.disableApplication(bundleIdentifier: slack.bundleIdentifier, displayName: slack.displayName)
+        let recording = TestLifetime.retain(RecordingBox())
+        recording.target = KeyRecordingTarget(action: .acceptWord, bundleIdentifier: slack.bundleIdentifier)
+        let window = host(RecordingTable(settings: settings, recording: recording))
+        XCTAssertNotNil(recording.target)
+
+        settings.removeDisabledApplication(bundleIdentifier: slack.bundleIdentifier)
+        settle(window)
+        settings.disableApplication(bundleIdentifier: slack.bundleIdentifier, displayName: slack.displayName)
+        settle(window)
+        XCTAssertNil(recording.target)
+    }
+
+    /// A recorder takes every key press in the app, so one left behind would turn a search for "color" into
+    /// an accept key of "c".
+    func test_goingToTheSearchFieldEndsARecording() throws {
+        for isSearching in [false, true] {
+            let services = try SettingsServicesFixture.make(directory: makeTemporaryDirectory())
+            let page = TestLifetime.retain(SearchedPage())
+            let window = host(RecordingPage(services: services, page: page))
+            page.isSearching = isSearching
+            settle(window)
+            NSApp.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                // For no window, so nothing beeps when no recorder takes it.
+                windowNumber: 0, context: nil,
+                characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8
+            )))
+            settle(window)
+            XCTAssertEqual(services.settings.acceptanceKeyCode, isSearching ? 48 : 8)
+        }
+    }
+
+    private func settle(_ window: NSWindow) {
+        window.contentView?.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    private func host(_ view: some View) -> NSWindow {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 674, height: 640), styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        settle(window)
+        return TestLifetime.retain(window)
     }
 
     // MARK: - Drawing
@@ -115,13 +207,8 @@ final class KeysPageTests: XCTestCase {
         let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
         fill(settings)
         let target = KeyRecordingTarget(action: .acceptWord, bundleIdentifier: slack.bundleIdentifier)
-        let table = AppRulesTable(settings: settings, recording: .constant(target), addApp: {})
+        let table = AppRulesTable(settings: settings, canReadScreen: true, recording: .constant(target))
         try draw(table.frame(width: 602).padding(DesignSpacing.page).background(DesignColor.background), "keys-recording")
-    }
-
-    func test_theAddAppSheetDraws() throws {
-        let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
-        try draw(AddAppSheet(settings: settings, running: [slack]), "keys-add-app")
     }
 
     private func fill(_ settings: SuggestionSettingsModel) {
@@ -149,5 +236,34 @@ final class KeysPageTests: XCTestCase {
     ) -> String {
         KeysWording.sentence(accept: accept, takes: granularity, acceptAll: acceptAll, isDoubleTap: isDoubleTap)
             .map(\.text).joined()
+    }
+}
+
+/// Stands in for the page, which holds the one key being recorded.
+private final class RecordingBox: ObservableObject {
+    @Published var target: KeyRecordingTarget?
+}
+
+private struct RecordingTable: View {
+    let settings: SuggestionSettingsModel
+    @ObservedObject var recording: RecordingBox
+
+    var body: some View {
+        AppRulesTable(settings: settings, canReadScreen: true, recording: $recording.target).frame(width: 602, height: 400)
+    }
+}
+
+/// Stands in for the window, which tells the page when the search field has the keyboard.
+private final class SearchedPage: ObservableObject {
+    @Published var isSearching = false
+}
+
+private struct RecordingPage: View {
+    let services: SettingsServices
+    @ObservedObject var page: SearchedPage
+
+    var body: some View {
+        KeysPage(services: services, recording: KeyRecordingTarget(action: .acceptWord))
+            .environment(\.isSearchingSettings, page.isSearching)
     }
 }

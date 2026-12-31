@@ -204,20 +204,22 @@ final class ModelDownloadManager: ObservableObject {
     }
 
     /// Returns `true` only when the model lives in Cotabby's user-writable model directory.
+    ///
+    /// A link there is not that model. The list never follows one, so what it shows under the same name
+    /// is LM Studio's file, which deleting the link would neither remove nor free the space of.
     func canDeleteModel(filename: String) -> Bool {
-        FileManager.default.fileExists(atPath: modelFileURL(filename: filename).path)
+        let values = try? modelFileURL(filename: filename).resourceValues(forKeys: [.isRegularFileKey])
+        return values?.isRegularFile == true
     }
 
     /// Removes one model from the user-managed runtime directory.
     func deleteModel(filename: String) {
-        let targetURL = modelFileURL(filename: filename)
-
-        guard FileManager.default.fileExists(atPath: targetURL.path) else {
+        guard canDeleteModel(filename: filename) else {
             return
         }
 
         do {
-            try FileManager.default.removeItem(at: targetURL)
+            try FileManager.default.removeItem(at: modelFileURL(filename: filename))
             refreshModelStates()
             onModelDirectoryChanged?()
         } catch {

@@ -8,15 +8,34 @@ import XCTest
 final class EndpointEditorTests: XCTestCase {
     private var settings: SuggestionSettingsModel!
     private var connection: OpenAICompatibleConnectionModel!
+    private var powerSource: PowerSourceMonitor!
     private var editor: EndpointEditor!
 
     override func setUp() async throws {
         let services = try SettingsServicesFixture.make(directory: makeTemporaryDirectory())
         settings = services.settings
         connection = services.connection
+        powerSource = services.powerSourceMonitor
         try settings.approveOpenAICompatibleEndpoint(baseURLString: "http://127.0.0.1:11434/v1", provider: .ollama)
         settings.setOpenAICompatibleModelName("gemma3:4b")
-        editor = TestLifetime.retain(EndpointEditor(settings: settings, connection: connection))
+        editor = makeEditor()
+    }
+
+    private func makeEditor() -> EndpointEditor {
+        TestLifetime.retain(EndpointEditor(settings: settings, connection: connection, powerSource: powerSource))
+    }
+
+    /// The approved server, chosen as the engine and answering as `listing` says.
+    private func answer(_ listing: ScriptedEndpoint.Listing) {
+        settings.selectEngine(.openAICompatible)
+        connection = ScriptedEndpoint.makeConnection(listing: listing)
+        editor = makeEditor()
+    }
+
+    private func waitForTheTest() async {
+        for _ in 0..<400 where connection.health == .unknown || connection.health == .testing {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
     }
 
     // MARK: - Drafts
@@ -87,15 +106,79 @@ final class EndpointEditorTests: XCTestCase {
     func test_removingAKeyDeletesOnlyThatServersKey() throws {
         try settings.saveOpenAICompatibleAPIKey("secret", for: editor.owner)
         editor.setAddress("https://elsewhere.example.com/v1")
+        editor.askToRemoveKey()
         editor.removeKey()
         editor.setAddress("http://127.0.0.1:11434/v1")
         XCTAssertEqual(editor.key, "secret")
+    }
+
+    /// The welcome guide can connect another server while the question is open.
+    func test_theAnswerIsOnlyForTheServerTheQuestionWasAbout() throws {
+        answer(.models(["gemma3:4b"]))
+        for pageHasNoticed in [true, false] {
+            try settings.approveOpenAICompatibleEndpoint(baseURLString: "http://127.0.0.1:11434/v1", provider: .ollama)
+            try settings.saveOpenAICompatibleAPIKey("secret", for: editor.owner)
+            editor.readSavedKeyIfNeeded()
+            XCTAssertEqual(editor.key, "secret")
+            editor.setKey("")
+            editor.connect()
+            XCTAssertTrue(editor.isConfirmingKeyRemoval)
+
+            try settings.approveOpenAICompatibleEndpoint(baseURLString: "http://127.0.0.1:1234/v1", provider: .custom)
+            try settings.saveOpenAICompatibleAPIKey("other", for: editor.owner)
+            if pageHasNoticed {
+                editor.serverChanged()
+                XCTAssertFalse(editor.isConfirmingKeyRemoval)
+            }
+            editor.removeKey()
+
+            XCTAssertEqual(try settings.openAICompatibleAPIKey(), "other")
+            XCTAssertEqual(ScriptedEndpoint.requestedPaths, [])
+            editor.isConfirmingKeyRemoval = false
+        }
     }
 
     func test_anEditedKeyWaitsForConnect() {
         editor.setKey("new")
         XCTAssertEqual(editor.summary.action, .connect)
         XCTAssertNil(try settings.openAICompatibleAPIKey())
+    }
+
+    func test_anEmptiedKeyIsDeletedOnlyAfterTheQuestion() async throws {
+        answer(.models(["gemma3:4b"]))
+        try settings.saveOpenAICompatibleAPIKey("secret", for: editor.owner)
+        // Typed and taken out again before the saved key was ever read, so the field looks as it did.
+        editor.setKey("s")
+        let model = settings.openAICompatibleModelName
+        editor.typeModel("half-typed")
+        for emptied in ["", "  "] {
+            editor.setKey(emptied)
+            editor.connect()
+            XCTAssertTrue(editor.isConfirmingKeyRemoval)
+            XCTAssertEqual(try settings.openAICompatibleAPIKey(), "secret")
+            XCTAssertEqual(ScriptedEndpoint.requestedPaths, [], "Nothing is sent before the answer")
+            editor.isConfirmingKeyRemoval = false
+            editor.keepKey()
+            XCTAssertEqual(editor.key, "secret")
+            XCTAssertEqual(settings.openAICompatibleModelName, model, "Saying no changes nothing")
+        }
+
+        editor.setKey("")
+        editor.connect()
+        editor.removeKey()
+        await waitForTheTest()
+        XCTAssertNil(try settings.openAICompatibleAPIKey())
+        XCTAssertEqual(ScriptedEndpoint.requestedPaths, ["/v1/models", "/v1/chat/completions"], "It goes on to connect")
+        XCTAssertEqual(ScriptedEndpoint.sentKeys, [nil, nil])
+    }
+
+    func test_keepingAKeyLeavesAnUnsavedOneAlone() throws {
+        try settings.saveOpenAICompatibleAPIKey("secret", for: editor.owner)
+        editor.readSavedKeyIfNeeded()
+        editor.setKey("new")
+        editor.askToRemoveKey()
+        editor.keepKey()
+        XCTAssertEqual(editor.key, "new")
     }
 
     func test_aHostedServiceIsNotAskedWithoutAKey() {
@@ -114,6 +197,93 @@ final class EndpointEditorTests: XCTestCase {
         XCTAssertTrue(editor.isDrafting)
         XCTAssertEqual(settings.openAICompatibleBaseURL, "http://127.0.0.1:11434/v1")
         XCTAssertEqual(connection.state, .idle)
+    }
+
+    // MARK: - Checking again
+
+    /// Connect stops when the models cannot be listed. Such a server may still write suggestions, and only
+    /// a test can tell.
+    func test_tryAgainTestsAServerThatCannotListItsModels() async throws {
+        answer(.status(500))
+        try settings.saveOpenAICompatibleAPIKey("secret", for: editor.owner)
+        await editor.connector.refreshApproved()
+        XCTAssertEqual(editor.summary.action, .retry)
+        editor.connect()
+        await waitForTheTest()
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "gemma3:4b"), "\(connection.health)")
+        XCTAssertEqual(ScriptedEndpoint.sentKeys, Array(repeating: "Bearer secret", count: 3))
+    }
+
+    // MARK: - Model
+
+    func test_aChosenModelBelongsToThePowerSourceInUse() {
+        settings.setPowerBasedModelSwitchingEnabled(true)
+        for source in PowerSource.allCases { settings.setPowerProfile(.openAICompatible(modelName: "old"), for: source) }
+        editor.pickModel("new")
+        XCTAssertEqual(settings.openAICompatibleModelName, "new")
+        for source in PowerSource.allCases {
+            let expected = source == powerSource.source ? "new" : "old"
+            XCTAssertEqual(settings.powerProfile(for: source), .openAICompatible(modelName: expected))
+        }
+    }
+
+    func test_aTypedModelIsUsedOnceFinished() {
+        editor.openModelField()
+        XCTAssertEqual(editor.typedModelName, "")
+        editor.typeModel("qwen3.5")
+        editor.typeModel(" qwen3.5:2b ")
+        XCTAssertEqual(settings.openAICompatibleModelName, "gemma3:4b", "Half a name is never asked for")
+        XCTAssertTrue(editor.hasUnusedTypedModel)
+        editor.useTypedModel()
+        XCTAssertEqual(settings.openAICompatibleModelName, "qwen3.5:2b")
+        XCTAssertFalse(editor.hasUnusedTypedModel)
+
+        editor.typeModel("")
+        editor.useTypedModel()
+        XCTAssertEqual(settings.openAICompatibleModelName, "qwen3.5:2b", "An emptied field is no choice")
+        XCTAssertEqual(editor.typedModelName, "qwen3.5:2b")
+    }
+
+    func test_connectUsesAModelNameThatIsStillInTheField() async {
+        answer(.status(404))
+        editor.selectProvider(.custom)
+        editor.setAddress("http://127.0.0.1:9999/v1")
+        editor.typeModel("my-model")
+        editor.connect()
+        await waitForTheTest()
+        XCTAssertEqual(settings.openAICompatibleBaseURL, "http://127.0.0.1:9999/v1")
+        XCTAssertEqual(settings.openAICompatibleModelName, "my-model")
+    }
+
+    func test_aFieldReplacesTheMenuOnlyWhenThereIsNothingToChoose() async {
+        func entry() -> EndpointEditor.ModelEntry { editor.modelEntry(editor.modelMenu) }
+        answer(.models(["gemma3:4b", "qwen3.5:2b"]))
+        XCTAssertEqual(entry(), .menu, "The list is about to be asked for")
+        editor.typeModel("half a na")
+        await editor.connector.refreshApproved()
+        XCTAssertEqual(entry(), .menuAndField, "An unfinished name stays in sight")
+        editor.pickModel("gemma3:4b")
+        XCTAssertEqual(entry(), .menu)
+        XCTAssertNil(editor.modelNote)
+        editor.pickModel("gone:1b")
+        XCTAssertEqual(editor.modelNote, "Not in this endpoint's list")
+        XCTAssertEqual(editor.modelMenu.unlisted, "gone:1b")
+        editor.openModelField()
+        XCTAssertEqual(entry(), .menuAndField)
+        editor.pickModel("gemma3:4b")
+        XCTAssertEqual(entry(), .menu, "Choosing from the menu puts the field away")
+
+        // Another server's models are not known before it is connected.
+        editor.setAddress("http://127.0.0.1:9999/v1")
+        XCTAssertEqual(entry(), .field)
+        editor.selectProvider(.openAI)
+        XCTAssertEqual(entry(), .menu, "OpenAI has models Cotabby can recommend")
+
+        for listing in [ScriptedEndpoint.Listing.status(404), .status(500), .models([])] {
+            answer(listing)
+            await editor.connector.refreshApproved()
+            XCTAssertEqual(entry(), .field, "\(listing)")
+        }
     }
 
     // MARK: - Extra parameters

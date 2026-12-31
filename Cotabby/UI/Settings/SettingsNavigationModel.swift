@@ -120,6 +120,18 @@ extension EnvironmentValues {
     }
 }
 
+private struct IsSearchingSettingsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True while the redesigned window's search field has the keyboard or its results cover the page.
+    var isSearchingSettings: Bool {
+        get { self[IsSearchingSettingsKey.self] }
+        set { self[IsSearchingSettingsKey.self] = newValue }
+    }
+}
+
 // MARK: - Row anchor
 
 extension View {

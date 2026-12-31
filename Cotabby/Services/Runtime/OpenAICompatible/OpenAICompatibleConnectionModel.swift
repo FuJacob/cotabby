@@ -89,6 +89,8 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     private var refreshGeneration: UInt64 = 0
     /// The refresh generation Connect last started, so an automatic refresh can tell it is running.
     private var connectGeneration: UInt64?
+    /// The latest listing, for an automatic refresh that comes while it runs to share its answer.
+    private var listing: Task<Bool, Never>?
     private(set) var healthGeneration: UInt64 = 0
     private var failureStreak = OpenAICompatibleFailureStreak()
     /// Suspicious empty answers since the last visible text (`recordEmptyGeneration` decides which).
@@ -104,7 +106,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     /// The server or credentials changed: forget the catalog and everything known about health.
     func invalidate() {
-        refreshGeneration &+= 1
+        abandonListing()
         lacksModelList = false
         phase = .idle
         resetHealth()
@@ -126,10 +128,17 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     /// Nothing could be sent, for a reason on this Mac.
     func setFailure(_ error: Error) {
-        refreshGeneration &+= 1
+        abandonListing()
         let failure = Self.failure(for: error)
         lacksModelList = false
         phase = .failed(failure.message, kind: failure.kind)
+    }
+
+    /// Whatever the latest listing answers no longer counts, so it is stopped instead of left to time out.
+    private func abandonListing() {
+        refreshGeneration &+= 1
+        listing?.cancel()
+        listing = nil
     }
 
     /// Returns whether this call's own catalog is now the one shown. False when listing failed or
@@ -139,18 +148,43 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// `isConnect` marks the listing the user asked for. Automatic ones (the pane appeared, the engine
     /// changed) do nothing while it runs: it already lists the same server, since any server change
     /// invalidates first, and superseding it would make Connect skip choosing a model and the test.
+    /// While another automatic one runs they wait for its answer. Choosing the endpoint in Settings
+    /// starts two, one from the app and one from the page, and the server is asked once for both.
     @discardableResult
     func refresh(
         configuration: OpenAICompatibleEndpointConfiguration,
         apiKey: String?,
         isConnect: Bool = false
     ) async -> Bool {
-        if !isConnect, state == .connecting, connectGeneration == refreshGeneration { return false }
-        refreshGeneration &+= 1
+        if !isConnect, state == .connecting {
+            if connectGeneration == refreshGeneration { return false }
+            if let listing {
+                let generation = refreshGeneration
+                let isShown = await listing.value
+                return isShown && refreshGeneration == generation
+            }
+        }
+        abandonListing()
         let generation = refreshGeneration
         if isConnect { connectGeneration = generation }
         phase = .connecting(retained: models)
         lacksModelList = false
+        let listing = Task { await listModels(configuration: configuration, apiKey: apiKey, generation: generation) }
+        self.listing = listing
+        // A task of its own does not hear about the caller being cancelled.
+        let isShown = await withTaskCancellationHandler { await listing.value } onCancel: { listing.cancel() }
+        // Checked again, because something newer may have begun between the answer and this line.
+        guard refreshGeneration == generation else { return false }
+        // Over, so it cannot answer for a later refresh, which has to ask again.
+        self.listing = nil
+        return isShown
+    }
+
+    private func listModels(
+        configuration: OpenAICompatibleEndpointConfiguration,
+        apiKey: String?,
+        generation: UInt64
+    ) async -> Bool {
         do {
             let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
             guard refreshGeneration == generation else { return false }

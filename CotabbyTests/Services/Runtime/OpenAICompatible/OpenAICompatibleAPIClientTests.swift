@@ -1370,6 +1370,28 @@ final class OpenAICompatibleAPIClientTests: XCTestCase {
         XCTAssertTrue(connection.models.isEmpty)
     }
 
+    /// Automatic refreshes share a running listing. One that was given up on has no answer to share.
+    func test_connectionModel_asksAgainAfterAListingWasCancelled() async throws {
+        let connection = TestLifetime.retain(OpenAICompatibleConnectionModel(client: makeClient()))
+        let endpoint = try configuration()
+        EndpointStubURLProtocol.handler = { request in
+            Self.response(request: request, body: #"{"data":[{"id":"a"}]}"#)
+        }
+        let started = expectation(description: "refresh request started")
+        EndpointStubURLProtocol.holdRequests = true
+        EndpointStubURLProtocol.onStart = { started.fulfill() }
+        let refresh = Task { @MainActor in await connection.refresh(configuration: endpoint, apiKey: nil) }
+        await fulfillment(of: [started], timeout: 1)
+        refresh.cancel()
+        let isShown = await refresh.value
+        XCTAssertFalse(isShown)
+
+        EndpointStubURLProtocol.holdRequests = false
+        EndpointStubURLProtocol.onStart = nil
+        await connection.refresh(configuration: endpoint, apiKey: nil)
+        XCTAssertEqual(connection.models.map(\.id), ["a"])
+    }
+
     /// Partials are unpaced by default here so tests can observe every chunk; pacing has its own test.
     private func makeClient(partialUpdateInterval: TimeInterval = 0) -> OpenAICompatibleAPIClient {
         let sessionConfiguration = URLSessionConfiguration.ephemeral
