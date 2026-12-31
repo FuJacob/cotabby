@@ -67,7 +67,7 @@ struct OnboardingProgress: Equatable {
     }
 
     /// Progress after the user finishes the wizard. Stamps the current version and drops the resume
-    /// point, so reopening the wizard later (from the menu, or after a future version bump) starts
+    /// point, so reopening the wizard later (from Settings, or after a future version bump) starts
     /// at the welcome step rather than the last step of this run.
     func completing() -> OnboardingProgress {
         OnboardingProgress(completedVersion: Self.currentVersion, furthestStepIndex: 0)

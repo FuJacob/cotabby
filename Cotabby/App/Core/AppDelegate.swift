@@ -18,7 +18,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let runtimeModel: RuntimeBootstrapModel
     let modelDownloadManager: ModelDownloadManager
     let focusModel: FocusTrackingModel
-    let externalApplicationMonitor: ExternalApplicationMonitor
     let inputMonitor: InputMonitor
     let appUpdateManager: AppUpdateManager
     let suggestionSettings: SuggestionSettingsModel
@@ -51,7 +50,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runtimeModel = environment.runtimeModel
         modelDownloadManager = environment.modelDownloadManager
         focusModel = environment.focusModel
-        externalApplicationMonitor = environment.externalApplicationMonitor
         inputMonitor = environment.inputMonitor
         appUpdateManager = environment.appUpdateManager
         suggestionSettings = environment.suggestionSettings

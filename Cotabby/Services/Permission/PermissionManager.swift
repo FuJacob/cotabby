@@ -228,7 +228,7 @@ final class PermissionManager: ObservableObject {
             .allSatisfy(isGranted(_:))
     }
 
-    /// Shared opener used by onboarding and the menu-bar shortcuts.
+    /// Opens the System Settings page for `permission`.
     func openSettings(for permission: CotabbyPermissionKind) {
         NSWorkspace.shared.open(permission.settingsURL)
     }

@@ -15,7 +15,7 @@ import CryptoKit
 ///
 /// Why the checksum fails closed but the size check does not:
 /// The downloaded GGUF is parsed by llama.cpp inside the process that holds
-/// Cotabby's Accessibility, Input Monitoring and Screen Recording grants, and
+/// Cotabby's Accessibility and Screen Recording grants, and
 /// the model decides what Cotabby offers to type into other apps. So "we had
 /// nothing to compare against" must mean "don't install", never "assume it's
 /// fine". Every download Cotabby offers carries a digest: the curated catalog

@@ -10,8 +10,8 @@ import Foundation
 ///
 ///     defaults write com.jacobfu.tabby.dev cotabbyNewInterfaceEnabled -bool NO
 ///
-/// It is read once per launch because the menu bar scene is built once: a value that changed midway
-/// could leave both menus, or neither, on screen.
+/// It is read once per launch, so a value that changed midway cannot mix the old and new
+/// surfaces.
 nonisolated enum NewInterfaceFlag {
     static let defaultsKey = "cotabbyNewInterfaceEnabled"
 

@@ -38,8 +38,8 @@ enum SignOffCue {
         candidates(in: prefix).contains { valedictions.contains(normalized($0)) }
     }
 
-    /// The closing usually sits on its own line, which the prompt prefix keeps as typed
-    /// (`SuggestionRequestFactory.lastWords`); it is also found at the end of the last sentence,
+    /// The closing usually sits on its own line, which the prompt prefix keeps as typed;
+    /// it is also found at the end of the last sentence,
     /// for hosts that run lines together: "See you Friday. Thanks," is the same closing as
     /// "See you Friday.\n\nThanks,\n".
     private static func candidates(in text: String) -> [Substring] {

@@ -2090,7 +2090,7 @@ final class SuggestionSettingsModel: ObservableObject {
     nonisolated deinit {}
 
     /// Convenience used by the hotkey callback. Wrapping the flip here keeps the InputMonitor
-    /// closure trivial and gives the menu bar / tests a single entry point.
+    /// closure trivial and gives tests an entry point.
     func toggleGloballyEnabled() {
         if isTemporarilyPaused || !isGloballyEnabled {
             enableCotabby()

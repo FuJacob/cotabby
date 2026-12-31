@@ -28,10 +28,8 @@ final class SuggestionInteractionState {
         tracked?.lag ?? .settled
     }
 
-    init(contextBuffer: ContextBuffer? = nil) {
-        // Default argument evaluation happens before entering the actor-isolated initializer body,
-        // so we build the default buffer here instead of in the signature.
-        self.contextBuffer = contextBuffer ?? ContextBuffer()
+    init() {
+        contextBuffer = ContextBuffer()
     }
 
     var currentContext: FocusedInputContext? {

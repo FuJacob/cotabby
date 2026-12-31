@@ -18,7 +18,6 @@ final class VisualContextCoordinator {
     private let screenRecordingPermissionProvider: @MainActor () -> Bool
     private let refreshIntervalNanoseconds: UInt64
     private let excerptLifetimeSeconds: TimeInterval
-    private let idleRefreshCutoffSeconds: TimeInterval
     private let now: () -> TimeInterval
     /// Seconds since the user last pressed a key, which tells typing from text the host changed on
     /// its own (see `VisualContextRefreshPacing.noteField`).
@@ -65,7 +64,6 @@ final class VisualContextCoordinator {
         screenRecordingPermissionProvider: @escaping @MainActor () -> Bool,
         refreshIntervalNanoseconds: UInt64 = 3_000_000_000,
         excerptLifetimeNanoseconds: UInt64 = 6_000_000_000,
-        idleRefreshCutoffSeconds: TimeInterval = VisualContextRefreshPacing.defaultIdleCutoff,
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         // Session-wide input idle time; `CGEventSource` answers it without any extra permission.
         secondsSinceKeyDown: @escaping () -> TimeInterval = {
@@ -76,7 +74,6 @@ final class VisualContextCoordinator {
         self.screenRecordingPermissionProvider = screenRecordingPermissionProvider
         self.refreshIntervalNanoseconds = refreshIntervalNanoseconds
         self.excerptLifetimeSeconds = Double(excerptLifetimeNanoseconds) / 1_000_000_000
-        self.idleRefreshCutoffSeconds = idleRefreshCutoffSeconds
         self.now = now
         self.secondsSinceKeyDown = secondsSinceKeyDown
     }
@@ -280,7 +277,8 @@ final class VisualContextCoordinator {
             do { try await Task.sleep(nanoseconds: delay) } catch { return }
             guard let self, !Task.isCancelled,
                   self.phase.session?.id == sessionID else { return }
-            if let pacing = self.pacing, pacing.isIdle(at: self.now(), cutoff: self.idleRefreshCutoffSeconds) {
+            if let pacing = self.pacing,
+               pacing.isIdle(at: self.now(), cutoff: VisualContextRefreshPacing.defaultIdleCutoff) {
                 self.tasks.refresh = nil
                 self.isRefreshParked = true
                 CotabbyLogger.app.debug("Visual context refresh parked: the field has not been edited recently")
