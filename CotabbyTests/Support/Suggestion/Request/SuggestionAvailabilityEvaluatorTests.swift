@@ -446,6 +446,93 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
         }
     }
 
+    // MARK: - shouldKeepPromptWhileDisabled
+
+    func test_keepPrompt_onlyForTheFieldsOwnStateOutsideSecretFields() {
+        let field = CotabbyTestFixtures.focusedInputSnapshot()
+        let secure = CotabbyTestFixtures.focusedInputSnapshot(isSecure: true)
+        let selected = FocusCapability.blocked(Self.textSelected)
+        let noField = "No focused text input."
+        let locked = "Screen is locked."
+        let excluded = "Cotabby is disabled for this app."
+        let unreadable = "Missing caret bounds."
+        let cases: [(label: String, reason: String, snapshot: FocusSnapshot, keeps: Bool)] = [
+            ("text selected", Self.textSelected, makeSnapshot(capability: selected, context: field), true),
+            ("no field", noField, makeSnapshot(capability: .unsupported(noField)), true),
+            ("turned off", Self.turnedOff, makeSnapshot(capability: selected, context: field), false),
+            ("supported field", Self.turnedOff, makeSnapshot(context: field), false),
+            ("password", Self.textSelected, makeSnapshot(capability: selected, context: secure), false),
+            ("sign-in", CredentialFieldDetector.blockedReason,
+             makeSnapshot(capability: .blocked(CredentialFieldDetector.blockedReason), context: field), false),
+            ("password dialog", SystemAuthenticationDialogDetector.blockedReason,
+             makeSnapshot(capability: .blocked(SystemAuthenticationDialogDetector.blockedReason)), false),
+            ("locked screen", locked, makeSnapshot(capability: .blocked(locked)), false),
+            ("search box", SearchFieldDetector.blockedReason,
+             makeSnapshot(capability: .blocked(SearchFieldDetector.blockedReason), context: field), false),
+            ("Mail header", MailHeaderFieldDetector.blockedReason,
+             makeSnapshot(capability: .blocked(MailHeaderFieldDetector.blockedReason), context: field), false),
+            ("excluded app", excluded, makeSnapshot(capability: .blocked(excluded)), false),
+            // Could be a password box: the resolver has no context to carry that fact in.
+            ("unreadable field", unreadable, FocusSnapshot(
+                applicationName: "TestApp", bundleIdentifier: "app.test",
+                capability: .unsupported(unreadable), context: nil, isFieldUnreadable: true
+            ), false),
+            ("wrapper around an unreadable field", unreadable, FocusSnapshot(
+                applicationName: "TestApp", bundleIdentifier: "app.test",
+                capability: .unsupported(unreadable), context: nil, hasUnreadableFieldNearby: true
+            ), false)
+        ]
+        for testCase in cases {
+            XCTAssertEqual(
+                SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
+                    disabledReason: testCase.reason, disabledDomains: [], focusSnapshot: testCase.snapshot
+                ),
+                testCase.keeps, testCase.label
+            )
+        }
+    }
+
+    /// Without a field there is no URL, so a page on a turned-off site looks like any other page.
+    func test_keepPrompt_endsOnABrowserPageThatMayBeATurnedOffSite() {
+        let reason = "No focused text input."
+        func keeps(bundleIdentifier: String, disabledDomains: Set<String>) -> Bool {
+            SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
+                disabledReason: reason,
+                disabledDomains: disabledDomains,
+                focusSnapshot: FocusSnapshot(
+                    applicationName: "App", bundleIdentifier: bundleIdentifier,
+                    capability: .unsupported(reason), context: nil
+                )
+            )
+        }
+        XCTAssertFalse(keeps(bundleIdentifier: "com.google.Chrome", disabledDomains: ["example.com"]))
+        XCTAssertTrue(keeps(bundleIdentifier: "com.google.Chrome", disabledDomains: []))
+        XCTAssertTrue(keeps(bundleIdentifier: "com.apple.TextEdit", disabledDomains: ["example.com"]))
+    }
+
+    /// A field in a browser can come without its page's address too, and selecting text there must not keep
+    /// text the user wants gone from that site.
+    func test_keepPrompt_endsOnSelectedTextWhenTheSiteIsUnknown() {
+        func keeps(url: String?, bundleIdentifier: String, disabledDomains: Set<String>) -> Bool {
+            SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
+                disabledReason: Self.textSelected,
+                disabledDomains: disabledDomains,
+                focusSnapshot: makeSnapshot(
+                    bundleIdentifier: bundleIdentifier,
+                    capability: .blocked(Self.textSelected),
+                    context: CotabbyTestFixtures.focusedInputSnapshot(
+                        bundleIdentifier: bundleIdentifier, focusedURLString: url
+                    )
+                )
+            )
+        }
+        let chrome = "com.google.Chrome"
+        XCTAssertFalse(keeps(url: nil, bundleIdentifier: chrome, disabledDomains: ["example.com"]))
+        XCTAssertTrue(keeps(url: nil, bundleIdentifier: chrome, disabledDomains: []))
+        XCTAssertTrue(keeps(url: "https://github.com", bundleIdentifier: chrome, disabledDomains: ["example.com"]))
+        XCTAssertTrue(keeps(url: nil, bundleIdentifier: "com.apple.TextEdit", disabledDomains: ["example.com"]))
+    }
+
     // MARK: - shouldSchedulePredictionWhenVisualContextBecomesReady
 
     func test_visualContextReady_schedulesOnlyForTheSameSupportedFocusWithText() {

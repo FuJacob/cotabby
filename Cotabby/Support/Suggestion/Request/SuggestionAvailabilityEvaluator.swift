@@ -136,6 +136,44 @@ enum SuggestionAvailabilityEvaluator {
         ].contains(reason)
     }
 
+    /// Whether a prediction teardown may leave the engine's decoded prompt in place.
+    ///
+    /// Selecting text or briefly losing the field blocks predictions, and often the same text comes
+    /// right back; dropping the prompt there made the next suggestion decode all of it again. It is
+    /// kept only when `disabledReason` is the snapshot's own capability state. Environment reasons
+    /// (off, paused, disabled app or site, permissions) and password, sign-in, search or Mail header
+    /// fields drop it: no suggestion is due, so no earlier text should stay loaded. So does a block
+    /// without a field: the tracker publishes those for a locked or sleeping Mac, a password dialog or
+    /// an excluded app. And so does a field that could not be read: its snapshot has no context to say
+    /// whether it is one of those fields, so it is treated as if it were, also inside a wrapper.
+    /// A browser page does not always say which site it is: never without a field, and sometimes not with
+    /// one. Once the user has turned any site off, such a page may be one of them and drops the prompt too.
+    static func shouldKeepPromptWhileDisabled(
+        disabledReason: String, disabledDomains: Set<String>, focusSnapshot: FocusSnapshot
+    ) -> Bool {
+        switch focusSnapshot.capability {
+        case .supported:
+            return false
+        case let .blocked(reason):
+            return reason == disabledReason
+                && focusSnapshot.context != nil
+                && !mayBeOnDisabledSite(focusSnapshot, disabledDomains: disabledDomains)
+                && !excludesFieldFromVisualContext(focusSnapshot)
+        case let .unsupported(reason):
+            return reason == disabledReason
+                && !focusSnapshot.isFieldUnreadable
+                && !focusSnapshot.hasUnreadableFieldNearby
+                && !mayBeOnDisabledSite(focusSnapshot, disabledDomains: disabledDomains)
+                && !excludesFieldFromVisualContext(focusSnapshot)
+        }
+    }
+
+    private static func mayBeOnDisabledSite(_ focusSnapshot: FocusSnapshot, disabledDomains: Set<String>) -> Bool {
+        !disabledDomains.isEmpty
+            && focusSnapshot.context?.focusedURLString == nil
+            && BrowserAppDetector.isBrowser(bundleIdentifier: focusSnapshot.bundleIdentifier)
+    }
+
     /// Whether a prediction teardown should leave the focused field's visual-context session alive.
     ///
     /// Predictions stop for transient states of a field the user is still in: ⌘A in a chat composer
