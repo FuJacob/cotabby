@@ -44,7 +44,9 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// prove that a cancel landed mid-prompt: one that lands before the first batch keeps nothing
     /// and makes the next request an ordinary fresh build. Waits for an operation in flight.
     var cachedPromptTokenCount: Int {
-        autocompleteLock.withLock { cachedSequence?.promptTokens.count ?? 0 }
+        autocompleteLock.withExclusiveAccess(discard: discardAutocompleteSequence) {
+            cachedSequence?.promptTokens.count ?? 0
+        }
     }
     /// Tokens the most recent generate sampled, the end-of-generation token excepted. This is what a
     /// benchmark divides decode time by, so it includes tokens that only replayed the healing prefix:
