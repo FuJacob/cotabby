@@ -57,8 +57,9 @@ disk. Two features you can turn on do. **Typing History** keeps an encrypted rec
 your Mac, which is never sent to an endpoint. **Automatically Fix Typos** saves a word
 you put back after a fix, so that Cotabby leaves it alone; you can remove it under
 **Settings > Writing**. Launching Cotabby with the `-cotabby-debug` flag, meant for bug
-reports, also writes local diagnostic logs that can contain typed text. Cotabby never
-transmits them.
+reports, also writes local diagnostic logs that can contain typed text and, when screen
+context is used, saves its recent screenshots with the text read from them. Cotabby never
+transmits any of these.
 
 ## 4. What are the system requirements?
 
