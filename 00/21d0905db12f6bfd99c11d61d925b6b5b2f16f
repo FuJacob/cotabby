@@ -1,0 +1,23 @@
+Cotabby/Support/Prompting/PromptDataFence.swift
+  s_7e9c23c5ca70ec::t_c3cc1d65b36544 56-65
+Cotabby/Support/Suggestion/Output/SuggestionTextNormalizer.swift
+  s_7e9c23c5ca70ec::t_1c137f7bd4c9f8 250-254,256-259
+CotabbyTests/Support/Runtime/DecodeStopPolicyTests.swift
+  s_7e9c23c5ca70ec::t_d75bc58a01c5c4 143-146,172-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0021d0905db12f6bfd99c11d61d925b6b5b2f16f",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
