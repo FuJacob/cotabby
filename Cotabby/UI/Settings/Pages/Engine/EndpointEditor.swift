@@ -15,6 +15,8 @@ import Foundation
 final class EndpointEditor: ObservableObject {
     private let settings: SuggestionSettingsModel
     private let connection: OpenAICompatibleConnectionModel
+    /// Says whose battery setting a chosen model belongs to.
+    private let powerSource: PowerSourceMonitor
 
     /// Each draft is nil while it matches what is saved.
     @Published private var providerDraft: OpenAICompatibleProvider?
@@ -23,10 +25,20 @@ final class EndpointEditor: ObservableObject {
     @Published private(set) var parametersError: String?
     @Published private var keys = OpenAICompatibleAPIKeyDrafts()
     @Published private var modelDrafts = OpenAICompatibleModelDrafts()
+    /// A model name being typed. Used on Return, Use or Connect, so no request asks for half a name.
+    @Published private var typedModel: String?
+    /// The question before a saved key is deleted. Nothing here deletes one without it.
+    @Published var isConfirmingKeyRemoval = false
+    /// Whose key the question is about, and whether Connect asked it. Another server can be connected in the
+    /// welcome guide while it is open, and that one's key is not what the answer is for.
+    private var keyRemoval: (owner: OpenAICompatibleAPIKeyOwner, connects: Bool)?
 
-    init(settings: SuggestionSettingsModel, connection: OpenAICompatibleConnectionModel) {
+    init(
+        settings: SuggestionSettingsModel, connection: OpenAICompatibleConnectionModel, powerSource: PowerSourceMonitor
+    ) {
         self.settings = settings
         self.connection = connection
+        self.powerSource = powerSource
     }
 
     /// Avoids the isolated-deinit crash on macOS 14, like the app's other main-actor models.
@@ -58,7 +70,7 @@ final class EndpointEditor: ObservableObject {
     var summary: EndpointConnectionSummary {
         EndpointConnectionSummary.resolve(.init(
             hasChanges: hasChanges,
-            isApproved: (try? settings.openAICompatibleApprovedConfiguration) != nil,
+            isApproved: isApproved,
             configurationError: settings.openAICompatibleConfigurationError,
             state: connection.state,
             health: connection.health,
@@ -67,6 +79,8 @@ final class EndpointEditor: ObservableObject {
     }
 
     private var hasChanges: Bool { isDrafting || keys.hasUnsavedEdit(for: owner) }
+
+    private var isApproved: Bool { (try? settings.openAICompatibleApprovedConfiguration) != nil }
 
     private var isBusy: Bool {
         OpenAICompatibleConnectionStatus(state: connection.state, health: connection.health).isBusy
@@ -96,7 +110,7 @@ final class EndpointEditor: ObservableObject {
         guard text != address else { return }
         addressDraft = text == settings.openAICompatibleBaseURL ? nil : text
         // Back on the server in use, so picks made for the other address have nothing to wait for.
-        if !isDrafting { modelDrafts = OpenAICompatibleModelDrafts() }
+        if !isDrafting { forgetModelDrafts() }
         keys.discardUnaddressedEdits()
         readSavedKeyIfNeeded()
     }
@@ -124,7 +138,11 @@ final class EndpointEditor: ObservableObject {
     /// not be saved for this one.
     func serverChanged() {
         forgetParametersDraft()
-        modelDrafts = OpenAICompatibleModelDrafts()
+        forgetModelDrafts()
+        if let keyRemoval, keyRemoval.owner != owner {
+            isConfirmingKeyRemoval = false
+            keepKey()
+        }
     }
 
     // MARK: - API key
@@ -147,18 +165,46 @@ final class EndpointEditor: ObservableObject {
         }
     }
 
+    func askToRemoveKey() {
+        askToRemoveKey(connects: false)
+    }
+
+    private func askToRemoveKey(connects: Bool) {
+        keyRemoval = (owner, connects)
+        isConfirmingKeyRemoval = true
+    }
+
+    /// The answer was no. A field emptied before Connect shows the key again, since it is still saved.
+    func keepKey() {
+        if let keyRemoval, keyRemoval.connects { keys.discardEdit(for: keyRemoval.owner) }
+        keyRemoval = nil
+    }
+
     func removeKey() {
-        let owner = self.owner
+        guard let (owner, connects) = keyRemoval, owner == self.owner else { return keepKey() }
+        keyRemoval = nil
         do {
             try settings.saveOpenAICompatibleAPIKey(nil, for: owner)
             keys.finishEdit(for: owner)
             readSavedKeyIfNeeded()
-            // Removing the key in use drops the model list. The server is still approved and may need no
-            // key, so it is asked again.
-            if (try? settings.openAICompatibleApprovedConfiguration) != nil { listModelsIfNeeded() }
         } catch {
             keys.setError(error.localizedDescription, for: owner)
+            return
         }
+        if connects {
+            connect()
+        } else {
+            // Removing the key in use drops the model list. The server is still approved and may need no
+            // key, so it is asked again.
+            listModelsIfNeeded()
+        }
+    }
+
+    /// The key just read for `owner`, for a request to use instead of reading it once more. Nil when it
+    /// has not been read or could not be.
+    private func justReadKey(for owner: OpenAICompatibleAPIKeyOwner) -> JustReadAPIKey? {
+        guard !keys.needsSavedKey(for: owner.provider) else { return nil }
+        return JustReadAPIKey(owner: owner, key: keys.savedKey(for: owner))
     }
 
     // MARK: - Connecting
@@ -167,12 +213,6 @@ final class EndpointEditor: ObservableObject {
     func connect() {
         // Return in a field lands here too, and a second Connect would cut off the first one's test.
         guard !isBusy else { return }
-        // Connect stops after a failed model list. Retry goes on to the test, which is the only way to
-        // check a server that has no list. Nothing new is approved: this is the server in use.
-        if !hasChanges, connection.lacksModelList {
-            Task { await connector.retry() }
-            return
-        }
         let address = self.address
         let owner = self.owner
         // Read again: the key may have been saved elsewhere, or could not be read before.
@@ -182,13 +222,32 @@ final class EndpointEditor: ObservableObject {
             keys.setError(problem, for: owner)
             return
         }
-        let typedKey = keys.typedKey(for: owner)
+        // An emptied field deletes the saved key only if the user says so. If that key could not be read,
+        // nothing is passed on, and Connect reports the Keychain's error instead of replacing it.
+        var typedKey = keys.typedKey(for: owner)
+        if typedKey?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+            if keys.savedKey(for: owner) != nil {
+                askToRemoveKey(connects: true)
+                return
+            }
+            typedKey = nil
+        }
+        // Only now, so saying no to the question above changes nothing.
+        useTypedModel()
+        let connector = self.connector
+        // Nothing to approve or save, so this is a check of the server in use. Unlike Connect it goes on
+        // to the test when the models cannot be listed: such a server may still write suggestions.
+        if !hasChanges, isApproved {
+            let justRead = justReadKey(for: owner)
+            Task { await connector.retry(justRead: justRead) }
+            return
+        }
         let choice = modelDrafts.choice
         Task {
             do {
                 try await connector.connect(
                     baseURLString: address, provider: owner.provider, typedAPIKey: typedKey, choice: choice
-                ) { finishConnect(owner) }
+                ) { finishConnect(owner, model: choice.modelName) }
             } catch {
                 // Only the steps before the switch throw, so the saved endpoint is still in use.
                 keys.setError(error.localizedDescription, for: owner)
@@ -197,7 +256,8 @@ final class EndpointEditor: ObservableObject {
     }
 
     /// The drafts are saved now, and no request has been sent yet.
-    private func finishConnect(_ owner: OpenAICompatibleAPIKeyOwner) {
+    private func finishConnect(_ owner: OpenAICompatibleAPIKeyOwner, model: String?) {
+        if let model, !model.isEmpty { settings.chooseEndpointModel(model, on: powerSource.source) }
         addressDraft = nil
         providerDraft = nil
         modelDrafts.finishConnect()
@@ -205,22 +265,15 @@ final class EndpointEditor: ObservableObject {
         readSavedKeyIfNeeded()
     }
 
-    /// The user opened the page, chose Endpoint, or opened its list of models. Only the approved server is asked.
+    /// The user opened the page or chose Endpoint. Only the approved server is asked.
     func listModelsIfNeeded() {
-        guard settings.selectedEngine == .openAICompatible,
-              (try? settings.openAICompatibleApprovedConfiguration) != nil else { return }
+        guard settings.selectedEngine == .openAICompatible, isApproved else { return }
         readSavedKeyIfNeeded()
-        let inUse = settings.openAICompatibleServerOwner
-        let hasKey = !keys.needsSavedKey(for: inUse.provider)
+        let justRead = justReadKey(for: settings.openAICompatibleServerOwner)
         // A key that could not be read before may be readable now.
-        guard connection.state == .idle || (connection.listingFailure == .keyUnreadable && hasKey) else { return }
+        guard connection.state == .idle || (connection.listingFailure == .keyUnreadable && justRead != nil) else { return }
         let connector = self.connector
-        if hasKey {
-            let key = keys.savedKey(for: inUse)
-            Task { await connector.refreshApproved(readKey: { key }) }
-        } else {
-            Task { await connector.refreshApproved() }
-        }
+        Task { await connector.refreshApproved(justRead: justRead) }
     }
 
     // MARK: - Model
@@ -232,15 +285,69 @@ final class EndpointEditor: ObservableObject {
     }
 
     /// The connected server's models. They say nothing about another server that has not been asked.
-    var modelChoices: OpenAICompatibleModelChoices {
-        OpenAICompatibleModelChoices(catalog: isDrafting ? [] : connection.models.map(\.id), profile: profile)
+    private var catalog: [String] { isDrafting ? [] : connection.models.map(\.id) }
+
+    var modelMenu: EndpointModelMenu {
+        EndpointModelMenu(choices: .init(catalog: catalog, profile: profile), chosen: modelName)
     }
 
     /// Saved at once for the server in use. For another one it waits for Connect.
     func pickModel(_ name: String) {
+        typedModel = nil
         if let name = modelDrafts.pickModel(name, isDrafting: isDrafting) {
-            settings.setOpenAICompatibleModelName(name)
+            settings.chooseEndpointModel(name, on: powerSource.source)
         }
+    }
+
+    /// How the model is chosen: from the menu, by typing its name, or either.
+    enum ModelEntry { case menu, field, menuAndField }
+
+    func modelEntry(_ menu: EndpointModelMenu) -> ModelEntry {
+        // The list may be on its way, and a field that turns into a menu would only be in the way.
+        let awaitsList = !isDrafting && (connection.state == .connecting || (connection.state == .idle && isApproved))
+        if menu.sections.isEmpty, !awaitsList { return .field }
+        let lacksList = !isDrafting && connection.lacksModelList
+        return modelDrafts.entersModelManually || lacksList ? .menuAndField : .menu
+    }
+
+    var modelNote: String? {
+        if isDrafting || !isApproved {
+            return modelName.isEmpty ? "Connect to see this endpoint's models" : "Used once you connect"
+        }
+        // Some servers list only part of what they serve, so this is no problem until a suggestion fails.
+        guard !modelName.isEmpty, !catalog.isEmpty, !catalog.contains(modelName),
+              !connection.health.provesTextGeneration(by: modelName) else { return nil }
+        return "Not in this endpoint's list"
+    }
+
+    var typedModelName: String { typedModel ?? modelName }
+
+    var hasUnusedTypedModel: Bool {
+        let name = typedModelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.isEmpty && name != modelName
+    }
+
+    func openModelField() {
+        modelDrafts.openManualEntry()
+        typedModel = ""
+    }
+
+    func typeModel(_ text: String) {
+        guard text != typedModelName else { return }
+        // Keeps the field when a list arrives, or the unfinished name would be used without being seen.
+        modelDrafts.openManualEntry()
+        typedModel = text
+    }
+
+    /// An emptied field is no choice, so it goes back to the model there was.
+    func useTypedModel() {
+        guard let name = typedModel?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        pickModel(name.isEmpty ? modelName : name)
+    }
+
+    private func forgetModelDrafts() {
+        modelDrafts = OpenAICompatibleModelDrafts()
+        typedModel = nil
     }
 
     /// Why the chosen model will not work, or nil.

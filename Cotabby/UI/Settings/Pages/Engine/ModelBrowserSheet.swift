@@ -76,8 +76,9 @@ struct ModelBrowserSheet: View {
     }
 
     private func installedNote(_ model: RuntimeModelOption) -> String {
-        let folder = URL(fileURLWithPath: downloads.modelsDirectoryPath).standardizedFileURL.path
-        let isOwn = model.url.standardizedFileURL.path.hasPrefix(folder + "/")
+        // The list has a model's real place, so a model folder that is a link has to be followed too.
+        let folder = URL(fileURLWithPath: downloads.modelsDirectoryPath).resolvingSymlinksInPath().path
+        let isOwn = model.url.resolvingSymlinksInPath().path.hasPrefix(folder + "/")
         return EngineModelText.note(
             isOwn ? EngineModelText.tagline(model.filename) : "From LM Studio",
             diskUse.size(model.filename),

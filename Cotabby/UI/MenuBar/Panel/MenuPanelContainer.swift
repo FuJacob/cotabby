@@ -285,37 +285,19 @@ struct MenuPanelContainer: View {
         }
     }
 
-    /// With power-based switching on, the engine and model belong to the current power source's profile.
-    /// Setting them directly would be undone the next time the switcher runs.
     private func selectEngine(_ engine: SuggestionEngineKind) {
         guard isSelectable(engine) else { return }
-        guard settings.isPowerBasedModelSwitchingEnabled else {
-            settings.selectEngine(engine)
-            return
-        }
-        switch engine {
-        case .appleIntelligence: applyProfile(.appleIntelligence)
-        case .llamaOpenSource: applyProfile(.llama(filename: runtime.selectedModelFilename ?? ""))
-        case .openAICompatible:
-            applyProfile(.openAICompatible(modelName: settings.openAICompatibleModelName))
-            // The switcher skips an endpoint without a model. The user asked for this one, so select it and
-            // let the status offer to set it up.
-            if settings.openAICompatibleModelName.isEmpty { settings.selectEngine(engine) }
-        }
+        settings.chooseEngine(engine, localModel: runtime.selectedModelFilename, on: powerSource.source)
     }
 
     private func selectModel(_ id: String) {
-        let isEndpoint = settings.selectedEngine == .openAICompatible
-        if settings.isPowerBasedModelSwitchingEnabled {
-            applyProfile(isEndpoint ? .openAICompatible(modelName: id) : .llama(filename: id))
-        } else if isEndpoint {
-            settings.setOpenAICompatibleModelName(id)
+        if settings.selectedEngine == .openAICompatible {
+            settings.chooseEndpointModel(id, on: powerSource.source)
+        } else if settings.isPowerBasedModelSwitchingEnabled {
+            // The app loads the model once it is in the profile of the power source in use.
+            settings.setPowerProfile(.llama(filename: id), for: powerSource.source)
         } else {
             Task { await runtime.selectModel(id) }
         }
-    }
-
-    private func applyProfile(_ profile: PowerProfile) {
-        settings.setPowerProfile(profile, for: PowerSource(isPluggedIn: powerSource.isPluggedIn))
     }
 }

@@ -7,6 +7,7 @@ import Foundation
 @MainActor
 struct SettingsServices {
     let status: CotabbyStatusServices
+    let powerSourceMonitor: PowerSourceMonitor
     let permissionGuidanceController: PermissionGuidanceController
     let modelDownloadManager: ModelDownloadManager
     let huggingFaceSearchService: HuggingFaceSearchService
