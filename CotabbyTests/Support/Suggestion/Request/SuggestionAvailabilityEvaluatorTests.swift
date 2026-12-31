@@ -476,6 +476,10 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
             ("unreadable field", unreadable, FocusSnapshot(
                 applicationName: "TestApp", bundleIdentifier: "app.test",
                 capability: .unsupported(unreadable), context: nil, isFieldUnreadable: true
+            ), false),
+            ("wrapper around an unreadable field", unreadable, FocusSnapshot(
+                applicationName: "TestApp", bundleIdentifier: "app.test",
+                capability: .unsupported(unreadable), context: nil, hasUnreadableFieldNearby: true
             ), false)
         ]
         for testCase in cases {

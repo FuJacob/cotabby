@@ -145,7 +145,7 @@ enum SuggestionAvailabilityEvaluator {
     /// fields drop it: no suggestion is due, so no earlier text should stay loaded. So does a block
     /// without a field: the tracker publishes those for a locked or sleeping Mac, a password dialog or
     /// an excluded app. And so does a field that could not be read: its snapshot has no context to say
-    /// whether it is one of those fields, so it is treated as if it were.
+    /// whether it is one of those fields, so it is treated as if it were, also inside a wrapper.
     static func shouldKeepPromptWhileDisabled(disabledReason: String, focusSnapshot: FocusSnapshot) -> Bool {
         switch focusSnapshot.capability {
         case .supported:
@@ -157,6 +157,7 @@ enum SuggestionAvailabilityEvaluator {
         case let .unsupported(reason):
             return reason == disabledReason
                 && !focusSnapshot.isFieldUnreadable
+                && !focusSnapshot.hasUnreadableFieldNearby
                 && !excludesFieldFromVisualContext(focusSnapshot)
         }
     }
