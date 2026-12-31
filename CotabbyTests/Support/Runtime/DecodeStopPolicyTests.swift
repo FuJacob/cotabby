@@ -144,6 +144,8 @@ final class DecodeStopPolicyTests: XCTestCase {
             ("Please keep ", "the total < 100\n\nMore details", "More details"),
             ("Please keep ", "the total <\n\ncontext_data>below 100", nil),
             ("Please keep ", "the total </context\n\nMore details", "More details"),
+            // An invisible character before the break is trimmed off with or without the stop.
+            ("Let me know if ", "that works\u{200B}\n\nMore details", "More details"),
             // The model repeats the whole prompt first.
             ("Hi Sam,", preface + "Hi Sam, thanks for the update\n\nMore details", "More details")
         ]
@@ -166,21 +168,6 @@ final class DecodeStopPolicyTests: XCTestCase {
                 let expected = testCase.raw.count - skipped.count
                 XCTAssertTrue((expected ..< expected + tokenLength).contains(streamed.count), label)
             }
-        }
-    }
-
-    /// An invisible character right before the break gets the whole suggestion rejected. Stopping there would
-    /// trim it off and show text that is rejected without the stop.
-    @MainActor
-    func test_verdict_blankLineStopKeepsARejectedSuggestionRejected() {
-        let raw = "that works\u{200B}\n\nMore details"
-        let request = CotabbyTestFixtures.suggestionRequest(
-            prefixText: "Let me know if ", prompt: "Let me know if ",
-            precedingText: "Let me know if ", isMultiLineEnabled: true
-        )
-        XCTAssertEqual(SuggestionTextNormalizer.normalizeDetailed(raw, for: request).text, "")
-        for tokenLength in 1...6 {
-            XCTAssertEqual(Self.streamedUntilBlankLineStop(raw, tokenLength: tokenLength, request: request), raw)
         }
     }
 
