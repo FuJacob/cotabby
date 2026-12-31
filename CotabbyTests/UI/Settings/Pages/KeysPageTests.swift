@@ -164,6 +164,10 @@ final class KeysPageTests: XCTestCase {
         recording.target = other
         settle(window)
         XCTAssertEqual(recording.target, other)
+
+        // The window outlives this test, and a recorder left in it would take the keys of later ones.
+        recording.target = nil
+        settle(window)
     }
 
     /// A recorder takes every key press in the app, so one left behind would turn a search for "color" into

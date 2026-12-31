@@ -25,8 +25,10 @@ struct CotabbyStatusServices {
             modelState: runtimeModel.state,
             endpoint: .init(
                 configurationError: suggestionSettings.openAICompatibleConfigurationError,
-                // Without a model list a finished connection attempt says nothing about suggestions.
-                connection: connectionModel.lacksModelList ? .idle : connectionModel.state,
+                // Without a model list a finished connection attempt says nothing about suggestions, and a
+                // failed one is over once the endpoint has written text.
+                connection: connectionModel.lacksModelList || connectionModel.hasWorkedSinceListing
+                    ? .idle : connectionModel.state,
                 listingFailure: connectionModel.listingFailure,
                 health: connectionModel.health
             ),

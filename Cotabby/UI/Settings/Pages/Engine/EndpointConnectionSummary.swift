@@ -29,7 +29,7 @@ struct EndpointConnectionSummary: Equatable {
         var state: OpenAICompatibleConnectionState = .idle
         var health: OpenAICompatibleEndpointHealth = .unknown
         var lacksModelList = false
-        /// Text was written after the latest listing failed.
+        /// Text was written since the latest listing began.
         var hasWorkedSinceListing = false
     }
 
@@ -58,7 +58,7 @@ struct EndpointConnectionSummary: Equatable {
 
     private static func problem(_ input: Input) -> Self? {
         // A server without a model list can still write suggestions, so that alone is not a problem. Nor is
-        // a list that failed for another reason once text was written after it: "Try again" tests such a
+        // a list that failed for another reason once text was written since: "Try again" tests such a
         // server, and its answer has to show here.
         let isListingErrorOver = input.lacksModelList || input.hasWorkedSinceListing
         let listingError = isListingErrorOver ? nil : input.state.failureDetail
