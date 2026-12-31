@@ -82,8 +82,13 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// The problem worth an attention dot and a callout: a failed connection first, then failing
     /// suggestions. Nil when nothing is known to be wrong.
     var attentionDetail: String? {
-        state.failureDetail ?? health.failure?.message
+        (hasWorkedSinceListing ? nil : state.failureDetail) ?? health.failure?.message
     }
+
+    /// Whether the endpoint wrote text after the latest listing failed, which makes that failure old news.
+    /// `health` alone cannot say: a listing leaves it as it was, so it can still read "working" from before
+    /// the server went down.
+    @Published private(set) var hasWorkedSinceListing = false
 
     private let client: OpenAICompatibleAPIClient
     private var refreshGeneration: UInt64 = 0
@@ -124,6 +129,12 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         failureStreak.reset()
         suspectEmptyAnswers = 0
         hasSeenVisibleText = false
+        noteWorkedSinceListing(false)
+    }
+
+    /// Publishes only a change, because suggestions succeed on most pauses in typing.
+    private func noteWorkedSinceListing(_ hasWorked: Bool) {
+        if hasWorkedSinceListing != hasWorked { hasWorkedSinceListing = hasWorked }
     }
 
     /// Nothing could be sent, for a reason on this Mac.
@@ -131,6 +142,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         abandonListing()
         let failure = Self.failure(for: error)
         lacksModelList = false
+        noteWorkedSinceListing(false)
         phase = .failed(failure.message, kind: failure.kind)
     }
 
@@ -197,6 +209,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             if case .server(let answer) = error as? OpenAICompatibleClientError {
                 lacksModelList = [404, 405, 501].contains(answer.statusCode)
             }
+            noteWorkedSinceListing(false)
             phase = .failed(error.localizedDescription, kind: Self.failure(for: error).kind)
             return false
         }
@@ -253,6 +266,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             } else {
                 suspectEmptyAnswers = 0
                 hasSeenVisibleText = true
+                noteWorkedSinceListing(true)
                 health = .working(
                     model: configuration.modelName,
                     latencyMilliseconds: Self.milliseconds(ProcessInfo.processInfo.systemUptime - startedAt)
@@ -288,6 +302,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         failureStreak.reset()
         suspectEmptyAnswers = 0
         hasSeenVisibleText = true
+        noteWorkedSinceListing(true)
         let next = OpenAICompatibleEndpointHealth.working(
             model: model,
             latencyMilliseconds: Self.milliseconds(latency)

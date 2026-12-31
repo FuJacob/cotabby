@@ -74,7 +74,8 @@ final class EndpointEditor: ObservableObject {
             configurationError: settings.openAICompatibleConfigurationError,
             state: connection.state,
             health: connection.health,
-            lacksModelList: connection.lacksModelList
+            lacksModelList: connection.lacksModelList,
+            hasWorkedSinceListing: connection.hasWorkedSinceListing
         ))
     }
 
