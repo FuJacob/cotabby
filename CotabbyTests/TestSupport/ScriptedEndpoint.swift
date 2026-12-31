@@ -16,6 +16,9 @@ enum ScriptedEndpoint {
     enum Listing {
         case models([String])
         case status(Int)
+        /// The same, but only once `release` is signalled, so a test can act while the list is on its way.
+        /// Gives up after a few seconds, so a test that fails before signalling still ends.
+        case heldStatus(Int, release: DispatchSemaphore)
     }
 
     /// The paths asked for since the last `makeConnection`, in order.
@@ -59,6 +62,9 @@ private final class ScriptedEndpointURLProtocol: URLProtocol {
             let entries = names.map { #"{"id":"\#($0)"}"# }.joined(separator: ",")
             answer(200, type: "application/json", body: #"{"data":[\#(entries)]}"#)
         case .status(let code):
+            answer(code, type: "application/json", body: "{}")
+        case .heldStatus(let code, let release):
+            _ = release.wait(timeout: .now() + 5)
             answer(code, type: "application/json", body: "{}")
         }
     }

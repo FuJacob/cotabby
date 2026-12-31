@@ -246,10 +246,15 @@ final class EndpointEditorTests: XCTestCase {
 
     /// "Try again" sends no test when a suggestion worked while the models were being listed.
     func test_aSuccessWhileTheListIsFailingCounts() async throws {
-        answer(.status(500))
+        let release = DispatchSemaphore(value: 0)
+        answer(.heldStatus(500, release: release))
         let retry = Task { await editor.connector.retry() }
-        while connection.state != .connecting { await Task.yield() }
+        for _ in 0..<400 where ScriptedEndpoint.requestedPaths.isEmpty {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(connection.state, .connecting)
         connection.recordGenerationSuccess(model: "gemma3:4b", latency: 0.2, generation: connection.healthGeneration)
+        release.signal()
         await retry.value
         XCTAssertNotNil(connection.state.failureDetail)
         XCTAssertEqual(ScriptedEndpoint.requestedPaths, ["/v1/models"])
