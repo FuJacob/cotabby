@@ -39,6 +39,15 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// front truncation). With `lastReusedPromptTokens` it gives the tokens actually decoded,
     /// which is what a latency benchmark has to attribute a slow request to.
     private(set) var lastPromptTokenCount = 0
+    /// Prompt tokens the cached sequence is known to hold right now (0 when nothing is cached). After
+    /// a cancelled prompt decode this is the part that was kept, which integration tests need to
+    /// prove that a cancel landed mid-prompt: one that lands before the first batch keeps nothing
+    /// and makes the next request an ordinary fresh build. Waits for an operation in flight.
+    var cachedPromptTokenCount: Int {
+        autocompleteLock.withExclusiveAccess(discard: discardAutocompleteSequence) {
+            cachedSequence?.promptTokens.count ?? 0
+        }
+    }
     /// Tokens the most recent generate sampled, the end-of-generation token excepted. This is what a
     /// benchmark divides decode time by, so it includes tokens that only replayed the healing prefix:
     /// each cost a full sampling step although it added no visible text and is not charged to the
@@ -330,9 +339,12 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         let fingerprint: SamplingFingerprint
     }
 
-    /// Describes the last successfully decoded prompt, not the current end of native KV. Sampling
+    /// Describes the prompt tokens known to be decoded, not the current end of native KV. Sampling
     /// may leave a generated tail after this prefix; `obtainAutocompleteSequence` must restore the
     /// validated shared prefix before decoding any new request, including a cancelled sequence.
+    /// After a cancelled prompt decode `promptTokens` holds only the batches that finished, while
+    /// `promptBytes` stays the whole prompt: it only screens out unrelated prompts, and
+    /// `promptTokens` alone decides how much is reused.
     private struct CachedSequence {
         let id: Int32
         var promptBytes: [UInt8]
@@ -609,9 +621,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                     if status == .cancelled {
                         // The caller's request was superseded between prompt batches. Do NOT
                         // rebuild fresh here: that would decode the full stale prompt right after
-                        // its cancellation. A partially decoded new prompt has no matching
-                        // description, so discard it and surface cancellation.
-                        destroyCachedSequence()
+                        // its cancellation. Keep what did decode and surface cancellation.
+                        retainDecodedPrompt(sequenceID: cached.id, preparation: preparation)
                         throw CancellationError()
                     }
                     if status != .ok {
@@ -694,7 +705,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     }
 
     /// Must be called with no cached sequence, while holding `autocompleteLock`. The new sequence
-    /// becomes the cached one only after its whole prompt decoded.
+    /// becomes the cached one once its whole prompt decoded, or with the part that did when a newer
+    /// request cancels it (`retainDecodedPrompt`).
     private func buildFreshSequence(
         preparation: PreparedPrompt,
         options: LlamaGenerationOptions,
@@ -721,12 +733,13 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         var tokens = preparation.promptTokens
         let status = engine.decodePrompt(seqID, &tokens, Int32(tokens.count), 0)
         guard status == .ok else {
-            engine.destroySequence(seqID)
             if status == .cancelled {
                 // Superseded between prompt batches; skip the remaining stale prompt so a new
                 // request can acquire the lock. Quiet cancellation, no runtime error.
+                retainDecodedPrompt(sequenceID: seqID, preparation: preparation)
                 throw CancellationError()
             }
+            engine.destroySequence(seqID)
             throw LlamaRuntimeError.generationFailed("Prompt decoding failed.")
         }
 
@@ -737,6 +750,39 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             fingerprint: preparation.fingerprint
         )
         return seqID
+    }
+
+    /// Keeps the batches a cancelled prompt decode finished, so the next request continues from there.
+    ///
+    /// While someone types, every key cancels the request before it. Dropping the sequence here
+    /// restarted a cold prompt from its first token on each key, so a prompt that takes longer than
+    /// one key to decode never finished and no suggestion appeared until the writer paused.
+    ///
+    /// The engine checks for cancellation only between batches and counts a batch only once it
+    /// decoded, so its token count is exact. The next request goes through the same token-prefix
+    /// comparison and native restoration as any other: a hybrid model resumes at exactly this
+    /// position, or rebuilds when the new prompt differs earlier. The cancellation flag stays set
+    /// until that restoration clears it. Must be called while holding `autocompleteLock`.
+    private func retainDecodedPrompt(sequenceID: Int32, preparation: PreparedPrompt) {
+        let decodedTokenCount = Int(engine.getCacheDiagnostics(sequenceID).decoded_token_count)
+        guard decodedTokenCount > 0 else {
+            engine.destroySequence(sequenceID)
+            cachedSequence = nil
+            return
+        }
+        cachedSequence = CachedSequence(
+            id: sequenceID,
+            promptBytes: preparation.promptBytes,
+            promptTokens: Array(preparation.promptTokens.prefix(decodedTokenCount)),
+            fingerprint: preparation.fingerprint
+        )
+        CotabbyLogger.runtime.debug(
+            "Kept the decoded part of a cancelled prompt",
+            metadata: [
+                "decoded_tokens": .stringConvertible(decodedTokenCount),
+                "prompt_tokens": .stringConvertible(preparation.promptTokens.count)
+            ]
+        )
     }
 
     /// Records a cold fallback without permanently disabling prefill. A checkpoint is bounded:

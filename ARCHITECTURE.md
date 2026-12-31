@@ -406,6 +406,9 @@ Sampler history is rebuilt from the current prompt so discarded suggestions do n
 request. Native memory may retain a generated tail between requests; the app tracks only the
 validated prompt prefix and restores exactly the shared prefix before the next decode. Deferring
 restoration avoids replaying the same tail both after generation and again on the next keystroke.
+A prompt decode that a newer request cancels keeps the batches it finished, and the next request
+continues from there. Typing cancels a request per key, so restarting instead would keep a prompt
+that takes longer than one key to decode from ever finishing.
 Cancellation targets a request identity as well as the native sequence, preventing a late
 cancel from aborting a later request that reused the same sequence.
 
