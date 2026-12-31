@@ -64,6 +64,56 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         }
     }
 
+    /// A focus change resets the cache on the main actor, so the reset must return while another
+    /// request is still using it. The new field's prompt is then decoded from scratch and kept: the
+    /// earlier reset must not discard it when the old request finally ends.
+    ///
+    /// The old request is held inside its first streamed partial, so it has the cache for certain
+    /// when the reset is made. The new prompt extends the old one: without the reset it would reuse
+    /// the old tokens.
+    func testResetDuringGenerationReturnsImmediatelyAndKeepsTheNextPrompt() throws {
+        let core = try makeCore()
+        defer { core.shutdown() }
+        let oldField = "Hi Alex, thanks for sending the project update. I will review the schedule and send you my"
+        let newField = oldField + " feedback"
+        let options = options
+        let fresh = try core.generate(prompt: newField, options: options)
+        core.resetPromptCache()
+
+        let generating = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let oldFinished = expectation(description: "old field finished")
+        DispatchQueue.global().async {
+            var isFirstPartial = true
+            _ = try? core.generate(prompt: oldField, options: options) { _ in
+                guard isFirstPartial else { return }
+                isFirstPartial = false
+                generating.signal()
+                release.wait()
+            }
+            oldFinished.fulfill()
+        }
+        XCTAssertEqual(generating.wait(timeout: .now() + 30), .success, "The old request never streamed")
+
+        // Off this thread, so a reset that waits fails the test instead of hanging it.
+        let resetReturned = expectation(description: "reset returned")
+        DispatchQueue.global().async {
+            core.resetPromptCache()
+            resetReturned.fulfill()
+        }
+        let result = XCTWaiter().wait(for: [resetReturned], timeout: 5)
+        release.signal()
+        XCTAssertEqual(result, .completed, "The reset waited for the running request")
+
+        let first = try core.generate(prompt: newField, options: options)
+        XCTAssertEqual(core.lastReusedPromptTokens, 0, "The reset cache was still used")
+        XCTAssertEqual(first.text, fresh.text)
+        wait(for: [oldFinished], timeout: 30)
+        let second = try core.generate(prompt: newField, options: options)
+        XCTAssertGreaterThan(core.lastReusedPromptTokens, 0, "The earlier reset discarded the new field's prompt")
+        XCTAssertEqual(second.text, fresh.text)
+    }
+
     func testHealingStreamsOnlyValidCumulativeContinuation() throws {
         let core = try makeCore()
         defer { core.shutdown() }

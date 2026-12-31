@@ -376,7 +376,10 @@ text. Posting events is not treated as proof of success; the later AX snapshot i
 
 LlamaRuntimeCore is a nonisolated lock/condition-protected native boundary, not a Swift actor. Its
 autocomplete lock serializes cache/decode state, and its lifecycle condition prevents shutdown from
-racing active native work. Heavy work runs away from MainActor.
+racing active native work. Heavy work runs away from MainActor. Dropping the prompt cache, which a
+focus change does on MainActor, never waits for a running decode:
+[PromptCacheLock.swift](Cotabby/Support/Runtime/PromptCacheLock.swift) has that decode drop the cache
+as it ends, and any later request starts without it.
 
 The app and CotabbyInference intentionally expose one live autocomplete sequence. The package uses
 one llama.cpp sequence slot and a changing external ID to reject stale work after a reset; the Swift

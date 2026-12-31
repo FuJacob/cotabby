@@ -26,7 +26,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     private var engine = CotabbyInferenceEngine()
     private var preparedRuntime: PreparedLlamaRuntime?
 
-    private let autocompleteLock = NSLock()
+    private let autocompleteLock = PromptCacheLock()
     /// The one native sequence kept between requests, with the description of what it holds.
     /// Nil whenever no native sequence exists, so a description can never outlive its sequence.
     /// Guarded by `autocompleteLock`.
@@ -239,10 +239,10 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             lifecycleCondition.unlock()
         }
 
-        autocompleteLock.lock()
-        defer { autocompleteLock.unlock() }
-        try Task.checkCancellation()
-        return try body()
+        return try autocompleteLock.withExclusiveAccess(discard: discardAutocompleteSequence) {
+            try Task.checkCancellation()
+            return try body()
+        }
     }
 
     /// Stops an operation between prompt batches or sampled tokens. The currently submitted
@@ -510,11 +510,12 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     // MARK: - Cache and lifecycle
 
     /// Drops the reusable autocomplete sequence while keeping the loaded model alive.
+    ///
+    /// Never waits for a running operation, because focus changes call this on the main actor: the
+    /// operation drops the sequence when it ends, and any request made after this call starts
+    /// without it (see `PromptCacheLock`).
     func resetPromptCache() {
-        autocompleteLock.lock()
-        defer { autocompleteLock.unlock() }
-
-        discardAutocompleteSequence()
+        autocompleteLock.requestDiscard(discardAutocompleteSequence)
     }
 
     /// Called with autocompleteLock held. The logged form of `destroyCachedSequence`, for the
@@ -568,7 +569,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         }
         lifecycleCondition.unlock()
 
-        resetPromptCache()
+        // Unlike a reset, this waits: after a timeout above, an operation may still be decoding.
+        autocompleteLock.waitAndDiscard(discardAutocompleteSequence)
         engine.unloadModel()
         preparedRuntime = nil
         CotabbyLogger.runtime.info("Runtime shutdown complete")
