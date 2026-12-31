@@ -1,0 +1,29 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_1c4889102eeb4c 696,1950,2989,6943
+Cotabby/UI/Onboarding/Setup/SetupEndpointPage.swift
+  s_473c0a288ba360::t_d321f43dfde7d4 23
+Cotabby/UI/Onboarding/Setup/SetupModel.swift
+  s_473c0a288ba360::t_c60e7a55c684a7 45-47,159,172,272-273,277-283,293-296,300-303,309-324,342
+Cotabby/UI/Onboarding/Setup/SetupTryItField.swift
+  s_473c0a288ba360::t_af3f4403725334 60-61,192-194,201-204,225,236-246
+Cotabby/UI/Settings/Pages/Engine/EndpointEditor.swift
+  s_473c0a288ba360::t_e4bf52429a399b 20-22,40-41,46,265,303-308,310-311
+CotabbyTests/UI/Onboarding/SetupNewerChoiceTests.swift
+  s_473c0a288ba360::t_2473f413eeb41e 1-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aac4b0fd816c6f79c664092c942c09800ebd209f",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
