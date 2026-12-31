@@ -12,6 +12,12 @@ struct PerformancePoint: Identifiable, Equatable {
     let value: Double
     /// Points are joined only within a segment, so time that was not measured shows as a gap.
     var segment = 0
+
+    /// The points a line cannot show, because they have nothing to be joined to.
+    static func alone(in points: [Self]) -> [Self] {
+        let sizes = points.reduce(into: [Int: Int]()) { $0[$1.segment, default: 0] += 1 }
+        return points.filter { sizes[$0.segment] == 1 }
+    }
 }
 
 struct SystemReadings {

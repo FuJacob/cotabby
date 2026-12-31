@@ -6,7 +6,6 @@ import SwiftUI
 
 struct SuggestionContentGroup: View {
     @ObservedObject var settings: SuggestionSettingsModel
-    @State private var isEditingTriggers = false
 
     var body: some View {
         SettingsGroup(title: "What you get") {
@@ -31,23 +30,21 @@ struct SuggestionContentGroup: View {
                 item: .predictAheadWhileTyping,
                 isOn: settings.binding(\.predictAheadWhileTyping) { $0.setPredictAheadWhileTyping($1) }
             )
-            SettingsRow(item: .suppressedTriggerPrefixes) { triggers }
+            triggers
         }
-        .sheet(isPresented: $isEditingTriggers) { PauseTriggersSheet(settings: settings) }
     }
 
     private var triggers: some View {
-        // The four suggested ones fit beside the name; any others are in the sheet.
-        let shown = settings.suppressedTriggerPrefixes.prefix(4)
-        let hidden = settings.suppressedTriggerPrefixes.count - shown.count
-        return HStack(spacing: 6) {
-            ForEach(shown, id: \.self) { prefix in Text(prefix).contextValueChip() }
-            if hidden > 0 { Text("+\(hidden)").foregroundStyle(DesignColor.textSecondary) }
-            Button(settings.suppressedTriggerPrefixes.isEmpty ? "Add…" : "Edit…") { isEditingTriggers = true }
-                .buttonStyle(.designQuiet)
-                .accessibilityLabel("Edit what pauses suggestions")
-                .padding(.leading, 6)
-        }
+        ContextTagRow(
+            item: .suppressedTriggerPrefixes,
+            tags: settings.suppressedTriggerPrefixes,
+            limit: TriggerPrefixSuppressionPolicy.maxPrefixes,
+            ideas: TriggerPrefixSuppressionPolicy.suggestedPrefixes.map { ContextTagIdea(value: $0, label: $0) },
+            prompt: "Add a prefix, no spaces",
+            commaEndsEntry: false,
+            add: settings.addSuppressedTriggerPrefix,
+            remove: settings.removeSuppressedTriggerPrefix
+        )
     }
 
     /// The model keeps the two in order: moving one past the other takes the other along or stops there.

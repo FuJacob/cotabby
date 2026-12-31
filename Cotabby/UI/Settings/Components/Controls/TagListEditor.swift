@@ -103,7 +103,7 @@ struct TagListEditor: View {
         onAdd(trimmed)
     }
 
-    /// The entry in what was typed. The redesigned window's `ContextTagSheet` reads its field the same way.
+    /// The entry in what was typed. The redesigned window's `ContextTagField` reads its field the same way.
     static func entry(from input: String, commaEndsEntry: Bool) -> String {
         (commaEndsEntry ? input.replacingOccurrences(of: ",", with: "") : input)
             .trimmingCharacters(in: .whitespacesAndNewlines)

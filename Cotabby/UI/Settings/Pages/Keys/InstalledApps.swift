@@ -46,6 +46,15 @@ enum InstalledApps {
         return sortedOnce(apps)
     }
 
+    /// Its name, and where another app in the list has the same one, also the identifier that tells them apart.
+    static func label(for app: ApplicationBundleMetadata, among apps: [ApplicationBundleMetadata]) -> String {
+        let isShared = apps.contains {
+            $0.bundleIdentifier != app.bundleIdentifier
+                && $0.displayName.localizedCaseInsensitiveCompare(app.displayName) == .orderedSame
+        }
+        return isShared ? "\(app.displayName) (\(app.bundleIdentifier))" : app.displayName
+    }
+
     /// Each app once, by name.
     static func sortedOnce(_ apps: [ApplicationBundleMetadata]) -> [ApplicationBundleMetadata] {
         var seen: Set<String> = []
