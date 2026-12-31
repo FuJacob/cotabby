@@ -67,7 +67,7 @@ Cotabby/
 │   ├── Spelling/                     live spell-checking services
 │   ├── Suggestion/
 │   │   └── State/                    work identity and mutable interaction state
-│   ├── Updates/                      manual release checks
+│   ├── Updates/                      Sparkle updater lifecycle and manual checks
 │   └── Visual/                       capture, OCR, and visual-context sessions
 ├── Support/
 │   ├── Accessibility/                pure AX and secure-surface policies
@@ -109,12 +109,14 @@ Cotabby/
 │   │   ├── Request/                  availability, debounce, and request construction
 │   │   ├── Session/                  tail reconciliation and exhausted-tail state
 │   │   └── Streaming/                partial coalescing, monotonic text, presentation timing
+│   ├── Updates/                      when Sparkle may start and check
 │   └── Utilities/                    small cross-subsystem value helpers
 └── UI/
     ├── Components/                   application-wide reusable views
     ├── DesignSystem/                 tokens, type, and controls of the redesigned interface
     ├── InlineFeatures/               emoji picker and macro reference surfaces
-    ├── MenuBar/                      the menu's content, bindings, and bug-report link
+    ├── MenuBar/                      shared app status and the bug-report link
+    │   └── Panel/                    the menu window's content and view
     ├── Onboarding/
     │   └── Welcome/                  composed welcome flow and step views
     ├── Overlays/                     SwiftUI overlay content
