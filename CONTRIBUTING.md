@@ -342,7 +342,8 @@ developer-only diagnostics:
 To disable it, uncheck `-cotabby-debug` in the scheme's Run → Arguments tab.
 
 The focus debug overlay (caret geometry, element bounds, polling events, and visual-context status)
-is separate: in a Debug build, turn on Show Development Debug Overlays in Settings.
+is separate: in a Debug build, turn on Developer overlays on the Home page of Settings. The `Cotabby`
+scheme still has the older Settings, where it is General > Development > Show Development Debug Overlays.
 
 ## Pull Requests
 

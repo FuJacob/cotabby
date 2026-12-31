@@ -139,7 +139,8 @@ case "$MODE" in
   --telemetry|telemetry)
     open_app
     wait_for_app
-    /usr/bin/log stream --info --style compact --predicate 'subsystem == "com.cotabby.app"'
+    /usr/bin/log stream --info --style compact --predicate \
+      "subsystem == \"com.cotabby.app\" AND process == \"$APP_NAME\""
     ;;
   --verify|verify)
     open_app
