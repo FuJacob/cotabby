@@ -66,6 +66,16 @@ final class SettingsRowTextTests: XCTestCase {
         XCTAssertTrue(models.contains { $0.id == .endpointModel && $0.place == "Engine, with Endpoint" })
         XCTAssertEqual(models.count, Set(models.map(\.id)).count)
 
+        // Without the switch it belongs to, its row is not there even once that engine is chosen.
+        let waiting = try first("Keep it loaded", .llamaOpenSource)
+        XCTAssertEqual(waiting.item, .engine)
+        XCTAssertEqual(waiting.title, SettingsItem.appleLanguageFallback.row.title)
+        XCTAssertEqual(waiting.place, "Engine, with Apple Intelligence")
+        let ready = SettingsRowVisibility(engine: .llamaOpenSource, usesLanguageFallback: true)
+        XCTAssertEqual(
+            SettingsRowSearch.results(for: "Keep it loaded", visibility: ready).first?.title, "Keep it loaded"
+        )
+
         // Its row is there whichever engine is chosen, so it needs no more than the page.
         let engine = try first("engine", .appleIntelligence)
         XCTAssertEqual(engine.title, SettingsItem.engine.row.title)

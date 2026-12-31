@@ -270,6 +270,7 @@ final class LlamaSuggestionEngine {
             repetitionPenalty: request.repetitionPenalty,
             seed: request.randomSeed,
             singleLine: !request.isMultiLineEnabled,
+            multiLinePrefixText: request.isMultiLineEnabled ? request.prefixText : nil,
             forceWordContinuation: MidWordContinuationPolicy.shouldForceContinuation(
                 precedingText: request.context.precedingText,
                 trailingText: request.context.trailingText

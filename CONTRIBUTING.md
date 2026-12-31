@@ -282,7 +282,9 @@ Two tools answer "how long does a suggestion take, and why":
   without screen context, and a mid-document edit. Per keystroke it records time to first text,
   time to the full suggestion, and how many prompt tokens were decoded versus reused from the KV
   cache, so a slow keystroke is attributed to the prompt change that caused it. The report goes to
-  `build/eval/latency-bench-<model>.json`. `testReportDecodeThroughput`
+  `build/eval/latency-bench-<model>.json`. `testReportTypingThroughColdPrompt` types without
+  waiting, each key cancelling the request before it, while a newly focused field's prompt is still
+  decoding, and prints how many keys got a suggestion. `testReportDecodeThroughput`
   (`COTABBY_DECODE_MICROBENCH=1`) adds cold-prefill and per-token decode rates.
 - `python3 scripts/latency_report.py` summarizes a real `-cotabby-debug` session from
   `~/Library/Logs/Cotabby/cotabby.jsonl`: input to first presentation by input kind, engine wall
@@ -322,19 +324,17 @@ any evaluation reports or model downloads you still need separately under `build
 Run SwiftLint locally:
 
 ```sh
-swiftlint --reporter github-actions-logging
+swiftlint --strict
 ```
 
-The current CI lint gate is warnings-only. Treat warnings as cleanup work, but avoid bundling
-unrelated style rewrites into functional PRs.
+CI runs SwiftLint in strict mode, so any warning fails the check. Avoid bundling unrelated style
+rewrites into functional PRs.
 
 ## Debugging
 
 The shared Xcode scheme passes `-cotabby-debug` by default in Debug builds. This enables
 developer-only diagnostics:
 
-- **Focus debug overlay**: translucent panels showing caret geometry, element bounds, focus
-  polling events, and visual-context pipeline status.
 - **Suggestion debug logger**: color-coded console output for each generation cycle: prompt sent,
   raw model response, and normalized output.
 - **Screenshot capture**: saves OCR debug screenshots to `~/Library/Logs/<app>/screenshots/` when
@@ -342,6 +342,10 @@ developer-only diagnostics:
   never on the Desktop.
 
 To disable it, uncheck `-cotabby-debug` in the scheme's Run → Arguments tab.
+
+The focus debug overlay (caret geometry, element bounds, polling events, and visual-context status)
+is separate: in a Debug build, turn on Developer overlays on the Home page of Settings. The `Cotabby`
+scheme still has the older Settings, where it is General > Development > Show Development Debug Overlays.
 
 ## Pull Requests
 
@@ -367,8 +371,9 @@ in the actual diff and validation output.
 PRs into `main` run:
 
 - Build: `xcodebuild` compile check
-- Tests: `xcodebuild test`
-- Lint: SwiftLint warnings surfaced as GitHub annotations
+- Tests: Python tooling tests, then `xcodebuild test`
+- Lint: `swiftlint --strict`; any warning fails
+- XcodeGen: `Cotabby.xcodeproj` matches `project.yml`
 
 If CI fails because of your change, fix the root cause in the same PR. If the failure is unrelated
 infrastructure noise, note that clearly in the PR description.

@@ -406,6 +406,9 @@ Sampler history is rebuilt from the current prompt so discarded suggestions do n
 request. Native memory may retain a generated tail between requests; the app tracks only the
 validated prompt prefix and restores exactly the shared prefix before the next decode. Deferring
 restoration avoids replaying the same tail both after generation and again on the next keystroke.
+A prompt decode that a newer request cancels keeps the batches it finished, and the next request
+continues from there. Typing cancels a request per key, so restarting instead would keep a prompt
+that takes longer than one key to decode from ever finishing.
 Cancellation targets a request identity as well as the native sequence, preventing a late
 cancel from aborting a later request that reused the same sequence.
 
@@ -676,7 +679,8 @@ Inline ghost text is built to occupy the pixels the accepted text will occupy:
 
 [ActivationIndicatorController.swift](Cotabby/Services/Presentation/ActivationIndicatorController.swift) owns
 the optional field/caret indicator. [FocusDebugOverlayController.swift](Cotabby/Services/Presentation/FocusDebugOverlayController.swift)
-is developer-only and gated by -cotabby-debug.
+is developer-only: compiled in for Debug builds and shown by a setting, Developer overlays on the Home page of
+the redesigned Settings and Show Development Debug Overlays in the older one.
 
 [InlineCommandCoordinator.swift](Cotabby/App/Coordinators/InlineFeatures/InlineCommandCoordinator.swift) arbitrates
 the single input-capture slot between:
@@ -746,8 +750,7 @@ model failures, and app for permissions/lifecycle.
 [project.yml](project.yml) is the Xcode project source of truth. XcodeGen produces the committed
 [Cotabby.xcodeproj](Cotabby.xcodeproj); CI regenerates it and fails when the checked-in project differs.
 Debug and Release build the same Cotabby app identity, preference domain, icon, and model storage.
-The Debug configuration exposes General > Development > Show Development Debug Overlays (off by
-default); AppDelegate forwards that live preference to the presentation controller and polling
+The Debug configuration exposes that overlay setting (off by default); AppDelegate forwards that live preference to the presentation controller and polling
 diagnostics. The `-cotabby-debug` launch argument controls local diagnostic logging independently.
 Keep the signing identity consistent across builds to preserve macOS permission grants.
 Swift default actor isolation is MainActor.

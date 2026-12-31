@@ -240,6 +240,10 @@ struct LlamaGenerationOptions: Equatable, Sendable {
 
     /// Masks line-break tokens so single-line fields never receive a multi-line completion.
     var singleLine: Bool = false
+    /// The request's text before the caret when it may span lines, nil for single-line fields. The
+    /// decoder ends a multi-line suggestion at its first blank line and needs this text to tell that
+    /// break from one in an echo of the writer's own words. Holds user text: never log it.
+    var multiLinePrefixText: String?
     /// Constrains the first generated token to continue the current word (mid-word carets only).
     var forceWordContinuation: Bool = false
 

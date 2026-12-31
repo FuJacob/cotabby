@@ -5,10 +5,9 @@
 # mis-scoped identifiers, unused declarations) without drowning PRs in
 # unrelated nits while the baseline is being audited.
 #
-# When CI graduates to `--strict` (see .github/workflows/lint.yml), re-audit
-# this file and tighten the opt-in rules; some of the `disabled_rules` below
-# are only disabled because retrofitting them on existing code would touch
-# every file.
+# CI runs with `--strict` (see .github/workflows/lint.yml), so every warning
+# fails there. Some of the `disabled_rules` below are only disabled because
+# retrofitting them on existing code would touch every file.
 
 included:
   - Cotabby
@@ -44,10 +43,8 @@ line_length:
 identifier_name:
   min_length: 2
 
-# Demote the rules that ship at `error` severity by default. The workflow is
-# warnings-only today — anything left at `error` would make `swiftlint` exit
-# non-zero and fail the check regardless of our stated intent. These re-promote
-# to `error` when CI graduates to `--strict` and the baseline is cleaned up.
+# These ship at `error` severity by default. Report them as warnings locally; CI
+# runs `--strict`, so they still fail the check there.
 force_cast:
   severity: warning
 force_try:
