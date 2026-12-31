@@ -36,6 +36,7 @@ extension SettingsItem {
         case .suggestWithinWords: return .init(page: .suggestions, title: "Suggest before a word is finished", help: "Turn this off to wait until you type a space or punctuation.")
         case .allowMultiLine: return .init(page: .suggestions, title: "Allow more than one line", help: "Lets a suggestion continue onto new lines. Off keeps it to one.")
         case .predictAheadWhileTyping: return .init(page: .suggestions, title: "Get suggestions ready while you type", note: "Faster, but uses more power", help: "Not used with an endpoint.")
+        case .suppressedTriggerPrefixes: return .init(page: .suggestions, title: "Pause in words that start with", help: "Keeps suggestions away while you type something like an @mention, so Tab picks a name from the app's own list. They come back after a space. Adding : or / also pauses Cotabby's own emoji or typed commands.")
         case .acceptPunctuation: return .init(page: .suggestions, title: "Take the punctuation too", help: "When you accept a word, the comma or period after it comes along.")
         case .addSpaceAfterAccept: return .init(page: .suggestions, title: "Add a space", help: "Adds a space after an accepted word, unless it already ends in a space or punctuation.")
         case .hideSuggestionsOnTypo: return .init(page: .suggestions, title: "Stay quiet after a misspelled word")

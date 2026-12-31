@@ -80,6 +80,21 @@ final class SuggestionCoordinatorTerminalTests: SuggestionCoordinatorRigTestCase
         XCTAssertEqual(rig.inserter.insertedChunks.joined(), "status --short")
     }
 
+    /// `@README.md` opens the program's own file menu, so the next Tab is meant for that.
+    func test_aQuickSecondTabAfterATriggerTokenReachesTheTerminal() async {
+        let rig = await makeRigWithPredictedSession(
+            snapshot: line("> look at "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                debounceMilliseconds: 1, suppressedTriggerPrefixes: ["@"]
+            ),
+            completion: "@README.md"
+        )
+        XCTAssertTrue(rig.coordinator.acceptEntireSuggestion())
+        XCTAssertEqual(rig.inserter.insertedChunks.joined(), "@README.md")
+        XCTAssertFalse(rig.coordinator.postExhaustionAcceptanceState.isArmed)
+        XCTAssertFalse(rig.coordinator.handleInputEvent(tab))
+    }
+
     /// While the macro preview is open Tab belongs to it, so a suggestion could be seen but not accepted.
     func test_noSuggestionStartsDuringAnInlineCapture() async throws {
         let rig = await makeRig()

@@ -1,7 +1,7 @@
 import SwiftUI
 
 // File overview:
-// A setting that is a short list of words, such as the languages: each is a tag that can be removed, and
+// A setting that is a short list of words, such as the languages or what pauses suggestions: each is a tag that can be removed, and
 // a menu adds more. Trimming, duplicates and the limit are the settings model's job.
 
 struct ContextTagRow: View {
@@ -13,6 +13,8 @@ struct ContextTagRow: View {
     let ideas: [ContextTagIdea]
     /// What VoiceOver calls the menu, and what the field for anything else asks for.
     let prompt: String
+    /// Turned off where a comma can be part of an entry.
+    var commaEndsEntry = true
     let add: (String) -> Void
     let remove: (String) -> Void
 
@@ -73,7 +75,7 @@ struct ContextTagRow: View {
         if isFull {
             EmptyView()
         } else if isTyping {
-            ContextTagField(prompt: prompt, add: add) { isTyping = false }
+            ContextTagField(prompt: prompt, commaEndsEntry: commaEndsEntry, add: add) { isTyping = false }
         } else {
             let remaining = ContextTagIdea.remaining(ideas, without: tags)
             DesignDropdown(accessibilityName: prompt, value: "Add…") {
@@ -101,10 +103,11 @@ struct ContextTagIdea: Identifiable, Equatable {
 }
 
 /// Takes the place of the menu to type something it does not offer. Whatever is typed is added however
-/// the field is left: Return, a comma, a click elsewhere, another page, closing the window or quitting.
+/// the field is left: Return, a comma (unless it can be part of an entry), a click elsewhere, another page, closing the window or quitting.
 /// Only Escape throws it away.
 struct ContextTagField: View {
     let prompt: String
+    var commaEndsEntry = true
     let add: (String) -> Void
     let close: () -> Void
 
@@ -129,7 +132,7 @@ struct ContextTagField: View {
             // Not in `onAppear`, when there is no field to focus yet.
             .task { isFocused = true }
             .onSubmit(finish)
-            .onChange(of: text) { _, new in if new.hasSuffix(",") { finish() } }
+            .onChange(of: text) { _, new in if commaEndsEntry, new.hasSuffix(",") { finish() } }
             // An empty field stays, because focus can come and go once while the menu closes.
             .onChange(of: isFocused) { _, isFocused in if !isFocused, !text.isEmpty { finish() } }
             .onExitCommand {
@@ -151,7 +154,7 @@ struct ContextTagField: View {
     }
 
     private func save() {
-        let entry = text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let entry = TagListEditor.entry(from: text, commaEndsEntry: commaEndsEntry)
         text = ""
         if !entry.isEmpty { add(entry) }
     }

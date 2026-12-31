@@ -186,7 +186,8 @@ enum SuggestionAvailabilityEvaluator {
 
     static func shouldSchedulePredictionWhenVisualContextBecomesReady(
         focusSnapshot: FocusSnapshot,
-        matching identity: FocusedInputIdentity
+        matching identity: FocusedInputIdentity,
+        suppressedTriggerPrefixes: [String] = []
     ) -> Bool {
         guard case .supported = focusSnapshot.capability,
               let context = focusSnapshot.context,
@@ -196,7 +197,9 @@ enum SuggestionAvailabilityEvaluator {
         }
 
         return SuggestionRequestFactory.shouldGenerateSuggestion(
-            for: context.precedingText, trailingText: context.trailingText
+            for: context.precedingText,
+            trailingText: context.trailingText,
+            suppressedTriggerPrefixes: suppressedTriggerPrefixes
         )
     }
 

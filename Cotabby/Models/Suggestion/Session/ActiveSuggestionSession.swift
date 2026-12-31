@@ -56,6 +56,12 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         baseContext.precedingText + fullText
     }
 
+    /// The field's text before the caret as this session knows it: the text it was generated for plus
+    /// what has been typed or accepted since, even where the host has not published that yet.
+    var precedingTextThroughConsumed: String {
+        baseContext.precedingText + fullText.leadingCharacters(consumedCharacterCount)
+    }
+
     /// The next visible and acceptable offer. This advances through the buffered prediction even
     /// in one-word mode, so a smaller ghost does not require a fresh model call after every word.
     var remainingText: String {

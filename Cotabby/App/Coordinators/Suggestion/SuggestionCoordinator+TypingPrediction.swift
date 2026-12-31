@@ -32,8 +32,17 @@ extension SuggestionCoordinator {
     /// letters. The publication poll validates the observed edit without scheduling a duplicate.
     @discardableResult
     func retainTypingPrediction(typing characters: String) -> Bool {
-        guard var candidate = typingPrediction, let raw = focusModel.snapshot.context,
-              candidate.append(characters, in: raw, at: ProcessInfo.processInfo.systemUptime) else { return false }
+        guard var candidate = typingPrediction, let raw = focusModel.snapshot.context else { return false }
+        // Do not retain a lookahead prediction once typing enters a suppressed trigger token;
+        // retiring it lets the host app's popover own the token cleanly.
+        if !characters.isEmpty,
+           TriggerPrefixSuppressionPolicy.isSuppressed(
+               precedingText: candidate.context.precedingText + candidate.typedText + characters,
+               prefixes: settingsSnapshot.suppressedTriggerPrefixes
+           ) {
+            return false
+        }
+        guard candidate.append(characters, in: raw, at: ProcessInfo.processInfo.systemUptime) else { return false }
         typingPrediction = candidate
         cancelDelayedStreamPresentation()
         // A previous partial was measured from an earlier caret. Reset only display monotonicity;
@@ -158,8 +167,16 @@ extension SuggestionCoordinator {
             return "The rebased prediction repeats the text after the caret."
         }
         if interactionState.activeSession == nil, !SuggestionRequestFactory.shouldGenerateSuggestion(
-            for: raw.precedingText, suggestWithinWords: settingsSnapshot.suggestWithinWords) {
-            return "Waiting for a word boundary before offering a new suggestion."
+            for: raw.precedingText,
+            suggestWithinWords: settingsSnapshot.suggestWithinWords,
+            suppressedTriggerPrefixes: settingsSnapshot.suppressedTriggerPrefixes
+        ) {
+            return TriggerPrefixSuppressionPolicy.isSuppressed(
+                precedingText: raw.precedingText,
+                prefixes: settingsSnapshot.suppressedTriggerPrefixes
+            )
+                ? "The active token starts with a suppressed trigger prefix."
+                : "Waiting for a word boundary before offering a new suggestion."
         }
         return nil
     }

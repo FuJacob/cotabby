@@ -171,6 +171,7 @@ struct SuggestionSettingsStore {
     private static let multiLineEnabledDefaultsKey = "cotabbyMultiLineEnabled"
     private static let suggestWithinWordsDefaultsKey = "cotabbySuggestWithinWords"
     private static let showFollowingWordsDefaultsKey = "cotabbyShowFollowingWords"
+    private static let suppressedTriggerPrefixesDefaultsKey = "cotabbySuppressedTriggerPrefixes"
     private static let emojiPickerEnabledDefaultsKey = "cotabbyEmojiPickerEnabled"
     private static let macroExpansionEnabledDefaultsKey = "cotabbyMacroExpansionEnabled"
     private static let preferredEmojiSkinToneDefaultsKey = "cotabbyPreferredEmojiSkinTone"
@@ -265,6 +266,7 @@ struct SuggestionSettingsStore {
         multiLineEnabledDefaultsKey,
         suggestWithinWordsDefaultsKey,
         showFollowingWordsDefaultsKey,
+        suppressedTriggerPrefixesDefaultsKey,
         emojiPickerEnabledDefaultsKey,
         macroExpansionEnabledDefaultsKey,
         preferredEmojiSkinToneDefaultsKey,
@@ -475,6 +477,17 @@ struct SuggestionSettingsStore {
         let resolvedSuggestWithinWords = bool(forKey: Self.suggestWithinWordsDefaultsKey, default: true)
         // Existing installs keep the phrase preview; users can choose a quieter word-at-a-time view.
         let resolvedShowFollowingWords = bool(forKey: Self.showFollowingWordsDefaultsKey, default: true)
+        // Absent key seeds the shipped `@` trigger default so mention popovers keep Tab out of the
+        // box. A present (even empty) array means the user explicitly edited or cleared the list,
+        // so honor it verbatim after normalization.
+        let resolvedSuppressedTriggerPrefixes: [String] = {
+            guard userDefaults.object(forKey: Self.suppressedTriggerPrefixesDefaultsKey) != nil else {
+                return TriggerPrefixSuppressionPolicy.defaultPrefixes
+            }
+            return TriggerPrefixSuppressionPolicy.normalize(
+                userDefaults.stringArray(forKey: Self.suppressedTriggerPrefixesDefaultsKey) ?? []
+            )
+        }()
         let resolvedEmojiPickerEnabled = bool(forKey: Self.emojiPickerEnabledDefaultsKey, default: true)
         let resolvedMacroExpansionEnabled = bool(forKey: Self.macroExpansionEnabledDefaultsKey, default: true)
         let resolvedPreferredEmojiSkinTone = rawValue(forKey: Self.preferredEmojiSkinToneDefaultsKey, default: EmojiSkinTone.neutral)
@@ -597,6 +610,7 @@ struct SuggestionSettingsStore {
                 isMultiLineEnabled: resolvedMultiLineEnabled,
                 suggestWithinWords: resolvedSuggestWithinWords,
                 showFollowingWords: resolvedShowFollowingWords,
+                suppressedTriggerPrefixes: resolvedSuppressedTriggerPrefixes,
                 autoAcceptTrailingPunctuation: resolvedAutoAcceptTrailingPunctuation,
                 addSpaceAfterAccept: resolvedAddSpaceAfterAccept,
                 streamSuggestionsWhileGenerating: resolvedStreamSuggestionsWhileGenerating,
@@ -714,6 +728,7 @@ struct SuggestionSettingsStore {
         saveMultiLineEnabled(data.isMultiLineEnabled)
         saveSuggestWithinWords(data.suggestWithinWords)
         saveShowFollowingWords(data.showFollowingWords)
+        saveSuppressedTriggerPrefixes(data.suppressedTriggerPrefixes)
         saveEmojiPickerEnabled(data.isEmojiPickerEnabled)
         saveMacroExpansionEnabled(data.isMacroExpansionEnabled)
         savePreferredEmojiSkinTone(data.preferredEmojiSkinTone)
@@ -1062,6 +1077,10 @@ struct SuggestionSettingsStore {
 
     func saveShowFollowingWords(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.showFollowingWordsDefaultsKey)
+    }
+
+    func saveSuppressedTriggerPrefixes(_ prefixes: [String]) {
+        userDefaults.set(prefixes, forKey: Self.suppressedTriggerPrefixesDefaultsKey)
     }
 
     func saveEmojiPickerEnabled(_ enabled: Bool) {

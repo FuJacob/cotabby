@@ -86,7 +86,10 @@ final class SettingsIndexTests: XCTestCase {
             ("unsupported language", .appleLanguageFallback),
             ("fallback model", .appleLanguageFallbackModel),
             ("keep loaded", .keepFallbackModelLoaded),
-            ("preload", .keepFallbackModelLoaded)
+            ("preload", .keepFallbackModelLoaded),
+            ("mention", .suppressedTriggerPrefixes),
+            ("slack", .suppressedTriggerPrefixes),
+            ("trigger", .suppressedTriggerPrefixes)
         ]
         for expectation in expectations {
             XCTAssertTrue(

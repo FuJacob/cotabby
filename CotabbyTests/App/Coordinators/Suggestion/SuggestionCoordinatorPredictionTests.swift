@@ -677,4 +677,31 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
 
         XCTAssertNil(rig.coordinator.clipboardPrefaceMemo)
     }
+
+    // MARK: - Trigger prefix suppression
+
+    func test_generate_suppressedTriggerTokenSkipsEngineWithoutDisablingAndResumesAfterSpace() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hey @yur"),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suppressedTriggerPrefixes: ["@"])
+        ))
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil("Pipeline never settled to idle") { rig.coordinator.state == .idle }
+
+        XCTAssertTrue(rig.engine.requests.isEmpty)
+        XCTAssertEqual(
+            rig.overlayController.hideReasons.last,
+            "Overlay hidden because the active token starts with a suppressed trigger prefix."
+        )
+        XCTAssertEqual(rig.visualContext.cancelCount, 0)
+
+        // Once the user finishes the mention and types a space, normal suggestions resume.
+        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hey @yuriy-kuzmin I'm "))
+        rig.coordinator.schedulePrediction()
+        await waitUntil("Suggestion never resumed after mention") { rig.coordinator.state == .ready }
+
+        XCTAssertEqual(rig.engine.requests.map(\.prefixText), ["Hey @yuriy-kuzmin I'm "])
+        XCTAssertTrue(rig.coordinator.overlayState.isVisible)
+    }
 }

@@ -160,6 +160,20 @@ final class ContextPageTests: XCTestCase {
         XCTAssertEqual(settings.responseLanguages, ["English"])
     }
 
+    func test_aCommaIsKeptWhereItCanBePartOfAnEntry() throws {
+        let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
+        var isClosed = false
+        let window = host(ContextTagField(
+            prompt: "Add a prefix", commaEndsEntry: false, add: settings.addSuppressedTriggerPrefix,
+            close: { isClosed = true }
+        ))
+        try type("a,", in: window)
+        XCTAssertFalse(isClosed, "Still being typed")
+        window.close()
+        settle()
+        XCTAssertEqual(settings.suppressedTriggerPrefixes, ["@", "a,"])
+    }
+
     // MARK: - Notes
 
     func test_theNotesBoxShowsOnlyWhatWasSaved() throws {
@@ -248,6 +262,12 @@ final class ContextPageTests: XCTestCase {
     func test_ideasAlreadyAddedAreNotOffered() {
         let ideas = [ContextTagIdea(value: "German", label: "Deutsch"), ContextTagIdea(value: "French", label: "Français")]
         XCTAssertEqual(ContextTagIdea.remaining(ideas, without: ["german"]).map(\.value), ["French"])
+    }
+
+    func test_aCommaStaysInAnEntryOnlyWhereItCanBePartOfOne() {
+        XCTAssertEqual(TagListEditor.entry(from: " German, ", commaEndsEntry: true), "German")
+        XCTAssertEqual(TagListEditor.entry(from: " a,b ", commaEndsEntry: false), "a,b")
+        XCTAssertEqual(TagListEditor.entry(from: ",", commaEndsEntry: false), ",")
     }
 
     // MARK: - Drawing

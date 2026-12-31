@@ -30,7 +30,21 @@ struct SuggestionContentGroup: View {
                 item: .predictAheadWhileTyping,
                 isOn: settings.binding(\.predictAheadWhileTyping) { $0.setPredictAheadWhileTyping($1) }
             )
+            triggers
         }
+    }
+
+    private var triggers: some View {
+        ContextTagRow(
+            item: .suppressedTriggerPrefixes,
+            tags: settings.suppressedTriggerPrefixes,
+            limit: TriggerPrefixSuppressionPolicy.maxPrefixes,
+            ideas: TriggerPrefixSuppressionPolicy.suggestedPrefixes.map { ContextTagIdea(value: $0, label: $0) },
+            prompt: "Add a prefix, no spaces",
+            commaEndsEntry: false,
+            add: settings.addSuppressedTriggerPrefix,
+            remove: settings.removeSuppressedTriggerPrefix
+        )
     }
 
     /// The model keeps the two in order: moving one past the other takes the other along or stops there.

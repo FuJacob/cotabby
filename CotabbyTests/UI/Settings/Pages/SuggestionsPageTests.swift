@@ -310,6 +310,7 @@ final class SuggestionsPageTests: XCTestCase {
         settings.setEmojiPickerEnabled(isOn)
         settings.setMacroExpansionEnabled(isOn)
         settings.setMultiLineEnabled(!isOn)
+        settings.setSuppressedTriggerPrefixes(isOn ? ["@", "#", "/", ":", "[[", "a,b"] : [])
         if isOn { settings.keepSpelling("teh") } else { settings.removeKeptSpelling("teh") }
     }
 
