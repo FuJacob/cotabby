@@ -215,7 +215,9 @@ final class LlamaLatencyBenchTests: XCTestCase {
         /// When the app would first show this request's text: the first version to pass the
         /// normalizer and the seam guard, which holds back a first word until it is complete, plus
         /// what is left of the quiet window the coordinator waits after a letter inside a word
-        /// (`TypingCadence`). `cadence` holds the keys typed up to this request, timed from `start`.
+        /// (`TypingCadence`). A final result that arrives inside that window replaces the waiting
+        /// partial, as `SuggestionCoordinator.apply` does, so a rejected one means nothing is shown.
+        /// `cadence` holds the keys typed up to this request, timed from `start`.
         /// Drawing the text is not included.
         @MainActor func firstVisibleText(
             for request: SuggestionRequest, spellChecker: CurrentWordSpellChecker,
@@ -224,7 +226,8 @@ final class LlamaLatencyBenchTests: XCTestCase {
             let knownWords = Set(WordCompletionFallback.referenceWords(
                 precedingText: request.context.precedingText, trailingText: request.context.trailingText, glossary: ""
             ).map { $0.lowercased() })
-            let shown = lock.withLock { versions }.first { version in
+            typealias Version = (text: String, isFinal: Bool, at: ContinuousClock.Instant)
+            func isShowable(_ version: Version) -> Bool {
                 let decision = CompletionSeamGuard.presentation(
                     precedingText: request.context.precedingText,
                     completion: SuggestionTextNormalizer.normalizeDetailed(version.text, for: request).text,
@@ -236,14 +239,19 @@ final class LlamaLatencyBenchTests: XCTestCase {
                 )
                 if case .show = decision { return true }
                 return false
-            }?.at
-            return shown.map { arrival in
+            }
+            func afterQuietWindow(_ arrival: ContinuousClock.Instant) -> ContinuousClock.Instant {
                 let delay = cadence.remainingDelay(
                     identityKey: LlamaLatencyBenchTests.cadenceFieldKey, precedingText: request.context.precedingText,
                     at: LlamaLatencyBenchTests.milliseconds(start.duration(to: arrival)) / 1_000
                 )
                 return arrival.advanced(by: .seconds(delay))
             }
+            let recorded = lock.withLock { versions }
+            guard let first = recorded.first(where: isShowable) else { return nil }
+            let shownAt = afterQuietWindow(first.at)
+            guard !first.isFinal, let final = recorded.last(where: \.isFinal), final.at < shownAt else { return shownAt }
+            return isShowable(final) ? afterQuietWindow(final.at) : nil
         }
     }
 
