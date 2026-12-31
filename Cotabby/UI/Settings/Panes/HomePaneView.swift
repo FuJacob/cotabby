@@ -324,7 +324,7 @@ struct HomePaneView: View {
             if suggestionSettings.openAICompatibleServerNeedsApproval {
                 return "Confirm endpoint"
             }
-            if openAICompatibleConnectionModel.state.failureDetail != nil {
+            if openAICompatibleConnectionModel.listingProblem != nil {
                 return "Connection failed"
             }
             // Listing models is not the same as producing suggestions: say so when they fail.

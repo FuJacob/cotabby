@@ -152,6 +152,24 @@ final class KeysPageTests: XCTestCase {
         XCTAssertNil(recording.target)
     }
 
+    /// The first recorder ends as it leaves the screen, which must not end the one that replaced it.
+    func test_switchingToAnAppsOtherKeyKeepsRecording() throws {
+        let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
+        settings.disableApplication(bundleIdentifier: slack.bundleIdentifier, displayName: slack.displayName)
+        let recording = TestLifetime.retain(RecordingBox())
+        recording.target = KeyRecordingTarget(action: .acceptWord, bundleIdentifier: slack.bundleIdentifier)
+        let window = host(RecordingTable(settings: settings, recording: recording))
+
+        let other = KeyRecordingTarget(action: .acceptEntireSuggestion, bundleIdentifier: slack.bundleIdentifier)
+        recording.target = other
+        settle(window)
+        XCTAssertEqual(recording.target, other)
+
+        // The window outlives this test, and a recorder left in it would take the keys of later ones.
+        recording.target = nil
+        settle(window)
+    }
+
     /// A recorder takes every key press in the app, so one left behind would turn a search for "color" into
     /// an accept key of "c".
     func test_goingToTheSearchFieldEndsARecording() throws {

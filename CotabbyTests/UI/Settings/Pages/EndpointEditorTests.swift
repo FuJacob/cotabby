@@ -208,10 +208,68 @@ final class EndpointEditorTests: XCTestCase {
         try settings.saveOpenAICompatibleAPIKey("secret", for: editor.owner)
         await editor.connector.refreshApproved()
         XCTAssertEqual(editor.summary.action, .retry)
+        XCTAssertNotNil(connection.attentionDetail)
         editor.connect()
         await waitForTheTest()
         XCTAssertTrue(connection.health.provesTextGeneration(by: "gemma3:4b"), "\(connection.health)")
+        XCTAssertNil(editor.summary.problem, "The list still fails, but the endpoint was just seen working")
+        XCTAssertEqual(editor.summary.tone, .good)
+        XCTAssertNil(connection.attentionDetail, "The sidebar's dot agrees with the row")
         XCTAssertEqual(ScriptedEndpoint.sentKeys, Array(repeating: "Bearer secret", count: 3))
+    }
+
+    /// Suggestions can work before the page first asks for the models. If the server has gone wrong since,
+    /// that earlier success must not hide it, and the next one ends it.
+    func test_aSuccessFromBeforeTheListFailedDoesNotHideTheFailure() async {
+        func recordSuccess() {
+            connection.recordGenerationSuccess(model: "gemma3:4b", latency: 0.2, generation: connection.healthGeneration)
+        }
+        answer(.status(500))
+        recordSuccess()
+        XCTAssertEqual(editor.summary.tone, .good)
+
+        await editor.connector.refreshApproved()
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "gemma3:4b"), "Listing leaves health alone")
+        XCTAssertNotNil(editor.summary.problem)
+        XCTAssertEqual(editor.summary.action, .retry)
+        XCTAssertNotNil(connection.attentionDetail)
+
+        recordSuccess()
+        XCTAssertEqual(editor.summary.tone, .good)
+        XCTAssertNil(connection.attentionDetail)
+
+        // Another model starts health over, but the list that failed is the same for every model.
+        connection.resetHealth()
+        XCTAssertNil(editor.summary.problem)
+        XCTAssertNil(connection.attentionDetail)
+    }
+
+    /// "Try again" sends no test when a suggestion worked while the models were being listed.
+    func test_aSuccessWhileTheListIsFailingCounts() async throws {
+        let release = DispatchSemaphore(value: 0)
+        answer(.heldStatus(500, release: release))
+        let retry = Task { await editor.connector.retry() }
+        for _ in 0..<400 where ScriptedEndpoint.requestedPaths.isEmpty {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(connection.state, .connecting)
+        connection.recordGenerationSuccess(model: "gemma3:4b", latency: 0.2, generation: connection.healthGeneration)
+        release.signal()
+        await retry.value
+        XCTAssertNotNil(connection.state.failureDetail)
+        XCTAssertEqual(ScriptedEndpoint.requestedPaths, ["/v1/models"])
+        XCTAssertNil(editor.summary.problem)
+        XCTAssertNil(connection.attentionDetail)
+    }
+
+    /// A suggestion that already had its key can finish after the key became unreadable.
+    func test_anEarlierRequestDoesNotHideAnUnreadableKey() {
+        let sentBefore = connection.healthGeneration
+        connection.setFailure(KeychainCredentialError(status: errSecInteractionNotAllowed, subject: .apiKey))
+        connection.recordGenerationSuccess(model: "gemma3:4b", latency: 0.2, generation: sentBefore)
+        XCTAssertNotNil(connection.attentionDetail)
+        XCTAssertEqual(editor.summary.action, .retry)
+        XCTAssertNotNil(editor.summary.problem)
     }
 
     // MARK: - Model
