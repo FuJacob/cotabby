@@ -200,6 +200,7 @@ struct DesignHelpTip: View {
 
     @State private var tip = HelpTipState()
     @FocusState private var isFocused: Bool
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button { tip.click() } label: {
@@ -212,6 +213,8 @@ struct DesignHelpTip: View {
         .focused($isFocused)
         .opacity(isRevealed || tip.isOpen || isFocused ? 1 : 0)
         .onHover { tip.hover($0) }
+        // Search results cover a page and turn it off, but a popover is a window of its own and would stay.
+        .onChange(of: isEnabled) { _, isEnabled in if !isEnabled { tip.close() } }
         .task(id: tip.isWaiting) {
             // A short wait, so moving the pointer across a page does not open one after another.
             guard tip.isWaiting else { return }

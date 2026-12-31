@@ -46,6 +46,6 @@ final class SpellingDictionaryCatalogTests: XCTestCase {
 
         XCTAssertEqual(SpellingDictionaryLanguage.english.settingsLabel, "English")
         XCTAssertEqual(SpellingDictionaryLanguage.german.settingsLabel, "Deutsch (German)")
-        XCTAssertEqual(SpellingDictionaryLanguage.hebrew.settingsLabel, "עברית (Hebrew)")
+        XCTAssertEqual(SpellingDictionaryLanguage.hebrew.settingsLabel, "\u{200E}עברית (Hebrew)")
     }
 }

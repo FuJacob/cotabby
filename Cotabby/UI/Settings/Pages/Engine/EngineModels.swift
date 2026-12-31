@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// File overview:
@@ -84,6 +85,24 @@ struct EngineDiskUse: Equatable {
     var freeLabel: String? { free.map { "\(Self.label($0)) free on this Mac" } }
 
     static func label(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+}
+
+/// Measures after every look for models, not only when the list changes: a file can be replaced under
+/// the same name, and other files come and go on the disk. The Engine page owns one.
+@MainActor
+final class EngineDiskUseMonitor: ObservableObject {
+    @Published private(set) var use = EngineDiskUse()
+    private var modelScans: AnyCancellable?
+
+    init(runtime: RuntimeBootstrapModel, directoryPath: String) {
+        // Published on every look, also when it finds the same models, and once right away.
+        modelScans = runtime.$availableModels.sink { [weak self] models in
+            self?.use = .measure(models, directoryPath: directoryPath)
+        }
+    }
+
+    /// Avoids the isolated-deinit crash on macOS 14, like the app's other main-actor models.
+    nonisolated deinit {}
 }
 
 /// Choosing a model on this Mac, the same way wherever it is offered.

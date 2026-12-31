@@ -14,6 +14,8 @@ struct HomePage: View {
     @ObservedObject private var connection: OpenAICompatibleConnectionModel
     @ObservedObject private var appleIntelligence: FoundationModelAvailabilityService
     @ObservedObject private var lowPowerMode: LowPowerModeMonitor
+    /// Only read to say truthfully what suggestions are made from.
+    @ObservedObject private var typingHistory: TypingHistoryStore
     /// macOS owns this one, and its own Settings can change it, so it is read again whenever
     /// Cotabby comes to the front.
     @State private var opensAtLogin = LaunchAtLogin.isEnabled
@@ -30,6 +32,7 @@ struct HomePage: View {
         connection = services.connection
         appleIntelligence = services.appleIntelligence
         lowPowerMode = services.status.lowPowerModeMonitor
+        typingHistory = services.typingHistoryStore
     }
 
     var body: some View {
@@ -224,18 +227,17 @@ enum HomeSentence {
         }
         // An endpoint's own error can run to paragraphs; its settings show all of it.
         if status.tone == .needsAttention, let detail = status.detail { return [.plain(shortened(detail))] }
-        var parts: [SettingsSentencePart] = [
+        let sources = ContextSources(
+            settings: settings, history: services.typingHistoryStore,
+            canReadScreen: services.permissions.screenRecordingGranted
+        )
+        return [
             // Paused or still loading, the setup is worth showing, but not as if it were happening.
             .plain(status.tone == .working ? "Suggesting " : "Normally suggests "), .link(settings.lengthPhrase, .suggestions),
             .plain(" in "), .link(settings.lookPhrase, .look),
-            .plain(" with "), .link(services.status.writerPhrase, .engine)
+            .plain(" with "), .link(services.status.writerPhrase, .engine),
+            .plain(", from "), .link(sources.summary, .context), .plain(".")
         ]
-        if let context = settings.contextPhrase(canReadScreen: services.permissions.screenRecordingGranted) {
-            parts += [.plain(", using "), .link(context, .context)]
-        } else {
-            parts += [.plain(", from "), .link("what you type", .context)]
-        }
-        return parts + [.plain(".")]
     }
 
     static func shortened(_ detail: String, limit: Int = 160) -> String {

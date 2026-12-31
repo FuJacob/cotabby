@@ -94,6 +94,11 @@ final class KeysPageTests: XCTestCase {
     func test_runningAppsAreListedOnceByName() {
         let notes = ApplicationBundleMetadata(bundleIdentifier: "com.apple.Notes", displayName: "Notes")
         XCTAssertEqual(InstalledApps.sortedOnce([slack, notes, slack]), [notes, slack])
+        let beta = ApplicationBundleMetadata(bundleIdentifier: "com.example.beta", displayName: slack.displayName)
+        XCTAssertEqual(InstalledApps.label(for: notes, among: [notes, slack, beta]), notes.displayName)
+        XCTAssertEqual(
+            InstalledApps.label(for: beta, among: [notes, slack, beta]), "\(slack.displayName) (com.example.beta)"
+        )
     }
 
     func test_onlyAppsThatAreNotInTheListCanBeAdded() {
