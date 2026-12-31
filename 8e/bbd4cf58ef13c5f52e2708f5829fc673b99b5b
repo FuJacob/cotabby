@@ -1,0 +1,139 @@
+Cotabby.xcodeproj/project.pbxproj
+  s_473c0a288ba360::t_78061ab189e7bc 44,83,258,314,374,730,875,894,1007,1333,1373,1546,1603,1684,1909,1944,1967,1993,2242,2381,2572,2874,3089,3091-3092,3458,4030,4592,5068,5614,5671,5884,5992,6039,6159,6216,6429,6537,6584,6724,6911,6992
+Cotabby/App/Coordinators/SettingsCoordinator.swift
+  s_7e9c23c5ca70ec::t_41a091a0718fb2 30,61,80,170
+Cotabby/App/Coordinators/WelcomeCoordinator.swift
+  s_473c0a288ba360::t_b21aa3c59c7d41 27,43,53,145-146
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_473c0a288ba360::t_5d5d9fe27f07e9 196-197,318-319
+Cotabby/Models/Context/LanguageCatalog.swift
+  s_7e9c23c5ca70ec::t_53093acedbd27c 24-26,75
+Cotabby/Models/Settings/SuggestionSettingsModel+EngineChoice.swift
+  s_7e9c23c5ca70ec::t_7a7e0d3715cec6 1-28
+Cotabby/Models/Spelling/SpellingDictionaryCatalog.swift
+  s_7e9c23c5ca70ec::t_740985d4279611 38-39,46
+Cotabby/Services/ModelManagement/ModelDownloadManager.swift
+  s_7e9c23c5ca70ec::t_6c775a3817eedf 213-215,217-218,223,228
+Cotabby/Services/Power/PowerSourceMonitor.swift
+  s_7e9c23c5ca70ec::t_1a43e0f17b2234 17-18
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_7e9c23c5ca70ec::t_ff4fb3aaebaea2 92-93,109,131,137-143,151-152,159-167,172-187
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnector.swift
+  s_7e9c23c5ca70ec::t_28541aae716906 99-100,102,110-112,114-117,124-126,130,132,137-145,148,151,155,186-193
+Cotabby/Support/Runtime/HuggingFaceBrowseState.swift
+  s_7e9c23c5ca70ec::t_4f4323688a2c75 123-124,132
+Cotabby/Support/Settings/OpenAICompatibleAPIKeyDrafts.swift
+  s_7e9c23c5ca70ec::t_99da7c0b4bdcd6 85-89
+Cotabby/UI/DesignSystem/DesignSettingControls.swift
+  s_7e9c23c5ca70ec::t_89bf0fd0210e3b 203,216-217
+Cotabby/UI/MenuBar/Panel/MenuPanelContainer.swift
+  s_7e9c23c5ca70ec::t_335cad8065e6b6 290,294-298
+Cotabby/UI/Onboarding/Setup/SetupEndpointPage.swift
+  s_473c0a288ba360::t_0b437543b950bb 22-23,46-55,303,307-309
+Cotabby/UI/Onboarding/Setup/SetupModel.swift
+  s_473c0a288ba360::t_f1ef340f044e0a 19-20,188,279-281,341-347,350
+Cotabby/UI/Settings/ModelManagement/HuggingFaceModelBrowserView.swift
+  s_7e9c23c5ca70ec::t_8edb800f4b419f 131-135
+Cotabby/UI/Settings/Pages/Context/ContextTagRow.swift
+  s_7e9c23c5ca70ec::t_782c52a6831b5d 4-5,7-21,24-39,42-47,49-86,103-106,109,111-113,116-137,139-143,145,148-150,153-156,158,160-176,179-186,193,200
+Cotabby/UI/Settings/Pages/Context/ContextWording.swift
+  s_7e9c23c5ca70ec::t_21b9f282026b42 4-6,8,10-18,21-23,25-26,28-50,53-64,71-107,111-113,117-119,121-122,127-135,137-150,154-162,165-169,171,173
+Cotabby/UI/Settings/Pages/Context/ReferenceNotesRow.swift
+  s_7e9c23c5ca70ec::t_926b75d5a8ed47 4-6,8,10-11,14-20,22,27-28,31-43,45-47,49-63
+Cotabby/UI/Settings/Pages/Context/TypingHistoryGroup.swift
+  s_7e9c23c5ca70ec::t_dffa936c359459 6-9,13-14,17-30,43,46-47,54,56,58-69,73-76,83-96,112,116-145
+Cotabby/UI/Settings/Pages/ContextPage.swift
+  s_7e9c23c5ca70ec::t_64a6c5bcf9f76a 5,23,25,30,44,50-55,95-98,103-113,115,117-119,121-130
+Cotabby/UI/Settings/Pages/Engine/EndpointConnectionSummary.swift
+  s_7e9c23c5ca70ec::t_7bc33ed454065f 76
+Cotabby/UI/Settings/Pages/Engine/EndpointEditor.swift
+  s_7e9c23c5ca70ec::t_346839bd0eb92e 18-19,28-38,41,73,83-84,113,141-145,168-182,184-185,192-199,203-209,225-244,250,259-260,268,270,272,274,276,288-291,296,298-315,317-350
+Cotabby/UI/Settings/Pages/Engine/EndpointGroups.swift
+  s_7e9c23c5ca70ec::t_c91ace96fa1afb 26,29,129,162-168,173-199
+Cotabby/UI/Settings/Pages/Engine/EndpointModelMenu.swift
+  s_473c0a288ba360::t_db213e609bfc70 4-6,8-13,15,18-23,26-40,42-47,50-86,90-93,96-99
+Cotabby/UI/Settings/Pages/Engine/EngineModels.swift
+  s_7e9c23c5ca70ec::t_4a07ac1870d370 1,90-107
+Cotabby/UI/Settings/Pages/Engine/EngineSheetParts.swift
+  s_7e9c23c5ca70ec::t_c68bbc2ff4c9d8 89,95,110
+Cotabby/UI/Settings/Pages/Engine/ModelBrowserSheet.swift
+  s_7e9c23c5ca70ec::t_33319296a28b98 79-81
+Cotabby/UI/Settings/Pages/Engine/PerformanceReadings.swift
+  s_7e9c23c5ca70ec::t_4f2d68f8aeff31 15-20
+Cotabby/UI/Settings/Pages/Engine/PerformanceSheet.swift
+  s_7e9c23c5ca70ec::t_723c1eca0cefe3 171-186
+Cotabby/UI/Settings/Pages/EnginePage.swift
+  s_7e9c23c5ca70ec::t_39998fb6e789ab 10,23,33-38,137-139,153,159,183
+Cotabby/UI/Settings/Pages/HomePage.swift
+  s_7e9c23c5ca70ec::t_4befd125b22c99 17-18,35,214-218,222-223
+Cotabby/UI/Settings/Pages/Keys/AddAppDropdown.swift
+  s_7e9c23c5ca70ec::t_98d6aa8984c94c 19
+Cotabby/UI/Settings/Pages/Keys/InstalledApps.swift
+  s_7e9c23c5ca70ec::t_e223f368b923e4 49-57
+Cotabby/UI/Settings/Panes/Engine/EngineAndModelPaneView+Actions.swift
+  s_7e9c23c5ca70ec::t_84f22fc8552f08 454-455
+Cotabby/UI/Settings/Window/SettingsRowText.swift
+  s_7e9c23c5ca70ec::t_0114050b85daca 65,67,69-70
+Cotabby/UI/Settings/Window/SettingsServices.swift
+  s_7e9c23c5ca70ec::t_30df8d51ebe656 10
+Cotabby/UI/Settings/Window/SettingsSheet.swift
+  s_7e9c23c5ca70ec::t_5ec20cdb072f55 128
+CotabbyTests/Models/Context/LanguageSupportTests.swift
+  s_7e9c23c5ca70ec::t_3d8b74680290dc 1,37-50
+CotabbyTests/Models/Settings/SuggestionSettingsModelEngineChoiceTests.swift
+  s_7e9c23c5ca70ec::t_99a200499505d8 1-43
+CotabbyTests/Models/Spelling/SpellingDictionaryCatalogTests.swift
+  s_7e9c23c5ca70ec::t_68a12ea1db63e3 49
+CotabbyTests/Services/ModelManagement/ModelDownloadManagerTests.swift
+  s_7e9c23c5ca70ec::t_0eef1ac9ecb223 42-56
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClientTests.swift
+  s_7e9c23c5ca70ec::t_27890139a569a2 1373-1394
+CotabbyTests/Services/Runtime/OpenAICompatible/OpenAICompatibleEndpointConnectorTests.swift
+  s_7e9c23c5ca70ec::t_ae50334aa781f2 232-299,388-390,396-444
+CotabbyTests/Support/Runtime/HuggingFaceBrowseStateTests.swift
+  s_7e9c23c5ca70ec::t_b8707685413ff3 174,179-180
+CotabbyTests/TestSupport/ScriptedEndpoint.swift
+  s_7e9c23c5ca70ec::t_2cda588196decf 1-74
+CotabbyTests/TestSupport/SettingsServicesFixture.swift
+  s_7e9c23c5ca70ec::t_ce41fa66ec23b1 30
+CotabbyTests/TestSupport/SetupModelFixture.swift
+  s_473c0a288ba360::t_b5012f5a102ff0 27
+CotabbyTests/UI/Onboarding/SetupEnginePagesTests.swift
+  s_473c0a288ba360::t_5d1409c9556872 159-160,210-211,321-324
+CotabbyTests/UI/Settings/Pages/ContextPageTests.swift
+  s_7e9c23c5ca70ec::t_09a938f24d7a01 1,10-11,13-14,16,18-29,33-36,38-45,52-53,56-66,69-71,73-106,116-122,124-147,150-160,163-176,178-231,257-259,262-266,273,276,290-292,294-336,338-342,345-353,356-372
+CotabbyTests/UI/Settings/Pages/EndpointEditorTests.swift
+  s_7e9c23c5ca70ec::t_461cf0e889e15c 11,18,21-38,109,115-140,147-183,202-288
+CotabbyTests/UI/Settings/Pages/EndpointModelMenuTests.swift
+  s_7e9c23c5ca70ec::t_0aa2950456eb7f 1-33
+CotabbyTests/UI/Settings/Pages/EnginePageTests.swift
+  s_7e9c23c5ca70ec::t_2f5b840fefab2a 119-133,152-153,249-261,263-274,276,284-290
+CotabbyTests/UI/Settings/Pages/HomePageTests.swift
+  s_7e9c23c5ca70ec::t_5b396c78cfc3d2 36-42,44
+CotabbyTests/UI/Settings/Pages/KeysPageTests.swift
+  s_7e9c23c5ca70ec::t_740c5d37816f63 97-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8ebbd4cf58ef13c5f52e2708f5829fc673b99b5b",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
