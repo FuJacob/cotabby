@@ -1388,7 +1388,9 @@ extension SuggestionCoordinator {
     ) {
         suggestionPresentationTiming.clear()
         let keepsPrompt = SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
-            disabledReason: reason, focusSnapshot: focusSnapshot ?? focusModel.snapshot
+            disabledReason: reason,
+            disabledDomains: PerDomainDisableSettings.disabledDomains(),
+            focusSnapshot: focusSnapshot ?? focusModel.snapshot
         )
         // In a field that stays blocked (capability, per-app, per-domain), every keystroke routes
         // here. Once the pipeline is already torn down for this exact reason there is nothing

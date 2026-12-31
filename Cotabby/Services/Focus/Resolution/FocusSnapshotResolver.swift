@@ -722,9 +722,11 @@ struct FocusSnapshotResolver {
             }
             recordShortfall(of: element, capabilities: candidate.resolverCandidate, evaluation: evaluation)
             // Focus can sit on a wrapper while the user types in the field inside it.
-            sawUnreadableField = sawUnreadableField || candidate.isSecure || AXHelper.isLikelyTextInput(
-                role: candidate.role, explicitEditableFlag: candidate.explicitEditableFlag
-            )
+            // Uses the resolver's own idea of an editable, so a writable web area counts as well.
+            sawUnreadableField = sawUnreadableField || candidate.isSecure
+                || (candidate.resolverCandidate.hasStrongEditabilitySignal
+                    && !candidate.resolverCandidate.isKnownReadOnlyRole
+                    && candidate.explicitEditableFlag != false)
             return nil
         }
 

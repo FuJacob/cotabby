@@ -146,7 +146,11 @@ enum SuggestionAvailabilityEvaluator {
     /// without a field: the tracker publishes those for a locked or sleeping Mac, a password dialog or
     /// an excluded app. And so does a field that could not be read: its snapshot has no context to say
     /// whether it is one of those fields, so it is treated as if it were, also inside a wrapper.
-    static func shouldKeepPromptWhileDisabled(disabledReason: String, focusSnapshot: FocusSnapshot) -> Bool {
+    /// A browser page without a field does not say which site it is, so once the user has turned any
+    /// site off, that page may be one of them and drops the prompt too.
+    static func shouldKeepPromptWhileDisabled(
+        disabledReason: String, disabledDomains: Set<String>, focusSnapshot: FocusSnapshot
+    ) -> Bool {
         switch focusSnapshot.capability {
         case .supported:
             return false
@@ -158,8 +162,15 @@ enum SuggestionAvailabilityEvaluator {
             return reason == disabledReason
                 && !focusSnapshot.isFieldUnreadable
                 && !focusSnapshot.hasUnreadableFieldNearby
+                && !mayBeOnDisabledSite(focusSnapshot, disabledDomains: disabledDomains)
                 && !excludesFieldFromVisualContext(focusSnapshot)
         }
+    }
+
+    private static func mayBeOnDisabledSite(_ focusSnapshot: FocusSnapshot, disabledDomains: Set<String>) -> Bool {
+        !disabledDomains.isEmpty
+            && focusSnapshot.context?.focusedURLString == nil
+            && BrowserAppDetector.isBrowser(bundleIdentifier: focusSnapshot.bundleIdentifier)
     }
 
     /// Whether a prediction teardown should leave the focused field's visual-context session alive.

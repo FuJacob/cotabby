@@ -485,11 +485,29 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
         for testCase in cases {
             XCTAssertEqual(
                 SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
-                    disabledReason: testCase.reason, focusSnapshot: testCase.snapshot
+                    disabledReason: testCase.reason, disabledDomains: [], focusSnapshot: testCase.snapshot
                 ),
                 testCase.keeps, testCase.label
             )
         }
+    }
+
+    /// Without a field there is no URL, so a page on a turned-off site looks like any other page.
+    func test_keepPrompt_endsOnABrowserPageThatMayBeATurnedOffSite() {
+        let reason = "No focused text input."
+        func keeps(bundleIdentifier: String, disabledDomains: Set<String>) -> Bool {
+            SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
+                disabledReason: reason,
+                disabledDomains: disabledDomains,
+                focusSnapshot: FocusSnapshot(
+                    applicationName: "App", bundleIdentifier: bundleIdentifier,
+                    capability: .unsupported(reason), context: nil
+                )
+            )
+        }
+        XCTAssertFalse(keeps(bundleIdentifier: "com.google.Chrome", disabledDomains: ["example.com"]))
+        XCTAssertTrue(keeps(bundleIdentifier: "com.google.Chrome", disabledDomains: []))
+        XCTAssertTrue(keeps(bundleIdentifier: "com.apple.TextEdit", disabledDomains: ["example.com"]))
     }
 
     // MARK: - shouldSchedulePredictionWhenVisualContextBecomesReady
