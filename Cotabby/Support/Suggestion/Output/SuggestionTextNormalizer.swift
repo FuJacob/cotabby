@@ -247,9 +247,16 @@ enum SuggestionTextNormalizer {
         let kept = cleaned[..<blankLine.lowerBound]
         // Only spaces so far: a label after the break would still be stripped together with it.
         guard !kept.allSatisfy(\.isWhitespace) else { return false }
+        // The clean-up trims an invisible character off the very end of a completion but not from in front
+        // of a second paragraph, where the insertion check then rejects the whole suggestion. Stopping here
+        // would show text that is rejected today, so let the model finish and the same rule decide.
+        let visibleEnd = kept.unicodeScalars.last { !CharacterSet.whitespacesAndNewlines.contains($0) }
+        if let visibleEnd, CharacterSet.controlCharacters.contains(visibleEnd) { return false }
         // `PromptDataFence` tags are the one markup that may span lines, so an open "<" can still
-        // turn into a tag that takes the break with it.
-        if let open = kept.lastIndex(of: "<"), !kept[open...].contains(">") { return false }
+        // turn into a tag that takes the break with it. A plain less-than sign ("< 100") cannot.
+        if let open = kept.lastIndex(of: "<"), PromptDataFence.mayBecomeTag(cleaned[open...].dropLast()) {
+            return false
+        }
         return true
     }
 
