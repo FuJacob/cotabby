@@ -19,7 +19,7 @@ struct AddAppDropdown: View {
                 Button(InstalledApps.label(for: app, among: openApps)) { add([app]) }
             }
             if !apps.isEmpty { Divider() }
-            Button("Choose from Applications…", action: choose)
+            Button("Choose from Applications", action: choose)
         }
         .fixedSize()
         .onAppear { openApps = InstalledApps.running() }

@@ -152,7 +152,7 @@ struct HomePage: View {
                 Button("Open", action: services.showWelcome).buttonStyle(.designQuiet)
             }
             SettingsRow(item: .resetAllSettings) {
-                Button("Reset…") { isConfirmingReset = true }.buttonStyle(.designQuiet)
+                Button("Reset") { isConfirmingReset = true }.buttonStyle(.designQuiet)
             }
             HStack {
                 Text("Quit Cotabby").font(DesignFont.body).foregroundStyle(DesignColor.text)
