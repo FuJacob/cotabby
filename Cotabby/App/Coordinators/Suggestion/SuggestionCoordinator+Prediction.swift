@@ -172,6 +172,7 @@ extension SuggestionCoordinator {
     /// (the caller skips generation entirely). The win is exactly the common editing moments:
     /// deleting a typo, retyping suggested words after an invalidation, returning to a field.
     private func restoreSuggestionFromAnchorCache(context: FocusedInputContext, workID: UInt64) -> Bool {
+        dropCachedSuggestionsIfKeyboardLanguageChanged()
         guard !userDefaults.bool(forKey: Self.anchorReuseDisabledDefaultsKey) else { return false }
         guard context.selection.length == 0, !context.isSecure else { return false }
         guard let remainder = suggestionAnchorCache.remainder(
@@ -711,13 +712,21 @@ extension SuggestionCoordinator {
             precedingText: precedingText,
             currentWord: word,
             enabledLanguages: enabledLanguages,
-            keyboardLanguage: keyboardLanguageProvider()
+            keyboardLanguage: keyboardLanguageForCorrections
         ) else {
             return spellChecker.bestCorrection(for: word)
         }
 
         return symSpellCorrector.bestCorrection(for: word, language: language)
             ?? spellChecker.bestCorrection(for: word)
+    }
+
+    /// The layout may choose the dictionary for a correction the user is asked about, never for one
+    /// Cotabby applies by itself. Many people type English on a French or German layout, so a layout
+    /// guess can be wrong, and a wrong automatic fix rewrites a word nobody offered to change. With
+    /// automatic fixing on, an undecided language goes to the macOS spell checker.
+    var keyboardLanguageForCorrections: SpellingDictionaryLanguage? {
+        settingsSnapshot.automaticallyFixTypos ? nil : keyboardLanguageProvider()
     }
 
     /// Collapses native typo detection and correction availability into the seam guard's single
@@ -1068,6 +1077,7 @@ extension SuggestionCoordinator {
         qualityMetricsStore.recordShown(recoveringSuppression: result.suppressionReason)
         let session = startCompletionSession(prediction: prediction, visibleText: visibleText,
             context: liveContext, latency: result.latency, isFinal: true, wordEndingOnly: wordEndingOnly)
+        dropCachedSuggestionsIfKeyboardLanguageChanged()
         suggestionAnchorCache.record(
             identityKey: liveContext.suggestionSessionIdentityKey,
             precedingText: liveContext.precedingText,
@@ -1485,6 +1495,19 @@ extension SuggestionCoordinator {
     func dropFieldScopedCaches() {
         suggestionAnchorCache = SuggestionAnchorCache()
         clipboardPrefaceMemo = nil
+    }
+
+    /// A word ending can come from the dictionary the keyboard layout picked, and the cache knows
+    /// only the field and its text, so a layout switch empties it. Checked when the cache is used
+    /// rather than when the layout changes: the next keystroke after a switch files the suggestion
+    /// still on screen, which a reset at the moment of the switch would miss. With a single
+    /// dictionary, or a layout whose dictionary is off, the layout decides nothing and nothing is lost.
+    func dropCachedSuggestionsIfKeyboardLanguageChanged() {
+        let enabled = SpellingDictionaryCatalog.languages(for: settingsSnapshot.enabledSpellingDictionaryCodes)
+        let language = keyboardLanguageProvider().flatMap { enabled.count > 1 && enabled.contains($0) ? $0 : nil }
+        guard language != anchorCacheKeyboardLanguage else { return }
+        anchorCacheKeyboardLanguage = language
+        suggestionAnchorCache = SuggestionAnchorCache()
     }
 
     /// Starts an ordered backend context reset without forcing synchronous input handlers to become

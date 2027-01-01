@@ -185,6 +185,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// Bounded string-only memory of recent suggestions for instant re-show on rollback and
     /// re-entry (see `SuggestionAnchorCache`). `cotabbyAnchorReuseDisabled` is the kill switch.
     var suggestionAnchorCache = SuggestionAnchorCache()
+    /// The layout's dictionary the cached suggestions were made under, nil when the layout had no
+    /// say (see `dropCachedSuggestionsIfKeyboardLanguageChanged`).
+    var anchorCacheKeyboardLanguage: SpellingDictionaryLanguage?
     static let anchorReuseDisabledDefaultsKey = "cotabbyAnchorReuseDisabled"
     static let speculativePrefetchDisabledDefaultsKey = "cotabbySpeculativePrefetchDisabled"
     static let continuationPrefetchDisabledDefaultsKey = "cotabbyContinuationPrefetchDisabled"

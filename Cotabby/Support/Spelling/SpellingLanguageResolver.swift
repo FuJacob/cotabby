@@ -9,9 +9,10 @@ import NaturalLanguage
 /// enabled dictionaries, Natural Language must identify one with sufficient confidence.
 ///
 /// The active keyboard layout is only a tie-breaker: it picks a dictionary when the text cannot
-/// (no context yet, or no confident hypothesis), never overrides one the text chose, and must
-/// still match the script of the word being typed. People often type a word or two in another
-/// language without switching layouts, so the text stays the stronger signal.
+/// (no context yet, or no confident hypothesis), and only one the text has not already made
+/// unlikely (see `layoutTieBreaker`). People often type a word or two in another language without
+/// switching layouts, so the text stays the stronger signal. A caller that changes text without
+/// asking leaves the layout out and gets what the text alone decides.
 nonisolated struct SpellingLanguageResolver: Sendable {
     /// Enough recent prose for reliable language identification without repeatedly scanning a large
     /// editor buffer on the typing path.
@@ -51,11 +52,11 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         if candidates.count <= 1 {
             return candidates.first
         }
-        let layoutTieBreaker = keyboardLanguage.flatMap { candidates.contains($0) ? $0 : nil }
 
         let sample = Self.contextSample(precedingText: precedingText, currentWord: currentWord)
         guard !sample.isEmpty else {
-            return layoutTieBreaker
+            let noEvidence = Dictionary(uniqueKeysWithValues: candidates.map { ($0, 0.0) })
+            return Self.layoutTieBreaker(keyboardLanguage, currentWord: currentWord, samples: [], scores: noEvidence)
         }
         // A correction arrives with the delimiter that finished the word ("teh "), so its sample still
         // ends with the typo. One mistyped letter must not outvote the sentence before it, so that
@@ -81,7 +82,9 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         let supportedScores = Dictionary(uniqueKeysWithValues: candidates.map {
             ($0, hypotheses[$0.naturalLanguage] ?? 0)
         })
-        return Self.confidentLanguage(from: supportedScores) ?? layoutTieBreaker
+        return Self.confidentLanguage(from: supportedScores) ?? Self.layoutTieBreaker(
+            keyboardLanguage, currentWord: currentWord, samples: samplesToRead, scores: supportedScores
+        )
     }
 
     /// Pure selection rule split from Apple's recognizer so confidence behavior can be tested
@@ -94,6 +97,34 @@ nonisolated struct SpellingLanguageResolver: Sendable {
             return nil
         }
         return best.key
+    }
+
+    /// The keyboard layout's dictionary, when the text left the choice open and nothing in it speaks
+    /// against that dictionary. `scores` holds every dictionary still possible for the word, with
+    /// Natural Language's probability for it. The layout is ignored when:
+    /// - its dictionary is not enabled or cannot spell the word, which includes a word with letters
+    ///   from another script: no layout typed all of it;
+    /// - another dictionary is more than twice as probable. With three or more enabled, "no majority"
+    ///   can still mean French 0.5, Italian 0.45, English 0.05, and that is not a tie with English;
+    /// - Cyrillic letters before the caret rule it out (щ and я are not Macedonian).
+    static func layoutTieBreaker(
+        _ keyboardLanguage: SpellingDictionaryLanguage?,
+        currentWord: String,
+        samples: [String],
+        scores: [SpellingDictionaryLanguage: Double]
+    ) -> SpellingDictionaryLanguage? {
+        guard let keyboardLanguage, let score = scores[keyboardLanguage],
+              scripts(of: currentWord).isSubset(of: [keyboardLanguage.dictionaryScript]),
+              score * 2 >= scores.values.max() ?? 0 else {
+            return nil
+        }
+        let isRuledOut = samples.contains { sample in
+            let possible = cyrillicLanguagesLeftByLetters(
+                in: sample, currentWord: currentWord, enabledLanguages: Array(scores.keys)
+            )
+            return possible.map { !$0.contains(keyboardLanguage) } ?? false
+        }
+        return isRuledOut ? nil : keyboardLanguage
     }
 
     /// Russian, Ukrainian, and Macedonian share the Cyrillic script, and Natural Language confuses
@@ -120,6 +151,20 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         currentWord: String = "",
         enabledLanguages: [SpellingDictionaryLanguage]
     ) -> SpellingDictionaryLanguage? {
+        let possible = cyrillicLanguagesLeftByLetters(
+            in: sample, currentWord: currentWord, enabledLanguages: enabledLanguages
+        )
+        return possible?.count == 1 ? possible?.first : nil
+    }
+
+    /// The scan behind `cyrillicLanguageByLetters`: every enabled Cyrillic dictionary the letters
+    /// leave possible, or nil when no letter tells them apart. Kept separate because two dictionaries
+    /// left out of three do not decide the language but still exclude the third from a layout guess.
+    private static func cyrillicLanguagesLeftByLetters(
+        in sample: String,
+        currentWord: String,
+        enabledLanguages: [SpellingDictionaryLanguage]
+    ) -> Set<SpellingDictionaryLanguage>? {
         guard enabledLanguages.contains(.macedonian) || enabledLanguages.contains(.ukrainian) else { return nil }
         let otherScriptIsPossible = enabledLanguages.contains { $0.dictionaryScript != .cyrillic }
         if otherScriptIsPossible,
@@ -130,6 +175,7 @@ nonisolated struct SpellingLanguageResolver: Sendable {
         // Nearer letters narrow the field and later (earlier-typed) letters only choose within it:
         // in `Ќе дојдам. Щастя`, щ and я rule out Macedonian, so the earlier ј cannot pick it back.
         var possible = Set(enabledAlphabets.keys)
+        var foundEvidence = false
         // Composed form, so a decomposed ї (і + U+0308) matches the alphabet's ї.
         let letters = sample.precomposedStringWithCanonicalMapping.lowercased()
         for character in letters.reversed() where !sharedCyrillicLetters.contains(character) {
@@ -140,25 +186,32 @@ nonisolated struct SpellingLanguageResolver: Sendable {
             // A letter no remaining dictionary has says nothing about which of them is meant.
             guard !owners.isEmpty else { continue }
             possible = owners
+            foundEvidence = true
             if possible.count == 1 {
-                return possible.first
+                return possible
             }
         }
-        return nil
+        return foundEvidence ? possible : nil
     }
 
     /// Keeps the dictionaries whose script can spell `word`: Cyrillic ones for a Cyrillic word,
     /// Hebrew for a Hebrew word, Latin-script ones for a Latin word, and none when no enabled
-    /// dictionary uses the word's script. A word with no letters, letters from several scripts, or
-    /// a script no bundled dictionary uses gives no evidence and leaves the list unchanged.
+    /// dictionary uses the word's script. That includes scripts with no bundled dictionary: a short
+    /// Greek word is within two edits of any two-letter entry, so English would turn `να` into `of`.
+    /// A word with no letters, or letters from several scripts, gives no evidence and leaves the
+    /// list unchanged.
     static func languages(
         _ enabledLanguages: [SpellingDictionaryLanguage], matchingScriptOf word: String
     ) -> [SpellingDictionaryLanguage] {
-        let scripts = Set(word.precomposedStringWithCanonicalMapping
+        let scripts = Self.scripts(of: word)
+        guard scripts.count == 1, let script = scripts.first else { return enabledLanguages }
+        return enabledLanguages.filter { $0.dictionaryScript == script }
+    }
+
+    private static func scripts(of word: String) -> Set<DictionaryScript> {
+        Set(word.precomposedStringWithCanonicalMapping
             .filter { $0.isLetter && !SpellingApostrophe.variants.contains($0) }
             .map(DictionaryScript.init))
-        guard scripts.count == 1, let script = scripts.first, script != .other else { return enabledLanguages }
-        return enabledLanguages.filter { $0.dictionaryScript == script }
     }
 
     /// Drops the Cyrillic dictionaries whose alphabet lacks a letter of `word`: after a Russian
@@ -209,7 +262,7 @@ nonisolated struct SpellingLanguageResolver: Sendable {
 }
 
 /// The writing system a bundled dictionary's words use. Only scripts with a bundled dictionary are
-/// named; a letter from any other script is `.other` and never rules a dictionary out.
+/// named; a letter from any other script is `.other`, which no dictionary can spell.
 nonisolated enum DictionaryScript: Equatable, Hashable {
     case latin, cyrillic, hebrew, other
 
