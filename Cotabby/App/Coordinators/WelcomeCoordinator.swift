@@ -24,9 +24,12 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     private let foundationModelAvailabilityService: FoundationModelAvailabilityService
     /// Shared with Settings so a server connected during onboarding shows as connected there too.
     private let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
+    private let powerSourceMonitor: PowerSourceMonitor
     private let userDefaults: UserDefaults
 
     private var welcomeWindowController: NSWindowController?
+    /// Kept with the new setup window, to tell it when that window closes.
+    private var setupModel: SetupModel?
     private var permissionReminderWindowController: NSWindowController?
 
     init(
@@ -37,6 +40,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         suggestionSettings: SuggestionSettingsModel,
         foundationModelAvailabilityService: FoundationModelAvailabilityService,
         openAICompatibleConnectionModel: OpenAICompatibleConnectionModel,
+        powerSourceMonitor: PowerSourceMonitor,
         userDefaults: UserDefaults = .standard
     ) {
         self.permissionManager = permissionManager
@@ -46,6 +50,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         self.suggestionSettings = suggestionSettings
         self.foundationModelAvailabilityService = foundationModelAvailabilityService
         self.openAICompatibleConnectionModel = openAICompatibleConnectionModel
+        self.powerSourceMonitor = powerSourceMonitor
         self.userDefaults = userDefaults
     }
 
@@ -90,6 +95,11 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
             return
         }
 
+        if NewInterfaceFlag.isEnabled {
+            showSetup()
+            return
+        }
+
         let progress = self.progress
 
         let hostingController = NSHostingController(
@@ -126,6 +136,33 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         present(windowController)
     }
 
+    /// The redesigned setup. Every step is the same size, so this window is never resized.
+    private func showSetup() {
+        let model = SetupModel(
+            services: .init(
+                permissions: permissionManager, guidance: permissionGuidanceController, runtime: runtimeModel,
+                downloads: modelDownloadManager, settings: suggestionSettings,
+                appleIntelligence: foundationModelAvailabilityService, connection: openAICompatibleConnectionModel,
+                powerSource: powerSourceMonitor
+            ),
+            startingAt: .resuming(
+                progress.resumeStep, hasRequiredPermissions: permissionManager.requiredPermissionsGranted
+            ),
+            interruptedAt: .resuming(progress.resumeStep, hasRequiredPermissions: true),
+            isReturningUser: progress.isReturningUser,
+            onStepChange: { [weak self] in self?.recordProgress(reaching: $0) },
+            onFinish: { [weak self] in self?.completeOnboarding() }
+        )
+        let windowController = makeOnboardingWindowController(
+            title: "Welcome to Cotabby",
+            contentSize: SetupWindowView.size,
+            contentViewController: NSHostingController(rootView: SetupWindowView(model: model))
+        )
+        welcomeWindowController = windowController
+        setupModel = model
+        present(windowController)
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let closingWindow = notification.object as? NSWindow else {
             return
@@ -136,6 +173,8 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         if closingWindow == welcomeWindowController?.window {
             permissionGuidanceController.dismiss()
             welcomeWindowController = nil
+            setupModel?.windowClosed()
+            setupModel = nil
         } else if closingWindow == permissionReminderWindowController?.window {
             permissionGuidanceController.dismiss()
             permissionReminderWindowController = nil
@@ -194,6 +233,20 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func showPermissionReminder() {
+        if NewInterfaceFlag.isEnabled {
+            let reminder = NSHostingController(rootView: SetupPermissionReminder(
+                permissions: permissionManager, guidance: permissionGuidanceController,
+                settings: suggestionSettings,
+                onDismiss: { [weak self] in self?.dismissPermissionReminder() }
+            ))
+            let windowController = makeOnboardingWindowController(
+                title: "Cotabby Permissions", contentSize: reminder.view.fittingSize, contentViewController: reminder
+            )
+            permissionReminderWindowController = windowController
+            present(windowController)
+            return
+        }
+
         let hostingController = NSHostingController(
             rootView: PermissionReminderView(
                 permissionManager: permissionManager,
