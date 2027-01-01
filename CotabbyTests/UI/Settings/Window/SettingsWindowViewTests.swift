@@ -143,4 +143,25 @@ final class SettingsWindowViewTests: XCTestCase {
     private func field(showing text: String, in window: NSWindow) -> NSTextField? {
         textFields(in: window).first { $0.stringValue == text }
     }
+
+    /// Everything in the sidebar has to fit when the window is as short as it can get.
+    func test_sidebarFitsTheShortestWindow() throws {
+        struct Host: View {
+            @FocusState private var isFocused: Bool
+            var body: some View {
+                SettingsWindowSidebar(
+                    page: .home, needsAttention: [], searchText: .constant(""), isSearchFocused: $isFocused,
+                    open: { _ in }, openFirstResult: {}, checkForUpdates: {}
+                )
+            }
+        }
+        let needed = NSHostingView(rootView: Host().fixedSize()).fittingSize.height
+        XCTAssertLessThanOrEqual(needed, SettingsWindowView.minimumSize.height)
+        for dark in [true, false] {
+            let image = try ViewSnapshot.capture(
+                Host().frame(height: SettingsWindowView.minimumSize.height), dark: dark, name: "settings-sidebar"
+            )
+            XCTAssertGreaterThan(ViewSnapshot.distinctColorCount(image), 5)
+        }
+    }
 }

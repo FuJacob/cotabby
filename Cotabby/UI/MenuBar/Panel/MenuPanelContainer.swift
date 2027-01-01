@@ -21,7 +21,6 @@ struct MenuPanelServices {
     let lowPowerModeMonitor: LowPowerModeMonitor
     let applicationMonitor: ExternalApplicationMonitor
     let fieldMonitor: ExternalFieldMonitor
-    let checkForUpdates: () -> Void
     /// Opens Settings, on one item when given.
     let openSettings: (SettingsItem?) -> Void
     let reportBug: () -> Void
@@ -235,9 +234,6 @@ struct MenuPanelContainer: View {
         case .setClipboardReading(let isOn): settings.setClipboardContextEnabled(isOn)
         case .setAppEnabled(let isOn): setCurrentAppEnabled(isOn)
         case .openSettings: openSettings(nil)
-        case .checkForUpdates:
-            dismiss()
-            services.checkForUpdates()
         case .reportBug:
             dismiss()
             services.reportBug()
