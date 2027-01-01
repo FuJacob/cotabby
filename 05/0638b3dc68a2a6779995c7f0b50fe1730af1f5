@@ -1,0 +1,25 @@
+Cotabby/Support/Onboarding/OnboardingEndpointSetupRules.swift
+  s_473c0a288ba360::t_d05d1d4665bec9 149-150,156-157,159
+Cotabby/UI/Onboarding/Setup/SetupEndpointPage.swift
+  s_473c0a288ba360::t_fd488b2ee12306 80,87-92,104,110-111
+Cotabby/UI/Onboarding/Setup/SetupModel.swift
+  s_473c0a288ba360::t_729d7a15ab4a90 42-49,195-201,212-216,218-226
+CotabbyTests/UI/Onboarding/SetupNewerChoiceTests.swift
+  s_473c0a288ba360::t_faefc68ef9d973 99-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "050638b3dc68a2a6779995c7f0b50fe1730af1f5",
+  "prompts": {},
+  "sessions": {
+    "s_473c0a288ba360": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e761f05d-2bcf-4b59-892a-88c0f99511c9",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
