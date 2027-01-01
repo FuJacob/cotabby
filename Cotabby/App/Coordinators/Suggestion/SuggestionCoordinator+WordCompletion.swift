@@ -62,12 +62,19 @@ extension SuggestionCoordinator {
         guard context.trailingText.first?.isLetter != true,
               let prefix = CaretWordContext.unfinishedWord(in: context.precedingText) else { return nil }
         let languages = SpellingDictionaryCatalog.languages(for: settingsSnapshot.enabledSpellingDictionaryCodes)
-        let language = spellingLanguageResolver.resolve(precedingText: context.precedingText,
-                                                       currentWord: prefix, enabledLanguages: languages,
-                                                       currentWordMayBeMisspelled: false)
+        func resolve(keyboardLanguage: SpellingDictionaryLanguage?) -> SpellingDictionaryLanguage? {
+            spellingLanguageResolver.resolve(precedingText: context.precedingText,
+                                             currentWord: prefix, enabledLanguages: languages,
+                                             currentWordMayBeMisspelled: false, keyboardLanguage: keyboardLanguage)
+        }
+        // A layout guess picks the dictionary but not how document and glossary words are compared:
+        // Turkish case rules read "Ite" as "ıte" and would hide the glossary's "itemizer".
+        let textLanguage = resolve(keyboardLanguage: nil)
+        let language = textLanguage ?? resolve(keyboardLanguage: keyboardLanguageProvider())
         let candidates = language.map { symSpellCorrector.completionCandidates(for: prefix, language: $0) } ?? []
         return WordCompletionFallback.suffix(for: prefix, references: completionReferenceWords(context: context),
-                                             dictionaryCandidates: candidates, locale: language?.caseLocale)
+                                             dictionaryCandidates: candidates, locale: textLanguage?.caseLocale,
+                                             dictionaryLocale: language?.caseLocale)
     }
 
     func wasDismissed(_ text: String, context: FocusedInputContext) -> Bool {
