@@ -128,6 +128,22 @@ struct HomePage: View {
                     item: .showWordCount, isNested: true,
                     isOn: settings.binding(\.isMenuBarWordCountVisible) { $0.setMenuBarWordCountVisible($1) }
                 )
+                if settings.isMenuBarWordCountVisible { wordCountPeriodRow }
+            }
+        }
+    }
+
+    private var wordCountPeriodRow: some View {
+        let item = SettingsItem.wordCountPeriod
+        return SettingsRow(item: item, isNested: true) {
+            DesignDropdown(accessibilityName: item.row.title, value: settings.menuBarWordCountPeriod.displayLabel) {
+                Picker(item.row.title, selection: settings.binding(\.menuBarWordCountPeriod) {
+                    $0.setMenuBarWordCountPeriod($1)
+                }) {
+                    ForEach(MenuBarWordCountPeriod.allCases) { period in Text(period.displayLabel).tag(period) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
         }
     }

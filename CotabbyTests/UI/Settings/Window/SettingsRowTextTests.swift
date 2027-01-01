@@ -30,6 +30,15 @@ final class SettingsRowTextTests: XCTestCase {
         XCTAssertEqual(SettingsItem.keepFallbackModelLoaded.visibleRow(state), .engine)
     }
 
+    func test_theWordCountPeriodLeadsToWhicheverSwitchHidesIt() {
+        var state = visibility
+        XCTAssertEqual(SettingsItem.wordCountPeriod.visibleRow(state), .wordCountPeriod)
+        state.showsWordCount = false
+        XCTAssertEqual(SettingsItem.wordCountPeriod.visibleRow(state), .showWordCount)
+        state.showsMenuBarIcon = false
+        XCTAssertEqual(SettingsItem.wordCountPeriod.visibleRow(state), .showMenuBarIcon)
+    }
+
     func test_aVisibleRowIsAlwaysOnThePageItsSettingSaysItIsOn() {
         for engine in SuggestionEngineKind.allCases {
             let state = SettingsRowVisibility(engine: engine)

@@ -15,6 +15,7 @@ final class SettingsPagesCoverageTests: XCTestCase {
                 settings.setPowerBasedModelSwitchingEnabled(showsMore)
                 settings.setAppleLanguageFallbackEnabled(showsMore)
                 settings.setEmojiPickerEnabled(showsMore)
+                settings.setMenuBarWordCountVisible(showsMore)
                 settings.setMatchesHostTextSize(!showsMore)
                 let visibility = SettingsRowVisibility(settings)
                 for page in SettingsPage.allCases {

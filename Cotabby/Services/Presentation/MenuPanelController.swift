@@ -118,7 +118,9 @@ final class MenuPanelController: NSObject {
             services.lowPowerModeMonitor.objectWillChange.eraseToAnyPublisher(),
             services.applicationMonitor.objectWillChange.eraseToAnyPublisher(),
             services.fieldMonitor.objectWillChange.eraseToAnyPublisher(),
-            coordinator.$totalTabAcceptedWordCount.removeDuplicates().map { _ in () }.eraseToAnyPublisher()
+            coordinator.$totalTabAcceptedWordCount.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            // Midnight resets today's count alone, so it needs its own redraw.
+            coordinator.$todayTabAcceptedWordCount.removeDuplicates().map { _ in () }.eraseToAnyPublisher()
         )
         .throttle(for: .milliseconds(100), scheduler: DispatchQueue.main, latest: true)
         .sink { [weak self] in self?.updateIcon() }
@@ -147,7 +149,9 @@ final class MenuPanelController: NSObject {
         button.alphaValue = state == .resting ? 0.45 : 1
         attentionDot.isHidden = state != .needsAttention
         let wordCount = settings.isMenuBarWordCountVisible
-            ? WordCountFormatter.compactLabel(for: coordinator.totalTabAcceptedWordCount) : nil
+            ? WordCountFormatter.compactLabel(for: settings.menuBarWordCountPeriod.displayedCount(
+                today: coordinator.todayTabAcceptedWordCount, allTime: coordinator.totalTabAcceptedWordCount
+            )) : nil
         button.title = wordCount ?? ""
         // This label replaces the title for VoiceOver, so it has to include the count.
         let label = state.accessibilityLabel(for: status, input: input)

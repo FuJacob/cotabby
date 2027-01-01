@@ -23,6 +23,7 @@ extension SettingsItem {
         case .openAtLogin: return .init(page: .home, title: "Open at login")
         case .showMenuBarIcon: return .init(page: .home, title: "Show in the menu bar")
         case .showWordCount: return .init(page: .home, title: "With the number of words you've accepted")
+        case .wordCountPeriod: return .init(page: .home, title: "Count words accepted", help: "Today starts again from zero at midnight. All Time is every word you've ever accepted.")
         case .accessibility: return .init(page: .home, title: CotabbyPermissionKind.accessibility.title)
         case .screenRecording: return .init(page: .home, title: "Screen Recording", note: "Optional")
         case .onboarding: return .init(page: .home, title: "Welcome guide")
@@ -148,8 +149,10 @@ extension SettingsItem {
     private func controller(_ visibility: SettingsRowVisibility) -> SettingsItem? {
         if let engine, engine != visibility.engine { return .engine }
         switch self {
-        case .showWordCount:
-            return visibility.showsMenuBarIcon ? nil : .showMenuBarIcon
+        case .showWordCount, .wordCountPeriod:
+            // The count hides with the icon, and its period also hides with the count.
+            let isCountOff = self == .wordCountPeriod && !visibility.showsWordCount
+            return !visibility.showsMenuBarIcon ? .showMenuBarIcon : isCountOff ? .showWordCount : nil
         case .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
             return visibility.usesEmojiPicker ? nil : .emojiPicker
         case .keptSpellings:
@@ -180,6 +183,7 @@ extension SettingsItem {
 struct SettingsRowVisibility: Equatable {
     var engine: SuggestionEngineKind
     var showsMenuBarIcon = true
+    var showsWordCount = true
     var usesEmojiPicker = true
     var hasKeptSpellings = false
     var matchesTextSize = false
@@ -192,6 +196,7 @@ extension SettingsRowVisibility {
         self.init(
             engine: settings.selectedEngine,
             showsMenuBarIcon: settings.isMenuBarIconVisible,
+            showsWordCount: settings.isMenuBarWordCountVisible,
             usesEmojiPicker: settings.isEmojiPickerEnabled,
             hasKeptSpellings: !settings.keptSpellings.isEmpty,
             matchesTextSize: settings.matchesHostTextSize,
