@@ -39,7 +39,14 @@ final class SetupModel: ObservableObject {
     /// there, so nobody chooses an engine twice.
     private var interruptedStep: SetupStep?
     /// The engine in use before a model was chosen here, to go back to if that model never arrives.
-    private var engineBeforeModel: SuggestionEngineKind?
+    private var engineBeforeModel: EngineBeforeModel?
+
+    private struct EngineBeforeModel {
+        let engine: SuggestionEngineKind
+        let powerSource: PowerSource
+        /// What was saved for that power source, which counts with a separate engine on battery.
+        let profile: PowerProfile
+    }
     /// Keeps asking for the chosen model until the runtime takes it.
     private var activation: Task<Void, Never>?
     /// What applied when the model was chosen, until the model is in use. From then on another download
@@ -185,7 +192,13 @@ final class SetupModel: ObservableObject {
     /// Open Source itself is remembered only the first time: after that, choosing a model is what selected it.
     private func rememberEngine() {
         let current = services.settings.selectedEngine
-        if engineBeforeModel == nil || current != .llamaOpenSource { engineBeforeModel = current }
+        let source = services.powerSource.source
+        // With a separate engine on battery, the other power source had an engine of its own.
+        let isOtherProfile = services.settings.isPowerBasedModelSwitchingEnabled && engineBeforeModel?.powerSource != source
+        guard engineBeforeModel == nil || current != .llamaOpenSource || isOtherProfile else { return }
+        engineBeforeModel = EngineBeforeModel(
+            engine: current, powerSource: source, profile: services.settings.powerProfile(for: source)
+        )
     }
 
     /// Choosing a model saves Open Source at once. If its download failed or was cancelled, putting setup off
@@ -196,10 +209,21 @@ final class SetupModel: ObservableObject {
         case .downloading, .paused, .downloaded: return
         case .idle, .failed, nil: break
         }
+        let choice = modelChoice
+        // Something chosen in Settings meanwhile is the newer choice, be it an engine or a model. Requests count
+        // here even with a separate engine on battery: picking the model already saved leaves the profile as it
+        // was, and staying with a model that is installed does no harm.
+        let isStillWanted = choice.map { isNewest($0) && services.runtime.selectionRequestCount == $0.requests } ?? false
         dropChosenModel()
-        // Another engine was chosen in Settings meanwhile, and that choice is the newer one.
-        guard services.settings.selectedEngine == .llamaOpenSource else { return }
-        useEngine(engineBeforeModel)
+        guard let choice, isStillWanted else { return }
+        let settings = services.settings
+        if settings.isPowerBasedModelSwitchingEnabled {
+            settings.setPowerProfile(engineBeforeModel.profile, for: choice.powerSource)
+            // Plugged in or unplugged since: the other profile says what runs now, and setup never changed it.
+            guard services.powerSource.source == choice.powerSource else { return }
+        }
+        guard settings.selectedEngine == .llamaOpenSource else { return }
+        settings.selectEngine(engineBeforeModel.engine)
     }
 
     func retryDownload() { startDownload() }
