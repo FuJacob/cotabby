@@ -216,6 +216,11 @@ final class CotabbyAppEnvironment {
             baselineCalibrator: HostBaselineCalibrator(),
             faceMemoryDefaults: .standard
         )
+        // Only a composing input method draws a candidate list, so with a plain keyboard layout this
+        // answers nil and the window server is never asked.
+        overlayController.inputMethodWindowFramesProvider = { [weak keyboardInputSourceMonitor] in
+            keyboardInputSourceMonitor?.isComposingIMEActive == true ? InputMethodWindowLocator.visibleWindowFrames() : nil
+        }
         let activationIndicatorController = ActivationIndicatorController()
         let clipboardContextProvider = ClipboardContextProvider()
         let clipboardRelevanceFilter = ClipboardRelevanceFilter()

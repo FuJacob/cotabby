@@ -9,6 +9,8 @@ import Logging
 /// IME (the keycode-0 event re-enters the input method instead of landing as literal text), so when
 /// this is true the inserter writes through Accessibility / paste instead. The classification rule is
 /// the pure `CompositionInputModeClassifier`; this type owns the live read and the change subscription.
+/// The suggestion card reads it too, to look for a candidate list only when there can be one
+/// (`InputMethodWindowLocator`).
 ///
 /// Out-of-process, Cotabby cannot inspect another app's `NSTextInputContext` or marked range, so the
 /// only robust signal is which input source is selected. We read it via Text Input Sources (TIS) and
