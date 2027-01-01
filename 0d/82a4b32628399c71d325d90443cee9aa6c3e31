@@ -1,0 +1,49 @@
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Acceptance.swift
+  s_7e9c23c5ca70ec::t_4010030bad1166 790-798
+Cotabby/App/Core/CotabbyAppEnvironment.swift
+  s_7e9c23c5ca70ec::t_a885c03864aaad 14-16,103-104
+Cotabby/Models/Settings/SuggestionSettingsModel.swift
+  s_7e9c23c5ca70ec::t_c85fdb9c2989aa 2201,2247
+Cotabby/Services/Focus/CalendarAccessibilityCaptureGuard.swift
+  s_7e9c23c5ca70ec::t_66804311cc6e6c 10-11
+Cotabby/Services/History/TypingHistoryVault.swift
+  s_7e9c23c5ca70ec::t_7d43de8c6f4be1 31,34-35
+Cotabby/Services/ModelManagement/DownloadFileRescuer.swift
+  s_7e9c23c5ca70ec::t_5042786a6a9499 26-27,29,42-43
+Cotabby/Services/Presentation/HostBaselineCalibrator.swift
+  s_7e9c23c5ca70ec::t_54a322964a8d9a 343
+Cotabby/Services/Presentation/NonActivatingPanel.swift
+  s_7e9c23c5ca70ec::t_07e18fa14a7794 20-21
+Cotabby/Services/Runtime/DebugForcedSuggestionEngine.swift
+  s_7e9c23c5ca70ec::t_ffbe1715b8b729 25,30,32,36
+Cotabby/Services/Spelling/SymSpellCorrector.swift
+  s_7e9c23c5ca70ec::t_9a158871cfd23a 142
+Cotabby/Support/Focus/Terminal/TerminalCursorDetector.swift
+  s_7e9c23c5ca70ec::t_ff721bc4bbeffc 162
+Cotabby/Support/Presentation/Style/TypefaceMatcher.swift
+  s_7e9c23c5ca70ec::t_8a781cfb66a1e9 188-189
+Cotabby/Support/Settings/SuggestionSettingsStore.swift
+  s_7e9c23c5ca70ec::t_6211f98440baa3 322-323
+CotabbyTests/Models/Focus/FocusTrackingModelTests.swift
+  s_7e9c23c5ca70ec::t_cd04fb78264feb 21,23
+CotabbyTests/Support/Presentation/Style/TypefaceMatcherTests.swift
+  s_7e9c23c5ca70ec::t_c891ce2fa4c057 40,48-52,111,131,161,293,310
+CotabbyTests/Support/Settings/SuggestionSettingsStoreTests.swift
+  s_7e9c23c5ca70ec::t_137678fbfb94a0 125,127,136,141-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0d82a4b32628399c71d325d90443cee9aa6c3e31",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
