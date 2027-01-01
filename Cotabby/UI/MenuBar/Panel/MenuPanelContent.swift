@@ -55,7 +55,6 @@ enum MenuPanelIntent: Equatable {
     case setClipboardReading(Bool)
     case setAppEnabled(Bool)
     case openSettings
-    case checkForUpdates
     case reportBug
     case quit
 }
