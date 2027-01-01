@@ -481,6 +481,21 @@ struct LatencyBenchScenario {
             """
         ),
         LatencyBenchScenario(
+            id: "clip-and-screen",
+            summary: "Long document with a copied block of short lines and screen context (the clipboard leads both)",
+            applicationName: "Notes", bundleIdentifier: "com.apple.Notes",
+            precedingText: LatencyBenchCorpus.document(characters: 6_000, seed: 9) + "\n\n",
+            typedText: "My flight to Denver departs early, so meet me at the gate or find my seat",
+            screen: LatencyBenchCorpus.chatThread,
+            clipboard: """
+            Flight to Denver
+            UA 2217
+            Departs 6:45
+            Gate B22
+            Seat 14C
+            """
+        ),
+        LatencyBenchScenario(
             id: "long-document",
             summary: "Appending to a 30k-character document (the capture window is full)",
             applicationName: "Notes", bundleIdentifier: "com.apple.Notes",

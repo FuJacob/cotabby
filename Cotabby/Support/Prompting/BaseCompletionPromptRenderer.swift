@@ -69,7 +69,10 @@ enum BaseCompletionPromptRenderer {
         // therefore follows the screen text: placed before it, each history step re-decoded the
         // whole screen section (up to ~1,200 tokens) as well.
         if let clip = Self.nonEmpty(clipboardContext) {
-            sections.append(Self.contextSection("clipboard", "On the clipboard: \(clip)", priority: 35, maxChars: 400))
+            sections.append(Self.contextSection(
+                "clipboard", Self.clipboardLabel + clip, priority: 35,
+                maxChars: Self.clipboardLabel.count + Self.maxClipboardCharacters
+            ))
         }
         if let screen = Self.nonEmpty(visualContextSummary) {
             sections.append(Self.contextSection(
@@ -180,6 +183,11 @@ enum BaseCompletionPromptRenderer {
     }
 
     private static let historyMaxCharacters = 760
+
+    private static let clipboardLabel = "On the clipboard: "
+    /// Clipboard text the section holds after its label. `ClipboardContentDistiller` passes a clipboard
+    /// of this size through whole.
+    static let maxClipboardCharacters = 382
 
     /// Truncation steps (see `PromptSection.truncationStride`). Once the token budget binds, the
     /// caret prefix loses its oldest text in 512-character steps and context sections shrink in

@@ -502,7 +502,8 @@ continuation suite because averaging the two lets fluent prose hide a total fail
 
 [ClipboardContextProvider.swift](Cotabby/Services/Context/ClipboardContextProvider.swift) reads a
 fresh bounded value at request time rather than recording clipboard history. Relevance and distillation
-policies drop unrelated or excessive content. A copy marked concealed, transient, or auto-generated (the
+policies drop unrelated or excessive content; a relevant clipboard that fits its prompt section stays whole,
+so typing never changes which lines are there. A copy marked concealed, transient, or auto-generated (the
 nspasteboard.org markers password managers set) is never read, and secret-shaped spans are redacted before
 sanitizing ([ClipboardPrivacyPolicy.swift](Cotabby/Support/Context/ClipboardPrivacyPolicy.swift)).
 
