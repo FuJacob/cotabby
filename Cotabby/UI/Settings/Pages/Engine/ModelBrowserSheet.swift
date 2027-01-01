@@ -67,7 +67,7 @@ struct ModelBrowserSheet: View {
                 }
                 // Cotabby deletes only from its own folder, never from LM Studio's.
                 if downloads.canDeleteModel(filename: model.filename) {
-                    Button("Delete…") { modelToDelete = model }
+                    Button("Delete") { modelToDelete = model }
                         .buttonStyle(.designQuiet)
                         .accessibilityLabel("Delete \(model.displayName)")
                 }
@@ -114,7 +114,7 @@ struct ModelBrowserSheet: View {
     private var filesGroup: some View {
         SettingsGroup(title: "Your own files") {
             EngineRow(title: "Add model files from this Mac", note: "Copies .gguf files into the model folder") {
-                Button("Choose files…") {
+                Button("Choose files") {
                     downloads.importModel()
                     EngineModelActions.refresh(services)
                 }

@@ -55,7 +55,7 @@ struct PerformanceSheet: View {
                     }
                 }
                 EngineRow(title: "Start counting again") {
-                    Button("Reset…") { isConfirmingReset = true }
+                    Button("Reset") { isConfirmingReset = true }
                         .buttonStyle(.designQuiet)
                         .accessibilityLabel("Reset suggestion counts")
                 }
@@ -83,7 +83,7 @@ struct PerformanceSheet: View {
                 )
                 requestTable
                 EngineRow(title: "\(requests.entries.count) recorded") {
-                    Button("Clear list…") { isConfirmingClear = true }.buttonStyle(.designQuiet)
+                    Button("Clear list") { isConfirmingClear = true }.buttonStyle(.designQuiet)
                 }
             } else {
                 EngineNote(text: settings.isPerformanceTrackingEnabled
