@@ -25,6 +25,8 @@ struct PreparedLlamaRuntime: Sendable {
 nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     private var engine = CotabbyInferenceEngine()
     private var preparedRuntime: PreparedLlamaRuntime?
+    /// The start token `tokenize` adds because the loaded model expects it and its file says not to.
+    private var missingStartToken: Int32?
 
     private let autocompleteLock = PromptCacheLock()
     /// The one native sequence kept between requests, with the description of what it holds.
@@ -126,6 +128,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             gpuLayerCount: Int(engine.getGPULayerCount())
         )
         self.preparedRuntime = result
+        missingStartToken = GGUFStartTokenPolicy.missingStartToken(inModelAt: resolvedRuntime.modelFileURL)
         loggedTrimRejectionForCurrentModel = false
         CotabbyLogger.runtime.info(
             "Model loaded",
@@ -135,6 +138,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 "batch_size": .stringConvertible(result.batchSize),
                 "threads": .stringConvertible(result.threadCount),
                 "gpu_layers": .stringConvertible(result.gpuLayerCount),
+                "adds_missing_start_token": .stringConvertible(missingStartToken != nil),
                 "backend": .string("CotabbyInferenceEngine (llama.cpp in-process)")
             ]
         )
@@ -313,7 +317,11 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         // matches the cached one and reuse simply finds nothing in common; no flag is needed.
         let maxPromptTokens = max(1, preparedRuntime.contextWindowTokens
             - options.maxPredictionTokens - healingPrefix.count)
-        let promptTokens = Array(tokens.suffix(maxPromptTokens))
+        var promptTokens = Array(tokens.suffix(maxPromptTokens))
+        if let missingStartToken, promptTokens.count < tokens.count {
+            // The cut dropped the start token with the oldest text; these models fail without it.
+            promptTokens[0] = missingStartToken
+        }
         // Logged after healing and front truncation so `prompt_tokens` is the sequence a cold
         // decode really processes. `scripts/latency_report.py` reports it as the cost of a full
         // prompt decode; the raw tokenizer count would overstate that.
@@ -830,7 +838,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         let utf8Count = text.utf8.count
         guard utf8Count > 0 else { return [] }
         let vec = engine.tokenize(text, Int32(utf8Count))
-        return Array(vec)
+        guard let missingStartToken, !vec.isEmpty else { return Array(vec) }
+        return [missingStartToken] + Array(vec)
     }
 
     private func setCompletionPrefix(_ bytes: [UInt8], sequenceID: Int32) {

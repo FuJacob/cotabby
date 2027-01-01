@@ -393,6 +393,11 @@ holds incomplete UTF-8 until it can publish lossless cumulative text. The extra 
 bounded separately from visible generation. Special tokens and oversized pieces take the ordinary
 continuation path; no model weights or tokenizer files are modified.
 
+Some GGUF files tell the tokenizer to omit the start token because their chat template writes it.
+Cotabby never renders that template, so
+[GGUFStartTokenPolicy.swift](Cotabby/Support/Runtime/GGUFStartTokenPolicy.swift) reads the file's
+metadata at load and the runtime adds the token itself, also after an overlong prompt is cut.
+
 Cache reuse is based on actual native restoration, not a permanent model-family blacklist. Ordinary
 attention can trim its suffix; recurrent/hybrid or sliding-window memory uses one bounded partial
 state checkpoint near the prompt tail, with at most eight tokens replayed. A miss falls back to a
