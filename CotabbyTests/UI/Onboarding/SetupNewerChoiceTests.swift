@@ -152,6 +152,12 @@ final class SetupNewerChoiceTests: XCTestCase {
             XCTAssertTrue(connection.hasWorkedSinceListing, "\(code)")
             XCTAssertTrue(isReady(), "\(code)")
 
+            await connector.refreshApproved()
+            XCTAssertTrue(connection.health.provesTextGeneration(by: "gemma3:4b"), "\(code)")
+            XCTAssertFalse(isReady(), "A success from before the list failed proves nothing now")
+            await connector.retry()
+            XCTAssertTrue(isReady(), "\(code)")
+
             settings.setOpenAICompatibleModelName("another")
             XCTAssertFalse(isReady(), "Only the model that wrote text is known to work")
         }
