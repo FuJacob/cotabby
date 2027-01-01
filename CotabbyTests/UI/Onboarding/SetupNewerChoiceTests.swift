@@ -96,6 +96,73 @@ final class SetupNewerChoiceTests: XCTestCase {
         }
     }
 
+    // MARK: - Set up later
+
+    func test_setUpLaterRestoresTheEngineFromBeforeAMissingModel() throws {
+        for isSwitching in [false, true] {
+            let (model, _, _, _) = try makeModelWithoutQuick()
+            let (settings, power) = (model.services.settings, model.services.powerSource)
+            settings.setPowerBasedModelSwitchingEnabled(isSwitching)
+            settings.chooseEngine(.appleIntelligence, localModel: nil, on: power.source)
+            model.adoptDownload(.quick)
+            XCTAssertEqual(settings.selectedEngine, .llamaOpenSource)
+            model.setUpLater()
+            XCTAssertEqual(settings.selectedEngine, .appleIntelligence)
+            if isSwitching { XCTAssertEqual(settings.powerProfile(for: power.source), .appleIntelligence) }
+        }
+    }
+
+    func test_setUpLaterKeepsAModelChosenSince() throws {
+        for isSwitching in [false, true] {
+            let (model, runtime, _, _) = try makeModelWithoutQuick()
+            let (settings, power) = (model.services.settings, model.services.powerSource)
+            settings.setPowerBasedModelSwitchingEnabled(isSwitching)
+            settings.chooseEngine(.appleIntelligence, localModel: nil, on: power.source)
+            model.adoptDownload(.quick)
+            if isSwitching { settings.setPowerProfile(.llama(filename: "alpha.gguf"), for: power.source) }
+            runtime.selectModelWithoutLoading("alpha.gguf")
+            model.setUpLater()
+            XCTAssertEqual(settings.selectedEngine, .llamaOpenSource)
+            if isSwitching {
+                XCTAssertEqual(settings.powerProfile(for: power.source), .llama(filename: "alpha.gguf"))
+            }
+        }
+    }
+
+    // MARK: - An endpoint without a list
+
+    func test_anEndpointThatWritesTextIsReadyWithoutItsList() async throws {
+        for code in [404, 500] {
+            let connection = ScriptedEndpoint.makeConnection(listing: .status(code))
+            let base = try SetupModelFixture.make(directory: makeTemporaryDirectory(), step: .engineDetails).services
+            let settings = base.settings
+            _ = try settings.approveOpenAICompatibleEndpoint(baseURLString: "http://127.0.0.1:11434/v1", provider: .ollama)
+            settings.setOpenAICompatibleModelName("gemma3:4b")
+            func isReady() -> Bool {
+                OnboardingEndpointSetupRules.isEndpointReady(
+                    state: connection.state, catalog: [], modelName: settings.openAICompatibleModelName,
+                    profile: settings.openAICompatibleProvider.profile, health: connection.health,
+                    hasWorkedSinceListing: connection.hasWorkedSinceListing
+                )
+            }
+            let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+            await connector.refreshApproved()
+            XCTAssertFalse(isReady(), "\(code)")
+            await connector.retry()
+            XCTAssertTrue(connection.hasWorkedSinceListing, "\(code)")
+            XCTAssertTrue(isReady(), "\(code)")
+
+            await connector.refreshApproved()
+            XCTAssertTrue(connection.health.provesTextGeneration(by: "gemma3:4b"), "\(code)")
+            XCTAssertFalse(isReady(), "A success from before the list failed proves nothing now")
+            await connector.retry()
+            XCTAssertTrue(isReady(), "\(code)")
+
+            settings.setOpenAICompatibleModelName("another")
+            XCTAssertFalse(isReady(), "Only the model that wrote text is known to work")
+        }
+    }
+
     // MARK: - The practice field
 
     func test_tabLeavesTheFieldOnceTheSampleIsOver() throws {
