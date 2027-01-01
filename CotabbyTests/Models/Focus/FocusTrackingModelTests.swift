@@ -18,9 +18,9 @@ final class FocusTrackingModelTests: XCTestCase {
     private func makeModel(publishesPollingEvents: Bool = false) -> FocusTrackingModel {
         let model = TestLifetime.retain(FocusTrackingModel(
             permissionProvider: { false },
-            ignoredBundleIdentifier: nil,
-            publishesPollingEvents: publishesPollingEvents
+            ignoredBundleIdentifier: nil
         ))
+        model.setPollingDiagnosticsEnabled(publishesPollingEvents)
         // `TestLifetime` keeps instances alive for the whole run, so make sure no poll timer
         // outlives its test even when an assertion fails first.
         addTeardownBlock {

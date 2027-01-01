@@ -23,8 +23,6 @@ nonisolated final class SymSpellCorrector: @unchecked Sendable {
     typealias ResourceLoader = @Sendable (SpellingDictionaryLanguage) -> String?
 
     private let lock = NSLock()
-    private let maxEditDistance: Int
-    private let prefixLength: Int
     private let resourceLoader: ResourceLoader
     /// Guarded by `lock`.
     private var indexes: BoundedLoadCache<SpellingDictionaryLanguage, Indexes>
@@ -32,14 +30,10 @@ nonisolated final class SymSpellCorrector: @unchecked Sendable {
     /// `preloadLanguage` preserves the existing fast English startup by default. Production may
     /// pass another sole-enabled language, or nil when the user disabled every bundled dictionary.
     init(
-        maxEditDistance: Int = 2,
-        prefixLength: Int = 7,
         cacheLimit: Int = 2,
         preloadLanguage: SpellingDictionaryLanguage? = .english,
         resourceLoader: ResourceLoader? = nil
     ) {
-        self.maxEditDistance = maxEditDistance
-        self.prefixLength = prefixLength
         self.indexes = BoundedLoadCache(limit: cacheLimit)
         self.resourceLoader = resourceLoader ?? Self.bundledContents(for:)
 
@@ -145,18 +139,11 @@ nonisolated final class SymSpellCorrector: @unchecked Sendable {
     /// on case.
     private func buildIndexes(contents: String, language: SpellingDictionaryLanguage) -> Indexes {
         let normalized = SpellingDictionaryCaseNormalizer.lowercased(contents, locale: language.caseLocale)
-        let symSpell = makeEmptyIndex()
+        let symSpell = SymSpell()
         symSpell.loadDictionary(contents: normalized)
         let prefixes = WordPrefixIndex(contents: normalized, locale: language.caseLocale,
                                        allowsApostrophes: language.foldsApostrophes)
         return Indexes(symSpell: symSpell, prefixes: prefixes)
-    }
-
-    private func makeEmptyIndex() -> SymSpell {
-        SymSpell(
-            maxDictionaryEditDistance: maxEditDistance,
-            prefixLength: prefixLength
-        )
     }
 
     private static func bundledContents(for language: SpellingDictionaryLanguage) -> String? {

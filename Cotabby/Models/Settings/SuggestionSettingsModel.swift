@@ -527,7 +527,6 @@ final class SuggestionSettingsModel: ObservableObject {
             extendedContext: settings.context.extendedContext,
             responseLanguages: settings.context.responseLanguages,
             debounceMilliseconds: settings.completion.debounceMilliseconds,
-            focusPollIntervalMilliseconds: settings.completion.focusPollIntervalMilliseconds,
             isMultiLineEnabled: settings.completion.isMultiLineEnabled,
             suggestWithinWords: settings.completion.suggestWithinWords,
             showFollowingWords: settings.completion.showFollowingWords,
@@ -2199,9 +2198,8 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 $enabledSpellingDictionaryCodes
             ),
             // Acceptance and prediction toggles share one slot within Combine's four-input cap.
-            Publishers.CombineLatest4(
+            Publishers.CombineLatest3(
                 $debounceMilliseconds,
-                $focusPollIntervalMilliseconds,
                 // Typing choices travel together so the subscriber receives the incoming
                 // @Published value, rather than re-reading the model before its setter completes.
                 Publishers.CombineLatest3($isMultiLineEnabled, $suggestWithinWords, $showFollowingWords),
@@ -2246,7 +2244,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (clipboardContextEnabled, fastModeEnabled, mirrorPreference, typoToggles) = contextToggles
                 let (suppressOnTypo, offerCorrections, automaticallyFixTypos) = typoToggles
                 let (userName, customRules, responseLanguages, enabledSpellingDictionaryCodes) = profile
-                let (debounce, focusPoll, generationToggles, acceptToggles) = timing
+                let (debounce, generationToggles, acceptToggles) = timing
                 let (multiLine, suggestWithinWords, showFollowingWords) = generationToggles
                 let (autoAcceptPunctuation, addSpaceAfterAccept, streamWhileGenerating, predictAhead) = acceptToggles
                 let (isCustomActive, customLow, customHigh) = customRangeTuple
@@ -2272,7 +2270,6 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                     extendedContext: extendedContext,
                     responseLanguages: responseLanguages,
                     debounceMilliseconds: debounce,
-                    focusPollIntervalMilliseconds: focusPoll,
                     isMultiLineEnabled: multiLine,
                     suggestWithinWords: suggestWithinWords,
                     showFollowingWords: showFollowingWords,

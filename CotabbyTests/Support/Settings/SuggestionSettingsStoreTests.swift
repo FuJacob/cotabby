@@ -122,38 +122,26 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertEqual(data.selectedWordCountPreset, .fourToSeven)
     }
 
-    // MARK: - Indicator mode vs legacy bool
+    // MARK: - Indicator mode
 
-    func test_load_prefersIndicatorModeOverLegacyBool() async {
+    func test_load_hiddenIndicatorModeTurnsTheIndicatorOff() async {
         let defaults = IsolatedUserDefaults.make()
-        // Conflicting values: the newer mode key says hidden, the legacy bool says shown. The mode
-        // key must win so users who toggled the indicator off in a newer build keep it off.
         defaults.set(ActivationIndicatorMode.hidden.rawValue, forKey: "cotabbySelectedIndicatorMode")
-        defaults.set(true, forKey: "cotabbyShowCaretIndicator")
 
         let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
 
         XCTAssertFalse(data.showIndicator)
     }
 
-    func test_load_fallsBackToLegacyBoolWhenModeAbsent() async {
+    func test_load_showsTheIndicatorByDefaultAndWritesTheModeBack() async {
         let defaults = IsolatedUserDefaults.make()
-        defaults.set(false, forKey: "cotabbyShowCaretIndicator")
 
         let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
 
-        XCTAssertFalse(data.showIndicator)
-    }
-
-    func test_load_writesBothIndicatorKeysBack() async {
-        let defaults = IsolatedUserDefaults.make()
-
-        _ = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-
-        // The write-back keeps the legacy bool in sync with the mode so an older build reading the
-        // legacy key still sees the right value.
-        XCTAssertNotNil(defaults.string(forKey: "cotabbySelectedIndicatorMode"))
-        XCTAssertNotNil(defaults.object(forKey: "cotabbyShowCaretIndicator"))
+        XCTAssertTrue(data.showIndicator)
+        XCTAssertEqual(
+            defaults.string(forKey: "cotabbySelectedIndicatorMode"), ActivationIndicatorMode.fieldEdgeIcon.rawValue
+        )
     }
 
     // MARK: - Debounce / focus-poll capping

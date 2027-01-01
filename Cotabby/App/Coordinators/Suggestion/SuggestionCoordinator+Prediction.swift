@@ -1232,7 +1232,6 @@ extension SuggestionCoordinator {
             markPreparedContinuationCommitted(after: reconciledSession)
             completeActiveSuggestion(
                 reason: "Overlay hidden because the active suggestion was fully consumed.",
-                scheduleNextPrediction: true,
                 stage: "session-exhausted",
                 message: advancement == nil
                     ? "The active suggestion was fully consumed."

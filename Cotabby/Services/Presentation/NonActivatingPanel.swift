@@ -17,11 +17,8 @@ final class NonActivatingPanel: NSPanel {
     static let aboveStatusBarLevel = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
 
     /// A transparent panel that ignores the mouse, for overlays that only draw.
-    static func makeDisplayOnly(
-        contentSize: CGSize = CGSize(width: 10, height: 10),
-        level: NSWindow.Level = aboveStatusBarLevel
-    ) -> NonActivatingPanel {
-        let panel = make(contentSize: contentSize, level: level)
+    static func makeDisplayOnly(level: NSWindow.Level = aboveStatusBarLevel) -> NonActivatingPanel {
+        let panel = make(contentSize: CGSize(width: 10, height: 10), level: level)
         panel.ignoresMouseEvents = true
         panel.hasShadow = false
         return panel

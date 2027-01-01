@@ -11,9 +11,9 @@ import Logging
 /// elsewhere. That keeps lifecycle ownership easy to follow.
 @MainActor
 final class CotabbyAppEnvironment {
-    // `private` members are graph-internal: nothing outside the initializer reads them, but they
-    // stay stored because several are only weakly captured by the closures wired below and would
-    // otherwise deallocate as soon as `init` returns.
+    // Only what something reads later is stored, plus `keyboardInputSourceMonitor`, which the closures
+    // wired below capture weakly and which would otherwise deallocate as soon as `init` returns.
+    // Everything else built in `init` is kept alive by the objects it is handed to.
     let permissionManager: PermissionManager
     let runtimeModel: RuntimeBootstrapModel
     let modelDownloadManager: ModelDownloadManager
@@ -23,8 +23,6 @@ final class CotabbyAppEnvironment {
     /// Remembers the text field in use before Cotabby, for the menu's status.
     private let externalFieldMonitor: ExternalFieldMonitor
     let inputMonitor: InputMonitor
-    /// Temporarily pauses Calendar AX traversal only while its date/time editor is active.
-    private let calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
     let appUpdateManager: AppUpdateManager
     let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
@@ -37,16 +35,9 @@ final class CotabbyAppEnvironment {
     /// active so `SuggestionInserter` commits accepted text through an IME-safe path instead of a
     /// synthetic keystroke the input method would swallow. See `KeyboardInputSourceMonitor`.
     private let keyboardInputSourceMonitor: KeyboardInputSourceMonitor
-    private let clipboardContextProvider: ClipboardContextProvider
     let suggestionCoordinator: SuggestionCoordinator
-    private let emojiPickerController: EmojiPickerController
-    private let macroController: MacroController
     let inlineCommandCoordinator: InlineCommandCoordinator
-    private let emojiUsageStore: EmojiUsageStore
     let welcomeCoordinator: WelcomeCoordinator
-    private let huggingFaceSearchService: HuggingFaceSearchService
-    private let performanceMetricsStore: PerformanceMetricsStore
-    private let qualityMetricsStore: SuggestionQualityMetricsStore
     let typingHistoryStore: TypingHistoryStore
     let settingsCoordinator: SettingsCoordinator
     let activationIndicatorController: ActivationIndicatorController
@@ -109,6 +100,8 @@ final class CotabbyAppEnvironment {
             permissionProvider: { permissionManager.accessibilityGranted },
             suppressionController: suppressionController
         )
+        // Temporarily pauses Calendar AX traversal only while its date/time editor is active. The focus
+        // model's and the input monitor's closures below keep it alive.
         let calendarAccessibilityCaptureGuard = CalendarAccessibilityCaptureGuard()
         inputMonitor.globalToggleKeyCodeProvider = { suggestionSettings.globalToggleKeyCode }
         inputMonitor.globalToggleKeyModifiersProvider = { suggestionSettings.globalToggleKeyModifiers }
@@ -439,7 +432,6 @@ final class CotabbyAppEnvironment {
             ownBundleIdentifier: Bundle.main.bundleIdentifier
         )
         self.inputMonitor = inputMonitor
-        self.calendarAccessibilityCaptureGuard = calendarAccessibilityCaptureGuard
         self.appUpdateManager = appUpdateManager
         self.permissionGuidanceController = permissionGuidanceController
         self.suggestionSettings = suggestionSettings
@@ -448,16 +440,9 @@ final class CotabbyAppEnvironment {
         self.powerSourceMonitor = powerSourceMonitor
         self.lowPowerModeMonitor = lowPowerModeMonitor
         self.keyboardInputSourceMonitor = keyboardInputSourceMonitor
-        self.clipboardContextProvider = clipboardContextProvider
         self.suggestionCoordinator = suggestionCoordinator
-        self.emojiPickerController = emojiPickerController
-        self.macroController = macroController
         self.inlineCommandCoordinator = inlineCommandCoordinator
-        self.emojiUsageStore = emojiUsageStore
         self.welcomeCoordinator = welcomeCoordinator
-        self.huggingFaceSearchService = huggingFaceSearchService
-        self.performanceMetricsStore = performanceMetricsStore
-        self.qualityMetricsStore = qualityMetricsStore
         self.typingHistoryStore = typingHistoryStore
         self.settingsCoordinator = settingsCoordinator
         self.activationIndicatorController = activationIndicatorController
