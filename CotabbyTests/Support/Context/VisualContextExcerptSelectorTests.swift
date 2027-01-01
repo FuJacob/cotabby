@@ -71,11 +71,11 @@ final class VisualContextExcerptSelectorTests: XCTestCase {
         )
     }
 
-    /// Prompt-shaped punctuation is replaced by spaces and collapsed, but digits survive.
-    func test_sanitizesPunctuationButKeepsNumbers() {
+    /// Free-standing punctuation is replaced by spaces and collapsed; values keep their own marks.
+    func test_sanitizesPunctuationButKeepsValues() {
         XCTAssertEqual(
             select([.init(text: "Invoice #42: $450!", confidence: 1)], budget: 4000),
-            "Invoice 42 450"
+            "Invoice #42 $450"
         )
     }
 

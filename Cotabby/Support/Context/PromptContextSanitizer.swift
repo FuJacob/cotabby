@@ -12,22 +12,39 @@ nonisolated enum PromptContextSanitizer {
     private static let allowedCharacters = CharacterSet.alphanumerics
         .union(.whitespacesAndNewlines)
         .union(CharacterSet(charactersIn: "@."))
+    /// Marks that belong to a value when a letter or digit sits on both sides: `6:15`, `1,249`,
+    /// `AF-204`, `don't`.
+    private static let joiningScalars: Set<UnicodeScalar> = ["-", ":", ",", "/", "'", "\u{2019}"]
+    /// Marks that belong to the number they lead: `$40`, `#12`.
+    private static let numberPrefixScalars: Set<UnicodeScalar> = ["$", "€", "£", "¥", "#"]
     private static let replacementScalar = UnicodeScalar(" ")
 
-    /// Returns prompt-safe context containing only letters, numbers, whitespace, `@`, and `.`.
+    /// Returns prompt-safe context: letters, numbers, whitespace, `@`, `.`, and the punctuation that
+    /// is part of a value rather than decoration around it.
+    ///
+    /// A model can only repeat a fact it was shown. Reducing `$1,249.00` to `1 249.00` or `6:15` to
+    /// `6 15` made every local model complete prices, times and order numbers wrongly. Punctuation
+    /// standing on its own (fences, separators, shell prompts) is still removed.
     ///
     /// Disallowed scalars become spaces instead of being deleted. That preserves word boundaries:
-    /// `raw-output` becomes `raw output`, not `rawoutput`. The final line pass collapses repeated
+    /// `raw|output` becomes `raw output`, not `rawoutput`. The final line pass collapses repeated
     /// whitespace so stripped punctuation cannot still dominate the prompt through spacing noise.
     static func sanitize(_ rawText: String, maxCharacters: Int? = nil) -> String {
+        sanitize(rawText, maxCharacters: maxCharacters, keepsValuePunctuation: true)
+    }
+
+    private static func sanitize(_ rawText: String, maxCharacters: Int?, keepsValuePunctuation: Bool) -> String {
         let withoutANSIEscapes = rawText.replacingOccurrences(
             of: ansiEscapePattern,
             with: " ",
             options: .regularExpression
         )
 
-        let sanitizedScalars = withoutANSIEscapes.unicodeScalars.map { scalar in
-            allowedCharacters.contains(scalar) ? scalar : replacementScalar
+        let scalars = Array(withoutANSIEscapes.unicodeScalars)
+        let sanitizedScalars = scalars.indices.map { index in
+            allowedCharacters.contains(scalars[index])
+                || (keepsValuePunctuation && isValuePunctuation(at: index, in: scalars))
+                ? scalars[index] : replacementScalar
         }
 
         let sanitizedText = String(String.UnicodeScalarView(sanitizedScalars))
@@ -44,6 +61,19 @@ nonisolated enum PromptContextSanitizer {
         return boundedText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static func isValuePunctuation(at index: Int, in scalars: [UnicodeScalar]) -> Bool {
+        let previous = index > 0 ? scalars[index - 1] : replacementScalar
+        let next = index + 1 < scalars.count ? scalars[index + 1] : replacementScalar
+        let scalar = scalars[index]
+        if joiningScalars.contains(scalar) {
+            return CharacterSet.alphanumerics.contains(previous) && CharacterSet.alphanumerics.contains(next)
+        }
+        if numberPrefixScalars.contains(scalar) {
+            return CharacterSet.decimalDigits.contains(next)
+        }
+        return scalar == "%" && CharacterSet.decimalDigits.contains(previous)
+    }
+
     /// Stricter sanitization for OCR text headed to the prompt excerpt.
     ///
     /// OCR adds a second failure mode beyond ordinary prompt injection: Vision can hallucinate
@@ -52,7 +82,8 @@ nonisolated enum PromptContextSanitizer {
     /// the next token. The line pass below keeps real prose and technical terms, but drops a line
     /// when most of its original tokens score as OCR noise.
     static func sanitizeOCR(_ rawText: String, maxCharacters: Int? = nil) -> String {
-        let baseSanitized = sanitize(rawText, maxCharacters: nil)
+        // The token scoring below was tuned on text with all punctuation removed.
+        let baseSanitized = sanitize(rawText, maxCharacters: nil, keepsValuePunctuation: false)
         let filteredLines = baseSanitized
             .components(separatedBy: .newlines)
             .compactMap { filterOCRNoiseLine($0) }

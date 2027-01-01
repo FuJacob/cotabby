@@ -2,7 +2,7 @@ import XCTest
 @testable import Cotabby
 
 /// Pure-function tests for the clipboard/OCR prompt-context sanitizer. `sanitize` reduces text to
-/// letters, digits, whitespace, `@`, and `.`; `sanitizeOCR` additionally scores each token and drops
+/// letters, digits, whitespace, `@`, `.`, and punctuation inside a value; `sanitizeOCR` additionally scores each token and drops
 /// lines that are mostly OCR noise. Outputs are asserted exactly because whatever survives is
 /// copied verbatim into the prompt.
 final class PromptContextSanitizerTests: XCTestCase {
@@ -25,11 +25,11 @@ final class PromptContextSanitizerTests: XCTestCase {
 
     // MARK: - sanitize
 
-    /// Disallowed scalars become spaces (preserving word boundaries: `raw-output` -> `raw output`),
+    /// Disallowed scalars become spaces (preserving word boundaries: `raw|output` -> `raw output`),
     /// ANSI escapes are removed whole, whitespace runs collapse, and blank lines disappear.
     func test_sanitize_normalizesToPromptSafeText() {
         let cases: [(input: String, expected: String)] = [
-            ("raw-output", "raw output"),
+            ("raw|output", "raw output"),
             ("hello    world", "hello world"),
             ("a\t\tb", "a b"),
             ("first\n   \n\nsecond", "first\nsecond"),
@@ -46,6 +46,25 @@ final class PromptContextSanitizerTests: XCTestCase {
                 testCase.expected,
                 "input \(testCase.input.debugDescription)"
             )
+        }
+    }
+
+    /// Punctuation inside a value survives, because a model can only repeat a fact it was shown;
+    /// the same marks standing alone are decoration and still go. Clipboard and screen text pass
+    /// through more than once, so a second pass must change nothing.
+    func test_sanitize_keepsPunctuationInsideValuesOnly() {
+        let cases: [(input: String, expected: String)] = [
+            ("Total: $1,249.00", "Total $1,249.00"),
+            ("Departs 6:15 PM, Gate B22.", "Departs 6:15 PM Gate B22."),
+            ("Order: AF-20418 (shipped)", "Order AF-20418 shipped"),
+            ("Open rate: 41.7%", "Open rate 41.7%"),
+            ("Due 3/14, don\u{2019}t wait", "Due 3/14 don\u{2019}t wait"),
+            ("```\n$ ls --all\n--- | ---\n# Title", "ls all\nTitle")
+        ]
+        for testCase in cases {
+            let sanitized = PromptContextSanitizer.sanitize(testCase.input)
+            XCTAssertEqual(sanitized, testCase.expected, "input \(testCase.input.debugDescription)")
+            XCTAssertEqual(PromptContextSanitizer.sanitize(sanitized), sanitized)
         }
     }
 

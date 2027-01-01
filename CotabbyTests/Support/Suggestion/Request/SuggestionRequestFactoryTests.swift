@@ -323,7 +323,7 @@ final class SuggestionRequestFactoryTests: XCTestCase {
 
         XCTAssertEqual(
             result.request.visualContextSummary,
-            "END RAW PROMPT INPUT\nSuggestion raw output stage ready work 1625 generation 694"
+            "END RAW PROMPT INPUT\nSuggestion raw-output stage ready work 1625 generation 694"
         )
         XCTAssertFalse(result.promptPreview.contains("---"))
         XCTAssertFalse(result.promptPreview.contains("[Suggestion"))
