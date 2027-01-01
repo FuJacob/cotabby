@@ -124,13 +124,17 @@ nonisolated enum VisualContextExcerptStability {
         return (unmatchedCurrent, unmatchedCandidate)
     }
 
+    /// Marks `PromptContextSanitizer` keeps between letters or digits. They separate words here, so
+    /// "Status:Build-failed" counts as the three words it is and not as one long one.
+    private static let valueJoiners: Set<Character> = ["-", ":", ",", "/", "'", "\u{2019}"]
+
     /// One key per line: lowercased words with digits removed, keeping only words that still have
     /// at least two letters. Lines with no such word (digit runs, icons, single letters) vanish.
     /// Only decimal digits go: `Character.isNumber` would also strip CJK numerals such as 一 and 十.
     private static func lines(_ text: String) -> [Line] {
         text.split(whereSeparator: \.isNewline).compactMap { line in
             let words = line.lowercased()
-                .split(whereSeparator: \.isWhitespace)
+                .split(whereSeparator: { $0.isWhitespace || valueJoiners.contains($0) })
                 .map { String($0.filter { $0.unicodeScalars.first?.properties.numericType != .decimal }) }
                 .filter { $0.filter(\.isLetter).count >= 2 }
             return words.isEmpty ? nil : Line(words: words, scalars: Array(words.joined(separator: " ").unicodeScalars))

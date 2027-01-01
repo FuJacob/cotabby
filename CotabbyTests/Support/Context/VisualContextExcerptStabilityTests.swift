@@ -53,6 +53,11 @@ final class VisualContextExcerptStabilityTests: XCTestCase {
         XCTAssertFalse(isMaterial(Self.screen + "\nError saving\nDraft note", Self.screen + "\nError saving draft\nnote"))
     }
 
+    func test_aNewLineWhoseWordsArePunctuationJoinedIsMaterial() {
+        // The sanitizer keeps a mark between two letters, so this arrives as one unspaced run.
+        XCTAssertTrue(isMaterial(Self.screen, Self.screen + "\nStatus:Build-failed"))
+    }
+
     func test_reorderedLinesAreNotMaterial() {
         let lines = Self.screen.components(separatedBy: "\n")
         XCTAssertFalse(isMaterial(Self.screen, lines.reversed().joined(separator: "\n")))
