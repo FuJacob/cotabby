@@ -187,6 +187,24 @@ final class OverlayControllerLifecycleTests: XCTestCase {
         XCTAssertEqual(looks, 1)
     }
 
+    /// The card's second look must not move the inline ghost that replaced it in the same panel.
+    func test_anInlineGhostThatReplacesTheCardCancelsTheSecondLook() throws {
+        var looks = 0
+        overlay.inputMethodWindowFramesProvider = {
+            looks += 1
+            return looks == 1 ? [] : [CGRect(x: 0, y: 200, width: 1000, height: 200)]
+        }
+        let panel = try showCard()
+        settings.setMirrorPreference(.auto)
+        overlay.showSuggestion("hello world", geometry: nativeGeometry())
+        assertInline("hello world")
+        let ghostFrame = panel.frame
+        waitForTheSecondLook()
+
+        XCTAssertEqual(panel.frame, ghostFrame)
+        XCTAssertEqual(looks, 1)
+    }
+
     /// The inline ghost sits on the caret's own line, not in the list's spot, so it never asks.
     func test_theInlineGhostNeverLooksForAList() {
         var looks = 0

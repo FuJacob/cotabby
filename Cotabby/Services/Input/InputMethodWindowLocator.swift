@@ -8,13 +8,14 @@ import Foundation
 /// Why this exists as its own boundary: `OverlayController` keeps the suggestion card clear of a
 /// candidate list (`MirrorOverlayLayout.panelFrame(clearOf:)`), but no API tells one app where
 /// another app's input method drew its list. The window server's list does, and reading it is a
-/// side effect that does not belong in the layout rule or the panel controller. Only bounds, owner
-/// and opacity are read, never a window's title or contents, so no Screen Recording access is needed.
+/// side effect that does not belong in the layout rule or the panel controller. Only bounds, owner,
+/// layer and opacity are read, never a window's title or contents, so no Screen Recording access is
+/// needed.
 ///
 /// Stateless. Each call asks the window server afresh, which takes a millisecond or two on the main
 /// thread, so callers ask once per presentation rather than on a timer.
 enum InputMethodWindowLocator {
-    /// The frames, in AppKit screen coordinates, of every visible window an input method owns.
+    /// The frames, in AppKit screen coordinates, of every visible window that may be a candidate list.
     static func visibleWindowFrames() -> [CGRect] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
@@ -25,9 +26,15 @@ enum InputMethodWindowLocator {
         )
     }
 
-    /// The pure half of `visibleWindowFrames`: which entries of a window list belong to an input
-    /// method, and where they are. The window server reports top-left coordinates about the primary
-    /// display whichever display a window is on, so one flip is right for all of them.
+    /// The pure half of `visibleWindowFrames`: which entries of a window list may be an input
+    /// method's candidate list, and where they are. The window server reports top-left coordinates
+    /// about the primary display whichever display a window is on, so one flip is right for all.
+    ///
+    /// An input method can own other windows, and taking one for a list would push the card away from
+    /// something the user cannot see. A list goes one level above its host's window (InputMethodKit's
+    /// rule, see `windowLevel` in `IMKInputSession.h`), so a window on the normal layer is not one: the
+    /// input method's settings are there, perhaps hidden behind the host. Nor is a window over half a
+    /// screen tall, such as a see-through helper: counting it would leave nowhere clear of the real list.
     static func frames(
         in windows: [[String: Any]],
         primaryDisplayHeight: CGFloat,
@@ -37,6 +44,8 @@ enum InputMethodWindowLocator {
             guard let owner = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), !rect.isEmpty,
+                  rect.height <= primaryDisplayHeight / 2,
+                  (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0 > 0,
                   // An input method may keep its list's window ordered in but transparent.
                   (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0,
                   let path = executablePath(owner), isInputMethod(executablePath: path) else { return nil }

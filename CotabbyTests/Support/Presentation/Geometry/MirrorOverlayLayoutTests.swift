@@ -378,8 +378,21 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         XCTAssertEqual(layout.panelFrame(clearOf: [CGRect(x: 700, y: 340, width: 400, height: 50)]).minY, 601)
     }
 
-    /// Some input methods cover the screen with a transparent window. Nowhere is clear of it, so the
-    /// card stays where it would have been.
+    /// Above a document-tall field is clear of the list but most of a screen away from the caret, so
+    /// the card stays put rather than jump there.
+    func test_panelFrameClearOf_neverJumpsAcrossTheScreen() {
+        let layout = makeLayout(
+            caret: CGRect(x: 720, y: 84, width: 2, height: 16), inputFrame: CGRect(x: 400, y: 60, width: 640, height: 760),
+            caretQuality: .layoutEstimated, isCaretLineVerticallyUncalibrated: true, reason: .caretLayoutEstimated
+        )
+        let list = CGRect(x: 718, y: 20, width: 400, height: 60)
+
+        XCTAssertTrue(layout.panelFrame.intersects(list), "the case under test")
+        XCTAssertEqual(layout.panelFrame(clearOf: [list]), layout.panelFrame)
+    }
+
+    /// A list can fill the screen where no spot is clear of it, so the card stays where it would have
+    /// been.
     func test_panelFrameClearOf_staysPutWhenNothingFits() {
         let layout = makeLayout()
 

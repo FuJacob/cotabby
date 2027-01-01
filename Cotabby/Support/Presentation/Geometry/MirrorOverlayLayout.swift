@@ -187,8 +187,10 @@ struct MirrorOverlayLayout: Equatable {
     /// where `make` put it. The other side of the anchor comes first, as the nearest free place that
     /// still reads as belonging to the line; next to the list itself comes after that, for a caret
     /// at the top of the screen or a list that opened above. Those spots are tried nearest first,
-    /// because an input method can also own a toolbar far from the caret. If nothing fits, the card stays put:
-    /// partly covered is what it would have been anyway, and off screen is worse.
+    /// because an input method can also own a toolbar far from the caret. No spot may be more than
+    /// half the screen away (the far side of a document-tall field): a card that jumps that far is
+    /// lost to the reader. If nothing fits, the card stays put: partly covered is what it would have
+    /// been anyway, and off screen is worse.
     func panelFrame(clearOf inputMethodWindows: [CGRect]) -> CGRect {
         guard inputMethodWindows.contains(where: panelFrame.intersects) else { return panelFrame }
 
@@ -208,6 +210,7 @@ struct MirrorOverlayLayout: Equatable {
                 // to keep clear of runs along its whole line.
                 let clearsAnchor = spot.minY >= anchorFrame.maxY || spot.maxY <= anchorFrame.minY
                 return clearsAnchor
+                    && abs(spot.minY - panelFrame.minY) <= visibleFrame.height / 2
                     && spot.minY >= visibleFrame.minY + Metrics.screenMargin
                     && spot.maxY <= visibleFrame.maxY - Metrics.screenMargin
                     && !inputMethodWindows.contains(where: spot.intersects)
