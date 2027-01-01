@@ -1,0 +1,35 @@
+CotabbyTests/Services/Presentation/OverlayControllerLifecycleTests.swift
+  s_7e9c23c5ca70ec::t_14e35fcd937cdf 190-207
+Cotabby/Services/Input/InputMethodWindowLocator.swift
+  s_7e9c23c5ca70ec::t_3dff90b3c939e0 11-13,18,29-37,47-48
+Cotabby/Support/Presentation/Geometry/MirrorOverlayLayout.swift
+  s_d1a6d4c3b2712a::t_0a769db8525618 190-193,213
+CotabbyTests/Support/Presentation/Geometry/MirrorOverlayLayoutTests.swift
+  s_d1a6d4c3b2712a::t_d5578e8eae326a 381-395
+CotabbyTests/Services/Input/InputMethodWindowLocatorTests.swift
+  s_d1a6d4c3b2712a::t_161706b80d5dc1 11,15-16,50-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3e6898b0875b0b69d04bd9982b0ee2feb9d0df76",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_d1a6d4c3b2712a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0d96aa43-7a81-4bc8-8cfb-8347a0a4d3a4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
