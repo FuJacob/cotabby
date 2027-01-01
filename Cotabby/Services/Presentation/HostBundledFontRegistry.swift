@@ -25,7 +25,7 @@ import Logging
 ///
 /// Trust: this is the same untrusted-input problem `HostFontRegistry` guards against. Parsing and
 /// registering a font hands a file from the focused app's bundle to CoreText inside Cotabby, which
-/// is unsandboxed and holds Accessibility, Input Monitoring and Screen Recording, and every
+/// is unsandboxed and holds Accessibility and Screen Recording, and every
 /// non-browser app with a web field reaches this registry. So only allowlisted hosts are scanned,
 /// and only after their bundle passes the same code requirement `HostFontRegistry` applies (exact
 /// identifier, pinned publisher). Any other app keeps the installed candidates.

@@ -158,6 +158,13 @@ final class SuggestionEngineRouter {
         await openAICompatibleEngine.resetCachedGenerationContext()
     }
 
+    /// Fans out like the reset, so each backend decides what may outlive the editing context.
+    func leaveEditingContext() async {
+        await foundationModelEngine.leaveEditingContext()
+        await llamaEngine.leaveEditingContext()
+        await openAICompatibleEngine.leaveEditingContext()
+    }
+
     /// Forwards the warmup hook only to the currently selected engine. The inactive backend has
     /// no benefit from warming caches the user is not about to hit, and the FM path specifically
     /// allocates a session as a side effect, so we keep that work out of the llama-selected path.

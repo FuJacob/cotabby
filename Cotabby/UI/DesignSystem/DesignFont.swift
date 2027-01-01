@@ -19,6 +19,12 @@ enum DesignFont {
     static let caption = Font.system(size: 12)
     static let footnote = Font.system(size: 11)
 
+    /// First-run setup has a window to itself and says less, so its words are larger.
+    static let setupTitle = display(size: 24)
+    static let setupMessage = Font.system(size: 15)
+    /// The suggestion on the first page.
+    static let setupExample = Font.system(size: 34)
+
     /// Gabarito is one variable font file; this is the PostScript name of its semibold instance.
     static let displayPostScriptName = "Gabarito-Regular_SemiBold"
 

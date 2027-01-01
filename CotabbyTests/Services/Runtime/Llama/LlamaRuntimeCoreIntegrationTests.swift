@@ -64,6 +64,56 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         }
     }
 
+    /// A focus change resets the cache on the main actor, so the reset must return while another
+    /// request is still using it. The new field's prompt is then decoded from scratch and kept: the
+    /// earlier reset must not discard it when the old request finally ends.
+    ///
+    /// The old request is held inside its first streamed partial, so it has the cache for certain
+    /// when the reset is made. The new prompt extends the old one: without the reset it would reuse
+    /// the old tokens.
+    func testResetDuringGenerationReturnsImmediatelyAndKeepsTheNextPrompt() throws {
+        let core = try makeCore()
+        defer { core.shutdown() }
+        let oldField = "Hi Alex, thanks for sending the project update. I will review the schedule and send you my"
+        let newField = oldField + " feedback"
+        let options = options
+        let fresh = try core.generate(prompt: newField, options: options)
+        core.resetPromptCache()
+
+        let generating = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let oldFinished = expectation(description: "old field finished")
+        DispatchQueue.global().async {
+            var isFirstPartial = true
+            _ = try? core.generate(prompt: oldField, options: options) { _ in
+                guard isFirstPartial else { return }
+                isFirstPartial = false
+                generating.signal()
+                release.wait()
+            }
+            oldFinished.fulfill()
+        }
+        XCTAssertEqual(generating.wait(timeout: .now() + 30), .success, "The old request never streamed")
+
+        // Off this thread, so a reset that waits fails the test instead of hanging it.
+        let resetReturned = expectation(description: "reset returned")
+        DispatchQueue.global().async {
+            core.resetPromptCache()
+            resetReturned.fulfill()
+        }
+        let result = XCTWaiter().wait(for: [resetReturned], timeout: 5)
+        release.signal()
+        XCTAssertEqual(result, .completed, "The reset waited for the running request")
+
+        let first = try core.generate(prompt: newField, options: options)
+        XCTAssertEqual(core.lastReusedPromptTokens, 0, "The reset cache was still used")
+        XCTAssertEqual(first.text, fresh.text)
+        wait(for: [oldFinished], timeout: 30)
+        let second = try core.generate(prompt: newField, options: options)
+        XCTAssertGreaterThan(core.lastReusedPromptTokens, 0, "The earlier reset discarded the new field's prompt")
+        XCTAssertEqual(second.text, fresh.text)
+    }
+
     func testHealingStreamsOnlyValidCumulativeContinuation() throws {
         let core = try makeCore()
         defer { core.shutdown() }
@@ -173,6 +223,89 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         XCTAssertEqual(reused.text, fresh.text)
     }
 
+    /// A keystroke that lands while a prompt is still decoding cancels it between native batches.
+    /// The next request must continue from the batches already decoded, not from zero, and still
+    /// produce exactly the fresh result. The small batch size gives the abort many places to land.
+    func testCancelledPromptDecodeResumesAndMatchesFreshRequest() async throws {
+        let core = try makeCore(batchSize: 32)
+        defer { core.shutdown() }
+        let head = Self.numberedNotes(0 ..< 18)
+        let superseded = head + Self.numberedNotes(18 ..< 36) + "Hi Alex, I will review the schedule and send you my"
+        let next = superseded + " feedback"
+        core.resetPromptCache()
+        let fresh = try core.generate(prompt: next, options: options)
+        XCTAssertFalse(fresh.text.isEmpty)
+
+        // First with nothing cached, then with a shared head already decoded: a cancelled suffix
+        // must not cost the head either.
+        for warmHead in [nil, head] {
+            var resumed = 0
+            for delay in stride(from: 10, through: 400, by: 15) where resumed < 3 {
+                core.resetPromptCache()
+                var headTokens = 0
+                if let warmHead {
+                    try core.prefill(prompt: warmHead, options: options)
+                    headTokens = core.lastPromptTokenCount
+                }
+                guard try await cancelledPrefill(superseded, core: core, afterMilliseconds: delay) else { break }
+
+                let result = try core.generate(prompt: next, options: options)
+                XCTAssertEqual(result.text, fresh.text, "Resuming a cancelled prompt changed the completion")
+                let reused = core.lastReusedPromptTokens
+                // Retokenization at the head's end may change its last few tokens.
+                XCTAssertGreaterThanOrEqual(reused, headTokens - 16, "A cancelled suffix discarded the shared head")
+                if reused > headTokens { resumed += 1 }
+            }
+            XCTAssertGreaterThan(resumed, 0, "No cancelled prompt decode was resumed (warm head: \(warmHead != nil))")
+        }
+    }
+
+    /// Text that diverges inside the kept part must not inherit any of it: hybrid models have no
+    /// checkpoint there and rebuild, attention models trim to the shared tokens.
+    func testDivergingPromptAfterCancelledDecodeMatchesFreshRequest() async throws {
+        let core = try makeCore(batchSize: 32)
+        defer { core.shutdown() }
+        let superseded = Self.numberedNotes(0 ..< 36) + "Hi Alex, I will review the schedule and send you my"
+        let diverging = Self.numberedNotes(0 ..< 2) + "Dear Priya, thank you for sending the project"
+        core.resetPromptCache()
+        let fresh = try core.generate(prompt: diverging, options: options)
+        XCTAssertFalse(fresh.text.isEmpty)
+        let divergingTokens = core.lastPromptTokenCount
+        var compared = 0
+        for delay in stride(from: 10, through: 400, by: 15) where compared < 3 {
+            core.resetPromptCache()
+            guard try await cancelledPrefill(superseded, core: core, afterMilliseconds: delay) else { break }
+            // Only a kept part longer than the whole diverging prompt is certain to contain text the
+            // new prompt must not inherit. A cancel that lands earlier would compare two fresh builds.
+            guard core.cachedPromptTokenCount > divergingTokens else { continue }
+            let result = try core.generate(prompt: diverging, options: options)
+            XCTAssertEqual(result.text, fresh.text, "Text from a cancelled prompt leaked into another one")
+            compared += 1
+        }
+        XCTAssertGreaterThan(compared, 0, "No cancelled prompt decode kept text past the point where the prompts diverge")
+    }
+
+    /// Starts decoding `prompt` and aborts it after `delay`, the way `LlamaRuntimeManager` does
+    /// when a newer request arrives. Returns false when the decode finished before the abort.
+    private func cancelledPrefill(_ prompt: String, core: LlamaRuntimeCore, afterMilliseconds delay: Int) async throws -> Bool {
+        let operationID = UUID()
+        let options = options
+        let task = Task.detached { try core.prefill(prompt: prompt, options: options, operationID: operationID) }
+        try await Task.sleep(for: .milliseconds(delay))
+        task.cancel()
+        core.abortInFlightGeneration(operationID: operationID)
+        do {
+            try await task.value
+            return false
+        } catch is CancellationError {
+            return true
+        }
+    }
+
+    private static func numberedNotes(_ range: Range<Int>) -> String {
+        range.map { "Note \($0): the team reviewed the plan and agreed to revisit it next month.\n" }.joined()
+    }
+
     private var options: LlamaGenerationOptions {
         LlamaGenerationOptions(
             maxPredictionTokens: 12,
@@ -209,7 +342,7 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         }
     }
 
-    private func makeCore() throws -> LlamaRuntimeCore {
+    private func makeCore(batchSize: Int32 = 256) throws -> LlamaRuntimeCore {
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["COTABBY_TEST_MODEL_PATH"] ?? environment["COTABBY_EVAL_MODEL_PATH"],
               path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else {
@@ -226,7 +359,7 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
                 runtimeDirectoryPath: nil,
                 preferredModelNames: [],
                 contextWindowTokens: 1024,
-                batchSize: 256,
+                batchSize: batchSize,
                 gpuLayerCount: -1
             )
         )

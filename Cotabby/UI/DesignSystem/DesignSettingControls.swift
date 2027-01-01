@@ -221,6 +221,9 @@ struct DesignHelpTip: View {
             try? await Task.sleep(for: .milliseconds(250))
             if !Task.isCancelled { tip.waited() }
         }
+        // Search results cover a page without removing it, and only disable it. The tip is a window of its
+        // own, so it would stay up over the results.
+        .onChange(of: isEnabled) { if !isEnabled { tip.close() } }
         .popover(isPresented: Binding(get: { tip.isOpen }, set: { isOpen in
             // SwiftUI only ever closes it here, after a click elsewhere or Escape.
             if !isOpen { tip.close() }

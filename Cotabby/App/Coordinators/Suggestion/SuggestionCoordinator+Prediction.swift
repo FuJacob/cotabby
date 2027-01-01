@@ -1381,19 +1381,34 @@ extension SuggestionCoordinator {
     /// passes `preservingVisualContext` for exactly those states ("text is selected", a brief "no
     /// focused element" between field switches); every other caller decides by the current
     /// snapshot (see `shouldKeepVisualContextWhileDisabled`) so both agree on when it survives.
-    func disablePredictions(reason: String, preservingVisualContext: Bool = false) {
+    ///
+    /// `focusSnapshot` is the snapshot `reason` was read from, for callers handed one that may be
+    /// newer than the focus model's.
+    func disablePredictions(
+        reason: String, preservingVisualContext: Bool = false, focusSnapshot: FocusSnapshot? = nil
+    ) {
         suggestionPresentationTiming.clear()
+        let keepsPrompt = SuggestionAvailabilityEvaluator.shouldKeepPromptWhileDisabled(
+            disabledReason: reason,
+            disabledDomains: PerDomainDisableSettings.disabledDomains(),
+            focusSnapshot: focusSnapshot ?? focusModel.snapshot
+        )
         // In a field that stays blocked (capability, per-app, per-domain), every keystroke routes
         // here. Once the pipeline is already torn down for this exact reason there is nothing
         // left to cancel or hide; re-running the teardown only spawns a redundant engine-reset
         // task and republishes identical UI state on each key.
         if isAlreadyDisabled(for: reason) {
+            // The same words can describe another field: a button and a password box may both be
+            // "Missing caret bounds.". A prompt kept for the first must still go for the second.
+            if lastCacheResetKeptPrompt, !keepsPrompt {
+                resetCachedGenerationContext()
+            }
             return
         }
 
         CotabbyLogger.suggestion.debug("Predictions disabled: \(reason)")
         cancelPredictionWork()
-        resetCachedGenerationContext()
+        resetCachedGenerationContext(keepingPrompt: keepsPrompt)
         if !preservingVisualContext,
            !shouldKeepVisualContextWhileDisabled(reason: reason, focusSnapshot: focusModel.snapshot) {
             visualContextCoordinator.cancel()
@@ -1475,15 +1490,26 @@ extension SuggestionCoordinator {
     /// Starts an ordered backend context reset without forcing synchronous input handlers to become
     /// async. `generateFromCurrentFocus` awaits this barrier before it builds the next request, so a
     /// reset caused by focus/settings changes cannot race with the following generation.
-    func resetCachedGenerationContext() {
+    ///
+    /// `keepingPrompt` lets the engine hold on to the prompt it already decoded, for changes after
+    /// which the same text may come back. A full reset still waiting to run is never downgraded.
+    func resetCachedGenerationContext(keepingPrompt: Bool = false) {
         pendingCacheReset?.cancel()
         let suggestionEngine = suggestionEngine
-        pendingCacheReset = Task { @MainActor in
+        let dropsPrompt = pendingCacheResetDropsPrompt || !keepingPrompt
+        pendingCacheResetDropsPrompt = dropsPrompt
+        lastCacheResetKeptPrompt = !dropsPrompt
+        pendingCacheReset = Task { @MainActor [weak self] in
             guard !Task.isCancelled else {
                 return
             }
 
-            await suggestionEngine.resetCachedGenerationContext()
+            self?.pendingCacheResetDropsPrompt = false
+            if dropsPrompt {
+                await suggestionEngine.resetCachedGenerationContext()
+            } else {
+                await suggestionEngine.leaveEditingContext()
+            }
         }
     }
 

@@ -20,8 +20,16 @@ final class MenuBarStatusSourcesTests: XCTestCase {
 
     func test_endpointThatWritesSuggestions_isAvailable_evenIfItWillNotListModels() {
         let working = OpenAICompatibleEndpointHealth.working(model: "m", latencyMilliseconds: 90)
-        XCTAssertEqual(endpoint(.failed("404"), health: working), .available)
+        XCTAssertEqual(endpoint(.failed("404"), isListingFailureOver: true, health: working), .available)
+        XCTAssertEqual(endpoint(.failed("404"), isListingFailureOver: true), .available)
         XCTAssertEqual(endpoint(.connecting, health: working), .available)
+    }
+
+    /// The Engine page reports both of these, so the menu and Home have to as well.
+    func test_anEarlierSuccess_hidesNeitherALaterFailureNorANewAttempt() {
+        let working = OpenAICompatibleEndpointHealth.working(model: "m", latencyMilliseconds: 90)
+        XCTAssertEqual(endpoint(.failed("offline"), health: working), .unreachable("offline"))
+        XCTAssertEqual(endpoint(.connecting, isListingFailureOver: true), .connecting)
     }
 
     func test_failedListing_saysWhetherTheServerAnswered() {
@@ -101,10 +109,12 @@ final class MenuBarStatusSourcesTests: XCTestCase {
 
     private func endpoint(
         error: String? = nil, _ connection: OpenAICompatibleConnectionState,
-        listingFailure: OpenAICompatibleEndpointFailure.Kind? = nil, health: OpenAICompatibleEndpointHealth = .unknown
+        listingFailure: OpenAICompatibleEndpointFailure.Kind? = nil, isListingFailureOver: Bool = false,
+        health: OpenAICompatibleEndpointHealth = .unknown
     ) -> Endpoint {
         Endpoint(
-            configurationError: error, connection: connection, listingFailure: listingFailure, health: health
+            configurationError: error, connection: connection, listingFailure: listingFailure,
+            isListingFailureOver: isListingFailureOver, health: health
         )
     }
 

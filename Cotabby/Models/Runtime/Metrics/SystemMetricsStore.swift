@@ -35,10 +35,6 @@ final class SystemMetricsStore: ObservableObject {
 
     @Published private(set) var samples: [SystemMetricSample] = []
 
-    /// Total installed RAM, captured once. The RAM graph uses it only as an upper bound for context;
-    /// the visible axis auto-scales to the recent peak so small footprints stay legible.
-    let physicalMemoryBytes: UInt64
-
     private let sampleInterval: TimeInterval
     private let sampler: () -> SystemResourceSample
     private let gpuSampler: () -> GPUStatisticsReading
@@ -61,13 +57,11 @@ final class SystemMetricsStore: ObservableObject {
 
     init(
         sampleInterval: TimeInterval = SystemMetricsStore.defaultInterval,
-        physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
         sampler: @escaping () -> SystemResourceSample = { SystemResourceSampler.sample() },
         gpuSampler: @escaping () -> GPUStatisticsReading = { GPUStatisticsReader.read() },
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.sampleInterval = sampleInterval
-        self.physicalMemoryBytes = physicalMemoryBytes
         self.sampler = sampler
         self.gpuSampler = gpuSampler
         self.uptime = uptime

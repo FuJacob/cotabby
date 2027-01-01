@@ -193,7 +193,8 @@ final class CotabbyAppEnvironment {
             modelDownloadManager: modelDownloadManager,
             suggestionSettings: suggestionSettings,
             foundationModelAvailabilityService: foundationModelAvailabilityService,
-            openAICompatibleConnectionModel: openAICompatibleConnectionModel
+            openAICompatibleConnectionModel: openAICompatibleConnectionModel,
+            powerSourceMonitor: powerSourceMonitor
         )
         let huggingFaceSearchService = HuggingFaceSearchService()
         let performanceMetricsStore = PerformanceMetricsStore()

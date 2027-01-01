@@ -64,7 +64,7 @@ nonisolated enum CotabbyDebugArtifacts {
     static let calibrationStripsDefaultsKey = "cotabbyDumpCalibrationStrips"
 
     /// Read once at launch. Only DEBUG and `Cotabby Dev` builds honor the switch: unlike
-    /// `-cotabby-debug` it has no indicator and needs no relaunch flag, so in the shipped app a
+    /// `-cotabby-debug` it needs no relaunch flag, so in the shipped app a
     /// single `defaults write` would start a silent stream of screen captures. `COTABBY_DEV` is
     /// included because the dev identity's Release configuration is how placement is checked
     /// against real pixels, and that build never ships.

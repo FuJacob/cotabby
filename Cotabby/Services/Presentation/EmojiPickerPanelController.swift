@@ -4,7 +4,7 @@ import SwiftUI
 /// File overview:
 /// Owns the non-activating floating panel that renders the emoji picker near the caret. It is the
 /// interactive kind of `NonActivatingPanel`: unlike the ghost-text overlay it takes mouse events,
-/// so the user can click a row, and a click anywhere else dismisses it (EMOJI.md §6.4).
+/// so the user can click a row, and a click anywhere else dismisses it.
 ///
 /// The panel never becomes key. Keyboard navigation is driven entirely by the global event tap via
 /// the controller, so the picker works while the user keeps typing in another app. This controller is

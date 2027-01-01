@@ -50,9 +50,9 @@ final class LlamaSuggestionEngine {
     /// Prefills the prompt KV for the field the user just focused, so the first real suggestion
     /// there only decodes the typed delta instead of the whole cold prompt.
     ///
-    /// The llama KV cache does not stay hot across fields: a focus change resets the cached
-    /// generation context and destroys the native sequence, so without this the first request in
-    /// every field pays a full prefill. Best-effort by design: failures are swallowed, because a
+    /// The llama KV cache does not stay hot across fields: it holds one prompt, and a new field's
+    /// prompt replaces the previous one, so without this the first request in every field pays a
+    /// full prefill. Best-effort by design: failures are swallowed, because a
     /// missed warmup costs nothing the cold path would not have paid.
     func prewarm(for request: SuggestionRequest) async {
         cancelInflightPrewarm()
@@ -251,6 +251,13 @@ final class LlamaSuggestionEngine {
         runtimeManager.resetPromptCache()
     }
 
+    /// Keeps the decoded prompt. `LlamaRuntimeCore` reuses it only as far as the next prompt has
+    /// exactly the same tokens, so another field's text can never reach a suggestion, while coming
+    /// back to the same text (after a selection, say) does not decode the whole prompt again.
+    func leaveEditingContext() async {
+        cancelInflightPrewarm()
+    }
+
     /// One shared mapping from a request to engine options so prewarm prefills decode under the
     /// exact sampling fingerprint the following generation will validate its KV reuse against.
     static func makeGenerationOptions(for request: SuggestionRequest) -> LlamaGenerationOptions {
@@ -263,6 +270,7 @@ final class LlamaSuggestionEngine {
             repetitionPenalty: request.repetitionPenalty,
             seed: request.randomSeed,
             singleLine: !request.isMultiLineEnabled,
+            multiLinePrefixText: request.isMultiLineEnabled ? request.prefixText : nil,
             forceWordContinuation: MidWordContinuationPolicy.shouldForceContinuation(
                 precedingText: request.context.precedingText,
                 trailingText: request.context.trailingText

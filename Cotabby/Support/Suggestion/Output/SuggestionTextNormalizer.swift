@@ -60,51 +60,12 @@ enum SuggestionTextNormalizer {
         promptEchoCandidates: [String] = []
     ) -> SuggestionNormalizationResult {
         let rawHadContent = !rawSuggestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        var normalized = rawSuggestion.replacingOccurrences(of: "\r", with: "")
-
-        // Base models still carry the special tokens of the chat templates they were trained
-        // alongside and can emit them as literal text. Strip that scaffolding so the UI layer stays
-        // independent of backend formatting: opening/role markers are removed in place, and anything
-        // from a stop marker onward (a hallucinated new turn) is truncated. See `ControlTokenMarkers`.
-        normalized = ControlTokenMarkers.sanitize(normalized)
-
-        // Thinking-capable models may emit <think>…</think> reasoning blocks. Strip them here so
-        // the reasoning text never reaches the continuation logic below.
-        normalized = stripThinkBlocks(normalized)
-
-        let promptCleanup = strippingPromptEcho(normalized, request: request, promptEchoCandidates: promptEchoCandidates)
-        normalized = promptCleanup.text
-        // The Apple prompt fences untrusted context (`PromptDataFence`), and a model that writes a
-        // fence tag out is echoing prompt structure. Removed after the whole-prompt echo above,
-        // which can only match while the echo still carries the tags the prompt itself has.
-        normalized = PromptDataFence.removingTags(from: normalized)
-
-        var removedLeadingNewline = promptCleanup.removedLeadingNewline || leadingWhitespaceContainsNewline(normalized)
-        normalized = normalized.trimmingCharacters(in: .controlCharacters.union(.newlines))
-
-        // Small instruction-tuned models often emit one or more leading newlines before the actual
-        // continuation text. We trim those formatting-only tokens first so a response like
-        // "\ndelicious" does not get misread as "the first line is empty".
-        //
-        // We intentionally do this before collapsing to a single line. Otherwise the old logic
-        // would split on the first newline, keep the empty prefix before it, and drop the real
-        // continuation that followed.
-        normalized = normalized.trimmingCharacters(in: .newlines)
-
-        // Backstop for prompt-scaffolding hallucination. Small instruct models sometimes parrot the
-        // prompt's section headers ("App:", "Text before caret:", "Continuation:") as the first
-        // thing they emit: sometimes as their own line, sometimes inline before the real text, and
-        // sometimes as labels the model invents that were never in our prompt at all. None of these
-        // are valid ghost text. Stripping a leading run of known labels runs before the single-line
-        // collapse so a model that stacks "Task:\nText before caret:\nreal continuation" still
-        // surfaces the real continuation instead of collapsing to the first label line. This is a
-        // best-effort catch, not the fix: the durable fix is feeding instruct models their own chat
-        // template so instructions never read as content in the first place.
-        let scaffoldingCleanup = stripLeadingScaffoldingLabels(normalized)
-        normalized = scaffoldingCleanup.text
-        removedLeadingNewline = removedLeadingNewline || scaffoldingCleanup.removedLeadingNewline
-            || leadingWhitespaceContainsNewline(normalized)
-        normalized = normalized.trimmingCharacters(in: .newlines)
+        let cleaned = cleanedBeforeCut(
+            rawSuggestion, prompts: [request.prompt] + promptEchoCandidates,
+            prefixText: request.prefixText, isMultiLine: request.isMultiLineEnabled
+        )
+        var normalized = cleaned.text
+        let removedLeadingNewline = cleaned.removedLeadingNewline
         // A base model can also write out a whole preface sentence of the prompt after a real start
         // ("4 5.6 Sol\nThe user usually writes in"); keep only what came before it.
         normalized = PromptPrefaceEchoFilter.truncated(normalized)
@@ -204,6 +165,109 @@ enum SuggestionTextNormalizer {
         return SuggestionNormalizationResult(text: normalized, suppression: nil)
     }
 
+    /// Everything removed from the front of a raw completion before the cut that decides where the
+    /// suggestion ends: control markers, reasoning, an echoed prompt or prefix, fence tags, leading
+    /// formatting and scaffolding labels.
+    ///
+    /// One function, because `blankLineEndsSuggestion` must see exactly what the cut will see. It is
+    /// `nonisolated` (callable off the main actor) for the decode thread that asks.
+    private nonisolated static func cleanedBeforeCut(
+        _ raw: String, prompts: [String], prefixText: String, isMultiLine: Bool
+    ) -> (text: String, removedLeadingNewline: Bool) {
+        let promptCleanup = strippingPromptEcho(
+            withoutModelMarkup(raw), prompts: prompts, prefixText: prefixText, isMultiLine: isMultiLine
+        )
+        var normalized = promptCleanup.text
+        // The Apple prompt fences untrusted context (`PromptDataFence`), and a model that writes a
+        // fence tag out is echoing prompt structure. Removed after the whole-prompt echo above,
+        // which can only match while the echo still carries the tags the prompt itself has.
+        normalized = PromptDataFence.removingTags(from: normalized)
+
+        var removedLeadingNewline = promptCleanup.removedLeadingNewline || leadingWhitespaceContainsNewline(normalized)
+        normalized = normalized.trimmingCharacters(in: .controlCharacters.union(.newlines))
+
+        // Small instruction-tuned models often emit one or more leading newlines before the actual
+        // continuation text. We trim those formatting-only tokens first so a response like
+        // "\ndelicious" does not get misread as "the first line is empty".
+        //
+        // We intentionally do this before collapsing to a single line. Otherwise the old logic
+        // would split on the first newline, keep the empty prefix before it, and drop the real
+        // continuation that followed.
+        normalized = normalized.trimmingCharacters(in: .newlines)
+
+        // Backstop for prompt-scaffolding hallucination. Small instruct models sometimes parrot the
+        // prompt's section headers ("App:", "Text before caret:", "Continuation:") as the first
+        // thing they emit: sometimes as their own line, sometimes inline before the real text, and
+        // sometimes as labels the model invents that were never in our prompt at all. None of these
+        // are valid ghost text. Stripping a leading run of known labels runs before the single-line
+        // collapse so a model that stacks "Task:\nText before caret:\nreal continuation" still
+        // surfaces the real continuation instead of collapsing to the first label line. This is a
+        // best-effort catch, not the fix: the durable fix is feeding instruct models their own chat
+        // template so instructions never read as content in the first place.
+        let scaffoldingCleanup = stripLeadingScaffoldingLabels(normalized)
+        normalized = scaffoldingCleanup.text
+        removedLeadingNewline = removedLeadingNewline || scaffoldingCleanup.removedLeadingNewline
+            || leadingWhitespaceContainsNewline(normalized)
+        normalized = normalized.trimmingCharacters(in: .newlines)
+        return (normalized, removedLeadingNewline)
+    }
+
+    /// `raw` without line-ending noise, chat-template markers and reasoning blocks.
+    private nonisolated static func withoutModelMarkup(_ raw: String) -> String {
+        var normalized = raw.replacingOccurrences(of: "\r", with: "")
+
+        // Base models still carry the special tokens of the chat templates they were trained
+        // alongside and can emit them as literal text. Strip that scaffolding so the UI layer stays
+        // independent of backend formatting: opening/role markers are removed in place, and anything
+        // from a stop marker onward (a hallucinated new turn) is truncated. See `ControlTokenMarkers`.
+        normalized = ControlTokenMarkers.sanitize(normalized)
+
+        // Thinking-capable models may emit <think>…</think> reasoning blocks. Strip them here so
+        // the reasoning text never reaches the continuation logic below.
+        return stripThinkBlocks(normalized)
+    }
+
+    /// Whether a multi-line suggestion streamed so far already ends at a blank line, so that nothing
+    /// the model writes next can change what is shown. `DecodeStopPolicy` stops decoding on it.
+    ///
+    /// The answer comes from the same clean-up `normalizeDetailed` runs. A break that the clean-up
+    /// removes (leading blank lines, one inside a reasoning block, one after an echo or a label) is
+    /// therefore never mistaken for the end, and the first break that survives it always counts.
+    nonisolated static func blankLineEndsSuggestion(_ raw: String, prompt: String, prefixText: String) -> Bool {
+        // Runs once per token, and most completions have no line break at all. UTF-8 bytes, because
+        // Swift reads "\r\n" as one `Character` that does not equal "\n".
+        guard raw.utf8.contains(0x0A) else { return false }
+        guard !mayStillBecomeEcho(withoutModelMarkup(raw), prompt: prompt, prefixText: prefixText) else {
+            return false
+        }
+        // The clean-up trims both ends, which would hide a break that has only just arrived. The
+        // probe letter stands for whatever comes next.
+        let cleaned = cleanedBeforeCut(raw + "x", prompts: [prompt], prefixText: prefixText, isMultiLine: true).text
+        guard let blankLine = cleaned.range(of: "\n\n") else { return false }
+        let kept = cleaned[..<blankLine.lowerBound]
+        // Only spaces so far: a label after the break would still be stripped together with it.
+        guard !kept.allSatisfy(\.isWhitespace) else { return false }
+        // `PromptDataFence` tags are the one markup that may span lines, so an open "<" can still
+        // turn into a tag that takes the break with it. A plain less-than sign ("< 100") cannot.
+        if let open = kept.lastIndex(of: "<"), PromptDataFence.mayBecomeTag(cleaned[open...].dropLast()) {
+            return false
+        }
+        return true
+    }
+
+    /// Whether `text` could still grow into an echo that `strippingPromptEcho` removes. Until that is
+    /// settled, a blank line in it may be the writer's own ("Hi Sam,\n\nThanks") being repeated.
+    /// The last character is left out because the next token can still change it (a combining accent).
+    private nonisolated static func mayStillBecomeEcho(_ text: String, prompt: String, prefixText: String) -> Bool {
+        let settled = String(text.dropLast())
+        if prompt.hasPrefix(settled) || prefixText.hasPrefix(settled) { return true }
+        guard !prompt.isEmpty, text.hasPrefix(prompt) else { return false }
+        // The prefix is removed after a whole echoed prompt too.
+        let afterPrompt = text.dropFirst(prompt.count)
+            .trimmingCharacters(in: .controlCharacters.union(.newlines))
+        return prefixText.hasPrefix(String(afterPrompt.dropLast()))
+    }
+
     private static func suppression(for rejection: CompletionContentPolicy.Rejection) -> CompletionSuppressionReason {
         switch rejection {
         case .noWordContent: return .noWordContent
@@ -216,25 +280,25 @@ enum SuggestionTextNormalizer {
 
     /// Removes an echoed prompt (or, for Apple Intelligence's short task prompt, the echoed visible
     /// prefix) from the front of the output, retaining boundary evidence only for the surviving seam.
-    private static func strippingPromptEcho(
-        _ text: String, request: SuggestionRequest, promptEchoCandidates: [String]
+    private nonisolated static func strippingPromptEcho(
+        _ text: String, prompts: [String], prefixText: String, isMultiLine: Bool
     ) -> (text: String, removedLeadingNewline: Bool) {
         var normalized = text
         var removedLeadingNewline = false
-        for prompt in [request.prompt] + promptEchoCandidates {
+        for prompt in prompts {
             if !prompt.isEmpty, normalized.hasPrefix(prompt) {
                 normalized.removeFirst(prompt.count)
                 // A later echoed prompt replaces the seam; only its trailing delimiter matters.
                 removedLeadingNewline = leadingWhitespaceContainsNewline(normalized)
-                if removedLeadingNewline, !request.isMultiLineEnabled {
-                    normalized = strippingLeadingFormatting(normalized, preserving: request.prefixText)
+                if removedLeadingNewline, !isMultiLine {
+                    normalized = strippingLeadingFormatting(normalized, preserving: prefixText)
                 } else {
                     normalized = normalized.trimmingCharacters(in: .controlCharacters.union(.newlines))
                 }
             }
         }
-        if !request.prefixText.isEmpty, normalized.hasPrefix(request.prefixText) {
-            normalized.removeFirst(request.prefixText.count)
+        if !prefixText.isEmpty, normalized.hasPrefix(prefixText) {
+            normalized.removeFirst(prefixText.count)
             // The newline preceded the echoed prefix, not its suffix (`sched` + `ule`). Any
             // newline exposed by this removal is detected by the caller at the new seam.
             removedLeadingNewline = false
@@ -244,7 +308,7 @@ enum SuggestionTextNormalizer {
 
     /// Tests each possible start before dropping formatting, so whitespace owned by an echoed
     /// prefix survives (`PROMPT\n schedule` with prefix ` sched` must leave only `ule`).
-    private static func strippingLeadingFormatting(_ text: String, preserving prefix: String) -> String {
+    private nonisolated static func strippingLeadingFormatting(_ text: String, preserving prefix: String) -> String {
         var remaining = text[...]
         let formatting = CharacterSet.controlCharacters.union(.whitespacesAndNewlines)
         while let first = remaining.first,
@@ -284,7 +348,7 @@ enum SuggestionTextNormalizer {
     }
 
     /// Finds newline evidence even when spaces or tabs precede it in the leading formatting run.
-    private static func leadingWhitespaceContainsNewline(_ text: String) -> Bool {
+    private nonisolated static func leadingWhitespaceContainsNewline(_ text: String) -> Bool {
         let trimmedCharacters = CharacterSet.controlCharacters.union(.whitespacesAndNewlines)
         return text.unicodeScalars.prefix(while: { trimmedCharacters.contains($0) })
             .contains(where: { CharacterSet.newlines.contains($0) })
@@ -313,7 +377,7 @@ enum SuggestionTextNormalizer {
 
     /// Removes `<think>…</think>` reasoning blocks: complete blocks first, then any dangling open
     /// tag left when generation hit the token limit before the block was closed.
-    private static func stripThinkBlocks(_ text: String) -> String {
+    private nonisolated static func stripThinkBlocks(_ text: String) -> String {
         // Both patterns below require a literal `<think>`, so this cheap scan lets the common case
         // (no reasoning block — the vast majority of completions) skip regex work entirely.
         // `String.range(of:options:.regularExpression)` compiles its pattern on every call, and
@@ -385,7 +449,7 @@ enum SuggestionTextNormalizer {
     /// hallucinate. Matching is anchored to this known set so legitimate user text that merely
     /// contains a colon ("Note: buy milk", "TODO: ship it") is never treated as scaffolding.
     /// Ordered longest-first at match time so "Text before the caret:" wins over "Text before".
-    private static let scaffoldingLabels: [String] = [
+    private nonisolated static let scaffoldingLabels: [String] = [
         "Text before the caret:",
         "Text before caret:",
         "Text after the caret:",
@@ -405,13 +469,13 @@ enum SuggestionTextNormalizer {
     /// `scaffoldingLabels` ordered longest-first, computed once. The ordering is what makes
     /// "Text before the caret:" win over a shorter sibling; sorting on every call repeated that
     /// work on the per-prediction critical path for an identical result.
-    private static let labelsByLengthDescending: [String] = scaffoldingLabels.sorted { $0.count > $1.count }
+    private nonisolated static let labelsByLengthDescending: [String] = scaffoldingLabels.sorted { $0.count > $1.count }
 
     /// Removes a leading run of known prompt-scaffolding labels (see `scaffoldingLabels`), whether
     /// each sits on its own line or inline before the continuation. Only labels at the very start
     /// are stripped; a label appearing later in the text is left alone because by then it is far
     /// more likely to be real user content than echoed scaffolding.
-    private static func stripLeadingScaffoldingLabels(_ text: String) -> (text: String, removedLeadingNewline: Bool) {
+    private nonisolated static func stripLeadingScaffoldingLabels(_ text: String) -> (text: String, removedLeadingNewline: Bool) {
         var working = text
         var removedLeadingNewline = false
 

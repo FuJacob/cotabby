@@ -7,10 +7,8 @@ final class NewInterfaceFlagTests: XCTestCase {
         XCTAssertFalse(NewInterfaceFlag.defaultValue)
     }
 
-    func test_savedChoiceWinsOverTheDefault() throws {
-        let suite = "NewInterfaceFlagTests"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func test_savedChoiceWinsOverTheDefault() {
+        let defaults = IsolatedUserDefaults.make()
 
         XCTAssertTrue(NewInterfaceFlag.isEnabled(in: defaults, defaultValue: true))
         defaults.set(false, forKey: NewInterfaceFlag.defaultsKey)
