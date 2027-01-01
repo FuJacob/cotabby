@@ -19,16 +19,25 @@ extension MenuBarStatusInput.Endpoint {
     ///   - configurationError: `SuggestionSettingsModel.openAICompatibleConfigurationError`, which is set
     ///     while there is no approved server with a chosen model.
     ///   - listingFailure: why the model list failed, which says whether the server was reached.
+    ///   - isListingFailureOver: whether a failed list says nothing about suggestions, because the server
+    ///     offers none or has written text since. Settings goes by the same rule
+    ///     (`EndpointConnectionSummary`), so the two never disagree.
     init(
         configurationError: String?,
         connection: OpenAICompatibleConnectionState,
         listingFailure: OpenAICompatibleEndpointFailure.Kind?,
+        isListingFailureOver: Bool,
         health: OpenAICompatibleEndpointHealth
     ) {
+        // Only a failure can be over. A list being asked for right now still shows as connecting.
+        let connection = isListingFailureOver && connection.failureDetail != nil ? .idle : connection
         // Health first: it comes from real suggestions, so an endpoint that is writing them works even
         // if it refuses to list its models, or is listing them again right now.
         if configurationError == nil {
             switch health {
+            case .working where connection.failureDetail != nil:
+                // It worked before the list failed, so the server may have gone down since.
+                break
             case .working:
                 self = .available
                 return

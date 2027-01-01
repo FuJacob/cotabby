@@ -60,11 +60,4 @@ nonisolated enum CompletionRenderMode: Equatable, Sendable {
             return "mirror(\(reason.rawValue))"
         }
     }
-
-    var isMirror: Bool {
-        if case .mirror = self {
-            return true
-        }
-        return false
-    }
 }

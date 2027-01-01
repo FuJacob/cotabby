@@ -29,6 +29,8 @@ struct EndpointConnectionSummary: Equatable {
         var state: OpenAICompatibleConnectionState = .idle
         var health: OpenAICompatibleEndpointHealth = .unknown
         var lacksModelList = false
+        /// Text was written since the latest listing began.
+        var hasWorkedSinceListing = false
     }
 
     let word: String
@@ -55,8 +57,11 @@ struct EndpointConnectionSummary: Equatable {
     }
 
     private static func problem(_ input: Input) -> Self? {
-        // A server without a model list can still write suggestions, so that alone is not a problem.
-        let listingError = input.lacksModelList ? nil : input.state.failureDetail
+        // A server without a model list can still write suggestions, so that alone is not a problem. Nor is
+        // a list that failed for another reason once text was written since: "Try again" tests such a
+        // server, and its answer has to show here.
+        let isListingErrorOver = input.lacksModelList || input.hasWorkedSinceListing
+        let listingError = isListingErrorOver ? nil : input.state.failureDetail
         if let error = listingError ?? input.health.failure?.message {
             return Self(word: "Not working", tone: .attention, problem: error, action: .retry)
         }
@@ -73,7 +78,7 @@ struct EndpointConnectionSummary: Equatable {
             return Self(word: "Working, \(milliseconds) ms", tone: .good, action: .test)
         }
         if input.lacksModelList {
-            return Self(word: "Connected", note: "This endpoint doesn't list its models. Type a model ID", action: .test)
+            return Self(word: "Connected", note: "This endpoint doesn't list its models. Type a name below", action: .test)
         }
         if case .ready(let count) = input.state {
             return Self(word: "Connected", note: count == 1 ? "1 model" : "\(count) models", action: .test)

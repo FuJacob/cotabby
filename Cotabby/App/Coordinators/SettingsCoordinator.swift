@@ -27,6 +27,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
     private let clearEmojiHistory: () -> Void
     private let typingHistoryStore: TypingHistoryStore
     private let lowPowerModeMonitor: LowPowerModeMonitor
+    private let powerSourceMonitor: PowerSourceMonitor
     private let usesNewInterface: Bool
 
     private var settingsWindowController: NSWindowController?
@@ -57,6 +58,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         clearEmojiHistory: @escaping () -> Void,
         typingHistoryStore: TypingHistoryStore,
         lowPowerModeMonitor: LowPowerModeMonitor,
+        powerSourceMonitor: PowerSourceMonitor,
         usesNewInterface: Bool = NewInterfaceFlag.isEnabled
     ) {
         self.appUpdateManager = appUpdateManager
@@ -75,6 +77,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         self.clearEmojiHistory = clearEmojiHistory
         self.typingHistoryStore = typingHistoryStore
         self.lowPowerModeMonitor = lowPowerModeMonitor
+        self.powerSourceMonitor = powerSourceMonitor
         self.usesNewInterface = usesNewInterface
     }
 
@@ -164,6 +167,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
                 appleIntelligence: foundationModelAvailabilityService,
                 lowPowerModeMonitor: lowPowerModeMonitor
             ),
+            powerSourceMonitor: powerSourceMonitor,
             permissionGuidanceController: permissionGuidanceController,
             modelDownloadManager: modelDownloadManager,
             huggingFaceSearchService: huggingFaceSearchService,

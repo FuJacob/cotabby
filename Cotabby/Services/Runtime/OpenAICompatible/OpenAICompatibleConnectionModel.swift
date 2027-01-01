@@ -82,13 +82,23 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// The problem worth an attention dot and a callout: a failed connection first, then failing
     /// suggestions. Nil when nothing is known to be wrong.
     var attentionDetail: String? {
-        state.failureDetail ?? health.failure?.message
+        listingProblem ?? health.failure?.message
     }
+
+    /// Why the latest listing failed, unless the endpoint has written text since.
+    var listingProblem: String? { hasWorkedSinceListing ? nil : state.failureDetail }
+
+    /// Whether the endpoint wrote text since the latest listing began, so a failure of that listing is no
+    /// problem. `health` alone cannot say: a listing leaves it as it was, so it can still read "working" from
+    /// before the server went down. Choosing another model keeps this, because the list is the same for all.
+    @Published private(set) var hasWorkedSinceListing = false
 
     private let client: OpenAICompatibleAPIClient
     private var refreshGeneration: UInt64 = 0
     /// The refresh generation Connect last started, so an automatic refresh can tell it is running.
     private var connectGeneration: UInt64?
+    /// The latest listing, for an automatic refresh that comes while it runs to share its answer.
+    private var listing: Task<Bool, Never>?
     private(set) var healthGeneration: UInt64 = 0
     private var failureStreak = OpenAICompatibleFailureStreak()
     /// Suspicious empty answers since the last visible text (`recordEmptyGeneration` decides which).
@@ -104,8 +114,9 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     /// The server or credentials changed: forget the catalog and everything known about health.
     func invalidate() {
-        refreshGeneration &+= 1
+        abandonListing()
         lacksModelList = false
+        noteWorkedSinceListing(false)
         phase = .idle
         resetHealth()
     }
@@ -124,12 +135,27 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         hasSeenVisibleText = false
     }
 
-    /// Nothing could be sent, for a reason on this Mac.
+    /// Publishes only a change, because suggestions succeed on most pauses in typing.
+    private func noteWorkedSinceListing(_ hasWorked: Bool) {
+        if hasWorkedSinceListing != hasWorked { hasWorkedSinceListing = hasWorked }
+    }
+
+    /// Nothing could be sent, for a reason on this Mac. A request sent before that may still succeed, which
+    /// says nothing about the next one, so health starts over too.
     func setFailure(_ error: Error) {
-        refreshGeneration &+= 1
+        abandonListing()
+        resetHealth()
         let failure = Self.failure(for: error)
         lacksModelList = false
+        noteWorkedSinceListing(false)
         phase = .failed(failure.message, kind: failure.kind)
+    }
+
+    /// Whatever the latest listing answers no longer counts, so it is stopped instead of left to time out.
+    private func abandonListing() {
+        refreshGeneration &+= 1
+        listing?.cancel()
+        listing = nil
     }
 
     /// Returns whether this call's own catalog is now the one shown. False when listing failed or
@@ -139,18 +165,44 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// `isConnect` marks the listing the user asked for. Automatic ones (the pane appeared, the engine
     /// changed) do nothing while it runs: it already lists the same server, since any server change
     /// invalidates first, and superseding it would make Connect skip choosing a model and the test.
+    /// While another automatic one runs they wait for its answer. Choosing the endpoint in Settings
+    /// starts two, one from the app and one from the page, and the server is asked once for both.
     @discardableResult
     func refresh(
         configuration: OpenAICompatibleEndpointConfiguration,
         apiKey: String?,
         isConnect: Bool = false
     ) async -> Bool {
-        if !isConnect, state == .connecting, connectGeneration == refreshGeneration { return false }
-        refreshGeneration &+= 1
+        if !isConnect, state == .connecting {
+            if connectGeneration == refreshGeneration { return false }
+            if let listing {
+                let generation = refreshGeneration
+                let isShown = await listing.value
+                return isShown && refreshGeneration == generation
+            }
+        }
+        abandonListing()
         let generation = refreshGeneration
         if isConnect { connectGeneration = generation }
         phase = .connecting(retained: models)
         lacksModelList = false
+        noteWorkedSinceListing(false)
+        let listing = Task { await listModels(configuration: configuration, apiKey: apiKey, generation: generation) }
+        self.listing = listing
+        // A task of its own does not hear about the caller being cancelled.
+        let isShown = await withTaskCancellationHandler { await listing.value } onCancel: { listing.cancel() }
+        // Checked again, because something newer may have begun between the answer and this line.
+        guard refreshGeneration == generation else { return false }
+        // Over, so it cannot answer for a later refresh, which has to ask again.
+        self.listing = nil
+        return isShown
+    }
+
+    private func listModels(
+        configuration: OpenAICompatibleEndpointConfiguration,
+        apiKey: String?,
+        generation: UInt64
+    ) async -> Bool {
         do {
             let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
             guard refreshGeneration == generation else { return false }
@@ -219,6 +271,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             } else {
                 suspectEmptyAnswers = 0
                 hasSeenVisibleText = true
+                noteWorkedSinceListing(true)
                 health = .working(
                     model: configuration.modelName,
                     latencyMilliseconds: Self.milliseconds(ProcessInfo.processInfo.systemUptime - startedAt)
@@ -254,6 +307,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         failureStreak.reset()
         suspectEmptyAnswers = 0
         hasSeenVisibleText = true
+        noteWorkedSinceListing(true)
         let next = OpenAICompatibleEndpointHealth.working(
             model: model,
             latencyMilliseconds: Self.milliseconds(latency)

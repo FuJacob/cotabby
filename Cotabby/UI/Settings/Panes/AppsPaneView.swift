@@ -443,7 +443,7 @@ struct AppsPaneView: View {
     }
 
     /// Lets the user disable Cotabby in an app they can't reach from the menu bar. The menu-bar
-    /// "Enable in <app>" switch only targets the frontmost app, so a launcher like Raycast or
+    /// "Suggest in <app>" switch only targets the frontmost app, so a launcher like Raycast or
     /// Spotlight (which dismisses itself the instant the menu bar is clicked) can never be turned
     /// off that way.
     private func presentDisabledAppPicker() {

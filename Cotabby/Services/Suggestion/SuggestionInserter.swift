@@ -69,8 +69,7 @@ final class SuggestionInserter {
 
     /// How long to leave the completion on the pasteboard before restoring the user's clipboard. Long
     /// enough for the host to service Cmd-V (a busy Chromium page can take a couple hundred ms),
-    /// short enough that the user's clipboard is theirs again almost immediately. Catalogued in
-    /// `docs/POLLING_AND_DELAYS.md`; tune on device.
+    /// short enough that the user's clipboard is theirs again almost immediately. Tune on device.
     private static let pasteboardRestoreDelay: TimeInterval = 0.3
 
     /// Source of the typed text and Backspaces `insert` and `replace` post. The accept key is still

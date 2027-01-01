@@ -90,6 +90,8 @@ final class ModelDownloadManager: ObservableObject {
 
     private let runtimeDirectoryURL: URL
     private var runtimeSearchDirectories: [URL]
+    /// Set by tests only.
+    private let fixedSearchDirectories: [URL]?
     /// GGUF filenames discovered across every search directory, recomputed whenever the search set
     /// or on-disk contents change. Cached so the per-model install check in
     /// `refreshModelStates` does not re-walk the (recursively scanned) directories once per model.
@@ -103,11 +105,14 @@ final class ModelDownloadManager: ObservableObject {
         var backend: LiveTransferBackend = .starting
     }
 
-    init(runtimeDirectoryURL: URL? = nil) {
+    /// - Parameter searchDirectories: where installed models are looked for. Tests pass their own, so a model
+    ///   on the developer's Mac does not count as installed.
+    init(runtimeDirectoryURL: URL? = nil, searchDirectories: [URL]? = nil) {
         let primaryDirectoryURL =
             runtimeDirectoryURL ?? BundledRuntimeLocator.userRuntimeDirectoryURL()
         self.runtimeDirectoryURL = primaryDirectoryURL
-        runtimeSearchDirectories = Self.resolveSearchDirectories(primary: primaryDirectoryURL)
+        fixedSearchDirectories = searchDirectories
+        runtimeSearchDirectories = searchDirectories ?? Self.resolveSearchDirectories(primary: primaryDirectoryURL)
 
         refreshModelStates()
 
@@ -164,7 +169,8 @@ final class ModelDownloadManager: ObservableObject {
     /// Reloads the set of search directories (e.g. after the LM Studio toggle changes in Settings).
     /// Updates the installed-filename cache and all model states to match the new search paths.
     func refreshSearchDirectories() {
-        runtimeSearchDirectories = Self.resolveSearchDirectories(primary: runtimeDirectoryURL)
+        runtimeSearchDirectories = fixedSearchDirectories
+            ?? Self.resolveSearchDirectories(primary: runtimeDirectoryURL)
         refreshModelStates()
     }
 
@@ -204,20 +210,22 @@ final class ModelDownloadManager: ObservableObject {
     }
 
     /// Returns `true` only when the model lives in Cotabby's user-writable model directory.
+    ///
+    /// A link there is not that model. The list never follows one, so what it shows under the same name
+    /// is LM Studio's file, which deleting the link would neither remove nor free the space of.
     func canDeleteModel(filename: String) -> Bool {
-        FileManager.default.fileExists(atPath: modelFileURL(filename: filename).path)
+        let values = try? modelFileURL(filename: filename).resourceValues(forKeys: [.isRegularFileKey])
+        return values?.isRegularFile == true
     }
 
     /// Removes one model from the user-managed runtime directory.
     func deleteModel(filename: String) {
-        let targetURL = modelFileURL(filename: filename)
-
-        guard FileManager.default.fileExists(atPath: targetURL.path) else {
+        guard canDeleteModel(filename: filename) else {
             return
         }
 
         do {
-            try FileManager.default.removeItem(at: targetURL)
+            try FileManager.default.removeItem(at: modelFileURL(filename: filename))
             refreshModelStates()
             onModelDirectoryChanged?()
         } catch {

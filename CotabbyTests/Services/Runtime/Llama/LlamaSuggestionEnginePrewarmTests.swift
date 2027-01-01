@@ -32,6 +32,17 @@ final class LlamaSuggestionEnginePrewarmTests: XCTestCase {
         XCTAssertEqual(runtime.resetCount, 0, "A missed warmup is not a runtime failure and must not drop the cache")
     }
 
+    func test_leavingTheEditingContext_keepsTheDecodedPrompt() async {
+        let runtime = FakeLlamaRuntime()
+        let engine = LlamaSuggestionEngine(runtimeManager: runtime)
+
+        await engine.leaveEditingContext()
+        XCTAssertEqual(runtime.resetCount, 0)
+
+        await engine.resetCachedGenerationContext()
+        XCTAssertEqual(runtime.resetCount, 1)
+    }
+
     // MARK: - Helpers
 
     private func makeRequest(prompt: String) -> SuggestionRequest {

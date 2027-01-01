@@ -35,10 +35,12 @@ final class LlamaSuggestionEngineTests: XCTestCase {
         XCTAssertEqual(midWord.repetitionPenalty, 1.05)
         XCTAssertEqual(midWord.seed, 42)
         XCTAssertTrue(midWord.singleLine, "Single-line fields must mask line-break tokens")
+        XCTAssertNil(midWord.multiLinePrefixText, "A single-line field has no blank-line stop")
         XCTAssertTrue(midWord.forceWordContinuation, "A caret between letters must continue the word")
 
         let afterSpace = try XCTUnwrap(runtime.generateCalls.last?.options)
         XCTAssertFalse(afterSpace.singleLine)
+        XCTAssertEqual(afterSpace.multiLinePrefixText, "Hello ", "The blank-line stop needs the text it may be echoed from")
         XCTAssertFalse(afterSpace.forceWordContinuation)
     }
 

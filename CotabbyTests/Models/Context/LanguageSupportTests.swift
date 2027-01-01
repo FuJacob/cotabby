@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Cotabby
 
@@ -31,6 +32,20 @@ final class LanguageSupportTests: XCTestCase {
         let names = LanguageCatalog.commonLanguages.map { $0.name.lowercased() }
         XCTAssertEqual(Set(codes).count, codes.count)
         XCTAssertEqual(Set(names).count, names.count)
+    }
+
+    /// Hebrew and Arabic turn a whole line around when it starts with them, which put "(Hebrew)" first in
+    /// lists where every other language starts with its own name.
+    func test_everyLanguageListShowsTheNativeNameBeforeTheEnglishOne() {
+        let labels = LanguageCatalog.commonLanguages.map(\.nativeLabel) + SpellingDictionaryLanguage.allCases.map(\.settingsLabel)
+        for label in labels {
+            guard let bracket = label.range(of: "(") else { continue }
+            let text = NSAttributedString(string: label, attributes: [.font: NSFont.systemFont(ofSize: 13)])
+            let line = CTLineCreateWithAttributedString(text)
+            let english = CTLineGetOffsetForStringIndex(line, bracket.upperBound.utf16Offset(in: label), nil)
+            // Turned around, the English name starts at the left edge, right after its bracket.
+            XCTAssertGreaterThan(english, CTLineGetTypographicBounds(line, nil, nil, nil) * 0.2, label)
+        }
     }
 
     func test_effectiveTokensPerWord_normalizesBeforeMatching() {

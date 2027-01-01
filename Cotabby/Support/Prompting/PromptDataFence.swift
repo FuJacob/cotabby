@@ -53,4 +53,14 @@ nonisolated enum PromptDataFence {
             options: [.regularExpression, .caseInsensitive]
         )
     }
+
+    /// Whether `text`, which starts at a "<", is a fence tag that is still being written, so that more text
+    /// could turn it into one `removingTags` takes out. Follows `tagPattern` step by step.
+    static func mayBecomeTag(_ text: Substring) -> Bool {
+        var rest = text.dropFirst().drop(while: \.isWhitespace)
+        if rest.first == "/" { rest = rest.dropFirst().drop(while: \.isWhitespace) }
+        let start = rest.prefix(name.count).lowercased()
+        // Attributes may follow the whole name; until then the text has to be the beginning of it.
+        return start == name ? !rest.contains(">") : rest.count < name.count && name.hasPrefix(start)
+    }
 }

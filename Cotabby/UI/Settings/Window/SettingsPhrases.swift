@@ -29,16 +29,9 @@ extension SuggestionSettingsModel {
         return configuration.baseURL.host ?? "your endpoint"
     }
 
-    /// What a suggestion is based on besides the text being typed, or nil when nothing else is read.
-    func contextPhrase(canReadScreen: Bool) -> String? {
-        let sources = [
-            !isFastModeEnabled && canReadScreen ? "your screen" : nil,
-            isClipboardContextEnabled ? "your clipboard" : nil
-        ].compactMap { $0 }
-        // On its own it is worth naming. Beside the others it would only make the sentence longer, and the
-        // Context page lists everything.
-        if sources.isEmpty { return isSurfaceContextEnabled ? "the app and window name" : nil }
-        return sources.joined(separator: " and ")
+    /// Whether typing reaches an endpoint outside this Mac now. An address the user has not approved gets nothing.
+    var sendsTextToEndpoint: Bool {
+        textDestination != nil && (try? openAICompatibleApprovedConfiguration) != nil
     }
 }
 

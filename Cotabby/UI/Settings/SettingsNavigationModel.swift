@@ -4,7 +4,7 @@ import SwiftUI
 /// File overview:
 /// Navigation state for the Settings window: which pane is selected, which individual setting
 /// (if any) search wants revealed, and a pending request to focus the Home search field. Owned by
-/// `SettingsContainerView` and shared with the sidebar and Home so a search hit anywhere can land
+/// `SettingsCoordinator` and shared with the sidebar and Home so a search hit anywhere can land
 /// on the exact row: select the pane, scroll to the row, and pulse it briefly.
 ///
 /// The highlight is deliberately transient. It exists to answer "where did search drop me?",
@@ -117,6 +117,18 @@ extension EnvironmentValues {
     var showSettingsPage: (SettingsPage) -> Void {
         get { self[ShowSettingsPageKey.self] }
         set { self[ShowSettingsPageKey.self] = newValue }
+    }
+}
+
+private struct IsSearchingSettingsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True while the redesigned window's search field has the keyboard or its results cover the page.
+    var isSearchingSettings: Bool {
+        get { self[IsSearchingSettingsKey.self] }
+        set { self[IsSearchingSettingsKey.self] = newValue }
     }
 }
 

@@ -33,17 +33,23 @@ struct SettingsWindowView: View {
     var body: some View {
         HStack(spacing: 0) {
             SettingsWindowSidebar(
-                page: query.isBlank ? navigation.page : nil,
+                page: showsResults ? nil : navigation.page,
                 needsAttention: pagesNeedingAttention,
                 searchText: $query.text,
                 isSearchFocused: $isSearchFocused,
                 open: open,
-                openFirstResult: { results.first.map(reveal) }
+                openFirstResult: { if let first = results.first { reveal(first.item) } }
             )
-            Group {
-                if query.isBlank {
-                    pageView.id(navigation.page)
-                } else {
+            ZStack(alignment: .topLeading) {
+                // Kept while results cover it, so clearing the search brings back everything typed, chosen
+                // and scrolled to. Until then it is out of reach of the pointer, keyboard and VoiceOver.
+                SettingsPageContent(page: navigation.page, services: services, navigation: navigation)
+                    .id(navigation.page)
+                    .disabled(showsResults)
+                    .allowsHitTesting(!showsResults)
+                    .accessibilityHidden(showsResults)
+                    .opacity(showsResults ? 0 : 1)
+                if showsResults {
                     SettingsSearchResults(query: query.trimmed, results: results, open: reveal)
                 }
             }
@@ -54,6 +60,7 @@ struct SettingsWindowView: View {
         .ignoresSafeArea()
         .environment(\.settingsHighlightedItem, navigation.highlightedItem?.visibleRow(visibility))
         .environment(\.showSettingsPage, navigation.show)
+        .environment(\.isSearchingSettings, isSearchFocused || showsResults)
         .background(
             Button("Search settings") { isSearchFocused = true }
                 .keyboardShortcut("f", modifiers: .command)
@@ -61,8 +68,13 @@ struct SettingsWindowView: View {
                 .accessibilityHidden(true)
         )
         .onAppear {
-            // Opened on a particular setting, so that page wins over the one left open last time.
-            if navigation.highlightedItem == nil { navigation.show(.restored(from: storedPage)) }
+            if navigation.highlightedItem == nil {
+                navigation.show(.restored(from: storedPage))
+            } else {
+                // Opened on a particular setting, so its page wins over the one left open last time. It was
+                // chosen before this view could see it change, so it is remembered here.
+                storedPage = navigation.page.rawValue
+            }
             permissions.refresh()
         }
         .onChange(of: navigation.page) { _, page in storedPage = page.rawValue }
@@ -70,9 +82,13 @@ struct SettingsWindowView: View {
         .onChange(of: navigation.highlightedItem) { _, item in if item != nil { query.text = "" } }
     }
 
+    private var showsResults: Bool { !query.isBlank }
+
     private var visibility: SettingsRowVisibility { SettingsRowVisibility(settings) }
 
-    private var results: [SettingsItem] { SettingsRowSearch.results(for: query.trimmed, visibility: visibility) }
+    private var results: [SettingsSearchResult] {
+        SettingsRowSearch.results(for: query.trimmed, visibility: visibility)
+    }
 
     private func open(_ page: SettingsPage) {
         query.text = ""
@@ -94,10 +110,17 @@ struct SettingsWindowView: View {
             endpointConnectionFailedReason: connection.attentionDetail
         )))
     }
+}
 
-    @ViewBuilder
-    private var pageView: some View {
-        switch navigation.page {
+/// The open page. A view of its own, so a letter typed in the search field does not make the page under the
+/// results again.
+private struct SettingsPageContent: View {
+    let page: SettingsPage
+    let services: SettingsServices
+    let navigation: SettingsNavigationModel
+
+    var body: some View {
+        switch page {
         case .home: HomePage(services: services, navigation: navigation)
         case .suggestions: SuggestionsPage(services: services)
         case .look: LookPage(services: services)
@@ -256,7 +279,7 @@ private struct SidebarBlock: View {
 
 struct SettingsSearchResults: View {
     let query: String
-    let results: [SettingsItem]
+    let results: [SettingsSearchResult]
     let open: (SettingsItem) -> Void
 
     var body: some View {
@@ -270,7 +293,7 @@ struct SettingsSearchResults: View {
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(results) { item in SearchResultRow(item: item) { open(item) } }
+                        ForEach(results) { result in SearchResultRow(result: result) { open(result.item) } }
                     }
                     // The rows' hover background reaches past their text, which lines up with the title.
                     .padding(.horizontal, DesignSpacing.page - 10)
@@ -282,7 +305,7 @@ struct SettingsSearchResults: View {
 }
 
 private struct SearchResultRow: View {
-    let item: SettingsItem
+    let result: SettingsSearchResult
     let action: () -> Void
 
     @State private var isHovering = false
@@ -290,9 +313,9 @@ private struct SearchResultRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: DesignSpacing.edge) {
-                Text(item.row.title).foregroundStyle(DesignColor.text)
+                Text(result.title).foregroundStyle(DesignColor.text)
                 Spacer(minLength: 0)
-                Text(item.row.page.title).foregroundStyle(DesignColor.textSecondary)
+                Text(result.place).foregroundStyle(DesignColor.textSecondary)
             }
             .font(DesignFont.body)
             .padding(.horizontal, 10)

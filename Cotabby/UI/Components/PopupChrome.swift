@@ -40,27 +40,20 @@ enum PopupTheme {
 /// the dark color scheme so `.primary`/`.secondary` and any nested chrome resolve to their light
 /// variants on the dark surface without each call site re-specifying colors.
 struct PopupHUDChrome: ViewModifier {
-    var cornerRadius: CGFloat = PopupTheme.cornerRadius
-
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PopupTheme.cornerRadius, style: .continuous)
         content
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(PopupTheme.backgroundGradient)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(PopupTheme.hairline, lineWidth: 0.5)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .background(shape.fill(PopupTheme.backgroundGradient))
+            .overlay(shape.strokeBorder(PopupTheme.hairline, lineWidth: 0.5))
+            .clipShape(shape)
             // Outermost so the backdrop, border, and all descendant content share the forced scheme.
             .environment(\.colorScheme, .dark)
     }
 }
 
 extension View {
-    /// Wraps the view in the shared dark popup chrome. `cornerRadius` defaults to `PopupTheme`.
-    func popupHUDChrome(cornerRadius: CGFloat = PopupTheme.cornerRadius) -> some View {
-        modifier(PopupHUDChrome(cornerRadius: cornerRadius))
+    /// Wraps the view in the shared dark popup chrome.
+    func popupHUDChrome() -> some View {
+        modifier(PopupHUDChrome())
     }
 }

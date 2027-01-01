@@ -33,13 +33,15 @@ final class HomePageTests: XCTestCase {
         XCTAssertTrue(sentence(services).hasPrefix("Normally suggests "), sentence(services))
     }
 
-    func test_theAppAndWindowNameIsNamedWhenNothingElseIsRead() throws {
-        let settings = try SettingsServicesFixture.make(directory: makeTemporaryDirectory()).settings
+    func test_theSentenceUsesTheContextPagesWords() throws {
+        let services = try SettingsServicesFixture.make(directory: makeTemporaryDirectory())
+        let settings = services.settings
+        settings.selectEngine(.appleIntelligence)
+        settings.setFastModeEnabled(true)
+        settings.setClipboardContextEnabled(true)
+        XCTAssertTrue(sentence(services).hasSuffix(", from what you type, what you copied and more."), sentence(services))
         settings.setClipboardContextEnabled(false)
-        settings.setSurfaceContextEnabled(true)
-        XCTAssertEqual(settings.contextPhrase(canReadScreen: false), "the app and window name")
-        settings.setSurfaceContextEnabled(false)
-        XCTAssertNil(settings.contextPhrase(canReadScreen: false))
+        XCTAssertTrue(sentence(services).hasSuffix(", from what you type and where you're typing."), sentence(services))
     }
 
     func test_aLongEndpointErrorIsShortened() {

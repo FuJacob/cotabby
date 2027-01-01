@@ -229,6 +229,74 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
     }
 
+    /// Choosing the endpoint in Settings starts two: the app lists the models of an engine that was just
+    /// selected, and the page lists what it shows. Both need the answer, for the one that picks a model.
+    func test_automaticRefreshesAtTheSameTimeAskTheServerOnce() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        try settings.approveOpenAICompatibleEndpoint(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        let release = try stubOpenAIHoldingModels()
+        let configuration = try settings.openAICompatibleApprovedConfiguration
+        let fromTheApp = Task { await connection.refresh(configuration: configuration, apiKey: nil) }
+        while connection.state != .connecting { await Task.yield() }
+
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        // Nothing between the flag and joining the first request suspends, so once it is set they share it.
+        var hasJoined = false
+        let fromThePage = Task {
+            hasJoined = true
+            await connector.refreshApproved()
+        }
+        while !hasJoined { await Task.yield() }
+        release()
+        await fromThePage.value
+        let isShown = await fromTheApp.value
+
+        XCTAssertTrue(isShown)
+        XCTAssertEqual(ConnectorStubURLProtocol.requests.compactMap { $0.url?.path }, ["/v1/models"])
+        XCTAssertEqual(settings.openAICompatibleModelName, "gpt-6-luna")
+    }
+
+    /// The app forgets what it knows about health when the model changes, also when Cotabby fills in the
+    /// first one. The test still has to follow.
+    func test_retry_testsTheModelItJustFilledIn() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        try settings.approveOpenAICompatibleEndpoint(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        let modelChanges = settings.$openAICompatibleModelName.dropFirst().removeDuplicates()
+            .sink { _ in connection.resetHealth() }
+        XCTAssertEqual(settings.openAICompatibleModelName, "")
+
+        await OpenAICompatibleEndpointConnector(settings: settings, connection: connection).retry()
+
+        XCTAssertEqual(settings.openAICompatibleModelName, "gpt-6-luna")
+        XCTAssertTrue(connection.health.provesTextGeneration(by: "gpt-6-luna"), "\(connection.health)")
+        modelChanges.cancel()
+    }
+
+    /// Filling in the first model makes the app forget the refused key, and the status would say "Connected".
+    func test_retry_fillsInNoModelWhileTheKeyIsRefused() async throws {
+        let (settings, connection, _) = makeRig()
+        let release = try stubOpenAIHoldingModels()
+        try settings.approveOpenAICompatibleEndpoint(baseURLString: "https://api.openai.com/v1", provider: .openAI)
+        let modelChanges = settings.$openAICompatibleModelName.dropFirst().removeDuplicates()
+            .sink { _ in connection.resetHealth() }
+
+        let retry = Task { await OpenAICompatibleEndpointConnector(settings: settings, connection: connection).retry() }
+        while connection.state != .connecting { await Task.yield() }
+        connection.recordGenerationFailure(
+            KeychainCredentialError(status: errSecUserCanceled, subject: .apiKey),
+            generation: connection.healthGeneration
+        )
+        release()
+        await retry.value
+
+        XCTAssertEqual(connection.health.failure?.kind, .keyUnreadable)
+        XCTAssertEqual(settings.openAICompatibleModelName, "")
+        XCTAssertFalse(ConnectorStubURLProtocol.requests.contains { $0.url?.path.hasSuffix("/chat/completions") == true })
+        modelChanges.cancel()
+    }
+
     func test_retry_testsTheSavedModelEvenWhenTheServerWillNotListModels() async throws {
         let (settings, connection, _) = makeRig()
         stubOpenAI()
@@ -317,10 +385,61 @@ final class OpenAICompatibleEndpointConnectorTests: XCTestCase {
         ConnectorStubURLProtocol.clearRequests()
         let readsBefore = store.keyReadCount
 
-        await connector.refreshApproved(readKey: { "sk-test" })
+        await connector.refreshApproved(
+            justRead: JustReadAPIKey(owner: settings.openAICompatibleServerOwner, key: "sk-test")
+        )
 
         XCTAssertEqual(store.keyReadCount, readsBefore)
         XCTAssertEqual(ConnectorStubURLProtocol.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer sk-test")
+    }
+
+    /// Try again reads the key first and asks a moment later, when another Connect may have switched servers.
+    func test_aKeyReadForAnotherServerIsNeverSent() async throws {
+        let (settings, connection, _) = makeRig()
+        stubOpenAI()
+        let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
+        try await connector.connect(baseURLString: "https://api.openai.com/v1", provider: .openAI, typedAPIKey: "sk-test")
+        let other = SuggestionSettingsModel.apiKeyOwner(provider: .openAI, baseURLString: "https://old.example.com/v1")
+        let stale = JustReadAPIKey(owner: other, key: "sk-old")
+        ConnectorStubURLProtocol.clearRequests()
+
+        await connector.refreshApproved(justRead: stale)
+        await connector.retry(justRead: stale)
+
+        let keys = ConnectorStubURLProtocol.requests.map { $0.value(forHTTPHeaderField: "Authorization") }
+        XCTAssertGreaterThanOrEqual(keys.count, 3)
+        XCTAssertEqual(Set(keys), ["Bearer sk-test"])
+    }
+
+    /// The answer arrives, and the server changes before the caller hears about it.
+    func test_aListingReplacedAtTheLastMomentIsNotShown() async throws {
+        let (settings, connection, _) = makeRig()
+        try settings.approveOpenAICompatibleEndpoint(baseURLString: "http://localhost:1234/v1", provider: .custom)
+        let configuration = try settings.openAICompatibleApprovedConfiguration
+        let release = try stubOpenAIHoldingModels()
+        let first = Task { await connection.refresh(configuration: configuration, apiKey: nil) }
+        while connection.state != .connecting { await Task.yield() }
+        // Nothing between the flag and joining the first request suspends, so once it is set they share it.
+        var hasJoined = false
+        let second = Task {
+            hasJoined = true
+            return await connection.refresh(configuration: configuration, apiKey: nil)
+        }
+        while !hasJoined { await Task.yield() }
+        var isReplaced = false
+        let answers = connection.objectWillChange.sink {
+            guard !isReplaced else { return }
+            isReplaced = true
+            connection.invalidate()
+        }
+        release()
+
+        for refresh in [first, second] {
+            let isShown = await refresh.value
+            XCTAssertFalse(isShown)
+        }
+        XCTAssertTrue(isReplaced)
+        answers.cancel()
     }
 
     func test_retry_leavesAServerChosenMeanwhileAlone() async throws {
