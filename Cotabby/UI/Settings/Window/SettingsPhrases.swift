@@ -28,6 +28,11 @@ extension SuggestionSettingsModel {
               configuration.hostScope != .loopback else { return nil }
         return configuration.baseURL.host ?? "your endpoint"
     }
+
+    /// Whether typing reaches an endpoint outside this Mac now. An address the user has not approved gets nothing.
+    var sendsTextToEndpoint: Bool {
+        textDestination != nil && (try? openAICompatibleApprovedConfiguration) != nil
+    }
 }
 
 extension CotabbyStatusServices {

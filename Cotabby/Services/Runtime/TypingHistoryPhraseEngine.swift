@@ -66,6 +66,10 @@ final class TypingHistoryPhraseEngine: SuggestionGenerating {
         await base.resetCachedGenerationContext()
     }
 
+    func leaveEditingContext() async {
+        await base.leaveEditingContext()
+    }
+
     func prewarm(for request: SuggestionRequest) async {
         await base.prewarm(for: request)
     }

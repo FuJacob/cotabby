@@ -8,7 +8,7 @@ import Foundation
 /// These protocols are intentionally narrow. The goal is not "abstract everything"; the goal is
 /// to describe the coordinator's collaborators by the capabilities it actually needs:
 /// permission reads, focus snapshots, input events, suggestion generation, text insertion, and
-/// legacy visual-context lifecycle callbacks.
+/// visual-context lifecycle callbacks.
 ///
 /// This is a high-leverage maintainability move because `SuggestionCoordinator` is the app's
 /// largest orchestration type. Depending on contracts instead of concrete classes makes the data
@@ -130,15 +130,24 @@ protocol SuggestionGenerating: AnyObject {
     /// Clears backend-local continuation state when the focused editing context is no longer
     /// continuous. Stateless engines may implement this as a no-op.
     func resetCachedGenerationContext() async
+    /// Called instead of `resetCachedGenerationContext` when the user moved to another field or the
+    /// current one is briefly unusable (text is selected), so the same text may well come next.
+    /// Drops what must not cross editing contexts and may keep what is checked before every reuse.
+    /// Defaults to a full reset.
+    func leaveEditingContext() async
     /// Best-effort warmup hook the coordinator calls after focus arrives on an editable surface.
     /// Apple Foundation Models primes its session here, and the llama engine prefills the new
-    /// field's prompt KV (a focus change destroys the previous field's native sequence, so without
+    /// field's prompt KV (the native cache holds one prompt, so another field's replaces it and without
     /// this the first suggestion in every field pays the full cold prompt decode). Failures are
     /// intentionally swallowed by implementations because prewarming is opportunistic.
     func prewarm(for request: SuggestionRequest) async
 }
 
 extension SuggestionGenerating {
+    func leaveEditingContext() async {
+        await resetCachedGenerationContext()
+    }
+
     func prewarm(for request: SuggestionRequest) async {}
 
     func generateSuggestion(

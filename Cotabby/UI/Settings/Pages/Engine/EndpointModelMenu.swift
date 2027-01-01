@@ -70,7 +70,8 @@ struct EndpointModelMenuItems: View {
     let menu: EndpointModelMenu
     let chosen: String
     let choose: (String) -> Void
-    let typeName: () -> Void
+    /// Nil where a name cannot be typed: setup offers only what the endpoint lists.
+    let typeName: (() -> Void)?
 
     var body: some View {
         if let unlisted = menu.unlisted { item(unlisted) }
@@ -86,8 +87,10 @@ struct EndpointModelMenuItems: View {
                 }
             }
         }
-        Divider()
-        Button("Type a name…", action: typeName)
+        if let typeName {
+            Divider()
+            Button("Type a name…", action: typeName)
+        }
     }
 
     /// A toggle is what gives an item its checkmark, in a submenu too. Choosing the checked one again

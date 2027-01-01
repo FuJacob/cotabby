@@ -234,7 +234,11 @@ struct SettingsSearchResult: Identifiable, Equatable {
         // The settings of another engine all open the choice of engine. "Engine" alone would not say what
         // that has to do with the search, so these are named as they will be once that engine is chosen.
         if let engine = match.sharedRow.engine, engine != visibility.engine {
-            id = match.sharedRow
+            // Not simply the setting itself: some also wait for a switch, and naming those would send people
+            // to a row that is still not there.
+            var chosen = visibility
+            chosen.engine = engine
+            id = match.visibleRow(chosen)
             title = id.row.title
             place = "\(page), with \(engine.displayLabel)"
         } else {

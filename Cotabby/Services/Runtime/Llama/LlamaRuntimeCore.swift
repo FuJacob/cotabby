@@ -26,7 +26,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     private var engine = CotabbyInferenceEngine()
     private var preparedRuntime: PreparedLlamaRuntime?
 
-    private let autocompleteLock = NSLock()
+    private let autocompleteLock = PromptCacheLock()
     /// The one native sequence kept between requests, with the description of what it holds.
     /// Nil whenever no native sequence exists, so a description can never outlive its sequence.
     /// Guarded by `autocompleteLock`.
@@ -39,6 +39,15 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// front truncation). With `lastReusedPromptTokens` it gives the tokens actually decoded,
     /// which is what a latency benchmark has to attribute a slow request to.
     private(set) var lastPromptTokenCount = 0
+    /// Prompt tokens the cached sequence is known to hold right now (0 when nothing is cached). After
+    /// a cancelled prompt decode this is the part that was kept, which integration tests need to
+    /// prove that a cancel landed mid-prompt: one that lands before the first batch keeps nothing
+    /// and makes the next request an ordinary fresh build. Waits for an operation in flight.
+    var cachedPromptTokenCount: Int {
+        autocompleteLock.withExclusiveAccess(discard: discardAutocompleteSequence) {
+            cachedSequence?.promptTokens.count ?? 0
+        }
+    }
     /// Tokens the most recent generate sampled, the end-of-generation token excepted. This is what a
     /// benchmark divides decode time by, so it includes tokens that only replayed the healing prefix:
     /// each cost a full sampling step although it added no visible text and is not charged to the
@@ -167,6 +176,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             return runEngineSampledDecode(
                 sequenceID: sequenceID,
                 options: options,
+                prompt: prompt,
                 healingPrefix: preparation.healingPrefix,
                 onPartialRawText: onPartialRawText
             )
@@ -175,7 +185,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
 
     /// Decodes `prompt` into the autocomplete KV cache without sampling, so the next `generate`
     /// whose prompt extends this one only pays for the typed delta. This is the llama half of
-    /// prewarm-on-focus: a focus change destroys the previous field's sequence, and without a
+    /// prewarm-on-focus: a new field's prompt replaces the previous field's sequence, and without a
     /// prefill the first suggestion in every field pays the full cold prompt decode.
     func prefill(
         prompt: String,
@@ -232,10 +242,10 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             lifecycleCondition.unlock()
         }
 
-        autocompleteLock.lock()
-        defer { autocompleteLock.unlock() }
-        try Task.checkCancellation()
-        return try body()
+        return try autocompleteLock.withExclusiveAccess(discard: discardAutocompleteSequence) {
+            try Task.checkCancellation()
+            return try body()
+        }
     }
 
     /// Stops an operation between prompt batches or sampled tokens. The currently submitted
@@ -330,9 +340,12 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         let fingerprint: SamplingFingerprint
     }
 
-    /// Describes the last successfully decoded prompt, not the current end of native KV. Sampling
+    /// Describes the prompt tokens known to be decoded, not the current end of native KV. Sampling
     /// may leave a generated tail after this prefix; `obtainAutocompleteSequence` must restore the
     /// validated shared prefix before decoding any new request, including a cancelled sequence.
+    /// After a cancelled prompt decode `promptTokens` holds only the batches that finished, while
+    /// `promptBytes` stays the whole prompt: it only screens out unrelated prompts, and
+    /// `promptTokens` alone decides how much is reused.
     private struct CachedSequence {
         let id: Int32
         var promptBytes: [UInt8]
@@ -356,6 +369,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     private func runEngineSampledDecode(
         sequenceID: Int32,
         options: LlamaGenerationOptions,
+        prompt: String,
         healingPrefix: [UInt8],
         onPartialRawText: ((String) -> Void)? = nil
     ) -> LlamaGenerationOutput {
@@ -417,18 +431,20 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             // semantics make late or reordered deliveries harmless downstream.
             if let partial { onPartialRawText?(partial) }
 
-            // Stop at the first natural sentence boundary, or as soon as the text contains a
-            // chat-template stop marker, instead of running the full token budget. Both are
-            // latency-positive (fewer tokens) and add no per-token vocabulary work: they only
-            // inspect the text already accumulated. The boundary classifier ignores decimals,
-            // abbreviations, and list markers, so it will not truncate "e.g." or "3.14"
-            // mid-thought; the marker stop produces identical visible text because the
-            // normalizer truncates at the first marker anyway.
+            // Stop at the first natural sentence boundary, at the blank line that ends a multi-line
+            // suggestion, or as soon as the text contains a chat-template stop marker, instead of
+            // running the full token budget. All are latency-positive (fewer tokens) and add no
+            // per-token vocabulary work: they only inspect the text already accumulated. The
+            // boundary classifier ignores decimals, abbreviations, and list markers, so it will not
+            // truncate "e.g." or "3.14" mid-thought; the marker and blank-line stops produce identical visible text because
+            // the normalizer truncates there anyway.
             if let earlyStop = DecodeStopPolicy.verdict(
                 accumulated: generatedText,
                 tokensGenerated: tokensGenerated,
                 minimumTokens: options.sentenceStopMinimumTokens,
-                minimumWords: options.sentenceStopMinimumWords
+                minimumWords: options.sentenceStopMinimumWords,
+                prompt: prompt,
+                multiLinePrefixText: options.multiLinePrefixText
             ) {
                 stopReason = earlyStop.rawValue
                 break
@@ -500,11 +516,12 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     // MARK: - Cache and lifecycle
 
     /// Drops the reusable autocomplete sequence while keeping the loaded model alive.
+    ///
+    /// Never waits for a running operation, because focus changes call this on the main actor: the
+    /// operation drops the sequence when it ends, and any request made after this call starts
+    /// without it (see `PromptCacheLock`).
     func resetPromptCache() {
-        autocompleteLock.lock()
-        defer { autocompleteLock.unlock() }
-
-        discardAutocompleteSequence()
+        autocompleteLock.requestDiscard(discardAutocompleteSequence)
     }
 
     /// Called with autocompleteLock held. The logged form of `destroyCachedSequence`, for the
@@ -558,7 +575,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         }
         lifecycleCondition.unlock()
 
-        resetPromptCache()
+        // Unlike a reset, this waits: after a timeout above, an operation may still be decoding.
+        autocompleteLock.waitAndDiscard(discardAutocompleteSequence)
         engine.unloadModel()
         preparedRuntime = nil
         CotabbyLogger.runtime.info("Runtime shutdown complete")
@@ -607,9 +625,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                     if status == .cancelled {
                         // The caller's request was superseded between prompt batches. Do NOT
                         // rebuild fresh here: that would decode the full stale prompt right after
-                        // its cancellation. A partially decoded new prompt has no matching
-                        // description, so discard it and surface cancellation.
-                        destroyCachedSequence()
+                        // its cancellation. Keep what did decode and surface cancellation.
+                        retainDecodedPrompt(sequenceID: cached.id, preparation: preparation)
                         throw CancellationError()
                     }
                     if status != .ok {
@@ -692,7 +709,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     }
 
     /// Must be called with no cached sequence, while holding `autocompleteLock`. The new sequence
-    /// becomes the cached one only after its whole prompt decoded.
+    /// becomes the cached one once its whole prompt decoded, or with the part that did when a newer
+    /// request cancels it (`retainDecodedPrompt`).
     private func buildFreshSequence(
         preparation: PreparedPrompt,
         options: LlamaGenerationOptions,
@@ -719,12 +737,13 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         var tokens = preparation.promptTokens
         let status = engine.decodePrompt(seqID, &tokens, Int32(tokens.count), 0)
         guard status == .ok else {
-            engine.destroySequence(seqID)
             if status == .cancelled {
                 // Superseded between prompt batches; skip the remaining stale prompt so a new
                 // request can acquire the lock. Quiet cancellation, no runtime error.
+                retainDecodedPrompt(sequenceID: seqID, preparation: preparation)
                 throw CancellationError()
             }
+            engine.destroySequence(seqID)
             throw LlamaRuntimeError.generationFailed("Prompt decoding failed.")
         }
 
@@ -735,6 +754,39 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             fingerprint: preparation.fingerprint
         )
         return seqID
+    }
+
+    /// Keeps the batches a cancelled prompt decode finished, so the next request continues from there.
+    ///
+    /// While someone types, every key cancels the request before it. Dropping the sequence here
+    /// restarted a cold prompt from its first token on each key, so a prompt that takes longer than
+    /// one key to decode never finished and no suggestion appeared until the writer paused.
+    ///
+    /// The engine checks for cancellation only between batches and counts a batch only once it
+    /// decoded, so its token count is exact. The next request goes through the same token-prefix
+    /// comparison and native restoration as any other: a hybrid model resumes at exactly this
+    /// position, or rebuilds when the new prompt differs earlier. The cancellation flag stays set
+    /// until that restoration clears it. Must be called while holding `autocompleteLock`.
+    private func retainDecodedPrompt(sequenceID: Int32, preparation: PreparedPrompt) {
+        let decodedTokenCount = Int(engine.getCacheDiagnostics(sequenceID).decoded_token_count)
+        guard decodedTokenCount > 0 else {
+            engine.destroySequence(sequenceID)
+            cachedSequence = nil
+            return
+        }
+        cachedSequence = CachedSequence(
+            id: sequenceID,
+            promptBytes: preparation.promptBytes,
+            promptTokens: Array(preparation.promptTokens.prefix(decodedTokenCount)),
+            fingerprint: preparation.fingerprint
+        )
+        CotabbyLogger.runtime.debug(
+            "Kept the decoded part of a cancelled prompt",
+            metadata: [
+                "decoded_tokens": .stringConvertible(decodedTokenCount),
+                "prompt_tokens": .stringConvertible(preparation.promptTokens.count)
+            ]
+        )
     }
 
     /// Records a cold fallback without permanently disabling prefill. A checkpoint is bounded:

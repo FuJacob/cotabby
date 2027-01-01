@@ -196,6 +196,17 @@ final class RuntimeBootstrapModelTests: XCTestCase {
             XCTAssertEqual(userDefaults.string(forKey: Self.selectionKey), "beta.gguf")
             XCTAssertEqual(reloads.count, 1, "Suggestion state must be told before the runtime reloads")
             XCTAssertNotNil(model.state.failureDetail, "The vanished file should surface as a failed load")
+            XCTAssertEqual(model.selectionRequestCount, 1)
+        }
+
+        let retried = expectation(description: "the retry returned")
+        Task { @MainActor in
+            await model.selectModel("beta.gguf")
+            retried.fulfill()
+        }
+        wait(for: [retried], timeout: 10)
+        runOnMainActor {
+            XCTAssertEqual(model.selectionRequestCount, 1, "Trying a failed model again is not a new choice")
         }
     }
 

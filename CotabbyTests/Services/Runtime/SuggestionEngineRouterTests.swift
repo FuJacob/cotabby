@@ -25,6 +25,7 @@ final class SuggestionEngineRouterRoutingTests: XCTestCase {
         private(set) var requests: [SuggestionRequest] = []
         private(set) var prewarmCount = 0
         private(set) var resetCount = 0
+        private(set) var leaveCount = 0
 
         init(latency: TimeInterval = 0.02) {
             script = { request in
@@ -39,6 +40,10 @@ final class SuggestionEngineRouterRoutingTests: XCTestCase {
 
         func resetCachedGenerationContext() async {
             resetCount += 1
+        }
+
+        func leaveEditingContext() async {
+            leaveCount += 1
         }
 
         func prewarm(for request: SuggestionRequest) async {
@@ -342,5 +347,16 @@ final class SuggestionEngineRouterRoutingTests: XCTestCase {
         XCTAssertEqual(rig.foundation.resetCount, 1)
         XCTAssertEqual(rig.llama.resetCount, 1, "Switching engines must not leave stale state behind")
         XCTAssertEqual(rig.endpoint.resetCount, 1)
+    }
+
+    func test_leaveEditingContext_fansOutWithoutResetting() async {
+        let rig = makeRig(engine: .llamaOpenSource)
+
+        await rig.router.leaveEditingContext()
+
+        for engine in [rig.foundation, rig.llama, rig.endpoint] {
+            XCTAssertEqual(engine.leaveCount, 1)
+            XCTAssertEqual(engine.resetCount, 0)
+        }
     }
 }

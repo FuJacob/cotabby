@@ -189,6 +189,7 @@ final class RigSuggestionEngine: SuggestionGenerating {
     var partialTexts: [String] = []
     private(set) var requests: [SuggestionRequest] = []
     private(set) var resetCount = 0
+    private(set) var leaveCount = 0
     private(set) var prewarmedRequests: [SuggestionRequest] = []
 
     func generateSuggestion(for request: SuggestionRequest) async throws -> SuggestionResult {
@@ -206,6 +207,10 @@ final class RigSuggestionEngine: SuggestionGenerating {
 
     func resetCachedGenerationContext() async {
         resetCount += 1
+    }
+
+    func leaveEditingContext() async {
+        leaveCount += 1
     }
 
     func prewarm(for request: SuggestionRequest) async {
@@ -266,7 +271,6 @@ final class RigVisualContextCoordinator: VisualContextCoordinating {
     var refreshContextProvider: (() -> FocusedInputSnapshot?)?
     private(set) var startedSessions: [FocusedInputSnapshot] = []
     private(set) var cancelCount = 0
-    var excerptValue: String?
 
     func startSessionIfNeeded(for snapshotContext: FocusedInputSnapshot, configuration: VisualContextConfiguration) {
         startedSessions.append(snapshotContext)
@@ -277,7 +281,7 @@ final class RigVisualContextCoordinator: VisualContextCoordinating {
     }
 
     func excerpt(for context: FocusedInputContext) -> String? {
-        excerptValue
+        nil
     }
 }
 

@@ -427,7 +427,7 @@ struct SuggestionSettingsStore {
         let resolvedMenuBarWordCountVisible = bool(forKey: Self.menuBarWordCountVisibleDefaultsKey, default: true)
         // Default `.auto` keeps existing users on the byte-for-byte original inline rendering for
         // hosts that report exact/derived caret geometry; only `.estimated` hosts see the new popup
-        // card. Power users can pin one mode from Settings or the menu bar.
+        // card. Power users can pin one mode from Settings.
         let resolvedMirrorPreference = rawValue(forKey: Self.mirrorPreferenceDefaultsKey, default: MirrorPreference.auto)
         let resolvedUserName: String = if userDefaults.object(forKey: Self.userNameDefaultsKey) == nil {
             configuration.defaultUserName ?? ""

@@ -3,8 +3,7 @@ import SwiftUI
 /// File overview:
 /// "Appearance" detail pane: everything about how suggestions are presented. Two sections: Display
 /// (where and how the suggestion shows) and Appearance (the ghost text's color, style, opacity, and
-/// size). The `Suggestion Display` label matches the menu-bar quick control so users can connect
-/// the two.
+/// size).
 struct AppearancePaneView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
 

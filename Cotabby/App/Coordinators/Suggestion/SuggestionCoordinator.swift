@@ -97,6 +97,12 @@ final class SuggestionCoordinator: ObservableObject {
     // Synchronous input/focus callbacks cannot directly `await`, so a reset is represented as a
     // barrier task that the next generation must cross before it can ask the runtime for output.
     var pendingCacheReset: Task<Void, Never>?
+    /// Whether the reset still waiting in `pendingCacheReset` also drops the decoded prompt. A newer
+    /// reset supersedes a waiting one, so it must not lose that part.
+    var pendingCacheResetDropsPrompt = false
+    /// Whether the newest reset left the decoded prompt in place, so a teardown that finds the
+    /// pipeline already disabled still knows there may be a prompt to drop.
+    var lastCacheResetKeptPrompt = false
     /// One accepted clipboard-relevance verdict per (field session, pasteboard state). The verdict
     /// used to be re-evaluated against the live prefix on every request, and because the clipboard
     /// section precedes the typed prefix in the prompt, every flip rewrote the prompt HEAD and

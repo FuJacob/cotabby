@@ -146,13 +146,17 @@ enum OnboardingEndpointSetupRules {
     /// server listed its models and the chosen one is usable (`isUsableModel`). A failing test
     /// request does not block, since the user may know better (a model still loading can time out
     /// once) and Settings can fix it.
+    ///
+    /// Without a list, the chosen model having written text since the listing began is proof enough.
     static func isEndpointReady(
         state: OpenAICompatibleConnectionState,
         catalog: [String],
         modelName: String,
         profile: OpenAICompatibleProviderProfile,
-        health: OpenAICompatibleEndpointHealth
+        health: OpenAICompatibleEndpointHealth,
+        hasWorkedSinceListing: Bool = false
     ) -> Bool {
+        if hasWorkedSinceListing, health.provesTextGeneration(by: modelName) { return true }
         guard case .ready = state else { return false }
         return isUsableModel(modelName, catalog: catalog, profile: profile, health: health)
     }

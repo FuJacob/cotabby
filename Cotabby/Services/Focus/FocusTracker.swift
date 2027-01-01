@@ -326,12 +326,7 @@ final class FocusTracker {
 
         let systemFocused = AXHelper.focusedElement()
         guard let resolved = resolveFocusedElement(systemFocused: systemFocused) else {
-            let frontmost = NSWorkspace.shared.frontmostApplication
-            return inactiveCapture(
-                applicationName: frontmost?.localizedName ?? "No active application",
-                bundleIdentifier: frontmost?.bundleIdentifier,
-                capability: .unsupported("No focused Accessibility element.")
-            )
+            return captureWithoutFocusedElement()
         }
         let focusedElement = resolved.element
         let preresolvedApplication = resolved.application
@@ -448,17 +443,33 @@ final class FocusTracker {
             return pausedSessionCapture()
         }
 
-        // A password dialog comes and goes while the user keeps working, so nothing is paused:
-        // the next poll after it closes reads the field behind it as usual.
-        if SystemAuthenticationDialogDetector.isAuthenticationDialog(bundleIdentifier: application.bundleIdentifier) {
-            return inactiveCapture(
-                applicationName: application.localizedName ?? "macOS",
-                bundleIdentifier: application.bundleIdentifier,
-                capability: .blocked(SystemAuthenticationDialogDetector.blockedReason)
-            )
-        }
+        return passwordDialogCapture(for: application)
+    }
 
-        return nil
+    /// The capture when nothing readable has focus. A password dialog that vends no focused element is
+    /// still a password dialog, so it is reported as one rather than as a missing field.
+    private func captureWithoutFocusedElement() -> FocusCaptureResult {
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        if let frontmost, let dialog = passwordDialogCapture(for: frontmost) { return dialog }
+        return inactiveCapture(
+            applicationName: frontmost?.localizedName ?? "No active application",
+            bundleIdentifier: frontmost?.bundleIdentifier,
+            capability: .unsupported("No focused Accessibility element.")
+        )
+    }
+
+    /// The capture for a macOS password dialog, or nil for any other app. The dialog comes and goes
+    /// while the user keeps working, so nothing is paused: the next poll after it closes reads the
+    /// field behind it as usual.
+    private func passwordDialogCapture(for application: NSRunningApplication) -> FocusCaptureResult? {
+        guard SystemAuthenticationDialogDetector.isAuthenticationDialog(
+            bundleIdentifier: application.bundleIdentifier
+        ) else { return nil }
+        return inactiveCapture(
+            applicationName: application.localizedName ?? "macOS",
+            bundleIdentifier: application.bundleIdentifier,
+            capability: .blocked(SystemAuthenticationDialogDetector.blockedReason)
+        )
     }
 
     /// Picks the Accessibility element to snapshot: a Codex field, the system-wide focus (or the

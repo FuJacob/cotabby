@@ -49,7 +49,7 @@ nonisolated struct VisualContextConfiguration: Equatable, Sendable {
 }
 
 /// High-level lifecycle for screenshot-derived prompt context, derived from
-/// `VisualContextSessionPhase` and published so the menu can surface useful progress without
+/// `VisualContextSessionPhase` and published so the debug overlay can show progress without
 /// dumping low-level OCR or capture internals into the UI.
 nonisolated enum VisualContextStatus: Equatable, Sendable {
     case idle
