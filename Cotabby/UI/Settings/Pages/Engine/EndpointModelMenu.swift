@@ -89,7 +89,7 @@ struct EndpointModelMenuItems: View {
         }
         if let typeName {
             Divider()
-            Button("Type a name…", action: typeName)
+            Button("Type a name", action: typeName)
         }
     }
 

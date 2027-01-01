@@ -172,7 +172,7 @@ struct MenuPanelContainer: View {
             let selected = runtime.availableModels.first { $0.filename == runtime.selectedModelFilename }
             let isLoading = if case .loading = runtime.state { true } else { false }
             return .init(
-                value: selected?.displayName ?? "Choose…",
+                value: selected?.displayName ?? "Choose",
                 selectedID: selected?.filename,
                 choices: runtime.availableModels.map { .init(id: $0.filename, title: $0.displayName) },
                 isEnabled: !isLoading
@@ -184,7 +184,7 @@ struct MenuPanelContainer: View {
             if !current.isEmpty, !names.contains(current) { names.insert(current, at: 0) }
             guard !names.isEmpty else { return nil }
             return .init(
-                value: current.isEmpty ? "Choose…" : current,
+                value: current.isEmpty ? "Choose" : current,
                 selectedID: current.isEmpty ? nil : current,
                 choices: names.map { .init(id: $0, title: $0) }
             )

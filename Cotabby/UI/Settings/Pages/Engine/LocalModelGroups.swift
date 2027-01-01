@@ -21,7 +21,7 @@ private struct LocalModelRow: View {
             item: item, note: isAutomatic ? "Changes with your battery. Set under Battery, below" : nil, isNested: isNested
         ) {
             if runtime.availableModels.isEmpty {
-                Button("Get a model…", action: browse).buttonStyle(.designPlain)
+                Button("Get a model", action: browse).buttonStyle(.designPlain)
             } else {
                 DesignDropdown(accessibilityName: item.row.title, value: selectedName) {
                     Picker(item.row.title, selection: selection) {
@@ -100,7 +100,7 @@ struct OpenSourceGroup: View {
             LocalModelRow(item: .selectedModel, services: services, settings: settings, runtime: runtime, browse: browse)
             statusRow
             SettingsRow(item: .downloadModels) {
-                Button("Browse…", action: browse)
+                Button("Browse", action: browse)
                     .buttonStyle(.designQuiet)
                     .accessibilityLabel("Browse models")
             }
