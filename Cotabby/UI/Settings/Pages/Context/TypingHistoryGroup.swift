@@ -54,7 +54,7 @@ struct TypingHistoryGroup: View {
     @ViewBuilder
     private var excludedApps: some View {
         SettingsSheetRow(name: "Never record in") {
-            Button("Add app…", action: chooseAppsToExclude).buttonStyle(.designQuiet)
+            Button("Add app", action: chooseAppsToExclude).buttonStyle(.designQuiet)
         }
         ForEach(store.preferences.excludedBundleIdentifiers, id: \.self) { identifier in
             let name = InstalledApps.name(for: identifier)
@@ -74,7 +74,7 @@ struct TypingHistoryGroup: View {
         SettingsSheetRow(name: "Import from Cotypist", note: TypingHistoryWording.importNote(store.importState)) {
             // With typing history off, the row is only there to say how the import went.
             if store.showsOptions {
-                Button("Choose file…", action: chooseExport)
+                Button("Choose file", action: chooseExport)
                     .buttonStyle(.designQuiet)
                     .disabled(!store.canImport)
                     .opacity(store.canImport ? 1 : 0.5)
@@ -89,7 +89,7 @@ struct TypingHistoryGroup: View {
             note: TypingHistoryWording.problem(status: store.status, deletionError: store.deletionError),
             noteNeedsAttention: true
         ) {
-            Button("Delete all…") { isConfirmingDelete = true }
+            Button("Delete all") { isConfirmingDelete = true }
                 .buttonStyle(.designQuiet)
                 .disabled(!store.canDeleteAll)
                 .opacity(store.canDeleteAll ? 1 : 0.5)

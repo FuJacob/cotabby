@@ -55,7 +55,6 @@ final class CotabbyAppEnvironment {
         lowPowerModeMonitor: lowPowerModeMonitor,
         applicationMonitor: externalApplicationMonitor,
         fieldMonitor: externalFieldMonitor,
-        checkForUpdates: { [appUpdateManager] in appUpdateManager.checkForUpdates() },
         openSettings: { [settingsCoordinator] in settingsCoordinator.showSettings(revealing: $0) },
         reportBug: BugReportPage.open
     )

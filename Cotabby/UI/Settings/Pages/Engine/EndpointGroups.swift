@@ -126,7 +126,7 @@ struct EndpointGroups: View {
     @ViewBuilder
     private var keyActions: some View {
         if !editor.key.isEmpty {
-            Button("Remove…", action: editor.askToRemoveKey)
+            Button("Remove", action: editor.askToRemoveKey)
                 .buttonStyle(.designQuiet)
                 .accessibilityLabel("Remove API key")
         } else if !editor.hasReadKey {
@@ -172,7 +172,7 @@ struct EndpointGroups: View {
 
     private func modelDropdown(_ menu: EndpointModelMenu) -> some View {
         DesignDropdown(
-            accessibilityName: "Endpoint model", value: editor.modelName.isEmpty ? "Choose…" : editor.modelName
+            accessibilityName: "Endpoint model", value: editor.modelName.isEmpty ? "Choose" : editor.modelName
         ) {
             EndpointModelMenuItems(
                 menu: menu, chosen: editor.modelName,

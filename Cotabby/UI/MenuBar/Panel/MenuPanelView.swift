@@ -144,7 +144,6 @@ struct MenuPanelView: View {
     private var footer: some View {
         HStack(spacing: 14) {
             Button("Settings") { send(.openSettings, nil) }.keyboardShortcut(",")
-            Button("Updates") { send(.checkForUpdates, nil) }.accessibilityLabel("Check for Updates")
             Button("Report a bug") { send(.reportBug, nil) }
             Spacer(minLength: 0)
             Button("Quit") { send(.quit, nil) }.keyboardShortcut("q")
