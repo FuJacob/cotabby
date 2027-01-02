@@ -2,7 +2,7 @@ import Foundation
 import IOKit
 
 /// File overview:
-/// Reads GPU usage from the IORegistry so the Performance pane can graph it next to CPU and memory.
+/// Reads GPU usage from the IORegistry so the performance sheet can graph it next to CPU and memory.
 /// macOS has no public per-process GPU API, but the GPU driver (the `IOAccelerator` service) publishes
 /// two things any process may read without special permissions, the same sources Activity Monitor
 /// uses:

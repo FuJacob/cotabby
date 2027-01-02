@@ -37,10 +37,52 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     private enum Phase {
         case idle
         /// A refresh keeps listing the previous catalog until its answer arrives, so the model
-        /// picker does not empty out while the endpoint is re-queried.
-        case connecting(retained: [OpenAICompatibleModelOption])
+        /// picker does not empty out while the endpoint is re-queried. `wasUsable` says whether nothing was
+        /// wrong with the endpoint when it was asked again, which stays the best answer until this one is in.
+        case connecting(retained: [OpenAICompatibleModelOption], wasUsable: Bool)
         case ready([OpenAICompatibleModelOption])
-        case failed(String, kind: OpenAICompatibleEndpointFailure.Kind)
+        /// `answer` is what the server answered instead of a list, or nil when it gave no answer.
+        case failed(String, kind: OpenAICompatibleEndpointFailure.Kind, answer: FailedListingAnswer?)
+    }
+
+    /// An answer that was no model list, as far as it tells whether the next one is the same.
+    private enum FailedListingAnswer: Equatable {
+        case status(Int)
+        /// The server reported success, but what it sent is not a list as Cotabby knows it. Only the same words
+        /// again are the same answer: others may be about an expired key, or a network's sign-in page.
+        case unreadable(Data)
+
+        init?(_ error: Error) {
+            if case .server(let answer) = error as? OpenAICompatibleClientError {
+                self = .status(answer.statusCode)
+            } else if let error = error as? OpenAICompatibleUnreadableListError {
+                self = .unreadable(Self.words(of: error.body))
+            } else {
+                return nil
+            }
+        }
+
+        /// Fields that are new in every reply, in lowercase and without separators.
+        private static let numbering: Set = ["id", "requestid", "traceid", "correlationid", "timestamp", "time", "created", "date"]
+
+        /// The reply without what numbers or dates it. All the rest counts, because servers put the reason in
+        /// different fields, and a reply that is not JSON counts as it is.
+        private static func words(of body: Data) -> Data {
+            guard let reply = try? JSONSerialization.jsonObject(with: body, options: .fragmentsAllowed),
+                  let words = try? JSONSerialization.data(
+                    withJSONObject: withoutNumbering(reply), options: [.sortedKeys, .fragmentsAllowed]
+                  ) else { return body }
+            return words
+        }
+
+        private static func withoutNumbering(_ value: Any) -> Any {
+            if let object = value as? [String: Any] {
+                return object
+                    .filter { !numbering.contains($0.key.lowercased().filter(\.isLetter)) }
+                    .mapValues { withoutNumbering($0) }
+            }
+            return (value as? [Any])?.map { withoutNumbering($0) } ?? value
+        }
     }
 
     @Published private var phase: Phase = .idle
@@ -48,7 +90,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
 
     var models: [OpenAICompatibleModelOption] {
         switch phase {
-        case .connecting(let models), .ready(let models):
+        case .connecting(let models, _), .ready(let models):
             return models
         case .idle, .failed:
             return []
@@ -63,7 +105,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return .connecting
         case .ready(let models):
             return .ready(modelCount: models.count)
-        case .failed(let message, _):
+        case .failed(let message, _, _):
             return .failed(message)
         }
     }
@@ -71,7 +113,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// Why listing models failed. A server that answered was reached, so the menu must not say
     /// otherwise. Nil unless `state` is `.failed`.
     var listingFailure: OpenAICompatibleEndpointFailure.Kind? {
-        if case .failed(_, let kind) = phase { return kind }
+        if case .failed(_, let kind, _) = phase { return kind }
         return nil
     }
 
@@ -85,8 +127,25 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         listingProblem ?? health.failure?.message
     }
 
-    /// Why the latest listing failed, unless the endpoint has written text since.
-    var listingProblem: String? { hasWorkedSinceListing ? nil : state.failureDetail }
+    /// Why the latest listing failed, unless the endpoint writes text all the same.
+    var listingProblem: String? { worksWithoutList ? nil : state.failureDetail }
+
+    /// Whether the endpoint is known to write text although the latest listing failed, so that failure is no
+    /// problem. Home, the menu, the Engine page, the sidebar's dot and setup's Continue all go by this.
+    ///
+    /// While the models are listed again it keeps what was known before, or going Back in setup right after
+    /// Continue would block Continue until a slow server answers. Callers check `health` as well, which starts
+    /// over with another model, so this never vouches for one that has not written text.
+    var worksWithoutList: Bool {
+        if case .connecting(_, true) = phase { return true }
+        return hasWorkedSinceListing || hasFailedAsBefore
+    }
+
+    /// Whether the latest listing got the same answer as the one before it, which the model in use wrote
+    /// text in spite of. The app lists the models each time the endpoint becomes the engine in use, as Continue
+    /// in setup makes it, and the same answer again is no news. Another answer is, and so is none at all: the
+    /// server may have gone down.
+    private var hasFailedAsBefore = false
 
     /// Whether the endpoint wrote text since the latest listing began, so a failure of that listing is no
     /// problem. `health` alone cannot say: a listing leaves it as it was, so it can still read "working" from
@@ -124,6 +183,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// The model or route changed: the catalog still holds, but health described another request.
     func resetHealth() {
         beginHealthGeneration()
+        hasFailedAsBefore = false
         health = .unknown
     }
 
@@ -148,7 +208,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         let failure = Self.failure(for: error)
         lacksModelList = false
         noteWorkedSinceListing(false)
-        phase = .failed(failure.message, kind: failure.kind)
+        phase = .failed(failure.message, kind: failure.kind, answer: nil)
     }
 
     /// Whatever the latest listing answers no longer counts, so it is stopped instead of left to time out.
@@ -184,10 +244,19 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         abandonListing()
         let generation = refreshGeneration
         if isConnect { connectGeneration = generation }
-        phase = .connecting(retained: models)
+        var harmlessAnswer: FailedListingAnswer?
+        if worksWithoutList, case .failed(_, _, let answer) = phase { harmlessAnswer = answer }
+        // A list that failed and was not made up for by text is a problem, and asking again does not end it.
+        let wasUsable = if case .ready = phase { true } else { worksWithoutList }
+        phase = .connecting(retained: models, wasUsable: wasUsable)
         lacksModelList = false
+        hasFailedAsBefore = false
         noteWorkedSinceListing(false)
-        let listing = Task { await listModels(configuration: configuration, apiKey: apiKey, generation: generation) }
+        let listing = Task {
+            await listModels(
+                configuration: configuration, apiKey: apiKey, generation: generation, harmlessAnswer: harmlessAnswer
+            )
+        }
         self.listing = listing
         // A task of its own does not hear about the caller being cancelled.
         let isShown = await withTaskCancellationHandler { await listing.value } onCancel: { listing.cancel() }
@@ -198,10 +267,12 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         return isShown
     }
 
+    /// `harmlessAnswer` is what the previous listing got instead of a list, if the endpoint wrote text all the same.
     private func listModels(
         configuration: OpenAICompatibleEndpointConfiguration,
         apiKey: String?,
-        generation: UInt64
+        generation: UInt64,
+        harmlessAnswer: FailedListingAnswer?
     ) async -> Bool {
         do {
             let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
@@ -212,10 +283,12 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return false
         } catch {
             guard refreshGeneration == generation else { return false }
-            if case .server(let answer) = error as? OpenAICompatibleClientError {
-                lacksModelList = [404, 405, 501].contains(answer.statusCode)
-            }
-            phase = .failed(error.localizedDescription, kind: Self.failure(for: error).kind)
+            let answer = FailedListingAnswer(error)
+            if case .status(let code) = answer { lacksModelList = [404, 405, 501].contains(code) }
+            // Read now rather than when the listing began: another model may have been chosen, or a suggestion
+            // may have failed, while it ran.
+            if let answer, answer == harmlessAnswer, case .working = health { hasFailedAsBefore = true }
+            phase = .failed(error.localizedDescription, kind: Self.failure(for: error).kind, answer: answer)
             return false
         }
     }
@@ -389,7 +462,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             kind = .keyUnreadable
         } else if OpenAICompatibleFailureStreak.refusalSignature(for: error) != nil {
             kind = .rejected
-        } else if error is OpenAICompatibleClientError || error is DecodingError {
+        } else if error is OpenAICompatibleClientError || error is OpenAICompatibleUnreadableListError {
             // Both describe a reply, so there was one.
             kind = .errored
         } else {

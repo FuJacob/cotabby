@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Cotabby
 
-/// Proves the redesign loses nothing: each setting that should be on screen has a row on its page,
+/// Proves no setting is out of reach: each one that should be on screen has a row on its page,
 /// whatever engine is chosen and with everything that reveals more rows turned on.
 @MainActor
 final class SettingsPagesCoverageTests: XCTestCase {

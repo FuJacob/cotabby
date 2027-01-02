@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// Where each setting lives in the redesigned window and the words used for it: the row's name, a short
+/// Where each setting lives in the Settings window and the words used for it: the row's name, a short
 /// note under it when the choice has a cost, and the longer explanation behind the "?".
 ///
 /// Rows, search results and the "jump to this setting" links all read this one list, so their wording
@@ -104,8 +104,6 @@ extension SettingsItem {
         case .suggestInGhostty: return .init(page: .keys, title: "Suggest in Ghostty", note: "Experimental. Takes pictures of the terminal to find the cursor", help: "Needs Screen Recording. Only finishes the line you are typing, after a short pause.")
         case .checkForUpdates: return .init(page: .about, title: "Version")
         case .githubRepository: return .init(page: .about, title: "Source code")
-        case .wiki: return .init(page: .about, title: "Contributor guide")
-        case .support: return .init(page: .about, title: "Support Cotabby")
         case .acknowledgements: return .init(page: .about, title: "Open source licenses")
         case .uninstall: return .init(page: .about, title: "Remove Cotabby", note: "Move the app to the Trash, then delete this folder")
         }
@@ -169,8 +167,6 @@ extension SettingsItem {
     var isOffered: Bool {
         switch self {
         case .customRules: return CustomRulesCatalog.isUserFacingEnabled
-        // Only the old window has these. Here, support is a button in the sidebar.
-        case .support, .wiki: return false
         default: return true
         }
     }
@@ -203,8 +199,8 @@ extension SettingsRowVisibility {
 
 // MARK: - Search
 
-/// One searchable setting in the redesigned window. It matches the new wording, and the old name and
-/// keywords too, so people who remember what a setting used to be called still find it.
+/// One searchable setting in the Settings window. It matches the row's wording, and the setting's full
+/// name and keywords too, so people who remember what a setting used to be called still find it.
 private struct SettingsRowSearchEntry: SettingsSearchable {
     let item: SettingsItem
 

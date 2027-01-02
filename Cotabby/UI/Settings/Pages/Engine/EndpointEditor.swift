@@ -80,7 +80,7 @@ final class EndpointEditor: ObservableObject {
             state: connection.state,
             health: connection.health,
             lacksModelList: connection.lacksModelList,
-            hasWorkedSinceListing: connection.hasWorkedSinceListing
+            worksWithoutList: connection.worksWithoutList
         ))
     }
 

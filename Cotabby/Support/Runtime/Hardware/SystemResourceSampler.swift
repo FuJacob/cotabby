@@ -3,7 +3,7 @@ import Foundation
 
 /// File overview:
 /// Reads this process's instantaneous CPU and memory usage straight from the Mach kernel so the
-/// Performance pane can graph the app's own footprint while debugging. Kept as a pure, dependency-
+/// performance sheet can graph the app's own footprint while debugging. Kept as a pure, dependency-
 /// free helper in `Support/` because the only tricky parts are Mach struct layout and the manual
 /// memory management `task_threads` forces on us. `SystemMetricsStore` owns the polling cadence;
 /// this type only answers "what is true right now".

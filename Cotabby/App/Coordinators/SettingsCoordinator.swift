@@ -28,7 +28,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
     private let typingHistoryStore: TypingHistoryStore
     private let lowPowerModeMonitor: LowPowerModeMonitor
     private let powerSourceMonitor: PowerSourceMonitor
-    private let usesNewInterface: Bool
 
     private var settingsWindowController: NSWindowController?
     /// Outlives the window, so an item can be requested before the window exists.
@@ -58,8 +57,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         clearEmojiHistory: @escaping () -> Void,
         typingHistoryStore: TypingHistoryStore,
         lowPowerModeMonitor: LowPowerModeMonitor,
-        powerSourceMonitor: PowerSourceMonitor,
-        usesNewInterface: Bool = NewInterfaceFlag.isEnabled
+        powerSourceMonitor: PowerSourceMonitor
     ) {
         self.appUpdateManager = appUpdateManager
         self.permissionManager = permissionManager
@@ -78,7 +76,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         self.typingHistoryStore = typingHistoryStore
         self.lowPowerModeMonitor = lowPowerModeMonitor
         self.powerSourceMonitor = powerSourceMonitor
-        self.usesNewInterface = usesNewInterface
     }
 
     /// Shows the settings window, reusing the existing instance if it is already open.
@@ -99,7 +96,7 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
             return
         }
 
-        let window = usesNewInterface ? makeRedesignedWindow() : makeCurrentWindow()
+        let window = makeWindow()
         window.title = "Settings"
         window.isReleasedWhenClosed = false
         window.level = .normal
@@ -133,8 +130,8 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
 
     // MARK: - Windows
 
-    /// The redesigned window has no title bar of its own: the sidebar runs up under the window's buttons.
-    private func makeRedesignedWindow() -> NSWindow {
+    /// The window has no title bar of its own: the sidebar runs up under the window's buttons.
+    private func makeWindow() -> NSWindow {
         let window = NSWindow(
             contentRect: CGRect(origin: .zero, size: SettingsWindowView.defaultSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -180,53 +177,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
             clearEmojiHistory: clearEmojiHistory,
             quit: { NSApplication.shared.terminate(nil) }
         )
-    }
-
-    /// The window released users have, until the redesign is switched on for everyone.
-    private func makeCurrentWindow() -> NSWindow {
-        let hostingController = NSHostingController(
-            rootView: AnyView(
-                SettingsContainerView(
-                    appUpdateManager: appUpdateManager,
-                    permissionManager: permissionManager,
-                    permissionGuidanceController: permissionGuidanceController,
-                    suggestionSettings: suggestionSettings,
-                    openAICompatibleConnectionModel: openAICompatibleConnectionModel,
-                    foundationModelAvailabilityService: foundationModelAvailabilityService,
-                    runtimeModel: runtimeModel,
-                    modelDownloadManager: modelDownloadManager,
-                    huggingFaceSearchService: huggingFaceSearchService,
-                    performanceMetricsStore: performanceMetricsStore,
-                    qualityMetricsStore: qualityMetricsStore,
-                    systemMetricsStore: systemMetricsStore,
-                    onShowWelcome: onShowWelcome,
-                    clearEmojiHistory: clearEmojiHistory,
-                    typingHistoryStore: typingHistoryStore,
-                    onQuit: { NSApplication.shared.terminate(nil) },
-                    navigation: navigation
-                )
-            )
-        )
-        // Sized so the native split view opens with a readable sidebar, a comfortable grouped
-        // detail form, and room for the Home pane's status-card row to breathe. The user can still
-        // resize from here; the sidebar provides its own range.
-        let initialFrame = CGRect(x: 0, y: 0, width: 1060, height: 720)
-        let minSize = NSSize(width: 900, height: 560)
-        // Bump the autosave name to reset everyone onto the current default instead of restoring
-        // any narrower frame saved before the Home redesign.
-        let autosaveName = "CotabbySettingsWindowV7"
-
-        let window = NSWindow(
-            contentRect: initialFrame,
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.center()
-        window.minSize = minSize
-        window.setFrameAutosaveName(autosaveName)
-        window.contentViewController = hostingController
-        return window
     }
 
     /// Syncs the process activation policy with whether Settings exists. `LSUIElement` makes

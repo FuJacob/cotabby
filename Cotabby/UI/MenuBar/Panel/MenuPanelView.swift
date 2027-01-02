@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// File overview:
-/// The redesigned menu. It draws a `MenuPanelContent` and reports clicks as `MenuPanelIntent`s; it holds
+/// The menu. It draws a `MenuPanelContent` and reports clicks as `MenuPanelIntent`s; it holds
 /// no state and knows no services.
 struct MenuPanelView: View {
     static let width: CGFloat = 300

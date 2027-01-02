@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// Everything the redesigned settings pages read and change. `SettingsCoordinator` builds it once from
+/// Everything the settings pages read and change. `SettingsCoordinator` builds it once from
 /// the app's dependency graph and each page takes the parts it needs, so adding a page does not mean
 /// threading another service through the window.
 @MainActor

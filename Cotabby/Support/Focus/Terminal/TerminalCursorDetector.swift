@@ -84,7 +84,6 @@ nonisolated enum TerminalCursorDetector {
         let cursorX: Int
         /// Top of the cursor's cell.
         let cursorTop: Int
-        let cursorHeight: Int
         /// Ghostty lays its grid out in whole device pixels, so both pitches are exact.
         let rowPitch: Int
         let columnPitch: Int
@@ -160,7 +159,7 @@ nonisolated enum TerminalCursorDetector {
               proportions.contains(Double(columnPitch))
         else { return nil }
         return Measurement(
-            cursorX: cursor.left, cursorTop: cursor.top, cursorHeight: cursor.height,
+            cursorX: cursor.left, cursorTop: cursor.top,
             rowPitch: rowPitch, columnPitch: columnPitch, lastInkY: lastInkY, imageWidth: buffer.width
         )
     }

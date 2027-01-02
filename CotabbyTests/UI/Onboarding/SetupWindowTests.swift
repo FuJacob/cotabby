@@ -39,14 +39,90 @@ final class SetupWindowTests: XCTestCase {
         XCTAssertEqual(model.step, .engineDetails)
     }
 
-    func test_settingUpLaterChangesNothing() throws {
+    /// A new install is on Open Source without a model, which cannot write anything.
+    func test_settingUpLaterLeavesSomeoneNewWithAnEngineThatWorks() throws {
+        for step in [SetupStep.engine, .engineDetails] {
+            let model = try SetupModelFixture.make(directory: makeTemporaryDirectory(), step: step)
+            XCTAssertEqual(model.services.settings.selectedEngine, .llamaOpenSource)
+            model.chooseEngine(.openAICompatible)
+            model.setUpLater()
+            XCTAssertEqual(model.services.settings.selectedEngine, .appleIntelligence)
+            XCTAssertNil(model.downloadState)
+            XCTAssertEqual(model.step, .tryIt)
+            XCTAssertEqual(model.engine, .openAICompatible, "Back shows the page that was left")
+        }
+    }
+
+    func test_settingUpLaterChangesNothingWhereItCannotOrNeedNotHelp() throws {
+        let cases: [(FoundationModelAvailabilityState, isReturning: Bool, saved: SuggestionEngineKind)] = [
+            (.unavailable("Not on this Mac"), false, .llamaOpenSource),
+            (.available, true, .llamaOpenSource),
+            (.available, false, .openAICompatible)
+        ]
+        for (appleIntelligence, isReturning, saved) in cases {
+            let model = try SetupModelFixture.make(
+                directory: makeTemporaryDirectory(), step: .engine, isReturningUser: isReturning,
+                appleIntelligence: appleIntelligence
+            )
+            model.services.settings.selectEngine(saved)
+            model.setUpLater()
+            XCTAssertEqual(model.services.settings.selectedEngine, saved)
+            XCTAssertNil(model.downloadState)
+            XCTAssertEqual(model.step, .tryIt)
+        }
+    }
+
+    /// Skipping picks no starting point, so what was changed in Settings before, and every default, stays.
+    func test_settingUpLaterChangesNothingButTheEngine() throws {
+        for isChangedBefore in [false, true] {
+            let model = try SetupModelFixture.make(directory: makeTemporaryDirectory(), step: .engine)
+            let settings = model.services.settings
+            if isChangedBefore {
+                settings.selectWordCountPreset(.twelveToTwenty)
+                settings.setFastModeEnabled(true)
+                settings.setMultiLineEnabled(true)
+            }
+            let preset = settings.selectedWordCountPreset
+            model.setUpLater()
+            XCTAssertEqual(settings.selectedEngine, .appleIntelligence)
+            XCTAssertFalse(settings.isClipboardContextEnabled)
+            XCTAssertEqual(settings.selectedWordCountPreset, preset)
+            XCTAssertEqual(settings.isFastModeEnabled, isChangedBefore)
+            XCTAssertEqual(settings.isMultiLineEnabled, isChangedBefore)
+        }
+    }
+
+    /// Settings can download any file found on Hugging Face, not only the models Cotabby lists.
+    func test_settingUpLaterWaitsForAModelFromHuggingFace() async throws {
         let model = try SetupModelFixture.make(directory: makeTemporaryDirectory(), step: .engine)
-        let before = model.services.settings.selectedEngine
-        model.chooseEngine(.openAICompatible)
+        let (settings, downloads) = (model.services.settings, model.services.downloads)
+        let found = DownloadableRuntimeModel(
+            filename: "found.gguf", displayName: "Found",
+            downloadURL: try XCTUnwrap(URL(string: "https://example.com/found.gguf")), approximateSizeInGigabytes: 1
+        )
+        // Paused before the download's task first runs, so nothing is requested.
+        downloads.download(found)
         model.setUpLater()
-        XCTAssertEqual(model.services.settings.selectedEngine, before)
-        XCTAssertNil(model.downloadState)
-        XCTAssertEqual(model.step, .tryIt)
+        XCTAssertEqual(settings.selectedEngine, .llamaOpenSource, "While it downloads")
+        downloads.pause(found)
+        for _ in 0..<400 where downloads.state(for: found).isDownloading { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(downloads.state(for: found).isPaused)
+        model.setUpLater()
+        XCTAssertEqual(settings.selectedEngine, .llamaOpenSource, "While it is paused")
+
+        downloads.cancel(found)
+        model.setUpLater()
+        XCTAssertEqual(settings.selectedEngine, .appleIntelligence, "Nothing is coming in any more")
+    }
+
+    func test_settingUpLaterKeepsAModelThatIsInstalled() throws {
+        let directory = try makeTemporaryDirectory()
+        let model = try SetupModelFixture.make(directory: directory, step: .engine)
+        try Data("not a real model".utf8).write(to: directory.appendingPathComponent("alpha.gguf"))
+        model.services.runtime.refreshAvailableModels()
+        XCTAssertFalse(model.services.runtime.availableModels.isEmpty)
+        model.setUpLater()
+        XCTAssertEqual(model.services.settings.selectedEngine, .llamaOpenSource)
     }
 
     func test_openingWhereSetupWasLeftSkipsNothing() throws {

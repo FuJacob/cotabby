@@ -83,6 +83,67 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
         XCTAssertEqual(rig.coordinator.localWordCompletion(context: context), "т")
     }
 
+    /// "42" tells Natural Language nothing, so in the next tests only the keyboard layout can choose.
+    func testTurkishLayoutDoesNotHideAGlossaryWord() {
+        let rig = retained(makeCoordinatorRig(settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+            extendedContext: "itemizer", enabledSpellingDictionaryCodes: ["en", "tr"])))
+        defer { rig.coordinator.stop() }
+        rig.coordinator.keyboardLanguageProvider = { .turkish }
+        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "42 Ite")
+        XCTAssertEqual(rig.coordinator.localWordCompletion(context: context), "mizer")
+    }
+
+    /// The session on screen is filed in the cache by the edit that follows a layout switch, so the
+    /// switch is made first here: that late entry must not come back either.
+    func testAWordEndingFromTheOldLayoutIsNotRestoredAfterASwitch() async {
+        let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "42 gard"),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(debounceMilliseconds: 1,
+                enabledSpellingDictionaryCodes: ["en", "fr"])))
+        defer { rig.coordinator.stop() }
+        rig.coordinator.symSpellCorrector.loadForTesting(contents: "garden 100\n", language: .english)
+        rig.coordinator.symSpellCorrector.loadForTesting(contents: "gardien 100\n", language: .french)
+        rig.engine.resultProvider = { request in
+            .init(generation: request.generation, rawText: "", text: "", latency: 0.01)
+        }
+        rig.coordinator.keyboardLanguageProvider = { .english }
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.interactionState.activeSession?.fullText == "en" }
+
+        rig.coordinator.keyboardLanguageProvider = { .french }
+        rig.coordinator.invalidateActiveSuggestion(reason: "Test edit")
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.interactionState.activeSession != nil }
+        XCTAssertEqual(rig.interactionState.activeSession?.fullText, "ien")
+    }
+
+    /// With one dictionary the layout decides nothing, so switching it keeps the cached suggestions.
+    func testSwitchingLayoutsKeepsTheCacheWhenOneDictionaryIsEnabled() {
+        let rig = retained(makeCoordinatorRig())
+        defer { rig.coordinator.stop() }
+        rig.coordinator.suggestionAnchorCache.record(identityKey: 1, precedingText: "Hello", fullText: " world")
+        for layout in [SpellingDictionaryLanguage.english, .ukrainian] {
+            rig.coordinator.keyboardLanguageProvider = { layout }
+            rig.coordinator.dropCachedSuggestionsIfKeyboardLanguageChanged()
+            XCTAssertEqual(rig.coordinator.suggestionAnchorCache.remainder(identityKey: 1, precedingText: "Hello"), " world")
+        }
+    }
+
+    /// A layout guess may be offered but never applied: the user may be typing English on a French layout.
+    /// With automatic fixing on, Space applies a fix, but a word ended by punctuation is still only offered.
+    func testTheLayoutChoosesADictionaryOnlyForCorrectionsTheUserConfirms() {
+        for automatic in [false, true] {
+            let rig = retained(makeCoordinatorRig(settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                suppressCompletionsOnTypo: true, offerTypoCorrections: true, automaticallyFixTypos: automatic)))
+            rig.coordinator.keyboardLanguageProvider = { .french }
+            XCTAssertEqual(rig.coordinator.keyboardLanguageForCorrection(precedingText: "42 gardn "),
+                           automatic ? nil : SpellingDictionaryLanguage.french)
+            for offered in ["42 gardn,", "42 gardn, "] {
+                XCTAssertEqual(rig.coordinator.keyboardLanguageForCorrection(precedingText: offered), .french, offered)
+            }
+            rig.coordinator.stop()
+        }
+    }
+
     func testDismissedSuggestionDoesNotReturnFromCacheOrRegeneration() async {
         let rig = retained(makeCoordinatorRig())
         rig.coordinator.schedulePrediction()

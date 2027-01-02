@@ -1,7 +1,7 @@
 import SwiftUI
 
 // File overview:
-// The controls the redesigned interface is built from. Each is a style or a small view that owns its
+// The controls the interface is built from. Each is a style or a small view that owns its
 // look only; what it does stays with the view using it.
 
 // MARK: - Buttons

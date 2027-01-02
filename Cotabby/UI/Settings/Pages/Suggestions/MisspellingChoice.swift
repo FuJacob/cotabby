@@ -43,7 +43,7 @@ extension SuggestionSettingsModel {
     }
 
     func setMisspellingChoice(_ choice: MisspellingChoice) {
-        // Choosing what is already chosen must not rewrite a combination made in the current window.
+        // Choosing what is already chosen must not rewrite a combination an older version saved.
         guard choice != misspellingChoice else { return }
         // "Ignore it" leaves the other two alone: they do nothing until typos are noticed again.
         switch choice {

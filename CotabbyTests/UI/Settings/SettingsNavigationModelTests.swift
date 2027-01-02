@@ -1,10 +1,9 @@
 import XCTest
 @testable import Cotabby
 
-/// Pins the Settings window's navigation state machine: search reveals land on the item's own pane
-/// with a transient highlight, plain pane navigation cancels that highlight so a stale pulse cannot
-/// replay, and Cmd-F routes to Home and leaves a one-shot focus request. The timed auto-clear of the
-/// highlight is deliberately not waited on here; only the synchronous transitions are asserted.
+/// Pins the Settings window's navigation: search lands on the setting's own page with a transient highlight,
+/// and opening a page by hand cancels that highlight so a stale pulse cannot replay. The timed auto-clear
+/// of the highlight is deliberately not waited on here; only the synchronous transitions are asserted.
 @MainActor
 final class SettingsNavigationModelTests: XCTestCase {
     /// Models live as long as the test case instance rather than dying at the end of each test body:
@@ -22,45 +21,33 @@ final class SettingsNavigationModelTests: XCTestCase {
     func test_startsOnHomeWithNothingPending() {
         let model = makeModel()
 
-        XCTAssertEqual(model.selection, .home)
+        XCTAssertEqual(model.page, .home)
         XCTAssertNil(model.highlightedItem)
-        XCTAssertFalse(model.pendingSearchFocus)
     }
 
     func test_closingTheWindow_forgetsWhatItWasPointingOut() {
         let model = makeModel()
-        model.requestSearchFocus()
         model.reveal(.lowPowerModeAutoDisable)
         model.windowDidClose()
         XCTAssertNil(model.highlightedItem)
-        XCTAssertFalse(model.pendingSearchFocus)
     }
 
-    func test_revealAlsoOpensTheRedesignedPage_andShowingAPageDropsTheHighlight() {
-        let model = makeModel()
-        model.reveal(.ghostTextColor)
-        XCTAssertEqual(model.page, .look)
-        model.show(.about)
-        XCTAssertEqual(model.page, .about)
-        XCTAssertNil(model.highlightedItem)
-    }
-
-    func test_revealSelectsTheItemsPaneAndHighlightsIt() {
+    func test_revealOpensTheItemsPageAndHighlightsIt() {
         let model = makeModel()
 
         model.reveal(.batteryModel)
 
-        XCTAssertEqual(model.selection, .engineAndModel)
+        XCTAssertEqual(model.page, .engine)
         XCTAssertEqual(model.highlightedItem, .batteryModel)
     }
 
-    func test_secondRevealReplacesTheHighlightAndPane() {
+    func test_secondRevealReplacesTheHighlightAndPage() {
         let model = makeModel()
         model.reveal(.batteryModel)
 
         model.reveal(.ghostTextSize)
 
-        XCTAssertEqual(model.selection, .appearance)
+        XCTAssertEqual(model.page, .look)
         XCTAssertEqual(model.highlightedItem, .ghostTextSize)
     }
 
@@ -77,35 +64,13 @@ final class SettingsNavigationModelTests: XCTestCase {
         XCTAssertEqual(model.highlightedItem, .batteryModel)
     }
 
-    func test_openingAPaneCancelsAnActiveHighlight() {
+    func test_openingAPageCancelsAnActiveHighlight() {
         let model = makeModel()
         model.reveal(.batteryModel)
 
-        model.open(.about)
+        model.show(.about)
 
-        XCTAssertEqual(model.selection, .about)
-        XCTAssertNil(model.highlightedItem, "A manual pane switch must drop the search pulse immediately")
-    }
-
-    func test_searchFocusRequestFromAnotherPaneGoesHomeAndClearsHighlight() {
-        let model = makeModel()
-        model.reveal(.batteryModel)
-
-        model.requestSearchFocus()
-
-        XCTAssertEqual(model.selection, .home)
-        XCTAssertNil(model.highlightedItem)
-        XCTAssertTrue(model.pendingSearchFocus)
-    }
-
-    func test_searchFocusRequestIsOneShot() {
-        let model = makeModel()
-
-        model.requestSearchFocus()
-        XCTAssertEqual(model.selection, .home)
-        XCTAssertTrue(model.pendingSearchFocus)
-
-        model.consumeSearchFocusRequest()
-        XCTAssertFalse(model.pendingSearchFocus, "Home clears the request so a later visit does not steal focus")
+        XCTAssertEqual(model.page, .about)
+        XCTAssertNil(model.highlightedItem, "Opening a page by hand must drop the search pulse immediately")
     }
 }

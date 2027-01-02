@@ -2,7 +2,7 @@ import Combine
 import Foundation
 
 /// File overview:
-/// What the redesigned setup remembers while its window is open: the step, the engine and model being
+/// What setup remembers while its window is open: the step, the engine and model being
 /// chosen, and the rules for writing those choices to the settings. The pages only draw this and call it.
 ///
 /// `WelcomeCoordinator` creates one each time the window opens.
@@ -120,9 +120,10 @@ final class SetupModel: ObservableObject {
         if let previous = skippedFrom ?? step.previous(engine: engine) { go(to: previous) }
     }
 
-    /// Leaves the engine for Settings: nothing is saved or downloaded.
+    /// Leaves the engine for Settings. Nothing is downloaded, and an engine that works is never replaced.
     func setUpLater() {
         restoreEngineIfModelIsMissing()
+        useAppleIntelligenceIfNothingWorks()
         postponedFrom = step
         go(to: .tryIt)
     }
@@ -226,6 +227,25 @@ final class SetupModel: ObservableObject {
         settings.selectEngine(engineBeforeModel.engine)
     }
 
+    /// A new install starts on Open Source without a model, which cannot write anything. Someone who skips this
+    /// gets Apple Intelligence where it works, since it needs nothing else. Elsewhere the menu asks for a model:
+    /// one is a download of a gigabyte or more, which skipping is no go-ahead for.
+    ///
+    /// Only the engine changes. Nobody who skips has picked a starting point, and one would turn on clipboard
+    /// context and undo what was already changed in Settings.
+    private func useAppleIntelligenceIfNothingWorks() {
+        // `engine` stays as it is, so Back shows the page that was left.
+        guard !isReturningUser, services.appleIntelligence.isAvailable,
+              services.settings.selectedEngine == .llamaOpenSource, services.runtime.availableModels.isEmpty,
+              !isAModelOnItsWay else { return }
+        useEngine(.appleIntelligence)
+    }
+
+    /// Whether a model chosen here, before a relaunch or in Settings is still coming in.
+    private var isAModelOnItsWay: Bool {
+        modelTier != nil || services.downloads.hasUnfinishedDownload
+    }
+
     func retryDownload() { startDownload() }
 
     func model(for tier: OnboardingTemplate) -> DownloadableRuntimeModel? {
@@ -249,7 +269,7 @@ final class SetupModel: ObservableObject {
     /// The download to go on with when none was chosen in this window: one that is running before one that
     /// is paused or has failed, and never a model this Mac cannot run.
     func tierBeingDownloaded(state: (OnboardingTemplate) -> ModelDownloadState) -> OnboardingTemplate? {
-        let tiers = OnboardingTemplate.curatedTiers.filter {
+        let tiers = OnboardingTemplate.allCases.filter {
             !OnboardingTemplateRecommender.availability(
                 for: $0, hardware: hardware, engine: .llamaOpenSource
             ).isDisabled
@@ -392,7 +412,7 @@ final class SetupModel: ObservableObject {
 
     /// Another choice was made, so gigabytes of the previous one should not keep coming in.
     private func cancelStartedDownloads(except kept: DownloadableRuntimeModel?) {
-        for other in OnboardingTemplate.curatedTiers.compactMap({ model(for: $0) })
+        for other in OnboardingTemplate.allCases.compactMap({ model(for: $0) })
         where other.id != kept?.id && startedDownloads.contains(other.id) {
             let state = services.downloads.state(for: other)
             guard state.isDownloading || state.isPaused else { continue }

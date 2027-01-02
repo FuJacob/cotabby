@@ -13,7 +13,7 @@ enum SelfCaptureGate {
     ///
     /// Apps other than Cotabby are always allowed: this rule only constrains capturing Cotabby's own
     /// UI. When Cotabby itself is focused, capture is allowed only for the sanctioned element (the
-    /// Context pane's live-preview field, matched by AX identifier) and blocked for everything else.
+    /// Suggestions page's Try it field, matched by AX identifier) and blocked for everything else.
     ///
     /// Fails closed: with no sanctioned identifier configured, or an element whose identifier cannot
     /// be read, self-capture stays blocked. `focusedElementIdentifier` is an `@autoclosure` so the AX

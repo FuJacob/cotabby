@@ -68,12 +68,24 @@ enum TypoGate {
         guard let corrected = bestCorrection(current.word) else {
             return .suppress
         }
-        if settings.automaticallyFixTypos, current.delimiter == " " {
+        if settings.automaticallyFixTypos, isAutomaticallyFixable(current) {
             return .applyCorrection(word: current.word, correctedWord: corrected)
         }
         if settings.offerTypoCorrections {
             return .offerCorrection(word: current.word, correctedWord: corrected)
         }
         return .suppress
+    }
+
+    /// Whether automatic fixing, when it is on, would change the last word of `precedingText` without
+    /// asking. The caller looks a correction up before the gate decides what to do with it, and needs this
+    /// to be stricter about a fix nobody confirms. Both use one rule, so they cannot disagree.
+    static func endsWithAutomaticallyFixableWord(_ precedingText: String) -> Bool {
+        CaretWordContext.committedWord(in: precedingText).map(isAutomaticallyFixable) ?? false
+    }
+
+    /// Only a bare Space: after punctuation the word is offered instead.
+    private static func isAutomaticallyFixable(_ word: CaretWordContext.CommittedWord) -> Bool {
+        word.delimiter == " "
     }
 }

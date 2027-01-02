@@ -1,11 +1,11 @@
 import Foundation
 
 /// File overview:
-/// The order of the redesigned first-run setup, separate from the window that draws it so the order can
+/// The order of the first-run setup, separate from the window that draws it so the order can
 /// be tested on its own.
 ///
-/// It is stored as a `WelcomeStep`, the shipped setup's numbering, so a user can go from one version to the
-/// other halfway through (an update, or the new interface being turned off) and still land in the right place.
+/// It is stored as a `WelcomeStep`, the numbering of the setup before this one, so someone who updates halfway
+/// through still lands in the right place.
 nonisolated enum SetupStep: Int, CaseIterable, Comparable, Sendable {
     case hello
     case permissions
