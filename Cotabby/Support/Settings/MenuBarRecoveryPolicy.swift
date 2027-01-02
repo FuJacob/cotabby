@@ -17,7 +17,7 @@ enum MenuBarRecoveryPolicy {
 
     /// How long after a launch at login a reopen is taken for macOS starting Cotabby a second time. The
     /// second start follows the first within moments, and a user who is that quick can open Cotabby again.
-    static let loginSettlingTime: TimeInterval = 10
+    static let loginSettlingTime: Duration = .seconds(10)
 
     static func shouldShowSettingsOnColdLaunch(
         isMenuBarIconVisible: Bool,
@@ -37,7 +37,7 @@ enum MenuBarRecoveryPolicy {
     static func reopenAction(
         isSetupWindowOpen: Bool,
         isSettingsWindowOpen: Bool,
-        timeSinceLoginLaunch: TimeInterval?
+        timeSinceLoginLaunch: Duration?
     ) -> ReopenAction {
         if isSetupWindowOpen { return .showSetup }
         if isSettingsWindowOpen { return .showSettings }

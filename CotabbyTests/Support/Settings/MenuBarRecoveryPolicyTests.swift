@@ -53,21 +53,21 @@ final class MenuBarRecoveryPolicyTests: XCTestCase {
     func test_reopenAction_rightAfterLaunchingAtLogin_opensNothingNew() {
         let settled = MenuBarRecoveryPolicy.loginSettlingTime
 
-        XCTAssertEqual(reopenAction(sinceLogin: 0), .ignore)
-        XCTAssertEqual(reopenAction(sinceLogin: settled - 0.1), .ignore)
+        XCTAssertEqual(reopenAction(sinceLogin: .zero), .ignore)
+        XCTAssertEqual(reopenAction(sinceLogin: settled - .milliseconds(100)), .ignore)
         XCTAssertEqual(reopenAction(sinceLogin: settled), .showSettings)
     }
 
     /// A window that is already open still answers, for example to a click on its Dock tile.
     func test_reopenAction_rightAfterLaunchingAtLogin_keepsOpenWindowsReachable() {
-        XCTAssertEqual(reopenAction(settings: true, sinceLogin: 0), .showSettings)
-        XCTAssertEqual(reopenAction(setup: true, sinceLogin: 0), .showSetup)
+        XCTAssertEqual(reopenAction(settings: true, sinceLogin: .zero), .showSettings)
+        XCTAssertEqual(reopenAction(setup: true, sinceLogin: .zero), .showSetup)
     }
 
     private func reopenAction(
         setup: Bool = false,
         settings: Bool = false,
-        sinceLogin: TimeInterval? = nil
+        sinceLogin: Duration? = nil
     ) -> MenuBarRecoveryPolicy.ReopenAction {
         MenuBarRecoveryPolicy.reopenAction(
             isSetupWindowOpen: setup,

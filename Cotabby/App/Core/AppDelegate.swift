@@ -38,8 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var didStartServices = false
     /// The menu bar icon and its menu. Nil until launch finishes, and in tests.
     private var menuPanelController: MenuPanelController?
-    /// The system uptime when macOS started Cotabby at login. Nil after any other launch.
-    private var loginLaunchUptime: TimeInterval?
+    /// When macOS started Cotabby at login. Nil after any other launch. This clock keeps counting while the
+    /// Mac sleeps, unlike the system uptime, so going to sleep right after login does not stretch the wait.
+    private var loginLaunchTime: ContinuousClock.Instant?
 
     override init() {
         CotabbyLogger.bootstrap()
@@ -183,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ProcessInfo.processInfo.arguments.contains("-cotabby-open-settings")
         // Only readable here: it looks at the launch event, which is gone once this method returns.
         let wasLaunchedAtLogin = LaunchAtLogin.wasLaunchedAtLogin
-        loginLaunchUptime = wasLaunchedAtLogin ? ProcessInfo.processInfo.systemUptime : nil
+        loginLaunchTime = wasLaunchedAtLogin ? .now : nil
         let shouldShowSettings = MenuBarRecoveryPolicy.shouldShowSettingsOnColdLaunch(
             isMenuBarIconVisible: suggestionSettings.isMenuBarIconVisible,
             wasLaunchedAtLogin: wasLaunchedAtLogin,
@@ -209,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch MenuBarRecoveryPolicy.reopenAction(
             isSetupWindowOpen: welcomeCoordinator.isWindowOpen,
             isSettingsWindowOpen: settingsCoordinator.isSettingsWindowOpen,
-            timeSinceLoginLaunch: loginLaunchUptime.map { ProcessInfo.processInfo.systemUptime - $0 }
+            timeSinceLoginLaunch: loginLaunchTime?.duration(to: .now)
         ) {
         case .showSettings:
             // `showSettings` reuses and deminiaturizes an existing window; it never creates a second.
