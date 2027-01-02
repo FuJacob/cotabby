@@ -394,3 +394,160 @@ private final class SubroleSwitchingTextField: NSTextField {
         Self.reportsSecureSubrole ? .secureTextField : super.accessibilitySubrole()
     }
 }
+
+/// The read-only gate (`ReadOnlyFieldDetector`) wired through the live resolver. An AppKit text view
+/// stands in for Chromium's text field: it advertises the attribute names Chromium does and answers
+/// the settable question through the same old-style method Chromium implements. What Chromium itself
+/// answers is not tested here; that comes from its source.
+@MainActor
+final class FocusSnapshotResolverReadOnlyLiveTests: XCTestCase {
+    private static let fieldIdentifier = "cotabby-resolver-read-only-field"
+    private static let readOnlyBlock = FocusCapability.blocked(ReadOnlyFieldDetector.blockedReason)
+
+    private var window: NSWindow?
+
+    override func setUp() {
+        super.setUp()
+        ChromiumTextAreaStandIn.reset()
+    }
+
+    override func tearDown() {
+        window?.orderOut(nil)
+        window = nil
+        ChromiumTextAreaStandIn.reset()
+        super.tearDown()
+    }
+
+    /// Hosts the stand-in, inside a web area unless told otherwise, and returns its AX element.
+    private func makeField(inWebPage: Bool = true) throws -> AXUIElement {
+        let frame = NSRect(x: 0, y: 0, width: 440, height: 200)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let container = inWebPage ? WebAreaStandIn(frame: frame) : NSView(frame: frame)
+        let field = ChromiumTextAreaStandIn(frame: frame)
+        field.string = "If CI fails because of your change, fix it."
+        field.setAccessibilityIdentifier(Self.fieldIdentifier)
+        field.setSelectedRange(NSRange(location: 8, length: 0))
+        container.addSubview(field)
+        window.contentView?.addSubview(container)
+        window.orderFrontRegardless()
+        window.makeFirstResponder(field)
+        self.window = window
+
+        let appElement = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+            if let element = Self.findField(under: appElement, depth: 0) {
+                return element
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        throw XCTSkip("Self-process AX is unavailable in this environment")
+    }
+
+    private static func findField(under element: AXUIElement, depth: Int) -> AXUIElement? {
+        guard depth <= 8 else { return nil }
+        if AXHelper.accessibilityIdentifier(of: element) == fieldIdentifier {
+            return element
+        }
+        return AXHelper.childElements(of: element).lazy.compactMap { findField(under: $0, depth: depth + 1) }.first
+    }
+
+    private func capability(of element: AXUIElement, resolver: FocusSnapshotResolver? = nil) -> FocusCapability {
+        (resolver ?? FocusSnapshotResolver()).resolveSnapshot(
+            focusedElement: element,
+            application: NSRunningApplication.current,
+            focusChangeSequence: 1
+        ).capability
+    }
+
+    func test_readOnlyPageTextIsBlocked_andKeepsItsContext() throws {
+        let element = try makeField()
+        ChromiumTextAreaStandIn.isValueSettable = false
+
+        let snapshot = FocusSnapshotResolver().resolveSnapshot(
+            focusedElement: element, application: NSRunningApplication.current
+        )
+
+        XCTAssertEqual(snapshot.capability, Self.readOnlyBlock)
+        XCTAssertEqual(snapshot.context?.precedingText, "If CI fa", "The field stays the target; no neighbor is taken")
+    }
+
+    func test_fieldsThatAreNotProvenReadOnlyStaySupported() throws {
+        let element = try makeField()
+        XCTAssertEqual(capability(of: element), .supported, "settable")
+
+        ChromiumTextAreaStandIn.isValueSettable = false
+        ChromiumTextAreaStandIn.isEnabled = false
+        XCTAssertEqual(capability(of: element), .supported, "disabled by the page")
+
+        ChromiumTextAreaStandIn.isEnabled = true
+        ChromiumTextAreaStandIn.extraAttributes = ["ChromeAXNodeId"]
+        XCTAssertEqual(capability(of: element), .supported, "a contenteditable, which lists no AXOwns")
+
+        ChromiumTextAreaStandIn.extraAttributes = []
+        XCTAssertEqual(capability(of: element), .supported, "not Chromium")
+    }
+
+    func test_fieldOutsideAPageStaysSupported() throws {
+        let element = try makeField(inWebPage: false)
+        ChromiumTextAreaStandIn.isValueSettable = false
+        XCTAssertEqual(capability(of: element), .supported)
+    }
+
+    /// A writable field is asked once per interval; read-only text is asked on every poll, because a
+    /// page may drop `readonly` the moment its field gains focus.
+    func test_writableAnswerIsReusedForAnInterval_andReadOnlyAnswerIsNot() throws {
+        let element = try makeField()
+        var now: TimeInterval = 100
+        let resolver = FocusSnapshotResolver(uptime: { now })
+        let interval = FocusSnapshotResolver.fieldLabelRefreshInterval
+
+        XCTAssertEqual(capability(of: element, resolver: resolver), .supported)
+        XCTAssertEqual(ChromiumTextAreaStandIn.settableQuestions, 1)
+        now += interval / 2
+        XCTAssertEqual(capability(of: element, resolver: resolver), .supported)
+        XCTAssertEqual(ChromiumTextAreaStandIn.settableQuestions, 1)
+
+        ChromiumTextAreaStandIn.isValueSettable = false
+        now += interval
+        XCTAssertEqual(capability(of: element, resolver: resolver), Self.readOnlyBlock)
+        ChromiumTextAreaStandIn.isValueSettable = true
+        XCTAssertEqual(capability(of: element, resolver: resolver), .supported, "On the very next poll")
+    }
+}
+
+/// The root of a web page as Accessibility shows it.
+private final class WebAreaStandIn: NSView {
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { NSAccessibility.Role(rawValue: "AXWebArea") }
+}
+
+/// The state is static for the reason given at `SubroleSwitchingTextField`.
+private final class ChromiumTextAreaStandIn: NSTextView {
+    static var isValueSettable = true
+    static var isEnabled = true
+    static var extraAttributes: [String] = []
+    static var settableQuestions = 0
+
+    static func reset() {
+        isValueSettable = true
+        isEnabled = true
+        extraAttributes = ["ChromeAXNodeId", "AXOwns"]
+        settableQuestions = 0
+    }
+
+    override func isAccessibilityEnabled() -> Bool { Self.isEnabled }
+
+    // Chromium still implements these two, which AppKit deprecated in favor of one method per
+    // attribute but goes on calling.
+    override func accessibilityAttributeNames() -> [NSAccessibility.Attribute] {
+        super.accessibilityAttributeNames() + Self.extraAttributes.map { NSAccessibility.Attribute(rawValue: $0) }
+    }
+
+    override func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
+        guard attribute == .value else { return super.accessibilityIsAttributeSettable(attribute) }
+        Self.settableQuestions += 1
+        return Self.isValueSettable
+    }
+}

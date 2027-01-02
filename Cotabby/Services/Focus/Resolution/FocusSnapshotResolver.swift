@@ -50,13 +50,17 @@ struct FocusSnapshotResolver {
     /// how long an in-place relabel goes unnoticed, while the reads run about a dozen times less
     /// often than the 80 ms active poll.
     static let fieldLabelRefreshInterval: TimeInterval = 1
-    /// Whether a single-line field sits inside a web page (`AXHelper.isInsideWebArea`), which
-    /// `SearchFieldDetector` needs to tell page content from browser and native UI. Asked only for
-    /// fields that already look like search boxes (see `SearchFieldDetector.isSearchField`). An
+    /// Whether a field sits inside a web page (`AXHelper.isInsideWebArea`), which
+    /// `SearchFieldDetector` and `ReadOnlyFieldDetector` need to tell page content from browser and
+    /// native UI. Asked only for fields that already look like a search box or read-only text. An
     /// element's ancestry cannot change while it stays the same element, and the climb is one AX
     /// round trip pair per level (~30 levels in web apps), so it is paid at most once per focus
     /// session per field.
     private let webAreaAncestryCache = FocusSessionScopedCache<Bool>()
+    /// When each field was last found not to be read-only (`uptime()`), so a field the user types in is
+    /// asked once per `fieldLabelRefreshInterval` rather than on every poll. Only that answer is kept:
+    /// pages drop `readonly` as a field gains focus, and suggestions must return on the next poll.
+    private let writableFieldCache = FocusSessionScopedCache<TimeInterval>()
     /// The text margin the caret's paragraph wraps to, which a field's `AXFrame` does not reveal
     /// (Word's frame is the page edge, not the text margin). Up to three AX round trips, so each
     /// result is cached per focus session *and* per paragraph: the margin changes between an indented
@@ -437,8 +441,8 @@ struct FocusSnapshotResolver {
     }
 
     /// Why a field Cotabby can read is still one it must not complete in, or nil when it may: a
-    /// secure field, one of Mail's header rows, a sign-in or verification field, a search box, or a
-    /// field with text selected.
+    /// secure field, one of Mail's header rows, a sign-in or verification field, a search box,
+    /// read-only text, or a field with text selected.
     private func blockedReason(
         for candidate: AXFocusCandidate,
         bundleIdentifier: String,
@@ -493,16 +497,16 @@ struct FocusSnapshotResolver {
             if SearchFieldDetector.isSearchField(
                 signal: signal,
                 isBrowser: BrowserAppDetector.isBrowser(bundleIdentifier: bundleIdentifier),
-                isInWebPage: {
-                    webAreaAncestryCache.value(
-                        forKey: candidate.elementIdentifier, focusChangeSequence: focusChangeSequence
-                    ) {
-                        AXHelper.isInsideWebArea(candidate.element)
-                    }
-                }
+                isInWebPage: { isInWebPage(candidate, focusChangeSequence: focusChangeSequence) }
             ) {
                 return SearchFieldDetector.blockedReason
             }
+        }
+
+        // After every block that says what the field is, so only a field that would otherwise get
+        // suggestions is asked.
+        if isReadOnly(candidate, focusChangeSequence: focusChangeSequence) {
+            return ReadOnlyFieldDetector.blockedReason
         }
 
         guard selection.length > 0 else { return nil }
@@ -519,6 +523,37 @@ struct FocusSnapshotResolver {
             )
         }
         return "Text is currently selected."
+    }
+
+    private func isInWebPage(_ candidate: AXFocusCandidate, focusChangeSequence: UInt64) -> Bool {
+        webAreaAncestryCache.value(
+            forKey: candidate.elementIdentifier, focusChangeSequence: focusChangeSequence
+        ) {
+            AXHelper.isInsideWebArea(candidate.element)
+        }
+    }
+
+    /// Asks `ReadOnlyFieldDetector` about a Chromium text field; any other field answers false without
+    /// a round trip. A field the user can type in costs one per `fieldLabelRefreshInterval`. Read-only
+    /// text costs two on every poll, plus the climb to its web page once per focus session.
+    private func isReadOnly(_ candidate: AXFocusCandidate, focusChangeSequence: UInt64) -> Bool {
+        guard candidate.canBeJudgedReadOnly else { return false }
+        let now = uptime()
+        if let foundWritableAt = writableFieldCache.cachedValue(
+            forKey: candidate.elementIdentifier, focusChangeSequence: focusChangeSequence
+        ), now - foundWritableAt < Self.fieldLabelRefreshInterval {
+            return false
+        }
+
+        let isReadOnly = ReadOnlyFieldDetector.isReadOnly(
+            isValueSettable: { AXHelper.valueSettability(of: candidate.element) },
+            isEnabled: { AXHelper.boolValue(for: kAXEnabledAttribute as CFString, on: candidate.element) },
+            isInWebPage: { isInWebPage(candidate, focusChangeSequence: focusChangeSequence) }
+        )
+        if !isReadOnly {
+            writableFieldCache.store(now, forKey: candidate.elementIdentifier, focusChangeSequence: focusChangeSequence)
+        }
+        return isReadOnly
     }
 
     /// Reads the host's font/color at the caret through the style cache: one attributed-string read
@@ -1301,6 +1336,7 @@ struct FocusSnapshotResolver {
             markedTextRange: markedTextRange,
             isSecure: isSecure,
             vendsDOMAttributes: vendsDOMAttributes,
+            canBeJudgedReadOnly: ReadOnlyFieldDetector.canJudge(attributes: supportedAttributes),
             explicitEditableFlag: explicitEditableFlag,
             usesMarkerSelection: markerSelection != nil,
             documentCaretLocation: nativeSelection?.location,
@@ -1836,6 +1872,8 @@ private struct AXFocusCandidate {
     /// Whether the element advertises DOM-reflection attributes, marking it as web-engine
     /// content (see `WebContentFieldDetector`).
     let vendsDOMAttributes: Bool
+    /// Whether the host's answers can show this field to be read-only (`ReadOnlyFieldDetector.canJudge`).
+    let canBeJudgedReadOnly: Bool
     /// The element's own `AXEditable`; nil when it does not offer one.
     let explicitEditableFlag: Bool?
     /// True when the selection was synthesized from text markers, so `selection` is window-relative

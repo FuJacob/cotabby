@@ -111,7 +111,8 @@ enum SuggestionAvailabilityEvaluator {
 
     /// Whether the focused field must not be screenshotted at all, even where capture is otherwise
     /// allowed: a secure field, a sign-in or verification field (email, one-time code, card number),
-    /// one of Mail's address or subject rows, a search box, or a terminal read by its caret line alone.
+    /// one of Mail's address or subject rows, a search box, read-only text, or a terminal read by its
+    /// caret line alone.
     ///
     /// Suggestions never run in these fields, and an excerpt only serves the field it was captured
     /// for, so a capture there feeds no prompt. For the first two it would still copy what the user
@@ -132,7 +133,8 @@ enum SuggestionAvailabilityEvaluator {
         return [
             CredentialFieldDetector.blockedReason,
             MailHeaderFieldDetector.blockedReason,
-            SearchFieldDetector.blockedReason
+            SearchFieldDetector.blockedReason,
+            ReadOnlyFieldDetector.blockedReason
         ].contains(reason)
     }
 
@@ -141,8 +143,8 @@ enum SuggestionAvailabilityEvaluator {
     /// Selecting text or briefly losing the field blocks predictions, and often the same text comes
     /// right back; dropping the prompt there made the next suggestion decode all of it again. It is
     /// kept only when `disabledReason` is the snapshot's own capability state. Environment reasons
-    /// (off, paused, disabled app or site, permissions) and password, sign-in, search or Mail header
-    /// fields drop it: no suggestion is due, so no earlier text should stay loaded. So does a block
+    /// (off, paused, disabled app or site, permissions) and password, sign-in, search, read-only or Mail
+    /// header fields drop it: no suggestion is due, so no earlier text should stay loaded. So does a block
     /// without a field: the tracker publishes those for a locked or sleeping Mac, a password dialog or
     /// an excluded app. And so does a field that could not be read: its snapshot has no context to say
     /// whether it is one of those fields, so it is treated as if it were, also inside a wrapper.
