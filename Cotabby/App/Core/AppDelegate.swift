@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var didStartServices = false
     /// The menu bar icon and its menu. Nil until launch finishes, and in tests.
     private var menuPanelController: MenuPanelController?
+    /// When macOS started Cotabby at login. Nil after any other launch. This clock keeps counting while the
+    /// Mac sleeps, unlike the system uptime, so going to sleep right after login does not stretch the wait.
+    private var loginLaunchTime: ContinuousClock.Instant?
 
     override init() {
         CotabbyLogger.bootstrap()
@@ -179,9 +182,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // every sign-in. The development argument deliberately overrides both policies.
         let wasSettingsExplicitlyRequested =
             ProcessInfo.processInfo.arguments.contains("-cotabby-open-settings")
+        // Only readable here: it looks at the launch event, which is gone once this method returns.
+        let wasLaunchedAtLogin = LaunchAtLogin.wasLaunchedAtLogin
+        loginLaunchTime = wasLaunchedAtLogin ? .now : nil
         let shouldShowSettings = MenuBarRecoveryPolicy.shouldShowSettingsOnColdLaunch(
             isMenuBarIconVisible: suggestionSettings.isMenuBarIconVisible,
-            wasLaunchedAtLogin: LaunchAtLogin.wasLaunchedAtLogin,
+            wasLaunchedAtLogin: wasLaunchedAtLogin,
             wasSettingsExplicitlyRequested: wasSettingsExplicitlyRequested
         )
         if shouldShowSettings {
@@ -202,21 +208,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hasVisibleWindows flag: Bool
     ) -> Bool {
         switch MenuBarRecoveryPolicy.reopenAction(
-            // Not the setting: an icon that is turned on can still be hidden behind the notch.
-            isMenuBarIconVisible: menuPanelController?.isIconReachable ?? suggestionSettings.isMenuBarIconVisible,
-            isSettingsWindowOpen: settingsCoordinator.isSettingsWindowOpen
+            isSetupWindowOpen: welcomeCoordinator.isWindowOpen,
+            isSettingsWindowOpen: settingsCoordinator.isSettingsWindowOpen,
+            timeSinceLoginLaunch: loginLaunchTime?.duration(to: .now)
         ) {
-        case .letAppKitHandle:
-            return true
-        case .focusExistingSettings:
-            // `showSettings` reuses and deminiaturizes the existing window; it never creates a second.
+        case .showSettings:
+            // `showSettings` reuses and deminiaturizes an existing window; it never creates a second.
             settingsCoordinator.showSettings()
-            return false
-        case .openSettingsForRecovery:
-            CotabbyLogger.app.info("Opening Settings because Cotabby was reopened while its menu bar icon could not be seen")
-            settingsCoordinator.showSettings()
-            return false
+        case .showSetup:
+            welcomeCoordinator.bringWindowForward()
+        case .ignore:
+            CotabbyLogger.app.info("Ignoring a reopen right after launching at login")
         }
+        // Every case is handled above, so AppKit has nothing left to do.
+        return false
     }
 
     /// One-time default: enable Open at Login for every user (new and existing) the first time this
