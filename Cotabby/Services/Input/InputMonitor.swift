@@ -146,8 +146,8 @@ final class InputMonitor {
     /// While an inline-command capture (emoji picker or macro preview) is active, its controller
     /// decides per key whether the active tap should swallow it (navigation, the commit key, Escape)
     /// or let it reach the field (query characters). `.notHandled` means no capture is active, so the accept tap falls through
-    /// to its normal accept-key logic. The decision is computed by the observer pass for the same
-    /// event, so this closure is a fast, side-effect-free read.
+    /// to its normal accept-key logic. The observer may not have seen the key yet when this is asked,
+    /// so the answer must not depend on that pass (see `InlineCaptureKeyHandoff`).
     var inlineCommandKeyDecider: (@MainActor (InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision)?
 
     /// Reads the current word-accept binding atomically at event time.
@@ -376,9 +376,10 @@ final class InputMonitor {
             }
         }
 
-        // Tail-append so this tap runs *after* the head-inserted observer. The observer is
-        // listen-only and intentionally ignores acceptance keys, so the default tap remains the
-        // single place where accept insertion and original-key consumption are decided.
+        // The observer is listen-only and intentionally ignores acceptance keys, so the default tap
+        // remains the single place where accept insertion and original-key consumption are decided.
+        // Its place at the tail does not make it run after the head-inserted observer: on macOS 26 the
+        // debug log shows the observer getting an accepted key only once this tap is done with it.
         guard let tap = EventTap.install(
             place: .tailAppendEventTap,
             options: .defaultTap,
@@ -713,7 +714,7 @@ final class InputMonitor {
     private func routeObserverKeyDown(_ keyEvent: InputMonitorKeyEvent) -> CapturedInputEvent? {
         // While an emoji capture is open, the accept key must reach the observer's `onEvent` so the
         // emoji controller can commit on it. The emoji commit fires from the listen-only observer pass
-        // (the accept tap only swallows the key afterward), so suppressing the accept key here — which
+        // (the accept tap only swallows the key), so suppressing the accept key here — which
         // we do whenever a ghost suggestion is concurrently visible (`ownsAcceptKeys`) —
         // would freeze the emoji controller out of its own commit key and route Tab to the suggestion
         // accept path instead. Excluding capture from acceptance recognition keeps the emoji picker's

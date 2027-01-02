@@ -275,14 +275,17 @@ final class EmojiPickerControllerTests: XCTestCase {
 
     // MARK: - Decider contract
 
-    func test_deciderIgnoresKeysWithoutAMatchingObserverPass() {
+    func test_aVerdictAppliesToItsOwnKeyAndOnlyOnce() {
         let harness = makeHarness()
         harness.type(":smile")
         harness.controller.observe(InlineFeatureKeys.key(InlineFeatureKeys.right))
 
-        // A decision recorded for Right must not be applied to a different key, and is single-use.
-        XCTAssertEqual(harness.controller.decideCaptureKey(InlineFeatureKeys.tapEvent(InlineFeatureKeys.tab)), .notHandled)
+        // The verdict recorded for Right must not be applied to Return, which gets its own.
+        XCTAssertEqual(harness.controller.decideCaptureKey(InlineFeatureKeys.tapEvent(InlineFeatureKeys.returnKey)), .passThrough)
         XCTAssertEqual(harness.controller.decideCaptureKey(InlineFeatureKeys.tapEvent(InlineFeatureKeys.right)), .consume)
+
+        harness.controller.observe(InlineFeatureKeys.key(InlineFeatureKeys.right))
+        harness.panel.onClickOutside?()
         XCTAssertEqual(harness.controller.decideCaptureKey(InlineFeatureKeys.tapEvent(InlineFeatureKeys.right)), .notHandled)
     }
 

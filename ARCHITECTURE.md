@@ -329,6 +329,9 @@ alone.
 - A conditional consuming tap while a suggestion or inline-command capture needs interception.
 - A separate consuming tap for the configured global-toggle shortcut.
 
+macOS does not promise which tap gets a key first. On macOS 26 the consuming tap does, so the emoji
+picker and macros settle each key through `InlineCaptureKeyHandoff` instead of relying on an order.
+
 The conditional tap consumes a matching key only after the owning coordinator succeeds. Stale taps,
 missing overlays, rejected sessions, and revoked permission fail open so the host receives the key.
 Word/phrase and full-tail acceptance have independent configurable key/modifier bindings.

@@ -9,9 +9,10 @@ import Logging
 /// evaluates the live query through `MacroEngine`, presents a single-row preview near the caret, and
 /// on accept replaces the typed `/query` run with the result.
 ///
-/// It deliberately mirrors the emoji controller's keystroke-observation contract (`observe` records a
-/// per-key consume decision that `decideCaptureKey` reads back for the same key) so the shared
-/// `InlineCommandCoordinator` can route the single accept-tap decider to whichever capture is open.
+/// It deliberately mirrors the emoji controller's keystroke contract (`observe` runs the capture,
+/// `decideCaptureKey` tells the accept tap whether to swallow the same key, in either order) so the
+/// shared `InlineCommandCoordinator` can route the single accept-tap decider to whichever capture is
+/// open.
 @MainActor
 final class MacroController {
     private var machine = MacroTriggerStateMachine()
@@ -33,7 +34,7 @@ final class MacroController {
     /// cleared by `teardownCapture()`, so it tracks `machine.isCapturing` except inside one
     /// `observe(_:)` pass, between the machine's own transition and `applyActions(_:)` catching up.
     private var capture: MacroCaptureSession?
-    private var pendingDecision: InlineCaptureKeyDecision?
+    private var keyHandoff = InlineCaptureKeyHandoff()
     private let idleTimer = InlineCaptureIdleTimer()
     private var cancellables = Set<AnyCancellable>()
 
@@ -76,25 +77,47 @@ final class MacroController {
     func observe(_ event: CapturedInputEvent) -> Bool {
         guard isEnabled() else {
             if machine.isCapturing { teardownCapture() }
-            pendingDecision = nil
+            keyHandoff.reset()
             return false
         }
 
+        var input = triggerInput(for: event)
+        let tapConsumedKey = keyHandoff.takeAnswer(for: event.keyCode)
+        if tapConsumedKey == false, wouldConsume(input) {
+            // The app already has this key, so the field no longer ends in `/query`: a commit would
+            // delete the key and leave the `/`.
+            input = .dismissExternally
+        }
+
         let wasCapturing = machine.isCapturing
-        let output = machine.reduce(triggerInput(for: event), hasInsertableResult: capture?.result != nil)
+        let output = machine.reduce(input, hasInsertableResult: capture?.result != nil)
         applyActions(output.actions)
 
         let involved = wasCapturing || machine.isCapturing
-        pendingDecision = involved ? InlineCaptureKeyDecision(keyCode: event.keyCode, consume: output.consumesKey) : nil
+        keyHandoff.record(
+            involved && tapConsumedKey == nil
+                ? InlineCaptureKeyDecision(keyCode: event.keyCode, consume: output.consumesKey)
+                : nil
+        )
         return involved
     }
 
+    /// The accept tap's question about one key. It often comes before `observe(_:)` has seen the key;
+    /// the answer is then a forecast, and the capture itself still moves only in `observe(_:)`.
     func decideCaptureKey(_ keyEvent: InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision {
-        guard let decision = pendingDecision?.tapDecision(for: keyEvent) else {
-            return .notHandled
+        keyHandoff.answerActiveTap(for: keyEvent) {
+            guard isEnabled(), machine.isCapturing else { return nil }
+            // The tap does not read the characters. It need not: a typed character is never consumed.
+            return wouldConsume(triggerInput(for: CapturedInputEvent(
+                kind: .other, keyCode: keyEvent.keyCode, characters: keyEvent.characters, flags: keyEvent.flags
+            )))
         }
-        pendingDecision = nil
-        return decision
+    }
+
+    /// Runs `input` through a copy of the machine (it is a struct), so nothing about the capture changes.
+    private func wouldConsume(_ input: MacroTriggerInput) -> Bool {
+        var trial = machine
+        return trial.reduce(input, hasInsertableResult: capture?.result != nil).consumesKey
     }
 
     private func triggerInput(for event: CapturedInputEvent) -> MacroTriggerInput {
@@ -198,7 +221,7 @@ final class MacroController {
         let wasActive = machine.isCapturing
         machine.reset()
         capture = nil
-        pendingDecision = nil
+        keyHandoff.reset()
         idleTimer.cancel()
         panel.hide()
         if wasActive {
