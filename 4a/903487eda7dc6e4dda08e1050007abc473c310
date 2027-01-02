@@ -1,0 +1,21 @@
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_7e9c23c5ca70ec::t_3bd15d89971f7b 51-52,59,64-75
+CotabbyTests/UI/Onboarding/SetupNewerChoiceTests.swift
+  s_7e9c23c5ca70ec::t_e9234230efb663 215-224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4a903487eda7dc6e4dda08e1050007abc473c310",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
