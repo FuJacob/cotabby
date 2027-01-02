@@ -5015,13 +5015,6 @@
 			path = Runtime;
 			sourceTree = "<group>";
 		};
-		"TEMP_6F1092E6-5DDF-4500-8563-8938C1AE197A" /* Panes */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = Panes;
-			sourceTree = "<group>";
-		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
