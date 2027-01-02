@@ -1,0 +1,27 @@
+Cotabby/Services/Input/InputMethodWindowLocator.swift
+  s_3dc294cf056b4d::t_0dada2f611483b 30-37,46-48,59
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleAPIClient.swift
+  s_3dc294cf056b4d::t_f27099b5bcd185 70-81,143-148
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_3dc294cf056b4d::t_b957666f99b022 51-53,58-59,443
+CotabbyTests/Services/Input/InputMethodWindowLocatorTests.swift
+  s_3dc294cf056b4d::t_131b8c009dee31 78,99-109
+CotabbyTests/UI/Onboarding/SetupNewerChoiceTests.swift
+  s_3dc294cf056b4d::t_ea987012f7337a 212-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e93ae7f533966ec4d9c81cdb333a0fd294c19d97",
+  "prompts": {},
+  "sessions": {
+    "s_3dc294cf056b4d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b175ccd-0f58-4d90-b15e-b2a55d0a421e",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
