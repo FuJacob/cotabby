@@ -1,0 +1,49 @@
+Cotabby/App/Coordinators/Suggestion/SuggestionCoordinator+Prediction.swift
+  s_3dc294cf056b4d::t_2f7bf603e4d756 715,726-732
+Cotabby/Services/Input/InputMethodWindowLocator.swift
+  s_3dc294cf056b4d::t_35a1be009c90e3 25,37,39-40,44,51-52
+Cotabby/Services/ModelManagement/ModelDownloadManager.swift
+  s_3dc294cf056b4d::t_65ab7a23b8ac68 185-188
+Cotabby/Services/Runtime/OpenAICompatible/OpenAICompatibleConnectionModel.swift
+  s_3dc294cf056b4d::t_71cdd7ddcff73a 40-42,44-63,71,113-120,122,189,225-229,235,248,253,264-265,268-269
+Cotabby/Support/Accessibility/AXHelper.swift
+  s_3dc294cf056b4d::t_38c7e0003c06af 1339-1340
+Cotabby/Support/Onboarding/OnboardingEndpointSetupRules.swift
+  s_3dc294cf056b4d::t_7e5b4d880b438e 38-39
+Cotabby/Support/Presentation/Geometry/DisplayCoordinateConverter.swift
+  s_3dc294cf056b4d::t_3046a462fa8caf 101
+Cotabby/Support/Runtime/ModelTransferTable.swift
+  s_3dc294cf056b4d::t_93ff8940f45530 62-71
+Cotabby/Support/Spelling/TypoGate.swift
+  s_3dc294cf056b4d::t_72d28b3c58c947 71,79-90
+Cotabby/UI/Onboarding/Setup/SetupModel.swift
+  s_3dc294cf056b4d::t_8ea9c48b968bbe 233-235,241,246,444
+CotabbyTests/App/Coordinators/Suggestion/SuggestionCoordinatorWordCompletionTests.swift
+  s_3dc294cf056b4d::t_3135c4a029a3ec 132,138,140-142
+CotabbyTests/Services/Input/InputMethodWindowLocatorTests.swift
+  s_3dc294cf056b4d::t_b96e1b924c8d78 20-37,76-98
+CotabbyTests/Support/Spelling/TypoGateTests.swift
+  s_3dc294cf056b4d::t_cc4305b60c0a48 37-48
+CotabbyTests/TestSupport/ScriptedEndpoint.swift
+  s_3dc294cf056b4d::t_1160b30670d670 19-20,77-78
+CotabbyTests/UI/Onboarding/SetupNewerChoiceTests.swift
+  s_3dc294cf056b4d::t_daa88ba4a6d38f 135-136,141,144,146-147,150,156,158,168-170,172,174,178,182-184,189,204,212-273,278,328-357,359,361
+CotabbyTests/UI/Onboarding/SetupWindowTests.swift
+  s_3dc294cf056b4d::t_735f83da5a06bf 75-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2e77646e519512226a7c36149f4964daaa2c1649",
+  "prompts": {},
+  "sessions": {
+    "s_3dc294cf056b4d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b175ccd-0f58-4d90-b15e-b2a55d0a421e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
