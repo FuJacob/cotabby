@@ -270,7 +270,7 @@ final class MenuPanelController: NSObject {
     /// which the icon ignores. Only the icon's position now counts: in full screen it leaves with the menu bar, and a click where it was is a click elsewhere.
     /// A click on another display's copy closes here, and is remembered for `togglePanel` to ignore.
     private func closeUnlessIconAnswers(_ click: NSEvent) {
-        let iconAnswers = Self.iconClicks.contains(NSEvent.EventTypeMask(type: click.type))
+        let iconAnswers = Self.iconClicks.contains(NSEvent.EventTypeMask(rawValue: 1 << click.type.rawValue))
         if iconAnswers, iconFrame?.contains(Self.screenLocation(of: click)) == true { return }
         // Only a click the icon also answers can reach `togglePanel` a second time.
         closingClickTime = iconAnswers ? click.timestamp : nil
