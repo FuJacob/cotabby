@@ -56,22 +56,32 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             if case .server(let answer) = error as? OpenAICompatibleClientError {
                 self = .status(answer.statusCode)
             } else if let error = error as? OpenAICompatibleUnreadableListError {
-                self = .unreadable(Self.complaint(in: error.body))
+                self = .unreadable(Self.words(of: error.body))
             } else {
                 return nil
             }
         }
 
-        /// The part of a reply that says what is wrong, or all of it when no part does. The rest of an error can
-        /// hold an ID that is new every time. Kept whole, unlike the message `OpenAICompatibleServerError` shows,
-        /// since two answers may differ only near the end.
-        private static func complaint(in body: Data) -> Data {
-            guard let reply = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-                  let complaint = ["error", "detail", "message"].compactMap({ reply[$0] }).first(where: { !($0 is NSNull) }),
+        /// Fields that are new in every reply, in lowercase and without separators.
+        private static let numbering: Set = ["id", "requestid", "traceid", "correlationid", "timestamp", "time", "created", "date"]
+
+        /// The reply without what numbers or dates it. All the rest counts, because servers put the reason in
+        /// different fields, and a reply that is not JSON counts as it is.
+        private static func words(of body: Data) -> Data {
+            guard let reply = try? JSONSerialization.jsonObject(with: body, options: .fragmentsAllowed),
                   let words = try? JSONSerialization.data(
-                    withJSONObject: complaint, options: [.sortedKeys, .fragmentsAllowed]
+                    withJSONObject: withoutNumbering(reply), options: [.sortedKeys, .fragmentsAllowed]
                   ) else { return body }
             return words
+        }
+
+        private static func withoutNumbering(_ value: Any) -> Any {
+            if let object = value as? [String: Any] {
+                return object
+                    .filter { !numbering.contains($0.key.lowercased().filter(\.isLetter)) }
+                    .mapValues { withoutNumbering($0) }
+            }
+            return (value as? [Any])?.map { withoutNumbering($0) } ?? value
         }
     }
 

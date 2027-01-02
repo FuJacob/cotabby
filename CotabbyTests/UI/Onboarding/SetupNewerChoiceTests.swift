@@ -216,7 +216,8 @@ final class SetupNewerChoiceTests: XCTestCase {
         let cases = [
             (#"{"error":"not supported"}"#, "<html>Sign in</html>"),
             (#"{"error":"not supported"}"#, #"{"error":"API key expired"}"#),
-            (#"{"error":null,"message":"not supported"}"#, #"{"error":null,"message":"API key expired"}"#),
+            (#"{"error":"","message":"not supported"}"#, #"{"error":"","message":"API key expired"}"#),
+            (#"{"message":"Failed","code":"not_supported"}"#, #"{"message":"Failed","code":"invalid_api_key"}"#),
             (#"{"detail":[{"msg":"a"},{"msg":"b"}]}"#, #"{"detail":[{"msg":"a"},{"msg":"c"}]}"#),
             (header + "No list</html>", header + "Sign in</html>")
         ]
@@ -230,9 +231,13 @@ final class SetupNewerChoiceTests: XCTestCase {
         }
     }
 
-    /// The same error again is no news, although servers often number their replies.
-    func test_continueIgnoresAnUnreadableListThatOnlyDiffersInItsID() async throws {
-        for reply in [#"{"error":"not supported","request_id":"ID"}"#, #"{"id":"ID","error":{"message":"No list","code":"none"}}"#] {
+    /// The same error again is no news, although servers often number or date their replies.
+    func test_continueIgnoresAnUnreadableListThatOnlyDiffersInItsNumbering() async throws {
+        for reply in [
+            #"{"error":"not supported","request_id":"ID"}"#,
+            #"{"timestamp":"ID","error":{"message":"No list","code":"none","requestId":"ID"}}"#,
+            #"{"detail":[{"msg":"No list","trace-id":"ID"}]}"#
+        ] {
             func numbered(_ id: String) -> ScriptedEndpoint.Listing { .unreadable(reply.replacingOccurrences(of: "ID", with: id)) }
             let (model, connection) = try await makeModelWritingTextWithoutAList(numbered("a"))
             ScriptedEndpoint.answer(numbered("b"))
