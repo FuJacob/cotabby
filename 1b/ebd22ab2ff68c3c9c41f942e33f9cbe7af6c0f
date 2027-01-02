@@ -1,0 +1,27 @@
+Cotabby/Support/Onboarding/SetupCopy.swift
+  s_7e9c23c5ca70ec::t_86d9f968d2d4aa 26-27,29-35
+Cotabby/UI/Settings/Pages/Engine/EngineModels.swift
+  s_7e9c23c5ca70ec::t_942c40c6701496 28-41
+Cotabby/UI/Settings/Pages/Engine/ModelBrowserSheet.swift
+  s_7e9c23c5ca70ec::t_51e57aba974063 4,27,98,100-102,106
+Cotabby/UI/Settings/Pages/Engine/ModelDownloadRow.swift
+  s_7e9c23c5ca70ec::t_b9f7571ff39640 4
+CotabbyTests/UI/Settings/Pages/EnginePageTests.swift
+  s_7e9c23c5ca70ec::t_2cfe4e77bd6c4b 103-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1bebd22ab2ff68c3c9c41f942e33f9cbe7af6c0f",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
