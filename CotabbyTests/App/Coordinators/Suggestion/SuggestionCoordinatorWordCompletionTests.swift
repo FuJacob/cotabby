@@ -129,13 +129,17 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
     }
 
     /// A layout guess may be offered but never applied: the user may be typing English on a French layout.
+    /// With automatic fixing on, Space applies a fix, but a word ended by punctuation is still only offered.
     func testTheLayoutChoosesADictionaryOnlyForCorrectionsTheUserConfirms() {
         for automatic in [false, true] {
             let rig = retained(makeCoordinatorRig(settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
                 suppressCompletionsOnTypo: true, offerTypoCorrections: true, automaticallyFixTypos: automatic)))
             rig.coordinator.keyboardLanguageProvider = { .french }
-            XCTAssertEqual(rig.coordinator.keyboardLanguageForCorrections,
+            XCTAssertEqual(rig.coordinator.keyboardLanguageForCorrection(precedingText: "42 gardn "),
                            automatic ? nil : SpellingDictionaryLanguage.french)
+            for offered in ["42 gardn,", "42 gardn, "] {
+                XCTAssertEqual(rig.coordinator.keyboardLanguageForCorrection(precedingText: offered), .french, offered)
+            }
             rig.coordinator.stop()
         }
     }

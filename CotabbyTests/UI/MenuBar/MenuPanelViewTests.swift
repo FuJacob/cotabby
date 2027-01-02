@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Cotabby
 
-/// Draws the redesigned menu in every state, from the same inputs and rules the app uses. Set
+/// Draws the menu in every state, from the same inputs and rules the app uses. Set
 /// `COTABBY_SNAPSHOT_DIR` to keep the images (see `ViewSnapshot`).
 @MainActor
 final class MenuPanelViewTests: XCTestCase {

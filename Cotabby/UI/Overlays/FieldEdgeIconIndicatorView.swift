@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// File overview:
-/// The small Cotabby affordance shown just outside a supported text field. Always renders the
-/// built-in cat glyph on Cotabby's dark rounded chip.
+/// The small Cotabby affordance shown just outside a supported text field. It is the logo in miniature:
+/// the cat on a royal ink chip, in the same colors over any app and in light and dark mode.
 struct FieldEdgeIconIndicatorView: View {
     // Sized at 0.7 of the original chip so the affordance sits more discreetly beside the input.
     private let side: CGFloat = 14
@@ -11,13 +11,13 @@ struct FieldEdgeIconIndicatorView: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color(red: 0.18, green: 0.19, blue: 0.21))
+                .fill(DesignColor.logoInk)
             Image("MenuBarCatIcon")
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
                 .frame(height: 9.1)
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignColor.logoCat)
         }
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))

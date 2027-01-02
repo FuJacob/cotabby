@@ -9,13 +9,6 @@ import SwiftUI
 /// rendering. In React terms, this is a tiny controller/store plus a window host.
 @MainActor
 final class WelcomeCoordinator: NSObject, NSWindowDelegate {
-    private enum Layout {
-        /// Keep a margin between the onboarding window and the screen edges when a step's preferred
-        /// height would otherwise exceed the visible screen. The SwiftUI content scrolls to absorb
-        /// the difference, so clamping here only ever shrinks the window, never clips the footer.
-        static let screenEdgeMargin: CGFloat = 24
-    }
-
     private let permissionManager: PermissionManager
     private let permissionGuidanceController: PermissionGuidanceController
     private let runtimeModel: RuntimeBootstrapModel
@@ -28,7 +21,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     private let userDefaults: UserDefaults
 
     private var welcomeWindowController: NSWindowController?
-    /// Kept with the new setup window, to tell it when that window closes.
+    /// Kept with the setup window, to tell it when that window closes.
     private var setupModel: SetupModel?
     private var permissionReminderWindowController: NSWindowController?
 
@@ -95,48 +88,10 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
             return
         }
 
-        if NewInterfaceFlag.isEnabled {
-            showSetup()
-            return
-        }
-
-        let progress = self.progress
-
-        let hostingController = NSHostingController(
-            rootView: WelcomeView(
-                permissionManager: permissionManager,
-                runtimeModel: runtimeModel,
-                modelDownloadManager: modelDownloadManager,
-                suggestionSettings: suggestionSettings,
-                foundationModelAvailabilityService: foundationModelAvailabilityService,
-                openAICompatibleConnectionModel: openAICompatibleConnectionModel,
-                permissionGuidanceController: permissionGuidanceController,
-                onPreferredWindowSizeChange: { [weak self] size in
-                    self?.resizeWelcomeWindow(to: size)
-                },
-                onDismiss: { [weak self] in
-                    self?.completeOnboarding()
-                },
-                initialStep: progress.resumeStep,
-                isReturningUser: progress.isReturningUser,
-                onStepChange: { [weak self] step in
-                    self?.recordProgress(reaching: step)
-                }
-            )
-        )
-
-        // Size the window for the step the wizard actually opens on (the resume point) so it never
-        // flashes at one size and immediately animates to another.
-        let windowController = makeOnboardingWindowController(
-            title: "Welcome to Cotabby",
-            contentSize: progress.resumeStep.preferredWindowSize,
-            contentViewController: hostingController
-        )
-        welcomeWindowController = windowController
-        present(windowController)
+        showSetup()
     }
 
-    /// The redesigned setup. Every step is the same size, so this window is never resized.
+    /// Every step is the same size, so this window is never resized.
     private func showSetup() {
         let model = SetupModel(
             services: .init(
@@ -233,34 +188,13 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func showPermissionReminder() {
-        if NewInterfaceFlag.isEnabled {
-            let reminder = NSHostingController(rootView: SetupPermissionReminder(
-                permissions: permissionManager, guidance: permissionGuidanceController,
-                settings: suggestionSettings,
-                onDismiss: { [weak self] in self?.dismissPermissionReminder() }
-            ))
-            let windowController = makeOnboardingWindowController(
-                title: "Cotabby Permissions", contentSize: reminder.view.fittingSize, contentViewController: reminder
-            )
-            permissionReminderWindowController = windowController
-            present(windowController)
-            return
-        }
-
-        let hostingController = NSHostingController(
-            rootView: PermissionReminderView(
-                permissionManager: permissionManager,
-                permissionGuidanceController: permissionGuidanceController,
-                onDismiss: { [weak self] in
-                    self?.dismissPermissionReminder()
-                }
-            )
-        )
-
+        let reminder = NSHostingController(rootView: SetupPermissionReminder(
+            permissions: permissionManager, guidance: permissionGuidanceController,
+            settings: suggestionSettings,
+            onDismiss: { [weak self] in self?.dismissPermissionReminder() }
+        ))
         let windowController = makeOnboardingWindowController(
-            title: "Cotabby — Permissions",
-            contentSize: NSSize(width: 540, height: 420),
-            contentViewController: hostingController
+            title: "Cotabby Permissions", contentSize: reminder.view.fittingSize, contentViewController: reminder
         )
         permissionReminderWindowController = windowController
         present(windowController)
@@ -269,71 +203,5 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     private func dismissPermissionReminder() {
         permissionGuidanceController.dismiss()
         permissionReminderWindowController?.close()
-    }
-
-    /// Window sizing is an AppKit responsibility, so the SwiftUI onboarding view reports its
-    /// preferred content size upward and the coordinator applies it here.
-    ///
-    /// We keep the window centered while resizing because onboarding is a modal-like flow; letting
-    /// the frame grow down and to the right makes it feel jumpy and accidental.
-    private func resizeWelcomeWindow(to contentSize: NSSize) {
-        guard let window = welcomeWindowController?.window else {
-            return
-        }
-
-        // Clamp the requested height so a tall step can never push the window taller than the screen,
-        // which on smaller or scaled MacBook displays used to leave the bottom (and the Continue
-        // button) off-screen with no way to reach it. The content scrolls to fill any shortfall.
-        let clampedContentSize = clampedContentSize(contentSize, for: window)
-
-        let currentContentSize = window.contentLayoutRect.size
-        guard Swift.abs(currentContentSize.width - clampedContentSize.width) > 0.5
-            || Swift.abs(currentContentSize.height - clampedContentSize.height) > 0.5 else {
-            return
-        }
-
-        let targetWindowFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: clampedContentSize))
-        let currentFrame = window.frame
-        let centeredOrigin = NSPoint(
-            x: currentFrame.midX - (targetWindowFrame.width / 2),
-            y: currentFrame.midY - (targetWindowFrame.height / 2)
-        )
-        let centeredFrame = constrainedToScreen(
-            NSRect(origin: centeredOrigin, size: targetWindowFrame.size),
-            for: window
-        )
-
-        window.setFrame(centeredFrame.integral, display: true, animate: true)
-    }
-
-    /// Shrinks the requested content height to what fits within the active screen's visible frame
-    /// (minus chrome and a margin). Width is left untouched.
-    private func clampedContentSize(_ contentSize: NSSize, for window: NSWindow) -> NSSize {
-        guard let visibleFrame = (window.screen ?? NSScreen.main)?.visibleFrame else {
-            return contentSize
-        }
-
-        let chromeHeight = window.frameRect(forContentRect: .zero).height
-        let maxContentHeight = visibleFrame.height - chromeHeight - (Layout.screenEdgeMargin * 2)
-        guard maxContentHeight > 0 else {
-            return contentSize
-        }
-
-        return NSSize(width: contentSize.width, height: min(contentSize.height, maxContentHeight))
-    }
-
-    /// Nudges a proposed window frame so it stays fully within the visible screen after recentering.
-    private func constrainedToScreen(_ frame: NSRect, for window: NSWindow) -> NSRect {
-        guard let visibleFrame = (window.screen ?? NSScreen.main)?.visibleFrame else {
-            return frame
-        }
-
-        var origin = frame.origin
-        origin.x = min(max(origin.x, visibleFrame.minX + Layout.screenEdgeMargin),
-                       visibleFrame.maxX - frame.width - Layout.screenEdgeMargin)
-        origin.y = min(max(origin.y, visibleFrame.minY + Layout.screenEdgeMargin),
-                       visibleFrame.maxY - frame.height - Layout.screenEdgeMargin)
-
-        return NSRect(origin: origin, size: frame.size)
     }
 }

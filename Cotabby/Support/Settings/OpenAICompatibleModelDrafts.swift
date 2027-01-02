@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// What the user picked in the endpoint pane's Model and API format controls while the pane shows a
+/// What the user picked in the Engine page's Model and API format controls while the pane shows a
 /// server Cotabby is not using yet, and what Connect should do with it.
 ///
 /// Why this exists: the pane lets users look at another provider without switching to it, but the
@@ -21,7 +21,7 @@ nonisolated struct OpenAICompatibleConnectChoice: Equatable, Sendable {
     static let automatic = OpenAICompatibleConnectChoice()
 }
 
-/// Owned by the Engine & Model pane as view state, beside its address and key drafts, and discarded
+/// Owned by the Engine page as view state, beside its address and key drafts, and discarded
 /// with the pane. The mutating functions return the value to save now, or nil when it waits.
 nonisolated struct OpenAICompatibleModelDrafts: Equatable {
     private var modelName: String?

@@ -102,10 +102,12 @@ struct DesignTextField: View {
         .textFieldStyle(.plain)
         .font(DesignFont.body)
         .foregroundStyle(DesignColor.text)
-        .multilineTextAlignment(isFocused ? .leading : .trailing)
+        // The same with and without focus. AppKit ends the edit when a field's alignment changes, so one that
+        // changed as the field took focus would make it impossible to type in.
+        .multilineTextAlignment(.trailing)
         .focused($isFocused)
         .onSubmit(onSubmit)
-        .designPrompt(prompt, isShown: text.isEmpty, alignment: isFocused ? .leading : .trailing)
+        .designPrompt(prompt, isShown: text.isEmpty, alignment: .trailing)
         .padding(.horizontal, DesignSpacing.small)
         .padding(.vertical, 5)
         .background(

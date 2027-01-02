@@ -200,8 +200,6 @@ final class HostBaselineCalibrator {
     struct Calibration: Equatable {
         /// Measured baseline offset below the caret box top.
         let baselineOffset: CGFloat
-        /// The field's matched face and size, when one was asked for and the field has one.
-        let typefaceMatch: TypefaceMatchRecord?
     }
 
     /// Widest strip of host text measured left of the caret.
@@ -342,8 +340,7 @@ final class HostBaselineCalibrator {
         Self.log(analysis, request: request, elapsedMilliseconds: Int(Date().timeIntervalSince(started) * 1000))
         guard analysis.baselineAccepted || record != nil else { return }
         let calibration = Calibration(
-            baselineOffset: analysis.baselineAccepted ? analysis.baselineOffset : (cache[key] ?? request.policyOffset),
-            typefaceMatch: record
+            baselineOffset: analysis.baselineAccepted ? analysis.baselineOffset : (cache[key] ?? request.policyOffset)
         )
         for listener in listeners {
             listener(calibration)
@@ -399,7 +396,6 @@ final class HostBaselineCalibrator {
                 sizeIsReported: request.sizeIsReported,
                 lineInkWidth: request.lineInkWidth,
                 sizeIsMeasured: request.sizeIsMeasured,
-                hostFontNames: Set(request.hostFontNames),
                 candidates: TypefaceMatcher.defaultCandidates(pointSize: request.pointSize)
                     + request.hostFontNames.compactMap { NSFont(name: $0, size: request.pointSize) }
             )

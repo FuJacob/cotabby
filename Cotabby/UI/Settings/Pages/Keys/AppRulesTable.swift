@@ -126,7 +126,7 @@ private struct AppRuleRow: View {
         let everywhere = choice == .same ? "Same as everywhere (\(inheritedLabel(slot)))" : "Same as everywhere"
         let title = slot.action.settingsItem.row.title
         return Menu {
-            Button("Set a key…") {
+            Button("Set a key") {
                 recording = KeyRecordingTarget(action: slot.action, bundleIdentifier: rule.bundleIdentifier)
             }
             Divider()

@@ -8,7 +8,7 @@ import Foundation
 /// field was showing when it was read or typed, so an address change can only ever bring up the new
 /// server's own key. Text typed for another server is not lost; it comes back with that address.
 ///
-/// The Engine & Model pane owns one value as view state and discards it with the pane. It never
+/// The Engine page owns one value as view state and discards it with the pane. It never
 /// touches the Keychain: the pane reads and saves through `SuggestionSettingsModel`.
 nonisolated struct OpenAICompatibleAPIKeyDrafts: Equatable {
     private var typed: [OpenAICompatibleAPIKeyOwner: String] = [:]

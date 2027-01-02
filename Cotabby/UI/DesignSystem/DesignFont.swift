@@ -4,7 +4,7 @@ import Logging
 import SwiftUI
 
 /// File overview:
-/// The redesigned interface's text styles, and the loading of Gabarito, the typeface bundled for
+/// The interface's text styles, and the loading of Gabarito, the typeface bundled for
 /// Cotabby's name and page titles. Everything people read or operate stays in the system font, which
 /// is drawn for small sizes and follows the rest of macOS.
 enum DesignFont {

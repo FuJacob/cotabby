@@ -25,9 +25,8 @@ the required-status-check protection so the owner can merge directly.
      base). Derive `<name>` from the change: `feat/`, `fix/`, or `chore/` + a short
      kebab slug. Never do the work directly on `main`.
 
-2. **Commit the work.** Stage and commit anything pending. Follow the repo's
-   GitHub rules in `.claude/CLAUDE.md`: **no `Co-Authored-By` trailers.** Write a
-   concise, real commit message.
+2. **Commit the work.** Stage and commit anything pending. **No `Co-Authored-By`
+   trailers.** Write a concise, real commit message.
 
 3. **Validate before pushing.** Run the narrowest useful checks, broaden if shared
    behavior changed:

@@ -4,13 +4,13 @@ import Logging
 
 /// File overview:
 /// In-memory + UserDefaults-backed ring buffer of the most recent LLM generation latencies.
-/// Capped at `maximumEntries` so the persisted blob stays small and the Performance settings pane
+/// Capped at `maximumEntries` so the persisted blob stays small and the performance sheet
 /// renders a bounded list without virtualization. Records flow in from `SuggestionEngineRouter`
 /// only when the user has enabled performance tracking in Settings, so the default user pays no
 /// storage or write cost.
 
 /// One recorded LLM request — kept intentionally narrow: just the three fields the
-/// Performance pane shows. Codable so the whole array round-trips through UserDefaults
+/// performance sheet shows. Codable so the whole array round-trips through UserDefaults
 /// as a JSON blob.
 struct PerformanceMetricEntry: Identifiable, Codable, Equatable, Hashable {
     let id: UUID

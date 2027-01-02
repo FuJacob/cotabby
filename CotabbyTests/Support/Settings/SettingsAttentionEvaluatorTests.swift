@@ -1,7 +1,7 @@
 import XCTest
 @testable import Cotabby
 
-/// Tests for the pure attention-decision rule that drives sidebar dots in the redesigned Settings
+/// Tests for the pure attention-decision rule that drives sidebar dots in the Settings
 /// window. Each test pins one real-world condition so a future change to
 /// the rule has to update an obvious assertion rather than slip through.
 final class SettingsAttentionEvaluatorTests: XCTestCase {
@@ -24,26 +24,26 @@ final class SettingsAttentionEvaluatorTests: XCTestCase {
     }
 
     func test_allHealthy_noAttention() {
-        XCTAssertEqual(SettingsAttentionEvaluator.categoriesNeedingAttention(makeInputs()), [])
+        XCTAssertEqual(SettingsAttentionEvaluator.pagesNeedingAttention(makeInputs()), [])
     }
 
     func test_missingPermissions_flagsPermissionsPane() {
-        let categories = SettingsAttentionEvaluator.categoriesNeedingAttention(
+        let pages = SettingsAttentionEvaluator.pagesNeedingAttention(
             makeInputs(permissionsGranted: false)
         )
-        XCTAssertEqual(categories, [.permissions])
+        XCTAssertEqual(pages, [.home])
     }
 
     /// Apple Intelligence unavailability flags the unified Engine & Model row — the dedicated
     /// sub-row was removed when the sidebar was flattened.
     func test_appleIntelligenceUnavailable_flagsEngineAndModel() {
-        let categories = SettingsAttentionEvaluator.categoriesNeedingAttention(
+        let pages = SettingsAttentionEvaluator.pagesNeedingAttention(
             makeInputs(
                 selectedEngine: .appleIntelligence,
                 foundationModelAvailable: false
             )
         )
-        XCTAssertEqual(categories, [.engineAndModel])
+        XCTAssertEqual(pages, [.engine])
     }
 
     /// Engine attention is scoped to the selected engine: another engine's failure signal is
@@ -65,7 +65,7 @@ final class SettingsAttentionEvaluatorTests: XCTestCase {
         ]
         for testCase in cases {
             XCTAssertEqual(
-                SettingsAttentionEvaluator.categoriesNeedingAttention(testCase.inputs),
+                SettingsAttentionEvaluator.pagesNeedingAttention(testCase.inputs),
                 [],
                 "\(testCase.engine)"
             )
@@ -73,13 +73,13 @@ final class SettingsAttentionEvaluatorTests: XCTestCase {
     }
 
     func test_llamaRuntimeFailed_flagsEngineAndModel() {
-        let categories = SettingsAttentionEvaluator.categoriesNeedingAttention(
+        let pages = SettingsAttentionEvaluator.pagesNeedingAttention(
             makeInputs(
                 selectedEngine: .llamaOpenSource,
                 llamaRuntimeFailedReason: "Model failed to load."
             )
         )
-        XCTAssertEqual(categories, [.engineAndModel])
+        XCTAssertEqual(pages, [.engine])
     }
 
     func test_endpointConfigurationFailure_flagsEngineAndModel() {
@@ -87,7 +87,7 @@ final class SettingsAttentionEvaluatorTests: XCTestCase {
             selectedEngine: .openAICompatible,
             endpointConfigurationError: "Choose a model."
         )
-        XCTAssertEqual(SettingsAttentionEvaluator.categoriesNeedingAttention(inputs), [.engineAndModel])
+        XCTAssertEqual(SettingsAttentionEvaluator.pagesNeedingAttention(inputs), [.engine])
     }
 
     func test_endpointConnectionFailure_flagsEngineAndModel() {
@@ -95,7 +95,7 @@ final class SettingsAttentionEvaluatorTests: XCTestCase {
             selectedEngine: .openAICompatible,
             endpointConnectionFailedReason: "Connection refused."
         )
-        XCTAssertEqual(SettingsAttentionEvaluator.categoriesNeedingAttention(inputs), [.engineAndModel])
+        XCTAssertEqual(SettingsAttentionEvaluator.pagesNeedingAttention(inputs), [.engine])
     }
 
     /// Independent problems accumulate rather than one masking the other.
@@ -105,6 +105,6 @@ final class SettingsAttentionEvaluatorTests: XCTestCase {
             selectedEngine: .llamaOpenSource,
             llamaRuntimeFailedReason: "Model failed to load."
         )
-        XCTAssertEqual(SettingsAttentionEvaluator.categoriesNeedingAttention(inputs), [.permissions, .engineAndModel])
+        XCTAssertEqual(SettingsAttentionEvaluator.pagesNeedingAttention(inputs), [.home, .engine])
     }
 }

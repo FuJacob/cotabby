@@ -59,6 +59,16 @@ struct ModelTransferTable: Equatable {
         running(id) != nil
     }
 
+    /// Whether any transfer, from the catalog or not, is running or paused.
+    var hasUnfinishedTransfer: Bool {
+        transfers.values.contains { transfer in
+            switch transfer.phase {
+            case .running, .paused: true
+            case .failed, .downloaded, .idle: false
+            }
+        }
+    }
+
     func stopIntent(for id: String) -> DownloadStopIntent? {
         running(id)?.stopIntent
     }

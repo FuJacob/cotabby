@@ -688,7 +688,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         XCTAssertThrowsError(try relaunched.openAICompatibleApprovedConfiguration)
         XCTAssertThrowsError(try relaunched.openAICompatibleAPIKey())
-        XCTAssertTrue(relaunched.openAICompatibleServerNeedsApproval, "Settings asks for Connect")
+        assertAsksForConnect(relaunched)
     }
 
     func test_upgrade_fromAnOriginOnlyApprovalKeepsWorkingUnlessTheProviderDisagrees() throws {
@@ -1189,13 +1189,23 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     // MARK: - Endpoint server approval
 
+    /// The address is fine, but nothing may be sent to it until the user presses Connect.
+    private func assertAsksForConnect(
+        _ model: SuggestionSettingsModel, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertThrowsError(try model.openAICompatibleApprovedConfiguration, file: file, line: line) { error in
+            guard case .unapprovedServer = error as? OpenAICompatibleEndpointError else {
+                return XCTFail("\(error)", file: file, line: line)
+            }
+        }
+    }
+
     func test_endpointServer_isRefusedUntilConnectApprovesIt() throws {
         let credentials = InMemoryOpenAICompatibleCredentialStore()
         let model = makeModel(credentials: credentials)
         model.setOpenAICompatibleModelName("local-model")
 
         // A model that never restored or approved anything sends nothing, not even to loopback.
-        XCTAssertTrue(model.openAICompatibleServerNeedsApproval)
         XCTAssertThrowsError(try model.openAICompatibleApprovedConfiguration) { error in
             XCTAssertEqual(
                 error as? OpenAICompatibleEndpointError,
@@ -1208,7 +1218,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.openAICompatibleBaseURL, "http://localhost:1234/", "Connect commits the typed address")
         XCTAssertEqual(try credentials.readApprovedOriginRecord(), "http://localhost:1234 lmStudio")
         XCTAssertEqual(try model.openAICompatibleApprovedConfiguration.baseURL, approved.baseURL)
-        XCTAssertFalse(model.openAICompatibleServerNeedsApproval)
 
         // Another path on the same server stays approved; another server does not.
         model.setOpenAICompatibleBaseURL("http://LOCALHOST:1234/custom/v1")
@@ -1257,7 +1266,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
             relaunched.openAICompatibleOriginApproval,
             .approved(origin: "http://192.168.1.50:8000", provider: .custom)
         )
-        XCTAssertTrue(relaunched.openAICompatibleServerNeedsApproval)
+        assertAsksForConnect(relaunched)
     }
 
     func test_restoreApproval_recordsTheSentinelForUsersWithoutAnEndpoint() throws {
@@ -1274,7 +1283,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         relaunched.selectEngine(.openAICompatible)
         relaunched.restoreOpenAICompatibleOriginApproval()
         XCTAssertEqual(relaunched.openAICompatibleOriginApproval, .nothingApproved)
-        XCTAssertTrue(relaunched.openAICompatibleServerNeedsApproval)
+        assertAsksForConnect(relaunched)
     }
 
     func test_restoreApproval_keychainFailureApprovesNothingAndWritesNothing() {
@@ -1617,7 +1626,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     // MARK: - Normalization funnels
 
-    func test_rules_addRemoveResetFunnelThroughNormalization() {
+    func test_rules_addAndRemoveFunnelThroughNormalization() {
         let model = makeModel()
 
         model.addRule("  Always answer briefly.  ")
@@ -1627,12 +1636,9 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.addRule("Prefer plain prose.")
         model.removeRule("Always answer briefly.")
         XCTAssertEqual(model.customRules, ["Prefer plain prose."])
-
-        model.resetRules()
-        XCTAssertEqual(model.customRules, CustomRulesCatalog.defaultRules)
     }
 
-    func test_languages_addRemoveResetFunnelThroughNormalization() {
+    func test_languages_addAndRemoveFunnelThroughNormalization() {
         let model = makeModel()
 
         model.addLanguage("French")
@@ -1641,10 +1647,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         model.removeLanguage("French")
         XCTAssertFalse(model.responseLanguages.contains("French"))
-
-        model.addLanguage("Japanese")
-        model.resetLanguages()
-        XCTAssertEqual(model.responseLanguages, LanguageCatalog.defaultLanguages)
     }
 
     // MARK: - Clamps

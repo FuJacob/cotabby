@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// File overview:
-/// The redesigned menu. It draws a `MenuPanelContent` and reports clicks as `MenuPanelIntent`s; it holds
+/// The menu. It draws a `MenuPanelContent` and reports clicks as `MenuPanelIntent`s; it holds
 /// no state and knows no services.
 struct MenuPanelView: View {
     static let width: CGFloat = 300
@@ -144,7 +144,6 @@ struct MenuPanelView: View {
     private var footer: some View {
         HStack(spacing: 14) {
             Button("Settings") { send(.openSettings, nil) }.keyboardShortcut(",")
-            Button("Updates") { send(.checkForUpdates, nil) }.accessibilityLabel("Check for Updates")
             Button("Report a bug") { send(.reportBug, nil) }
             Spacer(minLength: 0)
             Button("Quit") { send(.quit, nil) }.keyboardShortcut("q")

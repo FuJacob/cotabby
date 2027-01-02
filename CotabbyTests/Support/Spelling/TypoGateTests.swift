@@ -34,6 +34,18 @@ final class TypoGateTests: XCTestCase {
         }
     }
 
+    /// The coordinator asks this before it looks a correction up, so it must match what the gate then does.
+    func test_automaticallyFixableWordMatchesTheWordsTheGateFixes() {
+        for (text, isFixed) in [("hi nmae ", true), ("hi nmae,", false), ("hi nmae, ", false), ("hi nmae", false)] {
+            let decision = resolve(
+                precedingText: text, suppress: true, offer: true, automatic: true,
+                typos: ["nmae"], corrections: ["nmae": "name"]
+            )
+            XCTAssertEqual(decision == .applyCorrection(word: "nmae", correctedWord: "name"), isFixed, text)
+            XCTAssertEqual(TypoGate.endsWithAutomaticallyFixableWord(text), isFixed, text)
+        }
+    }
+
     func test_proceedsWhenSuppressionDisabled() {
         let decision = resolve(precedingText: "hi nmae", suppress: false, offer: true, typos: ["nmae"])
         XCTAssertEqual(decision, .proceed)

@@ -37,12 +37,17 @@ final class TypefaceMatcherTests: XCTestCase {
         let (bitmap, caretColumn) = strip(text, font: font, baselineFromTop: baseline, dark: dark)
         let asked = asking ?? font.pointSize
         let bodies = InkBaselineAnalyzer.measure(bitmap).map { $0.baselineRow - $0.bodyTopRow }
-        return TypefaceMatcher.match(
+        return bestMatch(
             TypefaceMatcher.Input(
                 strip: bitmap, scale: scale, caretColumn: caretColumn, baselineRow: baseline * scale,
                 text: text, pointSize: asked, bodyRows: bodies, candidates: TypefaceMatcher.defaultCandidates(pointSize: asked)
             )
         )
+    }
+
+    /// Ranks every candidate, then decides, in the two steps the calibrator takes.
+    private func bestMatch(_ input: TypefaceMatcher.Input) -> TypefaceMatcher.Match? {
+        TypefaceMatcher.match(from: TypefaceMatcher.rank(input))
     }
 
     private var systemFamily: String { NSFont.systemFont(ofSize: 16).familyName ?? "" }
@@ -103,7 +108,7 @@ final class TypefaceMatcherTests: XCTestCase {
     func testGeorgiaAtItsReportedSizeIsNotTimesNewRoman() {
         let (bitmap, caretColumn) = strip("Field three alpha bravo charlie x", font: NSFont(name: "Georgia", size: 18)!, baselineFromTop: 17)
         let bodies = InkBaselineAnalyzer.measure(bitmap).map { $0.baselineRow - $0.bodyTopRow }
-        let match = TypefaceMatcher.match(
+        let match = bestMatch(
             TypefaceMatcher.Input(
                 strip: bitmap, scale: scale, caretColumn: caretColumn, baselineRow: 34, text: "Field three alpha bravo charlie x",
                 pointSize: 18, bodyRows: bodies, sizeIsReported: true, candidates: TypefaceMatcher.defaultCandidates(pointSize: 18)
@@ -123,7 +128,7 @@ final class TypefaceMatcherTests: XCTestCase {
         let (bitmap, caretColumn) = strip(onScreen, font: font, baselineFromTop: 17, dark: true)
         let inkWidth = GhostFontResolver.width(of: onScreen, font: font)
         let bodies = InkBaselineAnalyzer.measure(bitmap).map { $0.baselineRow - $0.bodyTopRow }
-        let match = TypefaceMatcher.match(
+        let match = bestMatch(
             TypefaceMatcher.Input(
                 strip: bitmap, scale: scale, caretColumn: caretColumn, baselineRow: 34,
                 text: "the ghost text is placed when a paragraph wraps around to a second visual line",
@@ -153,7 +158,7 @@ final class TypefaceMatcherTests: XCTestCase {
         XCTAssertEqual(InkProfile.trailingOpaqueColumns(of: blacked), 19)
         XCTAssertEqual(InkProfile.trailingOpaqueColumns(of: clean), 0)
         let bodies = InkBaselineAnalyzer.measure(blacked).map { $0.baselineRow - $0.bodyTopRow }
-        let match = TypefaceMatcher.match(
+        let match = bestMatch(
             TypefaceMatcher.Input(
                 strip: blacked, scale: scale, caretColumn: caretColumn, baselineRow: 34, text: "Field four alpha bravo charlie",
                 pointSize: 15, bodyRows: bodies, candidates: TypefaceMatcher.defaultCandidates(pointSize: 15)
@@ -285,7 +290,7 @@ final class TypefaceMatcherTests: XCTestCase {
         // The caret sits shortly after a soft wrap: the strip shows only "charlie x" although the
         // paragraph text before the caret is longer. A wrong face is worse than no answer.
         let (bitmap, caretColumn) = strip("charlie x", font: NSFont(name: "Georgia", size: 18)!, baselineFromTop: 17)
-        let match = TypefaceMatcher.match(
+        let match = bestMatch(
             TypefaceMatcher.Input(
                 strip: bitmap, scale: scale, caretColumn: caretColumn, baselineRow: 34,
                 text: "Field three alpha bravo charlie x", pointSize: 18,
@@ -302,7 +307,7 @@ final class TypefaceMatcherTests: XCTestCase {
     func testCaretColumnBeyondTheStripIsHandled() {
         let font = NSFont(name: "Georgia", size: 18)!
         let (bitmap, _) = strip("Field three alpha bravo charlie x", font: font, baselineFromTop: 17)
-        let match = TypefaceMatcher.match(
+        let match = bestMatch(
             TypefaceMatcher.Input(
                 strip: bitmap, scale: scale, caretColumn: CGFloat(bitmap.width) + 4, baselineRow: 34,
                 text: "Field three alpha bravo charlie x", pointSize: 18,

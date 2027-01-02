@@ -59,6 +59,16 @@ final class OverlayController: SuggestionOverlayControlling {
     /// Mirror mode keeps its SwiftUI hosting view; the two modes swap the panel's content view.
     private var mirrorHostingView: NSHostingView<MirrorOverlayView>?
 
+    /// The frames of the windows an input method has on screen, for the card to keep clear of, or
+    /// nil when no composing input method is selected. Wired in `CotabbyAppEnvironment`; the default
+    /// leaves the card where its layout puts it.
+    var inputMethodWindowFramesProvider: () -> [CGRect]? = { nil }
+    /// The one later look for a candidate list that opened after the card; see `recheckCandidateList`.
+    private var candidateListRecheck: Task<Void, Never>?
+    /// Long enough for a list to open after the text it belongs to, short enough that a card it
+    /// covered is not left there for the reader to notice.
+    private static let candidateListRecheckDelay: Duration = .milliseconds(150)
+
     /// Everything needed to re-render the visible inline ghost after a consumed-prefix advance
     /// without touching Accessibility again.
     private struct InlineSession {
@@ -184,6 +194,7 @@ final class OverlayController: SuggestionOverlayControlling {
             panel.alphaValue = 1
         }
 
+        candidateListRecheck?.cancel()
         switch mode {
         case .inline:
             switch showInline(text: text, geometry: geometry) {
@@ -259,6 +270,7 @@ final class OverlayController: SuggestionOverlayControlling {
 
     /// Hides the floating panel and records why the overlay is no longer visible.
     func hide(reason: String) {
+        candidateListRecheck?.cancel()
         CotabbyLogger.suggestion.debug("Overlay hidden", metadata: ["stage": .string("overlay-hide"), "reason": .string(reason)])
         panel.orderOut(nil)
         lifecycle.hide(reason: reason)
@@ -887,7 +899,7 @@ final class OverlayController: SuggestionOverlayControlling {
     // MARK: - Mirror card
 
     /// Mirror-mode rendering. Draws the suggestion inside a Cotabby-owned card anchored beneath the
-    /// best available text line.
+    /// best available text line, or clear of an input method's candidate list when one is there.
     private func showMirror(
         text: String,
         geometry: SuggestionOverlayGeometry,
@@ -937,7 +949,8 @@ final class OverlayController: SuggestionOverlayControlling {
             panel.contentView = contentView
         }
 
-        let panelFrame = layout.panelFrame
+        let inputMethodWindows = inputMethodWindowFramesProvider()
+        let panelFrame = layout.panelFrame(clearOf: inputMethodWindows ?? [])
         guard AXHelper.rectHasFiniteComponents(panelFrame) else {
             CotabbyLogger.suggestion.warning("Skipped mirror overlay: computed a non-finite frame")
             return
@@ -945,6 +958,30 @@ final class OverlayController: SuggestionOverlayControlling {
         panel.setFrame(panelFrame, display: true)
         panel.orderFrontRegardless()
         logMirrorPresentation(geometry: geometry, reason: reason, panelFrame: panelFrame)
+        if inputMethodWindows != nil {
+            recheckCandidateList(for: layout)
+        }
+    }
+
+    /// Looks once more for a candidate list shortly after the card appears.
+    ///
+    /// The list opens just after the host publishes the composed text, and a prediction that was
+    /// already waiting for that text can put the card up first. One look is enough, so nothing polls
+    /// while the card is up: typing, deleting, moving the caret or dismissing either hides the card
+    /// or presents it again, and a presentation reads the windows afresh. The few keys that do
+    /// neither (Tab when it does not accept, a Control chord) can at worst leave the card where it
+    /// is until the next one. The card moves only off a window that is on top of it and never back,
+    /// so it moves at most once per presentation.
+    private func recheckCandidateList(for layout: MirrorOverlayLayout) {
+        candidateListRecheck = Task { [weak self] in
+            try? await Task.sleep(for: Self.candidateListRecheckDelay)
+            // Cancelled by the next presentation or hide; `isVisible` covers a panel ordered out
+            // for a pixel read, which is neither.
+            guard !Task.isCancelled, let self, self.panel.isVisible,
+                  let windows = self.inputMethodWindowFramesProvider(),
+                  windows.contains(where: self.panel.frame.intersects) else { return }
+            self.panel.setFrame(layout.panelFrame(clearOf: windows), display: true)
+        }
     }
 
     /// Maps the host field's foreground color to a ghost color, or nil to fall back to the default

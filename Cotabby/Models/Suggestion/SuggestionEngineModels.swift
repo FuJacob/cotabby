@@ -130,7 +130,6 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// language, so a code-switcher's other languages are preserved.
     let responseLanguages: [String]
     let debounceMilliseconds: Int
-    let focusPollIntervalMilliseconds: Int
     let isMultiLineEnabled: Bool
     /// Whether new suggestions may start inside an unfinished word. The coordinator reads this
     /// request-timing policy from its current snapshot; matching an already visible tail remains
