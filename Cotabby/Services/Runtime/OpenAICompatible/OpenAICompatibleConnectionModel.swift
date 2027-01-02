@@ -90,7 +90,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     var listingProblem: String? { worksWithoutList ? nil : state.failureDetail }
 
     /// Whether the endpoint is known to write text although the latest listing failed, so that failure is no
-    /// problem. Home, the menu, the Engine page and the sidebar's dot all go by this.
+    /// problem. Home, the menu, the Engine page, the sidebar's dot and setup's Continue all go by this.
     var worksWithoutList: Bool { hasWorkedSinceListing || hasFailedAsBefore }
 
     /// Whether the latest listing got the same HTTP status as the one before it, which the model in use wrote
@@ -102,7 +102,6 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// Whether the endpoint wrote text since the latest listing began, so a failure of that listing is no
     /// problem. `health` alone cannot say: a listing leaves it as it was, so it can still read "working" from
     /// before the server went down. Choosing another model keeps this, because the list is the same for all.
-    /// Setup's Continue goes by this rather than `worksWithoutList`.
     @Published private(set) var hasWorkedSinceListing = false
 
     private let client: OpenAICompatibleAPIClient

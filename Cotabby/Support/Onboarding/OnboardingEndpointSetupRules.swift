@@ -35,16 +35,16 @@ enum OnboardingEndpointSetupRules {
     /// request does not block, since the user may know better (a model still loading can time out
     /// once) and Settings can fix it.
     ///
-    /// Without a list, the chosen model having written text since the listing began is proof enough.
+    /// Without a list, the chosen model being known to write text all the same is proof enough.
     static func isEndpointReady(
         state: OpenAICompatibleConnectionState,
         catalog: [String],
         modelName: String,
         profile: OpenAICompatibleProviderProfile,
         health: OpenAICompatibleEndpointHealth,
-        hasWorkedSinceListing: Bool = false
+        worksWithoutList: Bool = false
     ) -> Bool {
-        if hasWorkedSinceListing, health.provesTextGeneration(by: modelName) { return true }
+        if worksWithoutList, health.provesTextGeneration(by: modelName) { return true }
         guard case .ready = state else { return false }
         return isUsableModel(modelName, catalog: catalog, profile: profile, health: health)
     }

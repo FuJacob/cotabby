@@ -142,7 +142,7 @@ final class SetupNewerChoiceTests: XCTestCase {
                 OnboardingEndpointSetupRules.isEndpointReady(
                     state: connection.state, catalog: [], modelName: settings.openAICompatibleModelName,
                     profile: settings.openAICompatibleProvider.profile, health: connection.health,
-                    hasWorkedSinceListing: connection.hasWorkedSinceListing
+                    worksWithoutList: connection.worksWithoutList
                 )
             }
             let connector = OpenAICompatibleEndpointConnector(settings: settings, connection: connection)
@@ -154,7 +154,12 @@ final class SetupNewerChoiceTests: XCTestCase {
 
             await connector.refreshApproved()
             XCTAssertTrue(connection.health.provesTextGeneration(by: "gemma3:4b"), "\(code)")
-            XCTAssertFalse(isReady(), "A success from before the list failed proves nothing now")
+            XCTAssertTrue(isReady(), "The same answer again is no news, so going Back does not block Continue")
+
+            ScriptedEndpoint.answer(.offline)
+            await connector.refreshApproved()
+            XCTAssertFalse(isReady(), "A server that gives no answer may be down")
+            ScriptedEndpoint.answer(.status(code))
             await connector.retry()
             XCTAssertTrue(isReady(), "\(code)")
 

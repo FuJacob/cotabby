@@ -87,9 +87,9 @@ struct SetupEndpointPage: View {
             : listingFailure ?? connection.health.failure?.kind
     }
 
-    /// A list that could not be had is no problem once the endpoint has written text since.
+    /// A list that could not be had is no problem while the endpoint is known to write text all the same.
     private var listingFailure: OpenAICompatibleEndpointFailure.Kind? {
-        connection.hasWorkedSinceListing ? nil : connection.listingFailure
+        connection.worksWithoutList ? nil : connection.listingFailure
     }
 
     private var modelProblem: String? {
@@ -108,7 +108,7 @@ struct SetupEndpointPage: View {
             state: connection.state, catalog: connection.models.map(\.id),
             modelName: settings.openAICompatibleModelName,
             profile: settings.openAICompatibleProvider.profile, health: connection.health,
-            hasWorkedSinceListing: connection.hasWorkedSinceListing
+            worksWithoutList: connection.worksWithoutList
         )
     }
 
