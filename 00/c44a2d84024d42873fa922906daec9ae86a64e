@@ -1,0 +1,41 @@
+ARCHITECTURE.md
+  s_7e9c23c5ca70ec::t_ab495caa577620 703-704
+Cotabby/App/Coordinators/WelcomeCoordinator.swift
+  s_7e9c23c5ca70ec::t_48c7d139fffacc 94-108
+Cotabby/Services/Permission/Guidance/SystemSettingsWindowLocator.swift
+  s_7e9c23c5ca70ec::t_ef081120ff7945 26-30
+CotabbyTests/Services/Permission/PermissionManagerTests.swift
+  s_7e9c23c5ca70ec::t_2de79adb7f1bc8 269-281
+Cotabby/App/Core/AppDelegate.swift
+  s_fa78898ff2c8b7::t_8c482b5ae2cf6b 41-42,184-186,189,210-215,217-218,220-225,227-228
+Cotabby/Services/Permission/Guidance/PermissionGuidanceController.swift
+  s_fa78898ff2c8b7::t_052d595b5e4b9d 89-109
+Cotabby/Support/Settings/MenuBarRecoveryPolicy.swift
+  s_fa78898ff2c8b7::t_eafeffe5012d11 3-4,10,12-17,20-23,33-38,40-43,45-48
+CotabbyTests/Support/Settings/MenuBarRecoveryPolicyTests.swift
+  s_fa78898ff2c8b7::t_70c9782f725a09 6,35,37-47,51,53,58-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "00c44a2d84024d42873fa922906daec9ae86a64e",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    },
+    "s_fa78898ff2c8b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a85d648fa04d7f7c2",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
