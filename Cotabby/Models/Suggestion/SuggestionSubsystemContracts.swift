@@ -88,9 +88,9 @@ protocol SuggestionInputMonitoring: AnyObject {
 /// command concerns and vice versa, even though one `InputMonitor` satisfies both.
 @MainActor
 protocol InlineCommandInputIntercepting: AnyObject {
-    /// Per-key consume decision consulted by the active tap while an inline capture is open. The
-    /// owning controller computes the decision during the observer pass and this closure returns
-    /// it. A single slot: `InlineCommandCoordinator` installs it and routes between features.
+    /// Per-key consume decision consulted by the active tap while an inline capture is open, before
+    /// or after the observer has seen the same key. A single slot: `InlineCommandCoordinator`
+    /// installs it and routes between features.
     var inlineCommandKeyDecider: (@MainActor (InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision)? { get set }
 
     /// Keeps the active tap installed while an inline capture is open (parallel to the suggestion

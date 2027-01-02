@@ -10,9 +10,10 @@ import Logging
 ///
 /// Data flow:
 /// - `observe(_:)` receives every keystroke (via `SuggestionCoordinator.inlineCommandObserver`) and feeds
-///   the pure `EmojiTriggerStateMachine`. It records the per-key consume decision for the decider.
+///   the pure `EmojiTriggerStateMachine`.
 /// - `decideCaptureKey(_:)` is the closure the active tap consults to swallow navigation/commit/Escape
-///   keys. It returns the decision `observe(_:)` just computed for the same event.
+///   keys. macOS may ask it before or after `observe(_:)` sees the same key, so the two share their
+///   verdict through an `InlineCaptureKeyHandoff`.
 /// - Focus snapshots reposition the panel as the caret moves and cancel capture on focus change.
 /// - On commit, the literal `:query` run is measured from Accessibility and replaced with the glyph.
 @MainActor
@@ -49,7 +50,7 @@ final class EmojiPickerController {
     /// cleared by `teardownCapture()`, so it tracks `machine.isCapturing` except inside one
     /// `observe(_:)` pass, between the machine's own transition and `applyActions(_:)` catching up.
     private var capture: EmojiCaptureSession?
-    private var pendingDecision: InlineCaptureKeyDecision?
+    private var keyHandoff = InlineCaptureKeyHandoff()
     private let idleTimer = InlineCaptureIdleTimer()
     private var cancellables = Set<AnyCancellable>()
 
@@ -109,38 +110,64 @@ final class EmojiPickerController {
 
     /// Drives the trigger state machine from the observer keystroke stream. Returns whether an emoji
     /// capture was involved with this key, so the suggestion coordinator can stand down. Consumption
-    /// is recorded in `pendingDecision` for the active tap's decider (the listen-only observer here
-    /// cannot consume).
+    /// is settled with the active tap through `keyHandoff` (the listen-only observer here cannot
+    /// consume).
     @discardableResult
     func observe(_ event: CapturedInputEvent) -> Bool {
         guard isEnabled() else {
             if machine.isCapturing { teardownCapture() }
-            pendingDecision = nil
+            keyHandoff.reset()
             return false
         }
 
+        var input = triggerInput(for: event)
+        let tapConsumedKey = keyHandoff.takeAnswer(for: event.keyCode)
+        let expected = trial(input).output
+        let commits = expected.actions.contains { if case .commit = $0 { true } else { false } }
+        if (tapConsumedKey == false && expected.consumesKey) || (keyHandoff.appIsAhead && commits) {
+            // The app already has this key or a later one, so the field no longer ends in what the
+            // capture tracked, and a commit would delete the wrong characters.
+            input = .dismissExternally
+        }
+
         let wasCapturing = machine.isCapturing
-        let output = machine.reduce(triggerInput(for: event), selectableMatchCount: capture?.matches.count ?? 0)
+        let output = machine.reduce(input, selectableMatchCount: capture?.matches.count ?? 0)
         applyActions(output.actions)
 
         // The feature was involved if we were capturing before this key (covers commit/cancel that
         // just returned to idle) or are capturing after it (covers the opening `:`). Computed after
         // `applyActions` so an aborted open (secure field) correctly reports uninvolved. When involved,
-        // `pendingDecision` carries the consume decision for the active tap; otherwise it is cleared so
+        // the verdict is left for the active tap unless it already has one; otherwise none is kept, so
         // the decider falls through to the suggestion accept path.
         let involved = wasCapturing || machine.isCapturing
-        pendingDecision = involved ? InlineCaptureKeyDecision(keyCode: event.keyCode, consume: output.consumesKey) : nil
+        keyHandoff.record(
+            involved && tapConsumedKey == nil
+                ? InlineCaptureKeyDecision(keyCode: event.keyCode, consume: output.consumesKey)
+                : nil
+        )
         return involved
     }
 
-    /// Per-key consume decision for the active tap. Returns the decision computed by the matching
-    /// observer pass, or `.notHandled` when no capture is involved so suggestion acceptance proceeds.
+    /// Per-key consume decision for the active tap: the observer's verdict when it saw the key first,
+    /// else a forecast of it, or `.notHandled` when no capture is involved so suggestion acceptance
+    /// proceeds. The capture itself moves only in `observe(_:)`.
     func decideCaptureKey(_ keyEvent: InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision {
-        guard let decision = pendingDecision?.tapDecision(for: keyEvent) else {
-            return .notHandled
+        keyHandoff.answerActiveTap(for: keyEvent) {
+            guard isEnabled(), machine.isCapturing else { return nil }
+            // The tap does not read the characters. It need not: a typed character is never consumed.
+            let (output, staysOpen) = trial(triggerInput(for: CapturedInputEvent(
+                kind: .other, keyCode: keyEvent.keyCode, characters: keyEvent.characters, flags: keyEvent.flags
+            )))
+            guard output.consumesKey else { return .pass }
+            return staysOpen ? .consume : .consumeAndClose
         }
-        pendingDecision = nil
-        return decision
+    }
+
+    /// Runs `input` through a copy of the machine (it is a struct), so nothing about the capture changes.
+    private func trial(_ input: EmojiTriggerInput) -> (output: EmojiTriggerStateMachine.Output, staysOpen: Bool) {
+        var copy = machine
+        let output = copy.reduce(input, selectableMatchCount: capture?.matches.count ?? 0)
+        return (output, copy.isCapturing)
     }
 
     /// Translates a captured event into the machine's small input vocabulary. Mapping every key
@@ -282,7 +309,7 @@ final class EmojiPickerController {
         let wasCapturing = machine.isCapturing
         machine.reset()
         capture = nil
-        pendingDecision = nil
+        keyHandoff.reset()
         idleTimer.cancel()
         panel.hide()
         // Notify the coordinator so it drops the input monitor's interception when no capture remains.
