@@ -68,18 +68,6 @@ final class MenuPanelController: NSObject {
         defaults.set(260, forKey: key)
     }
 
-    /// Whether the user can get to the icon. `isVisible` stays true for an icon macOS has hidden behind
-    /// the notch.
-    var isIconReachable: Bool {
-        guard statusItem.isVisible else { return false }
-        guard let icon = iconFrame, let window = statusItem.button?.window else { return true }
-        return !MenuBarRecoveryPolicy.isHiddenByNotch(
-            icon: icon,
-            isWindowVisible: window.occlusionState.contains(.visible),
-            rightOfNotch: window.screen?.auxiliaryTopRightArea
-        )
-    }
-
     private func configureButton() {
         guard let button = statusItem.button else { return }
         let image = NSImage(named: "MenuBarCatIcon")

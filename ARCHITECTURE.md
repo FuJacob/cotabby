@@ -700,8 +700,8 @@ icon retains a recovery path to Settings. Cotabby launches as an agent app (`LSU
 Command-Tab entry, per `SettingsActivationPolicy`) and back to `.accessory` when it closes.
 While `.regular`, the app menu's standard "Settings…" (⌘,) item comes from a `CommandGroup` in
 `CotabbyApp` that calls the same `showSettings()`; the SwiftUI `Settings` scene is empty and only satisfies
-SwiftUI, which requires a scene. Reopen
-handling (Dock click, relaunch) is decided by `MenuBarRecoveryPolicy.reopenAction`.
+SwiftUI, which requires a scene. Opening Cotabby again while it runs (Spotlight, Finder, Dock click) shows
+Settings, or whatever part of setup is still open; `MenuBarRecoveryPolicy.reopenAction` decides.
 
 ## Concurrency and Reliability Rules
 

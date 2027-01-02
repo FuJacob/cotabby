@@ -91,6 +91,21 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         showSetup()
     }
 
+    /// Setup wins when both are open, because it covers the permission too.
+    private var openWindowController: NSWindowController? {
+        welcomeWindowController ?? permissionReminderWindowController
+    }
+
+    /// Whether the setup window or the permission reminder exists and has not been closed.
+    var isWindowOpen: Bool {
+        openWindowController != nil
+    }
+
+    /// For when the user opens Cotabby again. It never opens a window that is not there.
+    func bringWindowForward() {
+        openWindowController.map(present)
+    }
+
     /// Every step is the same size, so this window is never resized.
     private func showSetup() {
         let model = SetupModel(

@@ -3,7 +3,7 @@ import XCTest
 
 /// Locks the recovery matrix independently of AppKit so future lifecycle edits cannot strand a
 /// user with both the status item and Settings hidden, or make Settings appear at every login.
-/// Each policy's boolean inputs are small enough to pin both truth tables exhaustively.
+/// The boolean inputs are few enough to pin both truth tables exhaustively.
 @MainActor
 final class MenuBarRecoveryPolicyTests: XCTestCase {
     /// Manual launches with a hidden icon recover through Settings; login launches stay in the
@@ -32,49 +32,47 @@ final class MenuBarRecoveryPolicyTests: XCTestCase {
         }
     }
 
-    /// An existing Settings window is always restored by Cotabby itself (even when the status item
-    /// is visible), the status item alone lets AppKit handle reopen, and with neither available
-    /// Cotabby opens Settings so the reopen has a visible response.
+    /// Opening Cotabby again shows Settings, unless setup is unfinished.
     func test_reopenAction_truthTable() {
-        let cases: [(iconVisible: Bool, settingsOpen: Bool, expected: MenuBarRecoveryPolicy.ReopenAction)] = [
-            (true, false, .letAppKitHandle),
-            (true, true, .focusExistingSettings),
-            (false, true, .focusExistingSettings),
-            (false, false, .openSettingsForRecovery)
+        let cases: [(setup: Bool, settings: Bool, expected: MenuBarRecoveryPolicy.ReopenAction)] = [
+            (false, false, .showSettings),
+            (false, true, .showSettings),
+            (true, false, .showSetup),
+            (true, true, .showSetup)
         ]
         for testCase in cases {
             XCTAssertEqual(
-                MenuBarRecoveryPolicy.reopenAction(
-                    isMenuBarIconVisible: testCase.iconVisible,
-                    isSettingsWindowOpen: testCase.settingsOpen
-                ),
+                reopenAction(setup: testCase.setup, settings: testCase.settings),
                 testCase.expected,
-                "icon=\(testCase.iconVisible) settings=\(testCase.settingsOpen)"
+                "setup=\(testCase.setup) settings=\(testCase.settings)"
             )
         }
     }
 
-    /// Positions measured on a MacBook whose menu bar was full.
-    func test_isHiddenByNotch() {
-        let rightOfNotch = CGRect(x: 1138, y: 1291, width: 918, height: 38)
-        let cases: [(name: String, x: CGFloat, isWindowVisible: Bool, notch: CGRect?, expected: Bool)] = [
-            ("behind the notch", 1015, false, rightOfNotch, true),
-            ("beside the notch, not drawn", 1152, false, rightOfNotch, true),
-            ("beside the notch, drawn", 1171, true, rightOfNotch, false),
-            ("near the clock", 1722, true, rightOfNotch, false),
-            ("near the clock, menu bar hides itself", 1722, false, rightOfNotch, false),
-            ("no notch, menu bar hides itself", 1015, false, nil, false)
-        ]
-        for testCase in cases {
-            XCTAssertEqual(
-                MenuBarRecoveryPolicy.isHiddenByNotch(
-                    icon: CGRect(x: testCase.x, y: 1290, width: 42, height: 39),
-                    isWindowVisible: testCase.isWindowVisible,
-                    rightOfNotch: testCase.notch
-                ),
-                testCase.expected,
-                testCase.name
-            )
-        }
+    /// An app listed twice in the login items can be started twice, and nobody asked for the second one.
+    func test_reopenAction_rightAfterLaunchingAtLogin_opensNothingNew() {
+        let settled = MenuBarRecoveryPolicy.loginSettlingTime
+
+        XCTAssertEqual(reopenAction(sinceLogin: 0), .ignore)
+        XCTAssertEqual(reopenAction(sinceLogin: settled - 0.1), .ignore)
+        XCTAssertEqual(reopenAction(sinceLogin: settled), .showSettings)
+    }
+
+    /// A window that is already open still answers, for example to a click on its Dock tile.
+    func test_reopenAction_rightAfterLaunchingAtLogin_keepsOpenWindowsReachable() {
+        XCTAssertEqual(reopenAction(settings: true, sinceLogin: 0), .showSettings)
+        XCTAssertEqual(reopenAction(setup: true, sinceLogin: 0), .showSetup)
+    }
+
+    private func reopenAction(
+        setup: Bool = false,
+        settings: Bool = false,
+        sinceLogin: TimeInterval? = nil
+    ) -> MenuBarRecoveryPolicy.ReopenAction {
+        MenuBarRecoveryPolicy.reopenAction(
+            isSetupWindowOpen: setup,
+            isSettingsWindowOpen: settings,
+            timeSinceLoginLaunch: sinceLogin
+        )
     }
 }
