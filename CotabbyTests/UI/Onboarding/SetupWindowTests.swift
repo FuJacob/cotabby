@@ -39,14 +39,47 @@ final class SetupWindowTests: XCTestCase {
         XCTAssertEqual(model.step, .engineDetails)
     }
 
-    func test_settingUpLaterChangesNothing() throws {
-        let model = try SetupModelFixture.make(directory: makeTemporaryDirectory(), step: .engine)
-        let before = model.services.settings.selectedEngine
-        model.chooseEngine(.openAICompatible)
+    /// A new install is on Open Source without a model, which cannot write anything.
+    func test_settingUpLaterLeavesSomeoneNewWithAnEngineThatWorks() throws {
+        for step in [SetupStep.engine, .engineDetails] {
+            let model = try SetupModelFixture.make(directory: makeTemporaryDirectory(), step: step)
+            XCTAssertEqual(model.services.settings.selectedEngine, .llamaOpenSource)
+            model.chooseEngine(.openAICompatible)
+            model.setUpLater()
+            XCTAssertEqual(model.services.settings.selectedEngine, .appleIntelligence)
+            XCTAssertNil(model.downloadState)
+            XCTAssertEqual(model.step, .tryIt)
+            XCTAssertEqual(model.engine, .openAICompatible, "Back shows the page that was left")
+        }
+    }
+
+    func test_settingUpLaterChangesNothingWhereItCannotOrNeedNotHelp() throws {
+        let cases: [(FoundationModelAvailabilityState, isReturning: Bool, saved: SuggestionEngineKind)] = [
+            (.unavailable("Not on this Mac"), false, .llamaOpenSource),
+            (.available, true, .llamaOpenSource),
+            (.available, false, .openAICompatible)
+        ]
+        for (appleIntelligence, isReturning, saved) in cases {
+            let model = try SetupModelFixture.make(
+                directory: makeTemporaryDirectory(), step: .engine, isReturningUser: isReturning,
+                appleIntelligence: appleIntelligence
+            )
+            model.services.settings.selectEngine(saved)
+            model.setUpLater()
+            XCTAssertEqual(model.services.settings.selectedEngine, saved)
+            XCTAssertNil(model.downloadState)
+            XCTAssertEqual(model.step, .tryIt)
+        }
+    }
+
+    func test_settingUpLaterKeepsAModelThatIsInstalled() throws {
+        let directory = try makeTemporaryDirectory()
+        let model = try SetupModelFixture.make(directory: directory, step: .engine)
+        try Data("not a real model".utf8).write(to: directory.appendingPathComponent("alpha.gguf"))
+        model.services.runtime.refreshAvailableModels()
+        XCTAssertFalse(model.services.runtime.availableModels.isEmpty)
         model.setUpLater()
-        XCTAssertEqual(model.services.settings.selectedEngine, before)
-        XCTAssertNil(model.downloadState)
-        XCTAssertEqual(model.step, .tryIt)
+        XCTAssertEqual(model.services.settings.selectedEngine, .llamaOpenSource)
     }
 
     func test_openingWhereSetupWasLeftSkipsNothing() throws {

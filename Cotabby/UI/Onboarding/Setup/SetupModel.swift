@@ -120,9 +120,10 @@ final class SetupModel: ObservableObject {
         if let previous = skippedFrom ?? step.previous(engine: engine) { go(to: previous) }
     }
 
-    /// Leaves the engine for Settings: nothing is saved or downloaded.
+    /// Leaves the engine for Settings. Nothing is downloaded, and an engine that works is never replaced.
     func setUpLater() {
         restoreEngineIfModelIsMissing()
+        useAppleIntelligenceIfNothingWorks()
         postponedFrom = step
         go(to: .tryIt)
     }
@@ -224,6 +225,25 @@ final class SetupModel: ObservableObject {
         }
         guard settings.selectedEngine == .llamaOpenSource else { return }
         settings.selectEngine(engineBeforeModel.engine)
+    }
+
+    /// A new install starts on Open Source without a model, which cannot write anything. Someone who skips this
+    /// gets Apple Intelligence where it works, since it needs nothing else. Elsewhere the menu asks for a model:
+    /// one is a download of a gigabyte or more, which skipping is no go-ahead for.
+    private func useAppleIntelligenceIfNothingWorks() {
+        // `engine` stays as it is, so Back shows the page that was left.
+        guard !isReturningUser, services.appleIntelligence.isAvailable,
+              services.settings.selectedEngine == .llamaOpenSource, services.runtime.availableModels.isEmpty,
+              !isAModelOnItsWay else { return }
+        apply(.everyday, engine: .appleIntelligence)
+    }
+
+    /// Whether a model chosen here, before a relaunch or in Settings is still coming in.
+    private var isAModelOnItsWay: Bool {
+        modelTier != nil || services.downloads.models.contains {
+            let state = services.downloads.state(for: $0)
+            return state.isDownloading || state.isPaused
+        }
     }
 
     func retryDownload() { startDownload() }
@@ -421,7 +441,9 @@ final class SetupModel: ObservableObject {
         )
     }
 
-    private func apply(_ tier: OnboardingTemplate) {
+    private func apply(_ tier: OnboardingTemplate) { apply(tier, engine: engine) }
+
+    private func apply(_ tier: OnboardingTemplate, engine: SuggestionEngineKind) {
         let settings = services.settings
         useEngine(engine)
         guard !isReturningUser else { return }
