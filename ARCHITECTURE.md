@@ -278,7 +278,8 @@ FocusSnapshotResolver finds a usable editable candidate, blocks secure/unsupport
 Mail's compose header rows, [MailHeaderFieldDetector.swift](Cotabby/Support/Accessibility/MailHeaderFieldDetector.swift):
 Tab is the way from To to Subject to body there, not an accept; and single-line sign-in and
 verification fields, [CredentialFieldDetector.swift](Cotabby/Support/Accessibility/CredentialFieldDetector.swift):
-a completion there is a guess at the user's identity), bounds
+a completion there is a guess at the user's identity; and read-only text in Chromium pages,
+[ReadOnlyFieldDetector.swift](Cotabby/Support/Accessibility/ReadOnlyFieldDetector.swift)), bounds
 text on both sides of the caret, resolves the focused process, and publishes stable domain values.
 A field's secure verdict is re-judged from its role pair on every poll (a page can switch one input
 to `type=password` in place) and stays set for the rest of the focus session once seen; only the

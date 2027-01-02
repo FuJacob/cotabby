@@ -109,7 +109,8 @@ struct ExternalFieldSummary: Equatable {
             let lasting = [
                 CredentialFieldDetector.blockedReason,
                 MailHeaderFieldDetector.blockedReason,
-                SearchFieldDetector.blockedReason
+                SearchFieldDetector.blockedReason,
+                ReadOnlyFieldDetector.blockedReason
             ]
             return lasting.contains(reason) ? .unsupported : .available
         case .unsupported:

@@ -63,7 +63,7 @@ extension SuggestionCoordinator {
         // temporarily disabled by transient field states (e.g., "text is selected"). Skip capture when
         // the subsystem is hard-disabled (globally off, per-app disabled, terminal apps, or missing
         // permissions) to avoid wasted compute, and in fields that are never captured (secure,
-        // sign-in, Mail header, search; see `excludesFieldFromVisualContext`).
+        // sign-in, Mail header, search, read-only; see `excludesFieldFromVisualContext`).
         if SuggestionAvailabilityEvaluator.excludesFieldFromVisualContext(snapshot) {
             // Drop the previous field's excerpt and any capture still pending or in flight now. The
             // disable below preserves visual context, and leaving it to the next refresh tick would

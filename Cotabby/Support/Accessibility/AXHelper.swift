@@ -1186,9 +1186,17 @@ enum AXHelper {
     /// Queries capability only; this never writes the host's text. AX errors fail closed so an
     /// unavailable or read-only web document cannot become an autocomplete insertion target.
     static func isValueSettable(on element: AXUIElement) -> Bool {
+        valueSettability(of: element) == true
+    }
+
+    /// The host's own answer to whether `AXValue` can be set, or nil when the call failed. For callers
+    /// that take "no" as evidence and so must not mistake a busy host for it (`ReadOnlyFieldDetector`).
+    static func valueSettability(of element: AXUIElement) -> Bool? {
         var settable: DarwinBoolean = false
-        return AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success
-            && settable.boolValue
+        guard AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success else {
+            return nil
+        }
+        return settable.boolValue
     }
 
     /// Whether an element that could not be read as a field still looks like one the user types in, so

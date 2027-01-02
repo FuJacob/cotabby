@@ -67,7 +67,7 @@ final class MenuBarStatusSourcesTests: XCTestCase {
     func test_field_onlyLastingBlocksCount() {
         for reason in [
             CredentialFieldDetector.blockedReason, MailHeaderFieldDetector.blockedReason,
-            SearchFieldDetector.blockedReason
+            SearchFieldDetector.blockedReason, ReadOnlyFieldDetector.blockedReason
         ] {
             XCTAssertEqual(summary(.blocked(reason))?.field, .unsupported, reason)
         }

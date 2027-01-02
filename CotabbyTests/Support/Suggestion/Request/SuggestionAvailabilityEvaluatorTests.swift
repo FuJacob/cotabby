@@ -274,7 +274,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
     }
 
     /// A field whose block describes what it is (sign-in or verification, Mail header, search box,
-    /// secure) is never captured: suggestions never run there, and a sign-in field's screenshot
+    /// read-only, secure) is never captured: suggestions never run there, and a sign-in field's screenshot
     /// would hold the code or card number being typed.
     func test_shouldCaptureVisualContext_falseInFieldsThatAreNeverCaptured() {
         let field = CotabbyTestFixtures.focusedInputSnapshot()
@@ -282,6 +282,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
             ("credential", makeSnapshot(capability: .blocked(CredentialFieldDetector.blockedReason), context: field)),
             ("mail header", makeSnapshot(capability: .blocked(MailHeaderFieldDetector.blockedReason), context: field)),
             ("search", makeSnapshot(capability: .blocked(SearchFieldDetector.blockedReason), context: field)),
+            ("read-only", makeSnapshot(capability: .blocked(ReadOnlyFieldDetector.blockedReason), context: field)),
             ("secure", makeSnapshot(
                 capability: .blocked("Secure text input is active."),
                 context: CotabbyTestFixtures.focusedInputSnapshot(isSecure: true)
