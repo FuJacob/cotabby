@@ -83,9 +83,10 @@ final class MacroController {
 
         var input = triggerInput(for: event)
         let tapConsumedKey = keyHandoff.takeAnswer(for: event.keyCode)
-        if tapConsumedKey == false, wouldConsume(input) {
-            // The app already has this key, so the field no longer ends in `/query`: a commit would
-            // delete the key and leave the `/`.
+        let expected = trial(input).output
+        if (tapConsumedKey == false && expected.consumesKey) || (keyHandoff.appIsAhead && expected.actions.contains(.commit)) {
+            // The app already has this key or a later one, so the field no longer ends in what the
+            // capture tracked, and a commit would delete the wrong characters.
             input = .dismissExternally
         }
 
@@ -108,16 +109,19 @@ final class MacroController {
         keyHandoff.answerActiveTap(for: keyEvent) {
             guard isEnabled(), machine.isCapturing else { return nil }
             // The tap does not read the characters. It need not: a typed character is never consumed.
-            return wouldConsume(triggerInput(for: CapturedInputEvent(
+            let (output, staysOpen) = trial(triggerInput(for: CapturedInputEvent(
                 kind: .other, keyCode: keyEvent.keyCode, characters: keyEvent.characters, flags: keyEvent.flags
             )))
+            guard output.consumesKey else { return .pass }
+            return staysOpen ? .consume : .consumeAndClose
         }
     }
 
     /// Runs `input` through a copy of the machine (it is a struct), so nothing about the capture changes.
-    private func wouldConsume(_ input: MacroTriggerInput) -> Bool {
-        var trial = machine
-        return trial.reduce(input, hasInsertableResult: capture?.result != nil).consumesKey
+    private func trial(_ input: MacroTriggerInput) -> (output: MacroTriggerStateMachine.Output, staysOpen: Bool) {
+        var copy = machine
+        let output = copy.reduce(input, hasInsertableResult: capture?.result != nil)
+        return (output, copy.isCapturing)
     }
 
     private func triggerInput(for event: CapturedInputEvent) -> MacroTriggerInput {

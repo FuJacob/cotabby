@@ -22,6 +22,7 @@ final class InlineCommandTapOrderTests: XCTestCase {
 
         static let tab = Key(code: 48, characters: "\t")
         static let backtick = Key(code: 50, characters: "`")
+        static let backspace = Key(code: 51, characters: "\u{7F}")
         static let escape = Key(code: 53, characters: "\u{1B}")
         static let right = Key(code: 124, characters: "")
 
@@ -114,6 +115,91 @@ final class InlineCommandTapOrderTests: XCTestCase {
         XCTAssertFalse(rig.coordinator.isCapturing)
     }
 
+    // MARK: - Several keys ahead
+
+    /// Keys that come quickly can all pass the accept tap before the observer sees the first. Cotabby then
+    /// leaves the field alone: nothing is replaced, and only the key that would have accepted may be lost.
+    func test_aBurstTheAcceptTapSeesFirstNeverDeletesTheWrongText() {
+        let letter = { (text: String) in Key.typing(text)[0] }
+        let bursts: [(typed: String, burst: [Key], accept: Key, left: String)] = [
+            ("/tim", [letter("e"), .tab, letter("a")], .tab, "/time\ta"),
+            ("/tim", [letter("e"), .backtick, letter("a")], .backtick, "/time`a"),
+            ("/time", [.tab, letter("a")], .tab, "/timea"),
+            ("/time", [.tab, .tab], .tab, "/time\t"),
+            ("/time", [.escape, .tab], .tab, "/time\t"),
+            ("/time", [.backspace, .tab], .tab, "/tim\t"),
+            ("/time", [letter(" "), .tab], .tab, "/time \t"),
+            (":smile", [.tab, letter("a")], .tab, ":smilea"),
+            (":smile", [letter(" "), .tab], .tab, ":smile \t"),
+            (":smile", [letter(":"), letter("a")], .tab, ":smile:a")
+        ]
+        for (typed, burst, accept, left) in bursts {
+            let rig = Rig(acceptKey: accept.code)
+            rig.press(Key.typing(typed), .acceptTapFirst)
+
+            for key in burst { rig.askAcceptTap(key) }
+            for key in burst { rig.observe(key) }
+            drainInlineFeatureMainQueue()
+
+            XCTAssertEqual(rig.field.text, left, "\(typed) then \(burst.map(\.code))")
+            XCTAssertFalse(rig.coordinator.isCapturing, typed)
+        }
+    }
+
+    /// Arrows neither change the query nor close the picker, so a quick one before Tab costs nothing.
+    func test_quickArrowsStillBelongToThePicker() {
+        let rig = Rig()
+        rig.press(Key.typing("a :smile"), .acceptTapFirst)
+
+        let burst = [Key.right, .right, .tab]
+        XCTAssertEqual(burst.map { rig.askAcceptTap($0) }, [.consume, .consume, .consume])
+        for key in burst { rig.observe(key) }
+        drainInlineFeatureMainQueue()
+
+        XCTAssertEqual(rig.field.text, "a 😄")
+    }
+
+    /// Every burst of three keys after `/tim`, with the observer falling behind in every possible way.
+    /// A replacement may only ever take out the whole command.
+    func test_noOrderOfTheTwoTapsDeletesAnythingButTheCommand() {
+        let keys = Key.typing("ea") + [.tab, .backspace]
+        // "T" asks the accept tap about its next key, "O" shows the observer its next one.
+        let orders = ["TTTOOO", "TTOTOO", "TTOOTO", "TOTTOO", "TOTOTO"]
+        var replacements = 0
+        for first in keys {
+            for second in keys {
+                for third in keys {
+                    for order in orders {
+                        let burst = [first, second, third]
+                        let rig = Rig()
+                        rig.press(Key.typing("/tim"), .acceptTapFirst)
+                        var asked = 0
+                        var observed = 0
+                        for step in order {
+                            if step == "T" {
+                                rig.askAcceptTap(burst[asked])
+                                asked += 1
+                            } else {
+                                rig.observe(burst[observed])
+                                observed += 1
+                                // One pass runs what the commit queued. `drainInlineFeatureMainQueue` does the
+                                // same through an expectation, which is too slow for a thousand calls.
+                                CFRunLoopRunInMode(.defaultMode, 0, false)
+                            }
+                        }
+                        replacements += rig.field.removed.count
+                        XCTAssertTrue(
+                            rig.field.removed.allSatisfy { $0 == "/time" },
+                            "\(burst.map(\.code)) \(order) deleted \(rig.field.removed)"
+                        )
+                    }
+                }
+            }
+        }
+        // `e` then Tab, whatever comes third, and only when the observer never falls behind.
+        XCTAssertEqual(replacements, keys.count)
+    }
+
     // MARK: - Rig
 
     /// A field that holds what reached it: keys the accept tap let through, and replacements made the
@@ -121,14 +207,21 @@ final class InlineCommandTapOrderTests: XCTestCase {
     @MainActor
     private final class Field: InlineCommandTextInserting {
         private(set) var text = ""
+        /// What each replacement deleted.
+        private(set) var removed: [String] = []
 
         func receive(_ key: Key) {
-            text += key.characters
+            if key.code == Key.backspace.code {
+                text = String(text.dropLast())
+            } else {
+                text += key.characters
+            }
         }
 
         func replace(deletingUTF16Count: Int, with text: String, in target: InsertionTarget) -> Bool {
             let plan = SyntheticReplacePlanner.plan(deletingUTF16Count: deletingUTF16Count, text: text)
             let kept = Array(self.text.utf16).dropLast(plan.backspaceCount)
+            removed.append(String(decoding: Array(self.text.utf16).suffix(plan.backspaceCount), as: UTF16.self))
             self.text = String(decoding: kept + plan.insertUTF16, as: UTF16.self)
             return true
         }

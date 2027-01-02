@@ -20,6 +20,16 @@ struct InlineCaptureKeyDecision: Equatable {
     }
 }
 
+/// What the open capture would do with a key, asked before the observer has seen it.
+enum InlineCaptureKeyForecast {
+    /// The app gets the key.
+    case pass
+    /// The capture takes the key and stays open, as the emoji picker does with an arrow.
+    case consume
+    /// The capture takes the key and closes: the accept key or Escape.
+    case consumeAndClose
+}
+
 /// Keeps the two taps at one verdict per key press, whichever of them sees the key first.
 ///
 /// - Observer first: its verdict waits here until the active tap asks.
@@ -28,40 +38,63 @@ struct InlineCaptureKeyDecision: Equatable {
 ///   has to go by that answer. Without the forecast the accept key reached the field before the
 ///   commit, and the commit's Backspaces deleted it in place of the `/` (issue #990).
 ///
+/// The active tap can also get several keys ahead when they come quickly, so every answer is kept until
+/// the observer reaches that key. While it is behind, the capture it would forecast from is out of date,
+/// and the rule is to leave the field alone: a key goes to the app rather than being swallowed for
+/// nothing, and a commit is called off once the app has a later key (`appIsAhead`).
+///
 /// Each controller holds its own and resets it when its capture ends. It stays a plain value, apart
 /// from both trigger machines, because the rule is the same for the emoji picker and for macros.
 struct InlineCaptureKeyHandoff: Equatable {
+    private struct Answer: Equatable {
+        let keyCode: CGKeyCode
+        let forecast: InlineCaptureKeyForecast
+    }
+
     /// Decided by the observer, not yet asked for by the active tap.
     private var observed: InlineCaptureKeyDecision?
-    /// Given to the active tap, not yet seen by the observer.
-    private var answered: InlineCaptureKeyDecision?
+    /// Given to the active tap, not yet seen by the observer, oldest first.
+    private var answered: [Answer] = []
 
-    /// The active tap's verdict for `keyEvent`. `forecast` says whether the open capture would
-    /// consume the key, or `nil` when no capture is open; it is only asked when the observer has not
-    /// seen the key, and it must not change the capture, because the observer still will.
+    /// Whether the app already has a key the observer has not seen. The field then holds more than the
+    /// capture knows of, so Backspaces counted from the capture would delete the wrong characters.
+    var appIsAhead: Bool {
+        answered.contains { $0.forecast == .pass }
+    }
+
+    /// The active tap's verdict for `keyEvent`. `forecast` says what the open capture would do with the
+    /// key, or `nil` when no capture is open; it is only asked when the observer has not seen the key,
+    /// and it must not change the capture, because the observer still will.
     mutating func answerActiveTap(
         for keyEvent: InputMonitorKeyEvent,
-        forecast: () -> Bool?
+        forecast: () -> InlineCaptureKeyForecast?
     ) -> InputMonitorAcceptTapDecision {
         if let verdict = observed?.tapDecision(for: keyEvent) {
             observed = nil
             return verdict
         }
-        guard let consume = forecast() else {
+        guard var answer = forecast() else {
             return .notHandled
         }
-        answered = InlineCaptureKeyDecision(keyCode: keyEvent.keyCode, consume: consume)
-        return consume ? .consume : .passThrough
+        // An earlier key the observer still has to see may change the query or close the capture. Only
+        // after keys that do neither is the forecast sound.
+        if answered.contains(where: { $0.forecast != .consume }) {
+            answer = .pass
+        }
+        answered.append(Answer(keyCode: keyEvent.keyCode, forecast: answer))
+        return answer == .pass ? .passThrough : .consume
     }
 
     /// Whether the active tap already consumed the key the observer sees now, or `nil` when it has
-    /// not been asked about it yet.
+    /// not been asked about it yet. Keys come in order, so older answers belong to keys the observer
+    /// missed and go too.
     mutating func takeAnswer(for keyCode: CGKeyCode) -> Bool? {
-        guard let answered, answered.keyCode == keyCode else {
+        guard let index = answered.firstIndex(where: { $0.keyCode == keyCode }) else {
             return nil
         }
-        self.answered = nil
-        return answered.consume
+        let wasConsumed = answered[index].forecast != .pass
+        answered.removeFirst(index + 1)
+        return wasConsumed
     }
 
     /// Leaves the observer's verdict for the active tap. Pass `nil` when the tap has answered already
