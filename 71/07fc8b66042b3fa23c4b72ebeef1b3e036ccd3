@@ -1,0 +1,21 @@
+Cotabby/UI/DesignSystem/DesignTokens.swift
+  s_7e9c23c5ca70ec::t_0f08e17078492e 53-57
+Cotabby/UI/Overlays/FieldEdgeIconIndicatorView.swift
+  s_7e9c23c5ca70ec::t_53088f62276977 4-5,14,20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7107fc8b66042b3fa23c4b72ebeef1b3e036ccd3",
+  "prompts": {},
+  "sessions": {
+    "s_7e9c23c5ca70ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc5a1d1d-1de7-4005-b327-bcddee051a70",
+        "model": "unknown"
+      },
+      "human_author": "Jacob Fu <141651335+FuJacob@users.noreply.github.com>"
+    }
+  }
+}
