@@ -69,7 +69,7 @@ enum OpenAICompatibleClientError: LocalizedError, Equatable {
 
 /// A success reply to a request for the models that holds no list Cotabby can read.
 ///
-/// `OpenAICompatibleConnectionModel` compares `body` with the next reply, since a server can report every
+/// `OpenAICompatibleConnectionModel` compares what `body` says with the next reply, since a server can report every
 /// problem this way and only its words tell an expired key from a list it never had. The body may repeat the
 /// key, so it stays in memory and out of `errorDescription`, which logs and Settings show.
 struct OpenAICompatibleUnreadableListError: LocalizedError {

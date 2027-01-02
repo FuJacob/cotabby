@@ -48,15 +48,20 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// An answer that was no model list, as far as it tells whether the next one is the same.
     private enum FailedListingAnswer: Equatable {
         case status(Int)
-        /// The server reported success, but what it sent is not a list as Cotabby knows it. Only the same words
-        /// again are the same answer: others may be about an expired key, or a network's sign-in page.
+        /// The server reported success, but what it sent is an error or a web page. Only the same words again are
+        /// the same answer: others may be about an expired key, or a network's sign-in page. The rest of the reply
+        /// does not count, since it can hold an ID that is new every time.
+        case complaint(OpenAICompatibleServerError)
+        /// The server reported success and gave no reason Cotabby can find, so the whole reply has to match.
         case unreadable(Data)
 
         init?(_ error: Error) {
             if case .server(let answer) = error as? OpenAICompatibleClientError {
                 self = .status(answer.statusCode)
             } else if let error = error as? OpenAICompatibleUnreadableListError {
-                self = .unreadable(error.body)
+                let complaint = OpenAICompatibleServerError(statusCode: 200, body: error.body)
+                let saysNothing = complaint.message.isEmpty && complaint.code == nil
+                self = saysNothing ? .unreadable(error.body) : .complaint(complaint)
             } else {
                 return nil
             }

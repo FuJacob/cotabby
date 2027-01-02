@@ -222,6 +222,18 @@ final class SetupNewerChoiceTests: XCTestCase {
         }
     }
 
+    /// The same error again is no news, although servers often number their replies.
+    func test_continueIgnoresAnUnreadableListThatOnlyDiffersInItsID() async throws {
+        for reply in [#"{"error":"not supported","request_id":"ID"}"#, #"{"id":"ID","error":{"message":"No list","code":"none"}}"#] {
+            func numbered(_ id: String) -> ScriptedEndpoint.Listing { .unreadable(reply.replacingOccurrences(of: "ID", with: id)) }
+            let (model, connection) = try await makeModelWritingTextWithoutAList(numbered("a"))
+            ScriptedEndpoint.answer(numbered("b"))
+            try await pressContinue(model)
+            assertEndpointWorks(model, reply)
+            XCTAssertTrue(canContinue(model.services.settings, connection), reply)
+        }
+    }
+
     /// Going Back right after Continue, while the app is still listing the models of the endpoint just chosen.
     func test_listingAgainDoesNotBlockContinue() async throws {
         let cases: [(before: ScriptedEndpoint.Listing, answer: Int, isReadyAfter: Bool)] = [
