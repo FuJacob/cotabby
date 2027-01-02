@@ -56,10 +56,6 @@ enum TypefaceMatcher {
         /// paints another (Claude's composer: 14 reported, 15.4 painted), so the search stays in
         /// the measured neighbourhood and the letter bodies no longer seed a second centre.
         var sizeIsMeasured: Bool = false
-        /// PostScript names among `candidates` that the host itself ships (see
-        /// `HostBundledFontRegistry`). A face the host bundles is not a guess about installed
-        /// fonts, so the system face is not preferred over it on a near tie.
-        var hostFontNames: Set<String> = []
         /// Faces to try, at any size; the search rescales them.
         let candidates: [NSFont]
     }
@@ -185,15 +181,12 @@ enum TypefaceMatcher {
         return fonts
     }
 
-    static func match(_ input: Input) -> Match? {
-        match(from: rank(input), hostFontNames: input.hostFontNames)
-    }
-
     /// The decision over a ranking: the leader must clear `minimumScore` and lead the next family
     /// by `minimumMargin`, unless that family is one the leader is interchangeable with. The
     /// system face takes a near tie from an installed candidate (the candidate list is a guess
     /// about what a web host might use, and the system face is the likeliest), never from a face
-    /// the host ships in its own bundle.
+    /// the host ships in its own bundle: `hostFontNames`, by PostScript name (see
+    /// `HostBundledFontRegistry`).
     static func match(from ranked: [Score], hostFontNames: Set<String> = []) -> Match? {
         guard var winner = ranked.first, winner.score >= minimumScore else { return nil }
         let system = ranked.first { $0.familyName == systemFamilyName }

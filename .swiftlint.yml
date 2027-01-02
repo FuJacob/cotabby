@@ -12,12 +12,6 @@
 included:
   - Cotabby
 
-excluded:
-  - .build
-  - DerivedData
-  - Cotabby.xcodeproj
-  - Cotabby/Resources
-
 disabled_rules:
   # Cotabby has a handful of legitimately long files (coordinators, prompt
   # renderers). Enforcing a cap is a fight with the architecture, not a

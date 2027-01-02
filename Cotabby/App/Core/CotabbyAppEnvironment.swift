@@ -11,9 +11,9 @@ import Logging
 /// elsewhere. That keeps lifecycle ownership easy to follow.
 @MainActor
 final class CotabbyAppEnvironment {
-    // `private` members are graph-internal: nothing outside the initializer reads them, but they
-    // stay stored because several are only weakly captured by the closures wired below and would
-    // otherwise deallocate as soon as `init` returns.
+    // Only what something reads later is stored, plus `keyboardInputSourceMonitor`, which the closures
+    // wired below capture weakly and which would otherwise deallocate as soon as `init` returns.
+    // Everything else built in `init` is kept alive by the objects it is handed to.
     let permissionManager: PermissionManager
     let runtimeModel: RuntimeBootstrapModel
     let modelDownloadManager: ModelDownloadManager
@@ -23,8 +23,6 @@ final class CotabbyAppEnvironment {
     /// Remembers the text field in use before Cotabby, for the menu's status.
     private let externalFieldMonitor: ExternalFieldMonitor
     let inputMonitor: InputMonitor
-    /// Temporarily pauses Calendar AX traversal only while its date/time editor is active.
-    private let calendarAccessibilityCaptureGuard: CalendarAccessibilityCaptureGuard
     let appUpdateManager: AppUpdateManager
     let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
@@ -37,22 +35,15 @@ final class CotabbyAppEnvironment {
     /// active so `SuggestionInserter` commits accepted text through an IME-safe path instead of a
     /// synthetic keystroke the input method would swallow. See `KeyboardInputSourceMonitor`.
     private let keyboardInputSourceMonitor: KeyboardInputSourceMonitor
-    private let clipboardContextProvider: ClipboardContextProvider
     let suggestionCoordinator: SuggestionCoordinator
-    private let emojiPickerController: EmojiPickerController
-    private let macroController: MacroController
     let inlineCommandCoordinator: InlineCommandCoordinator
-    private let emojiUsageStore: EmojiUsageStore
     let welcomeCoordinator: WelcomeCoordinator
-    private let huggingFaceSearchService: HuggingFaceSearchService
-    private let performanceMetricsStore: PerformanceMetricsStore
-    private let qualityMetricsStore: SuggestionQualityMetricsStore
     let typingHistoryStore: TypingHistoryStore
     let settingsCoordinator: SettingsCoordinator
     let activationIndicatorController: ActivationIndicatorController
     let focusDebugOverlayController: FocusDebugOverlayController?
 
-    /// What the redesigned menu reads and calls.
+    /// What the menu reads and calls.
     private(set) lazy var menuPanelServices = MenuPanelServices(
         permissionManager: permissionManager,
         permissionGuidanceController: permissionGuidanceController,
@@ -64,7 +55,6 @@ final class CotabbyAppEnvironment {
         lowPowerModeMonitor: lowPowerModeMonitor,
         applicationMonitor: externalApplicationMonitor,
         fieldMonitor: externalFieldMonitor,
-        checkForUpdates: { [appUpdateManager] in appUpdateManager.checkForUpdates() },
         openSettings: { [settingsCoordinator] in settingsCoordinator.showSettings(revealing: $0) },
         reportBug: BugReportPage.open
     )
@@ -109,6 +99,8 @@ final class CotabbyAppEnvironment {
             permissionProvider: { permissionManager.accessibilityGranted },
             suppressionController: suppressionController
         )
+        // Temporarily pauses Calendar AX traversal only while its date/time editor is active. The focus
+        // model's and the input monitor's closures below keep it alive.
         let calendarAccessibilityCaptureGuard = CalendarAccessibilityCaptureGuard()
         inputMonitor.globalToggleKeyCodeProvider = { suggestionSettings.globalToggleKeyCode }
         inputMonitor.globalToggleKeyModifiersProvider = { suggestionSettings.globalToggleKeyModifiers }
@@ -127,7 +119,7 @@ final class CotabbyAppEnvironment {
         let focusModel = FocusTrackingModel(
             permissionProvider: { permissionManager.accessibilityGranted },
             ignoredBundleIdentifier: Bundle.main.bundleIdentifier,
-            // The Context pane's live-preview field is the single sanctioned spot where Cotabby may
+            // The Suggestions page's Try it field is the single sanctioned spot where Cotabby may
             // complete inside its own UI; the focus tracker recognises it by this AX identifier.
             selfCaptureAllowedElementIdentifier: ContextLivePreview.accessibilityIdentifier,
             isCaptureSuppressedForBundle: { bundleIdentifier in
@@ -201,7 +193,7 @@ final class CotabbyAppEnvironment {
         // Always-on quality counters (generated / shown / suppressed-by-reason / accepted).
         // Counters only, no content, so unlike latency tracking there is no opt-in gate.
         let qualityMetricsStore = SuggestionQualityMetricsStore()
-        // Live CPU/RAM graph backing for the Performance pane. Holds no state until the pane asks it
+        // Live CPU/RAM graph backing for the performance sheet. Holds no state until the pane asks it
         // to start sampling, so constructing it eagerly here costs nothing.
         let systemMetricsStore = SystemMetricsStore()
         let suggestionInserter = SuggestionInserter(suppressionController: suppressionController)
@@ -361,6 +353,11 @@ final class CotabbyAppEnvironment {
             qualityMetricsStore: qualityMetricsStore,
             historyProvider: typingHistoryStore
         )
+        // The active keyboard layout only breaks ties when the text cannot decide which enabled
+        // spelling dictionary to use (see `SpellingLanguageResolver`).
+        suggestionCoordinator.keyboardLanguageProvider = { [weak keyboardInputSourceMonitor] in
+            SpellingDictionaryCatalog.language(forInputSourceLanguage: keyboardInputSourceMonitor?.primaryLanguageTag)
+        }
 
         inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard, weak suggestionCoordinator] point in
             calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)
@@ -434,7 +431,6 @@ final class CotabbyAppEnvironment {
             ownBundleIdentifier: Bundle.main.bundleIdentifier
         )
         self.inputMonitor = inputMonitor
-        self.calendarAccessibilityCaptureGuard = calendarAccessibilityCaptureGuard
         self.appUpdateManager = appUpdateManager
         self.permissionGuidanceController = permissionGuidanceController
         self.suggestionSettings = suggestionSettings
@@ -443,16 +439,9 @@ final class CotabbyAppEnvironment {
         self.powerSourceMonitor = powerSourceMonitor
         self.lowPowerModeMonitor = lowPowerModeMonitor
         self.keyboardInputSourceMonitor = keyboardInputSourceMonitor
-        self.clipboardContextProvider = clipboardContextProvider
         self.suggestionCoordinator = suggestionCoordinator
-        self.emojiPickerController = emojiPickerController
-        self.macroController = macroController
         self.inlineCommandCoordinator = inlineCommandCoordinator
-        self.emojiUsageStore = emojiUsageStore
         self.welcomeCoordinator = welcomeCoordinator
-        self.huggingFaceSearchService = huggingFaceSearchService
-        self.performanceMetricsStore = performanceMetricsStore
-        self.qualityMetricsStore = qualityMetricsStore
         self.typingHistoryStore = typingHistoryStore
         self.settingsCoordinator = settingsCoordinator
         self.activationIndicatorController = activationIndicatorController

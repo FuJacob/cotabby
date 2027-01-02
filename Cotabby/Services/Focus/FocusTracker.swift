@@ -24,7 +24,7 @@ final class FocusTracker {
     private let permissionProvider: @MainActor () -> Bool
     private let ignoredBundleIdentifier: String?
     /// AX identifier of the one element inside Cotabby's own UI that is allowed to be captured: the
-    /// Context pane's live-preview field. `nil` (the default) keeps the strict "never complete in our
+    /// Suggestions page's Try it field. `nil` (the default) keeps the strict "never complete in our
     /// own process" rule with no exception. Keyed on AX identity rather than bundle so every other
     /// element in Cotabby's windows stays blocked.
     private let selfCaptureAllowedElementIdentifier: String?

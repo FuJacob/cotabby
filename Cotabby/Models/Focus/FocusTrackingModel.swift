@@ -19,7 +19,6 @@ final class FocusTrackingModel: ObservableObject {
         ignoredBundleIdentifier: String?,
         selfCaptureAllowedElementIdentifier: String? = nil,
         isCaptureSuppressedForBundle: @escaping @MainActor (String?) -> Bool = { _ in false },
-        publishesPollingEvents: Bool = false,
         terminalCaretProvider: (any TerminalCaretProviding)? = nil
     ) {
         tracker = FocusTracker(
@@ -34,8 +33,6 @@ final class FocusTrackingModel: ObservableObject {
         tracker.onSnapshotChange = { [weak self] snapshot in
             self?.snapshot = snapshot
         }
-
-        setPollingDiagnosticsEnabled(publishesPollingEvents)
     }
 
     /// AppDelegate toggles this alongside the debug panels. Detaching the callback while hidden

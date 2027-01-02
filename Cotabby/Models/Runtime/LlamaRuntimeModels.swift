@@ -11,17 +11,6 @@ enum RuntimeBootstrapState: Equatable, Sendable {
     case ready(String)
     case failed(String)
 
-    var summary: String {
-        switch self {
-        case .idle:
-            return "Idle"
-        case .loading(let detail),
-            .ready(let detail),
-            .failed(let detail):
-            return detail
-        }
-    }
-
     /// Convenience accessor for callers that only care about the failed case (e.g. the Settings
     /// sidebar's attention evaluator). Returns `nil` for healthy states so the call site stays a
     /// single `if let` rather than a multi-case switch.

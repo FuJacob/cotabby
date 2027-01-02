@@ -1,67 +1,44 @@
-import SwiftUI
 import XCTest
 @testable import Cotabby
 
-/// Pins the hygiene rules of the Settings search index. The index drifts silently when a new
-/// setting ships without an entry (it simply never appears in search), so these tests make the
-/// cheap invariants loud: every item must carry a non-empty title, symbol, and keyword set, and
-/// the queries users actually type for recently shipped settings must land on them.
+/// Pins the words Settings search knows each setting by. They drift silently when a new setting ships without
+/// any (it simply never appears in search), so these tests make the cheap invariants loud, and pin the
+/// queries users actually type.
+@MainActor
 final class SettingsIndexTests: XCTestCase {
-    func test_everyItemHasTitleSymbolKeywordsAndSummary() {
+    /// The setting each result names, best match first, with every setting that can be switched on shown.
+    private func results(
+        for query: String, engine: SuggestionEngineKind = .openAICompatible
+    ) -> [SettingsItem] {
+        let visibility = SettingsRowVisibility(
+            engine: engine, hasKeptSpellings: true, usesLanguageFallback: true, switchesOnBattery: true
+        )
+        return SettingsRowSearch.results(for: query, visibility: visibility).map(\.id)
+    }
+
+    func test_everyItemHasTitleKeywordsAndSummary() {
         for item in SettingsItem.allCases {
             XCTAssertFalse(item.title.isEmpty, "\(item) needs a title")
-            XCTAssertFalse(item.systemImage.isEmpty, "\(item) needs an SF Symbol")
             XCTAssertFalse(item.keywords.isEmpty, "\(item) needs search keywords")
-            XCTAssertFalse(item.summary.isEmpty, "\(item) needs a one-line summary for search results")
+            XCTAssertFalse(item.summary.isEmpty, "\(item) needs a one-line summary for search")
         }
     }
 
-    func test_sidebarGroupsCoverEveryCategoryExactlyOnce() {
-        // The sidebar renders from `sidebarGroups`, not `allCases`, so a category missing from the
-        // groups would silently disappear from the window. Order is pinned too: the flattened
-        // groups must read in the same top-down sequence the enum declares.
-        let flattened = SettingsCategory.sidebarGroups.flatMap { $0 }
-        XCTAssertEqual(flattened, SettingsCategory.allCases,
-                       "sidebar groups must list every category exactly once, in declaration order")
-    }
-
-    func test_everyPaneExceptHomeIsReachableFromSearch() {
-        // Home is the search surface itself; every other pane must own at least one indexed row,
-        // or search can never land on it.
-        let searchableCategories = Set(SettingsItem.allCases.map(\.category))
-        for category in SettingsCategory.allCases where category != .home {
-            XCTAssertTrue(searchableCategories.contains(category), "\(category) has no SettingsItem entries")
-        }
-        XCTAssertFalse(searchableCategories.contains(.home), "Home hosts search and should not index rows")
-    }
-
-    func test_aPermissionNameTooLongForTheSidebarWrapsInsteadOfBeingCutOff() {
-        // "Accessibility" fits everywhere, so the row is squeezed until it does not. That exercises the
-        // same layout as the longer names of macOS 27 on any Mac.
-        runOnMainActor {
-            func height(atWidth width: CGFloat) -> CGFloat {
-                NSHostingView(
-                    rootView: SettingsSearchResultRow(item: .accessibility, style: .compact).frame(width: width)
-                ).fittingSize.height
-            }
-
-            XCTAssertGreaterThan(height(atWidth: 150), height(atWidth: 600))
-        }
-    }
-
-    func test_typingAnItemsExactTitleRanksThatItemFirst() {
+    func test_typingARowsExactNameRanksThatRowFirst() {
         // The ranker's exact-title bonus exists so a row's own name always wins. Running it over the
-        // real catalog catches a new title that collides with (or is shadowed by) another item.
-        for item in SettingsItem.allCases {
+        // real catalog catches a new name that collides with (or is shadowed by) another.
+        for item in SettingsItem.allCases where item.isOffered {
+            let shown = results(for: item.row.title)
             XCTAssertEqual(
-                SettingsItem.results(for: item.title).first,
-                item,
-                "searching \"\(item.title)\" should rank \(item) first"
+                shown.first.map(\.row.title), SettingsSearchResult(match: item, visibility: .init(
+                    engine: .openAICompatible, hasKeptSpellings: true, usesLanguageFallback: true, switchesOnBattery: true
+                )).title,
+                "searching \"\(item.row.title)\" should rank \(item) first"
             )
         }
     }
 
-    func test_searchFindsRecentlyShippedSettings() {
+    func test_searchFindsSettingsByWhatPeopleCallThem() {
         // Each pair pins one real query for a setting that previously shipped without an index
         // entry. If one of these fails, a rename or removal broke search for that setting.
         let expectations: [(query: String, item: SettingsItem)] = [
@@ -78,7 +55,8 @@ final class SettingsIndexTests: XCTestCase {
             ("vscode", .suggestInIntegratedTerminals),
             ("terminal", .suggestInGhostty),
             ("ghostty", .suggestInGhostty),
-            ("typo", .automaticallyFixTypos),
+            // Fixing words by itself is one of the choices on this row.
+            ("typo", .offerTypoCorrections),
             ("custom dictionary", .keptSpellings),
             ("model status", .modelStatus),
             ("battery", .batteryModel),
@@ -90,10 +68,22 @@ final class SettingsIndexTests: XCTestCase {
         ]
         for expectation in expectations {
             XCTAssertTrue(
-                SettingsItem.results(for: expectation.query).contains(expectation.item),
+                results(for: expectation.query).contains(expectation.item),
                 "query \"\(expectation.query)\" should surface \(expectation.item)"
             )
         }
+    }
+
+    func test_theRowNamedByTheWholeQueryComesFirst() {
+        for (query, item) in [("languages", SettingsItem.languages), ("ghost size", .ghostTextSize), ("emoji history", .emojiHistory)] {
+            XCTAssertEqual(results(for: query).first, item, query)
+        }
+    }
+
+    func test_typosAndAccentsStillFindTheSetting() {
+        XCTAssertTrue(results(for: "batery").contains(.batteryModel))
+        XCTAssertTrue(results(for: "émoji").contains(.emojiPicker))
+        XCTAssertEqual(results(for: "ghost spaceship"), [], "Every word has to match")
     }
 
     func test_searchStillFindsEndpointSettingsByTheirOldNames() {
@@ -106,91 +96,46 @@ final class SettingsIndexTests: XCTestCase {
             ("Server Status", .endpointStatus), ("Server Model", .endpointModel)
         ]
         for (name, item) in oldNames {
-            XCTAssertTrue(SettingsItem.results(for: name).contains(item), "\"\(name)\" should surface \(item)")
+            XCTAssertTrue(results(for: name).contains(item), "\"\(name)\" should surface \(item)")
         }
     }
 
     /// The engine used to be called "Server or API". Return opens the first result, so the provider
-    /// picker has to come first, and the engine picker that carried the name has to be listed.
-    func test_oldEngineNameOpensTheProviderPickerAndListsTheEnginePicker() {
-        let results = SettingsItem.results(for: "Server or API")
-        XCTAssertEqual(results.first, .endpointProvider)
-        XCTAssertTrue(results.contains(.engine))
+    /// has to come first, and the engine choice that carried the name has to be listed.
+    func test_oldEngineNameOpensTheProviderAndListsTheEngine() {
+        let found = results(for: "Server or API")
+        XCTAssertEqual(found.first, .endpointProvider)
+        XCTAssertTrue(found.contains(.engine))
     }
 
     /// A phrase keyword outranks rows matching its words separately, so it belongs on the row the
-    /// phrase names: the picker, not the toggle that reveals it.
+    /// phrase names: the picker, not the switch that reveals it.
     func test_powerSourceModelSearchesOpenTheirPickers() {
         for (query, item) in [("battery model", SettingsItem.batteryModel), ("plugged in model", .pluggedInModel)] {
-            let results = SettingsItem.results(for: query)
-            XCTAssertEqual(results.first, item, query)
-            XCTAssertTrue(results.contains(.powerBasedModelSwitching), query)
-        }
-    }
-
-    /// The endpoint rows exist only while their engine is selected; otherwise search must land on
-    /// something that is on screen and say why.
-    func test_endpointRowsLandOnTheEnginePickerUnderAnotherEngine() throws {
-        let endpointItems = SettingsItem.allCases.filter { $0.rawValue.hasPrefix("endpoint") }
-        XCTAssertEqual(endpointItems.count, 7)
-        for item in endpointItems {
-            for engine in [SuggestionEngineKind.appleIntelligence, .llamaOpenSource] {
-                XCTAssertEqual(item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: false), .engine)
-                let explanation = try XCTUnwrap(item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: false))
-                XCTAssertTrue(explanation.contains(item.title), explanation)
-            }
-            XCTAssertEqual(item.visibleItem(selectedEngine: .openAICompatible, isPowerSwitchingEnabled: false), item)
-            XCTAssertNil(item.hiddenExplanation(selectedEngine: .openAICompatible, isPowerSwitchingEnabled: false))
-        }
-        XCTAssertEqual(SettingsItem.ghostTextSize.visibleItem(selectedEngine: .llamaOpenSource, isPowerSwitchingEnabled: false), .ghostTextSize)
-    }
-
-    /// The two pickers exist only while switching is on, and it is off by default.
-    func test_powerPickersLandOnTheirToggleWhileSwitchingIsOff() throws {
-        for item in [SettingsItem.batteryModel, .pluggedInModel] {
-            for engine in SuggestionEngineKind.allCases {
-                XCTAssertEqual(
-                    item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: false), .powerBasedModelSwitching
-                )
-                let explanation = try XCTUnwrap(
-                    item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: false)
-                )
-                XCTAssertTrue(explanation.contains(item.title), explanation)
-                XCTAssertEqual(item.visibleItem(selectedEngine: engine, isPowerSwitchingEnabled: true), item)
-                XCTAssertNil(item.hiddenExplanation(selectedEngine: engine, isPowerSwitchingEnabled: true))
-            }
+            let found = results(for: query)
+            XCTAssertEqual(found.first, item, query)
+            XCTAssertTrue(found.contains(.powerBasedModelSwitching), query)
         }
     }
 
     func test_blankQueryReturnsNothing() {
         for query in ["", "   ", "\n\t"] {
-            XCTAssertEqual(SettingsItem.results(for: query), [], "query \(query.debugDescription)")
+            XCTAssertEqual(results(for: query), [], "query \(query.debugDescription)")
         }
     }
 
     #if DEBUG
     func test_debugOverlaySettingIsSearchableInDevelopmentBuilds() {
-        XCTAssertTrue(SettingsItem.results(for: "debug overlays").contains(.developmentDebugOverlays))
-        XCTAssertEqual(SettingsItem.developmentDebugOverlays.category, .general)
+        XCTAssertTrue(results(for: "debug overlays").contains(.developmentDebugOverlays))
     }
     #endif
 
     // MARK: - Search query
 
-    func test_searchQuery_whitespaceOnlyTextIsBlankAndMatchesNothing() {
-        let query = SettingsSearchQuery(text: "  \n ")
-
-        XCTAssertTrue(query.isBlank)
-        XCTAssertTrue(query.results().isEmpty)
-    }
-
-    func test_searchQuery_matchesOnTheTrimmedTextAndHonorsTheLimit() {
+    func test_searchQuery_isTrimmed_andWhitespaceAloneIsBlank() {
+        XCTAssertTrue(SettingsSearchQuery(text: "  \n ").isBlank)
         let query = SettingsSearchQuery(text: "  ghost text  ")
-
         XCTAssertFalse(query.isBlank)
         XCTAssertEqual(query.trimmed, "ghost text")
-        XCTAssertEqual(query.results(), SettingsItem.results(for: "ghost text"))
-        XCTAssertGreaterThan(query.results().count, 2)
-        XCTAssertEqual(query.results(limit: 2), Array(SettingsItem.results(for: "ghost text").prefix(2)))
     }
 }

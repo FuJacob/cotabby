@@ -22,12 +22,4 @@ final class CotabbyPermissionKindTests: XCTestCase {
         XCTAssertTrue(CotabbyPermissionKind.screenRecording.isOptionalEnhancement)
         XCTAssertFalse(CotabbyPermissionKind.accessibility.isOptionalEnhancement)
     }
-
-    func test_compactRowTitle_appendsOptionalQualifierOnlyForEnhancements() {
-        // Compact rows reuse the required rows' styling, so this suffix is the only thing that
-        // marks Screen Recording as optional there.
-        // The name follows the macOS running the tests; `AccessibilitySettingsPaneTests` pins each one.
-        XCTAssertEqual(CotabbyPermissionKind.accessibility.compactRowTitle, AccessibilitySettingsPane.current.title)
-        XCTAssertEqual(CotabbyPermissionKind.screenRecording.compactRowTitle, "Screen Recording (Optional)")
-    }
 }

@@ -1,13 +1,12 @@
 import Foundation
 
 /// File overview:
-/// Pure decision for which `SettingsCategory` rows in the Settings sidebar should render an
-/// attention dot.
+/// Pure decision for which pages in the Settings sidebar should render an attention dot.
 ///
 /// Why this lives in `Support/`:
-/// Attention is surfaced per pane: a sidebar dot signals "look in here," and the affected pane
-/// shows a callout next to the controls that fix it. Keeping the rule outside the view layer makes
-/// it unit-testable without AppKit and keeps the sidebar view free of state-mapping logic.
+/// Attention is surfaced per page: a sidebar dot signals "look in here," and the page shows what is wrong
+/// next to the controls that fix it. Keeping the rule outside the view layer makes it unit-testable
+/// without AppKit and keeps the sidebar view free of state-mapping logic.
 enum SettingsAttentionEvaluator {
     /// Snapshot of the app state the evaluator inspects. Keeping inputs as a flat value type means
     /// callers can build it from whatever observables they hold without dragging the model graph
@@ -21,30 +20,29 @@ enum SettingsAttentionEvaluator {
         let endpointConnectionFailedReason: String?
     }
 
-    /// Returns the set of categories that should render an attention dot in the sidebar.
-    static func categoriesNeedingAttention(_ inputs: Inputs) -> Set<SettingsCategory> {
-        var categories: Set<SettingsCategory> = []
+    /// Returns the pages holding something the user has to fix.
+    static func pagesNeedingAttention(_ inputs: Inputs) -> Set<SettingsPage> {
+        var pages: Set<SettingsPage> = []
 
         if !inputs.permissionsGranted {
-            categories.insert(.permissions)
+            pages.insert(.home)
         }
 
         switch inputs.selectedEngine {
         case .appleIntelligence:
             if !inputs.foundationModelAvailable {
-                categories.insert(.engineAndModel)
+                pages.insert(.engine)
             }
         case .llamaOpenSource:
             if inputs.llamaRuntimeFailedReason != nil {
-                categories.insert(.engineAndModel)
+                pages.insert(.engine)
             }
         case .openAICompatible:
             if inputs.endpointConfigurationError != nil || inputs.endpointConnectionFailedReason != nil {
-                categories.insert(.engineAndModel)
+                pages.insert(.engine)
             }
         }
 
-        return categories
+        return pages
     }
-
 }

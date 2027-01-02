@@ -60,7 +60,7 @@ struct TypeToInsertGroup: View {
             )
         }
         SettingsRow(item: .emojiHistory, isNested: true) {
-            Button(hasCleared ? "Cleared" : "Clear…") { isConfirmingClear = true }
+            Button(hasCleared ? "Cleared" : "Clear") { isConfirmingClear = true }
                 .buttonStyle(.designQuiet)
                 .disabled(hasCleared)
                 .accessibilityLabel(hasCleared ? "Recently used emoji cleared" : "Clear recently used emoji")

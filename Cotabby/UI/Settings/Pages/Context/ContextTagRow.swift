@@ -76,12 +76,12 @@ struct ContextTagRow: View {
             ContextTagField(prompt: prompt, add: add) { isTyping = false }
         } else {
             let remaining = ContextTagIdea.remaining(ideas, without: tags)
-            DesignDropdown(accessibilityName: prompt, value: "Add…") {
+            DesignDropdown(accessibilityName: prompt, value: "Add") {
                 ForEach(remaining) { idea in
                     Button(idea.label) { add(idea.value) }
                 }
                 if !remaining.isEmpty { Divider() }
-                Button("Other…") { isTyping = true }
+                Button("Other") { isTyping = true }
             }
         }
     }

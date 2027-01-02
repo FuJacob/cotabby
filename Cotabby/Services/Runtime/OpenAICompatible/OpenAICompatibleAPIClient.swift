@@ -67,6 +67,18 @@ enum OpenAICompatibleClientError: LocalizedError, Equatable {
     }
 }
 
+/// A success reply to a request for the models that holds no list Cotabby can read.
+///
+/// `OpenAICompatibleConnectionModel` compares what `body` says with the next reply, since a server can report every
+/// problem this way and only its words tell an expired key from a list it never had. The body may repeat the
+/// key, so it stays in memory and out of `errorDescription`, which logs and Settings show.
+struct OpenAICompatibleUnreadableListError: LocalizedError {
+    let body: Data
+    let underlying: Error
+
+    var errorDescription: String? { underlying.localizedDescription }
+}
+
 /// Stateless HTTP boundary for OpenAI-compatible local servers.
 ///
 /// `URLSession` owns socket work off the main actor. This object stays main-actor isolated so the
@@ -128,7 +140,12 @@ final class OpenAICompatibleAPIClient {
         applyHeaders(to: &request, apiKey: apiKey)
         let (data, response) = try await session.data(for: request, delegate: redirectGuard)
         try Self.validate(response, body: data)
-        let payload = try decoder.decode(ModelListResponse.self, from: data)
+        let payload: ModelListResponse
+        do {
+            payload = try decoder.decode(ModelListResponse.self, from: data)
+        } catch {
+            throw OpenAICompatibleUnreadableListError(body: data, underlying: error)
+        }
         return payload.data.sorted { $0.id.localizedCaseInsensitiveCompare($1.id) == .orderedAscending }
     }
 

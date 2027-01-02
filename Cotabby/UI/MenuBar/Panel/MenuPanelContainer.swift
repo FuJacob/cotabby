@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// File overview:
-/// Connects the redesigned menu to the app. It reads the long-lived services into a
+/// Connects the menu to the app. It reads the long-lived services into a
 /// `MenuPanelContent` for `MenuPanelView` to draw, and carries out the `MenuPanelIntent`s that come
 /// back. What the values mean is decided elsewhere, by `MenuBarStatusResolver` and
 /// `MenuBarStatusSources`.
@@ -21,7 +21,6 @@ struct MenuPanelServices {
     let lowPowerModeMonitor: LowPowerModeMonitor
     let applicationMonitor: ExternalApplicationMonitor
     let fieldMonitor: ExternalFieldMonitor
-    let checkForUpdates: () -> Void
     /// Opens Settings, on one item when given.
     let openSettings: (SettingsItem?) -> Void
     let reportBug: () -> Void
@@ -173,7 +172,7 @@ struct MenuPanelContainer: View {
             let selected = runtime.availableModels.first { $0.filename == runtime.selectedModelFilename }
             let isLoading = if case .loading = runtime.state { true } else { false }
             return .init(
-                value: selected?.displayName ?? "Choose…",
+                value: selected?.displayName ?? "Choose",
                 selectedID: selected?.filename,
                 choices: runtime.availableModels.map { .init(id: $0.filename, title: $0.displayName) },
                 isEnabled: !isLoading
@@ -185,7 +184,7 @@ struct MenuPanelContainer: View {
             if !current.isEmpty, !names.contains(current) { names.insert(current, at: 0) }
             guard !names.isEmpty else { return nil }
             return .init(
-                value: current.isEmpty ? "Choose…" : current,
+                value: current.isEmpty ? "Choose" : current,
                 selectedID: current.isEmpty ? nil : current,
                 choices: names.map { .init(id: $0, title: $0) }
             )
@@ -235,9 +234,6 @@ struct MenuPanelContainer: View {
         case .setClipboardReading(let isOn): settings.setClipboardContextEnabled(isOn)
         case .setAppEnabled(let isOn): setCurrentAppEnabled(isOn)
         case .openSettings: openSettings(nil)
-        case .checkForUpdates:
-            dismiss()
-            services.checkForUpdates()
         case .reportBug:
             dismiss()
             services.reportBug()

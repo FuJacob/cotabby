@@ -98,7 +98,7 @@ enum DisplayCoordinateConverter {
     }
 
     /// The display whose CoreGraphics bounds hold the rect's centre, else the one it overlaps most.
-    private static func bestDisplay(for rect: CGRect, displays: [DisplayGeometry]) -> DisplayGeometry? {
+    static func bestDisplay(for rect: CGRect, displays: [DisplayGeometry]) -> DisplayGeometry? {
         let midpoint = CGPoint(x: rect.midX, y: rect.midY)
 
         if let containingDisplay = displays.first(where: { $0.coreGraphicsBounds.contains(midpoint) }) {

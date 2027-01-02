@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// File overview:
-/// The redesigned first-run setup window. It shows one page at a time, always at the same size so the
+/// The first-run setup window. It shows one page at a time, always at the same size so the
 /// buttons never move, and passes changes in the download and the models on to `SetupModel`.
 struct SetupWindowView: View {
     static let size = CGSize(width: 640, height: 440)

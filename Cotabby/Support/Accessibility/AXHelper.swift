@@ -1336,7 +1336,8 @@ enum AXHelper {
         DisplayCoordinateConverter.every(displayGeometries(), hasScale: scale)
     }
 
-    private static func displayGeometries() -> [DisplayGeometry] {
+    /// Every attached display, in both coordinate spaces. Served from the cache above.
+    static func displayGeometries() -> [DisplayGeometry] {
         _ = displayChangeObserver
         if let cachedDisplayGeometries {
             return cachedDisplayGeometries

@@ -120,7 +120,6 @@ struct SuggestionSettingsStore {
     private static let tabLeavesSingleLineFieldsDefaultsKey = "cotabbyTabLeavesSingleLineFields"
     private static let suggestInIntegratedTerminalsDefaultsKey = "cotabbySuggestInIntegratedTerminals"
     private static let suggestInGhosttyDefaultsKey = "cotabbySuggestInGhostty"
-    private static let showCaretIndicatorDefaultsKey = "cotabbyShowCaretIndicator"
     private static let selectedIndicatorModeDefaultsKey = "cotabbySelectedIndicatorMode"
     private static let showDevelopmentDebugOverlaysDefaultsKey = "cotabbyShowDevelopmentDebugOverlays"
     private static let showAcceptanceHintDefaultsKey = "cotabbyShowAcceptanceHint"
@@ -224,7 +223,6 @@ struct SuggestionSettingsStore {
         tabLeavesSingleLineFieldsDefaultsKey,
         suggestInIntegratedTerminalsDefaultsKey,
         suggestInGhosttyDefaultsKey,
-        showCaretIndicatorDefaultsKey,
         selectedIndicatorModeDefaultsKey,
         showAcceptanceHintDefaultsKey,
         showDevelopmentDebugOverlaysDefaultsKey,
@@ -321,13 +319,8 @@ struct SuggestionSettingsStore {
         let resolvedDoubleTapAcceptsEntireSuggestion = bool(forKey: Self.doubleTapFullAcceptanceDefaultsKey, default: false)
         // Off by default: Tab has always accepted wherever a suggestion shows.
         let resolvedTabLeavesSingleLineFields = bool(forKey: Self.tabLeavesSingleLineFieldsDefaultsKey, default: false)
-        let resolvedShowIndicator: Bool = if let modeString = userDefaults.string(
-            forKey: Self.selectedIndicatorModeDefaultsKey
-        ) {
-            modeString != ActivationIndicatorMode.hidden.rawValue
-        } else {
-            bool(forKey: Self.showCaretIndicatorDefaultsKey, default: true)
-        }
+        let resolvedShowIndicator = userDefaults.string(forKey: Self.selectedIndicatorModeDefaultsKey)
+            != ActivationIndicatorMode.hidden.rawValue
         let resolvedShowAcceptanceHint = bool(forKey: Self.showAcceptanceHintDefaultsKey, default: true)
         // Defaults to false so ghost text stays out of terminals out of the box, matching how
         // standalone terminal apps are already skipped. Existing installs (no key) get the same.
@@ -412,7 +405,7 @@ struct SuggestionSettingsStore {
             userDefaults.stringArray(forKey: Self.keptSpellingsDefaultsKey) ?? []
         )
         // Defaults to false so the metrics ring buffer stays empty until the user explicitly opts
-        // in from the Performance pane.
+        // in from the performance sheet.
         let resolvedPerformanceTrackingEnabled = bool(forKey: Self.performanceTrackingEnabledDefaultsKey, default: false)
         // Opt-in: Low Power Mode is routine on laptops, and silently withholding suggestions there
         // reads as Cotabby being broken. Users who want the battery saving turn it on in Settings.
@@ -860,7 +853,6 @@ struct SuggestionSettingsStore {
     func saveShowIndicator(_ show: Bool) {
         let mode: ActivationIndicatorMode = show ? .fieldEdgeIcon : .hidden
         userDefaults.set(mode.rawValue, forKey: Self.selectedIndicatorModeDefaultsKey)
-        userDefaults.set(show, forKey: Self.showCaretIndicatorDefaultsKey)
     }
 
     func saveShowDevelopmentDebugOverlays(_ show: Bool) {

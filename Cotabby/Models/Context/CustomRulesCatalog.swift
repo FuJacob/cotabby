@@ -5,8 +5,7 @@ import Foundation
 /// add as tags. A rule is one clause of the same shape as the prompt's built-in rules (e.g.
 /// "Never use em dashes"), so the renderers can emit each as a single bullet.
 ///
-/// `defaultRules` is the baseline the editor's Reset button restores (currently empty — rules are
-/// opt-in). `suggestedPalette` is the
+/// `defaultRules` is what a fresh install starts with (empty: rules are opt-in). `suggestedPalette` is the
 /// broader set surfaced as tappable chips so users are never staring at a blank box. `normalize`
 /// is the single chokepoint that keeps stored rules bounded and de-duplicated regardless of whether
 /// they came from onboarding, settings, the palette, or a future import path.
@@ -17,15 +16,15 @@ enum CustomRulesCatalog {
     /// measures adherence, so surfacing the feature is a net-negative promise right now. Hiding is
     /// fully reversible: stored rules in `cotabbyCustomRules` are never deleted, the editor and
     /// renderer code is kept, so flipping this back to `true` restores the feature once rules are
-    /// measured to actually influence output. Honored at three sites: `SuggestionRequestFactory`
-    /// (prompt injection), `WritingPaneView` (Settings surface), and `WelcomeView` (onboarding step).
+    /// measured to actually influence output. Honored by `SuggestionRequestFactory` (prompt
+    /// injection), the Context page's `WritingRulesRow`, and Settings search.
     static let isUserFacingEnabled = false
 
     /// Caps protect the local model's limited context budget and guard against pasted essays.
     static let maxRules = 10
     static let maxRuleLength = 60
 
-    /// Nothing ships enabled — rules are opt-in. Reset in the editor restores this empty state.
+    /// Nothing ships enabled: rules are opt-in.
     static let defaultRules: [String] = []
 
     /// Tappable suggestions shown in the editor. Chosen to span the common axes people care about —

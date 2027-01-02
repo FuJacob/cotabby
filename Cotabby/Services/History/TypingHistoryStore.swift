@@ -41,37 +41,12 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         case finished(String)
     }
 
-    /// The one line of feedback Settings shows under the entry count.
-    nonisolated struct Notice: Equatable {
-        let text: String
-        let isError: Bool
-    }
-
     @Published private(set) var importState: ImportState = .idle
     /// Why the last Delete All failed, until a later one succeeds. While it is set the history is
     /// still stored, so Settings keeps showing it and keeps Delete All available for a retry.
     /// Independent of `importState`: a failed deletion can sit beside an earlier import result,
     /// and Delete All can run while a file is still being read.
     @Published private(set) var deletionError: String?
-
-    /// The most important thing to tell the user right now. Problems outrank progress: a deletion
-    /// that did not happen, then an archive that cannot be read, then the import.
-    var notice: Notice? {
-        if let deletionError {
-            return Notice(text: deletionError, isError: true)
-        }
-        if case let .unavailable(message) = status {
-            return Notice(text: message, isError: true)
-        }
-        switch importState {
-        case .idle:
-            return nil
-        case .importing:
-            return Notice(text: "Importing…", isError: false)
-        case .finished(let message):
-            return Notice(text: message, isError: false)
-        }
-    }
 
     /// Import needs a readable archive and never overlaps another import.
     var canImport: Bool {

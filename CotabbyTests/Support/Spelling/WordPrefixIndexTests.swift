@@ -71,6 +71,19 @@ final class WordPrefixIndexTests: XCTestCase {
         XCTAssertNil(WordCompletionFallback.suffix(for: "schedu", references: [], dictionaryCandidates: []))
     }
 
+    /// Turkish lowercases "Ite" to "ıte". When only the keyboard layout suggested Turkish, that rule
+    /// applies to the Turkish dictionary's words but must not hide the glossary's "itemizer".
+    func testDictionaryCaseRulesDoNotApplyToReferenceWords() {
+        let turkish = Locale(identifier: "tr")
+        let candidates = [Candidate(word: "ıtemli", frequency: 100)]
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "Ite", references: ["itemizer"], dictionaryCandidates: candidates,
+                                                     dictionaryLocale: turkish), "mizer")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "Ite", references: [], dictionaryCandidates: candidates,
+                                                     dictionaryLocale: turkish), "mli")
+        XCTAssertEqual(WordCompletionFallback.suffix(for: "Ite", references: ["itemizer"], dictionaryCandidates: candidates,
+                                                     locale: turkish), "mli", "text known to be Turkish keeps its own rules")
+    }
+
     // MARK: - Apostrophe words
 
     func testApostropheWordsAreIndexedOnlyWhenTheLanguageAllowsThem() {

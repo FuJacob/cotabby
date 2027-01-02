@@ -23,13 +23,10 @@ nonisolated enum DownloadFileRescuer {
     /// `Task {}`, or continuation hop between receiving `location` and moving
     /// it would race against CFNetwork's cleanup — which is exactly the bug
     /// this rescue pathway was introduced to fix (see PR #31 / issue #30).
-    static func rescue(
-        temporaryFileAt location: URL,
-        fileManager: FileManager = .default
-    ) throws -> URL {
-        let holdingURL = fileManager.temporaryDirectory
+    static func rescue(temporaryFileAt location: URL) throws -> URL {
+        let holdingURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("Cotabby-download-\(UUID().uuidString)", isDirectory: false)
-        try fileManager.moveItem(at: location, to: holdingURL)
+        try FileManager.default.moveItem(at: location, to: holdingURL)
         return holdingURL
     }
 
@@ -42,10 +39,7 @@ nonisolated enum DownloadFileRescuer {
     /// system error here would just obscure the root cause. A leaked temp
     /// file in this path is harmless — macOS reaps `temporaryDirectory` on
     /// reboot and normal temp-sweep cycles.
-    static func cleanup(
-        holdingFileAt url: URL,
-        fileManager: FileManager = .default
-    ) {
-        try? fileManager.removeItem(at: url)
+    static func cleanup(holdingFileAt url: URL) {
+        try? FileManager.default.removeItem(at: url)
     }
 }

@@ -28,11 +28,11 @@ nonisolated struct TypingHistoryVault: Sendable {
 
     /// The production vault: `Application Support/<app name>/TypingHistory.sealed`, keyed per bundle
     /// identifier so the release app and the dev build never share (or clobber) each other's key.
-    static func standard(bundle: Bundle = .main) -> TypingHistoryVault {
+    static func standard() -> TypingHistoryVault {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        let appName = (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? "Cotabby"
-        let identifier = bundle.bundleIdentifier ?? "com.jacobfu.tabby"
+        let appName = (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? "Cotabby"
+        let identifier = Bundle.main.bundleIdentifier ?? "com.jacobfu.tabby"
         return TypingHistoryVault(
             fileURL: support.appendingPathComponent(appName).appendingPathComponent("TypingHistory.sealed"),
             keyStore: KeychainTypingHistoryKeyStore(service: "\(identifier).typing-history")

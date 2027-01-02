@@ -77,14 +77,19 @@ struct SetupEndpointPage: View {
         if action == .connect { return .needsConnect }
         // Without a usable model the test cannot succeed either, and choosing one is the way on.
         if modelProblem != nil { return .connected }
-        if failure != nil || connection.lacksModelList { return .failed }
+        if failure != nil || (connection.lacksModelList && !isReady) { return .failed }
         if connection.state == .idle, connection.health == .unknown { return .needsConnect }
         return .connected
     }
 
     private var failure: OpenAICompatibleEndpointFailure.Kind? {
         connection.lacksModelList ? connection.health.failure?.kind
-            : connection.listingFailure ?? connection.health.failure?.kind
+            : listingFailure ?? connection.health.failure?.kind
+    }
+
+    /// A list that could not be had is no problem while the endpoint is known to write text all the same.
+    private var listingFailure: OpenAICompatibleEndpointFailure.Kind? {
+        connection.worksWithoutList ? nil : connection.listingFailure
     }
 
     private var modelProblem: String? {
@@ -96,13 +101,14 @@ struct SetupEndpointPage: View {
     }
 
     /// The server gave no answer at all, not only none to the test.
-    private var isUnreachable: Bool { status == .failed && connection.listingFailure == .unavailable }
+    private var isUnreachable: Bool { status == .failed && listingFailure == .unavailable }
 
     private var isReady: Bool {
         OnboardingEndpointSetupRules.isEndpointReady(
             state: connection.state, catalog: connection.models.map(\.id),
             modelName: settings.openAICompatibleModelName,
-            profile: settings.openAICompatibleProvider.profile, health: connection.health
+            profile: settings.openAICompatibleProvider.profile, health: connection.health,
+            worksWithoutList: connection.worksWithoutList
         )
     }
 

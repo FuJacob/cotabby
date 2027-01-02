@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// File overview:
-/// The redesigned Settings window: the list of pages on the left and the chosen page, or search results,
+/// The Settings window: the list of pages on the left and the chosen page, or search results,
 /// on the right. It owns the search text and nothing else; which page is open lives in
 /// `SettingsNavigationModel`, so the menu can open a particular setting.
 struct SettingsWindowView: View {
     static let defaultSize = CGSize(width: 860, height: 640)
-    static let minimumSize = CGSize(width: 780, height: 480)
+    static let minimumSize = CGSize(width: 780, height: 520)
 
     let services: SettingsServices
     @ObservedObject var navigation: SettingsNavigationModel
@@ -38,7 +38,8 @@ struct SettingsWindowView: View {
                 searchText: $query.text,
                 isSearchFocused: $isSearchFocused,
                 open: open,
-                openFirstResult: { if let first = results.first { reveal(first.item) } }
+                openFirstResult: { if let first = results.first { reveal(first.item) } },
+                checkForUpdates: services.checkForUpdates
             )
             ZStack(alignment: .topLeading) {
                 // Kept while results cover it, so clearing the search brings back everything typed, chosen
@@ -101,14 +102,14 @@ struct SettingsWindowView: View {
     }
 
     private var pagesNeedingAttention: Set<SettingsPage> {
-        SettingsPage.needingAttention(SettingsAttentionEvaluator.categoriesNeedingAttention(.init(
+        SettingsAttentionEvaluator.pagesNeedingAttention(.init(
             permissionsGranted: permissions.requiredPermissionsGranted,
             selectedEngine: settings.selectedEngine,
             foundationModelAvailable: appleIntelligence.isAvailable,
             llamaRuntimeFailedReason: runtime.state.failureDetail,
             endpointConfigurationError: settings.openAICompatibleConfigurationError,
             endpointConnectionFailedReason: connection.attentionDetail
-        )))
+        ))
     }
 }
 
@@ -144,6 +145,7 @@ struct SettingsWindowSidebar: View {
     var isSearchFocused: FocusState<Bool>.Binding
     let open: (SettingsPage) -> Void
     let openFirstResult: () -> Void
+    let checkForUpdates: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -164,6 +166,11 @@ struct SettingsWindowSidebar: View {
                     title: "Report a bug", systemImage: "ladybug",
                     color: DesignColor.text, background: DesignColor.selection,
                     action: BugReportPage.open
+                )
+                SidebarBlock(
+                    title: "Check for updates", systemImage: "arrow.triangle.2.circlepath",
+                    color: DesignColor.text, background: DesignColor.selection,
+                    hint: "", action: checkForUpdates
                 )
             }
             .padding(.bottom, 14)
@@ -255,23 +262,24 @@ private struct SidebarBlock: View {
     let systemImage: String
     let color: Color
     let background: Color
+    var hint = "Opens a web page"
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
                 Image(systemName: systemImage).font(.system(size: 13)).frame(width: 16).accessibilityHidden(true)
-                Text(title).font(DesignFont.bodyEmphasized)
-                Spacer(minLength: 0)
+                Text(title).font(DesignFont.bodyEmphasized).lineLimit(1)
             }
             .foregroundStyle(color)
             .padding(.horizontal, 10)
-            .frame(height: 33)
+            // Not a spacer, whose gap would leave too little room for the longest title.
+            .frame(maxWidth: .infinity, minHeight: 33, maxHeight: 33, alignment: .leading)
             .background(background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Opens a web page")
+        .accessibilityHint(hint)
     }
 }
 

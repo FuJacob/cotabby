@@ -20,7 +20,7 @@ enum SetupCopy {
     ) -> String {
         let summary = switch tier {
         case .quick: "Fast and light"
-        case .everyday, .custom: "Balanced for daily writing"
+        case .everyday: "Balanced for daily writing"
         case .powerful: "Writes best"
         }
         if availability.isDisabled { return "\(summary). Needs more memory than this Mac has" }

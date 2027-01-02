@@ -8,16 +8,15 @@ import Combine
 /// completion after the caret in every NSTextView and accepts it with Tab. With Cotabby running the
 /// user sees two kinds of gray text competing for the same key. Cotabby already steps aside while the
 /// host's prediction is on screen (`HostMarkedTextPolicy`), but it cannot and should not flip a
-/// system-wide preference on the user's behalf, so the onboarding keys step explains the overlap and
+/// system-wide preference on the user's behalf, so setup's Try it page explains the overlap and
 /// links to Keyboard settings.
 ///
 /// The value is re-read whenever Cotabby becomes active again, which is the moment the user returns
 /// from System Settings after changing it; the hint then disappears on its own.
 @MainActor
 final class SystemInlinePredictionMonitor: ObservableObject {
-    /// Keyboard settings, where "Text Input › Edit…" holds the inline predictive text switch (named in
-    /// the user's language by `SystemKeyboardSettingsLabels`). The switch itself sits in a sheet that
-    /// has no deep link of its own.
+    /// Keyboard settings, where "Text Input › Edit…" holds the inline predictive text switch. The switch
+    /// itself sits in a sheet that has no deep link of its own.
     static let keyboardSettingsURL: URL = {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") else {
             preconditionFailure("Invalid Keyboard settings URL")

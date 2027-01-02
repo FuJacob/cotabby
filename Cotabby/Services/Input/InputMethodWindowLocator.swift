@@ -22,8 +22,17 @@ enum InputMethodWindowLocator {
         return frames(
             in: windows,
             primaryDisplayHeight: CGDisplayBounds(CGMainDisplayID()).height,
+            displays: AXHelper.displayGeometries(),
             executablePath: executablePath(of:)
         )
+    }
+
+    private static func coversMostOfItsScreen(
+        _ rect: CGRect, primaryDisplayHeight: CGFloat, displays: [DisplayGeometry]
+    ) -> Bool {
+        let screen = DisplayCoordinateConverter.bestDisplay(for: rect, displays: displays)?.coreGraphicsBounds.size
+            ?? CGSize(width: primaryDisplayHeight, height: primaryDisplayHeight)
+        return rect.height > screen.height / 2 && rect.width > screen.width / 2
     }
 
     /// The pure half of `visibleWindowFrames`: which entries of a window list may be an input
@@ -33,18 +42,21 @@ enum InputMethodWindowLocator {
     /// An input method can own other windows, and taking one for a list would push the card away from
     /// something the user cannot see. A list goes one level above its host's window (InputMethodKit's
     /// rule, see `windowLevel` in `IMKInputSession.h`), so a window on the normal layer is not one: the
-    /// input method's settings are there, perhaps hidden behind the host. Nor is a window over half a
-    /// screen tall, such as a see-through helper: counting it would leave nowhere clear of the real list.
+    /// input method's settings are there, perhaps hidden behind the host. Nor is a window over half its
+    /// screen both ways, such as a see-through helper: counting it would leave nowhere clear of the real list.
+    /// A list can be tall on a small screen, but then it is narrow, with room beside it. The screen is the
+    /// display the window is on, unlike the flip, or a square of the primary's height when none holds it.
     static func frames(
         in windows: [[String: Any]],
         primaryDisplayHeight: CGFloat,
+        displays: [DisplayGeometry],
         executablePath: (pid_t) -> String?
     ) -> [CGRect] {
         windows.compactMap { info in
             guard let owner = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), !rect.isEmpty,
-                  rect.height <= primaryDisplayHeight / 2,
+                  !coversMostOfItsScreen(rect, primaryDisplayHeight: primaryDisplayHeight, displays: displays),
                   (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0 > 0,
                   // An input method may keep its list's window ordered in but transparent.
                   (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0,

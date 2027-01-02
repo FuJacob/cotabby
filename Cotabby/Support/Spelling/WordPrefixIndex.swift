@@ -77,9 +77,12 @@ nonisolated enum WordCompletionFallback {
     ///
     /// A prefix may contain an apostrophe after its first letter ("м'я", "пам'"). Every
     /// apostrophe variant compares equal, and the suffix uses the variant the user already typed.
+    ///
+    /// `locale` holds the case rules of the text's language. `dictionaryLocale` replaces it for the
+    /// corpus candidates when their dictionary was chosen without the text deciding its language.
     static func suffix(
         for prefix: String, references: Set<String>, dictionaryCandidates: [WordPrefixIndex.Candidate],
-        locale: Locale? = nil
+        locale: Locale? = nil, dictionaryLocale: Locale? = nil
     ) -> String? {
         guard prefix.count >= 3, prefix.first?.isLetter == true,
               prefix.allSatisfy({ $0.isLetter || SpellingApostrophe.variants.contains($0) }) else { return nil }
@@ -89,6 +92,7 @@ nonisolated enum WordCompletionFallback {
         }
         let uniqueSpellings = Set(matches.map { comparable($0, locale: locale) })
         let word: String
+        var wordLocale = locale
         if uniqueSpellings.count == 1, let match = matches.sorted().first {
             word = match
         } else if !matches.isEmpty {
@@ -98,13 +102,15 @@ nonisolated enum WordCompletionFallback {
                   dictionaryCandidates.count == 1
                     || Double(first.frequency) >= Double(dictionaryCandidates[1].frequency) * 4 else { return nil }
             word = first.word
+            wordLocale = dictionaryLocale ?? locale
         }
         guard word.count > prefix.count,
-              comparable(String(word.prefix(prefix.count)), locale: locale) == loweredPrefix else { return nil }
+              comparable(String(word.prefix(prefix.count)), locale: wordLocale)
+                == comparable(prefix, locale: wordLocale) else { return nil }
         let suffix = SpellingApostrophe.restoring(styleOf: prefix, in: String(word.dropFirst(prefix.count)))
         // ʼ counts as a letter in Swift but has no case, so it must not stop "ПАМʼ" reading as all caps.
         let letters = prefix.filter { $0.isLetter && !SpellingApostrophe.variants.contains($0) }
-        return letters.allSatisfy({ $0.isUppercase }) ? suffix.uppercased(with: locale) : suffix
+        return letters.allSatisfy({ $0.isUppercase }) ? suffix.uppercased(with: wordLocale) : suffix
     }
 
     /// Case- and apostrophe-insensitive form; folding is one character for one, so counts still align.

@@ -1,7 +1,7 @@
 import SwiftUI
 
 // File overview:
-// One setting on a page of the redesigned window. The words come from `SettingsItem.row`; a page only
+// One setting on a page of the Settings window. The words come from `SettingsItem.row`; a page only
 // supplies the control, so a row cannot be missing from search or named differently there.
 
 /// A setting with any control on its right.
@@ -137,7 +137,7 @@ private struct SettingsRowName: View {
 // MARK: - Finding a row
 
 /// Which settings a page has on screen. Tests compare it with the catalog, so a setting cannot be left
-/// out of the redesign unnoticed.
+/// out unnoticed.
 struct SettingsShownItemsKey: PreferenceKey {
     static let defaultValue: Set<SettingsItem> = []
 

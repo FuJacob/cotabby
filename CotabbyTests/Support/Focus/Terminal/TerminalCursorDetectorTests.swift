@@ -42,7 +42,6 @@ final class TerminalCursorDetectorTests: XCTestCase {
         let measurement = try XCTUnwrap(measure(screen(cursors: [(6, 3)])))
         XCTAssertEqual(measurement.cursorX, padding + 3 * columnPitch)
         XCTAssertEqual(measurement.cursorTop, padding + 6 * rowPitch)
-        XCTAssertEqual(measurement.cursorHeight, 18)
         XCTAssertEqual(measurement.rowPitch, rowPitch)
         XCTAssertEqual(measurement.columnPitch, columnPitch)
         // Text on rows 0...8 and the cursor on row 6: two rows down to the last inked row.

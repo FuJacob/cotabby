@@ -1,7 +1,7 @@
 import XCTest
 @testable import Cotabby
 
-/// Every setting has to stay findable in the redesigned window, by its new name and its old one.
+/// Every setting has to stay findable in the Settings window, by its new name and its old one.
 final class SettingsRowTextTests: XCTestCase {
     private let visibility = SettingsRowVisibility(engine: .appleIntelligence)
 

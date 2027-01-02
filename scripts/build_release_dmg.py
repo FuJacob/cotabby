@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import plistlib
-import shutil
 import subprocess
 import sys
 import tempfile
