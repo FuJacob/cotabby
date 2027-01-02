@@ -212,8 +212,16 @@ final class SetupNewerChoiceTests: XCTestCase {
     /// Each answer says success and none is a list, but other words are news: a network's sign-in page, or a
     /// server that reports an expired key this way.
     func test_continueShowsAnUnreadableListThatSaysSomethingElse() async throws {
-        for news in ["<html>Sign in</html>", #"{"error":"API key expired"}"#] {
-            let (model, connection) = try await makeModelWritingTextWithoutAList(.unreadable(#"{"error":"not supported"}"#))
+        let header = "<html>" + String(repeating: "x", count: 600)
+        let cases = [
+            (#"{"error":"not supported"}"#, "<html>Sign in</html>"),
+            (#"{"error":"not supported"}"#, #"{"error":"API key expired"}"#),
+            (#"{"error":null,"message":"not supported"}"#, #"{"error":null,"message":"API key expired"}"#),
+            (#"{"detail":[{"msg":"a"},{"msg":"b"}]}"#, #"{"detail":[{"msg":"a"},{"msg":"c"}]}"#),
+            (header + "No list</html>", header + "Sign in</html>")
+        ]
+        for (before, news) in cases {
+            let (model, connection) = try await makeModelWritingTextWithoutAList(.unreadable(before))
             ScriptedEndpoint.answer(.unreadable(news))
             try await pressContinue(model)
             XCTAssertEqual(endpointStatus(model).message, "Endpoint error", news)
