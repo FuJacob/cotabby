@@ -57,9 +57,10 @@ struct FocusSnapshotResolver {
     /// round trip pair per level (~30 levels in web apps), so it is paid at most once per focus
     /// session per field.
     private let webAreaAncestryCache = FocusSessionScopedCache<Bool>()
-    /// When each field was last found not to be read-only (`uptime()`), so a field the user types in is
-    /// asked once per `fieldLabelRefreshInterval` rather than on every poll. Only that answer is kept:
-    /// pages drop `readonly` as a field gains focus, and suggestions must return on the next poll.
+    /// When each field's host last said its value can be set (`uptime()`), so a field the user types in
+    /// is asked once per `fieldLabelRefreshInterval` rather than on every poll. Only that answer is kept:
+    /// pages drop `readonly` as a field gains focus, and suggestions must return on the next poll. A
+    /// failed call says nothing about the field, so it is asked again.
     private let writableFieldCache = FocusSessionScopedCache<TimeInterval>()
     /// The text margin the caret's paragraph wraps to, which a field's `AXFrame` does not reveal
     /// (Word's frame is the page edge, not the text margin). Up to three AX round trips, so each
@@ -545,12 +546,16 @@ struct FocusSnapshotResolver {
             return false
         }
 
+        var isValueSettable: Bool?
         let isReadOnly = ReadOnlyFieldDetector.isReadOnly(
-            isValueSettable: { AXHelper.valueSettability(of: candidate.element) },
+            isValueSettable: {
+                isValueSettable = AXHelper.valueSettability(of: candidate.element)
+                return isValueSettable
+            },
             isEnabled: { AXHelper.boolValue(for: kAXEnabledAttribute as CFString, on: candidate.element) },
             isInWebPage: { isInWebPage(candidate, focusChangeSequence: focusChangeSequence) }
         )
-        if !isReadOnly {
+        if isValueSettable == true {
             writableFieldCache.store(now, forKey: candidate.elementIdentifier, focusChangeSequence: focusChangeSequence)
         }
         return isReadOnly

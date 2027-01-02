@@ -515,6 +515,18 @@ final class FocusSnapshotResolverReadOnlyLiveTests: XCTestCase {
         ChromiumTextAreaStandIn.isValueSettable = true
         XCTAssertEqual(capability(of: element, resolver: resolver), .supported, "On the very next poll")
     }
+
+    /// Any other reason to leave a field alone, such as a call that failed, holds for that poll only.
+    func test_onlyASettableAnswerIsReused() throws {
+        let element = try makeField()
+        let resolver = FocusSnapshotResolver(uptime: { 100 })
+        ChromiumTextAreaStandIn.isValueSettable = false
+        ChromiumTextAreaStandIn.isEnabled = false
+        XCTAssertEqual(capability(of: element, resolver: resolver), .supported)
+
+        ChromiumTextAreaStandIn.isEnabled = true
+        XCTAssertEqual(capability(of: element, resolver: resolver), Self.readOnlyBlock, "On the very next poll")
+    }
 }
 
 /// The root of a web page as Accessibility shows it.
