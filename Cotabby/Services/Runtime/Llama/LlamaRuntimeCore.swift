@@ -20,6 +20,9 @@ struct PreparedLlamaRuntime: Sendable {
     let batchSize: Int
     let threadCount: Int
     let gpuLayerCount: Int
+    /// The start token `tokenize` adds because this model expects it and its file says not to. Part of
+    /// this value so a model switch can never pair one model's token with another's vocabulary.
+    let missingStartToken: Int32?
 }
 
 nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
@@ -123,7 +126,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             contextWindowTokens: Int(engine.getContextWindowTokens()),
             batchSize: Int(engine.getBatchSize()),
             threadCount: Int(engine.getThreadCount()),
-            gpuLayerCount: Int(engine.getGPULayerCount())
+            gpuLayerCount: Int(engine.getGPULayerCount()),
+            missingStartToken: GGUFStartTokenPolicy.missingStartToken(inModelAt: resolvedRuntime.modelFileURL)
         )
         self.preparedRuntime = result
         loggedTrimRejectionForCurrentModel = false
@@ -135,6 +139,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 "batch_size": .stringConvertible(result.batchSize),
                 "threads": .stringConvertible(result.threadCount),
                 "gpu_layers": .stringConvertible(result.gpuLayerCount),
+                "adds_missing_start_token": .stringConvertible(result.missingStartToken != nil),
                 "backend": .string("CotabbyInferenceEngine (llama.cpp in-process)")
             ]
         )
@@ -287,7 +292,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         }
 
         let promptBytes = Array(prompt.utf8)
-        let allPromptTokens = tokenize(prompt)
+        let allPromptTokens = tokenize(prompt, missingStartToken: preparedRuntime.missingStartToken)
         guard !allPromptTokens.isEmpty else {
             CotabbyLogger.runtime.error(
                 "Tokenization returned no prompt tokens",
@@ -313,7 +318,13 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         // matches the cached one and reuse simply finds nothing in common; no flag is needed.
         let maxPromptTokens = max(1, preparedRuntime.contextWindowTokens
             - options.maxPredictionTokens - healingPrefix.count)
-        let promptTokens = Array(tokens.suffix(maxPromptTokens))
+        var promptTokens = Array(tokens.suffix(maxPromptTokens))
+        if let missingStartToken = preparedRuntime.missingStartToken,
+           promptTokens.count > 1, promptTokens.count < tokens.count {
+            // The cut dropped the start token with the oldest text; these models fail without it.
+            // With room for a single token, the newest text is worth more than the marker.
+            promptTokens[0] = missingStartToken
+        }
         // Logged after healing and front truncation so `prompt_tokens` is the sequence a cold
         // decode really processes. `scripts/latency_report.py` reports it as the cost of a full
         // prompt decode; the raw tokenizer count would overstate that.
@@ -826,11 +837,14 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
 
     // MARK: - Private: helpers
 
-    private func tokenize(_ text: String) -> [Int32] {
+    private func tokenize(_ text: String, missingStartToken: Int32?) -> [Int32] {
         let utf8Count = text.utf8.count
         guard utf8Count > 0 else { return [] }
         let vec = engine.tokenize(text, Int32(utf8Count))
-        return Array(vec)
+        let tokens = Array(vec)
+        // llama.cpp overrides the file's flag for some models (Gemma 4), so check what it produced.
+        guard let missingStartToken, let first = tokens.first, first != missingStartToken else { return tokens }
+        return [missingStartToken] + tokens
     }
 
     private func setCompletionPrefix(_ bytes: [UInt8], sequenceID: Int32) {
