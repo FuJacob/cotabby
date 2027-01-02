@@ -100,6 +100,21 @@ final class EnginePageTests: XCTestCase {
         XCTAssertEqual(EngineModelText.compactCount(1_200_000), "1.2M")
     }
 
+    func test_offeredModelsSayHowTheySuitThisMacsMemory() throws {
+        func note(_ name: String, gigabytes: UInt64) throws -> String {
+            let model = try XCTUnwrap(RuntimeModelCatalog.downloadableModels.first { $0.displayName == name })
+            let hardware = HardwareCapability(physicalMemoryBytes: gigabytes * 1_073_741_824)
+            return EngineModelText.offerNote(model, hardware: hardware)
+        }
+        let pro = "Writes best, 5.0 GB, gemma-4-E4B.i1-Q4_K_M.gguf"
+        XCTAssertEqual(try note("tabby-2-pro", gigabytes: 16), pro)
+        XCTAssertEqual(try note("tabby-2-pro", gigabytes: 8), pro + ". May be slow on this Mac")
+        XCTAssertEqual(try note("tabby-2-pro", gigabytes: 4), pro + ". Needs more memory than this Mac has")
+        XCTAssertTrue(try note("tabby-2-base", gigabytes: 4).hasSuffix(". May be slow on this Mac"))
+        // Setup doesn't offer this one, so there is no memory rule for it.
+        XCTAssertTrue(try note("tabby-2-mini", gigabytes: 4).hasSuffix(".gguf"))
+    }
+
     func test_diskUseMeasuresTheFilesAndTheRoomLeft() throws {
         let directory = try makeTemporaryDirectory()
         let file = directory.appendingPathComponent("a.gguf")
