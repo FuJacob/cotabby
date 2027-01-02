@@ -50,6 +50,11 @@ enum DesignColor {
     static let support = dynamic(light: 0xA3195B, dark: 0xF7A8CD)
     static let supportSurface = dynamic(light: 0xFDE4EF, dark: 0xEC4899, darkAlpha: 0.17)
 
+    /// The logo's two colors, the same in light and dark mode. Only for drawing the logo itself: royal ink is
+    /// nearly invisible on a dark window, so everything else in the brand's color uses `brand`.
+    static let logoInk = dynamic(light: 0x1C3480, dark: 0x1C3480)
+    static let logoCat = dynamic(light: 0xFFF9F0, dark: 0xFFF9F0)
+
     /// Brand icons, outlines and filled controls: royal ink, or the logo's off-white in dark mode.
     static let brand = dynamic(light: 0x1C3480, dark: 0xFFF9F0)
 
