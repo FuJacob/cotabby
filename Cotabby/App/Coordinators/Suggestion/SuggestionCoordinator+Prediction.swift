@@ -712,7 +712,7 @@ extension SuggestionCoordinator {
             precedingText: precedingText,
             currentWord: word,
             enabledLanguages: enabledLanguages,
-            keyboardLanguage: keyboardLanguageForCorrections
+            keyboardLanguage: keyboardLanguageForCorrection(precedingText: precedingText)
         ) else {
             return spellChecker.bestCorrection(for: word)
         }
@@ -723,10 +723,13 @@ extension SuggestionCoordinator {
 
     /// The layout may choose the dictionary for a correction the user is asked about, never for one
     /// Cotabby applies by itself. Many people type English on a French or German layout, so a layout
-    /// guess can be wrong, and a wrong automatic fix rewrites a word nobody offered to change. With
-    /// automatic fixing on, an undecided language goes to the macOS spell checker.
-    var keyboardLanguageForCorrections: SpellingDictionaryLanguage? {
-        settingsSnapshot.automaticallyFixTypos ? nil : keyboardLanguageProvider()
+    /// guess can be wrong, and a wrong automatic fix rewrites a word nobody offered to change. There
+    /// an undecided language goes to the macOS spell checker. Automatic fixing acts only on a word ended
+    /// by Space: one ended by punctuation is still offered, so the layout may help with it.
+    func keyboardLanguageForCorrection(precedingText: String) -> SpellingDictionaryLanguage? {
+        let isAppliedWithoutAsking = settingsSnapshot.automaticallyFixTypos
+            && TypoGate.endsWithAutomaticallyFixableWord(precedingText)
+        return isAppliedWithoutAsking ? nil : keyboardLanguageProvider()
     }
 
     /// Collapses native typo detection and correction availability into the seam guard's single

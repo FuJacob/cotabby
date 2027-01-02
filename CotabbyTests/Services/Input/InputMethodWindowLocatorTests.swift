@@ -17,8 +17,24 @@ final class InputMethodWindowLocatorTests: XCTestCase {
         ]
     }
 
-    private func frames(in windows: [[String: Any]]) -> [CGRect] {
-        InputMethodWindowLocator.frames(in: windows, primaryDisplayHeight: 900) { pid in
+    private func display(_ bounds: CGRect, primaryHeight: CGFloat) -> DisplayGeometry {
+        DisplayGeometry(
+            appKitFrame: DisplayCoordinateConverter.flippedBetweenAppKitAndCoreGraphics(
+                bounds, primaryDisplayHeight: primaryHeight
+            ),
+            coreGraphicsBounds: bounds, backingScaleFactor: 2
+        )
+    }
+
+    /// The first of `displayBounds` is the primary display.
+    private func frames(
+        in windows: [[String: Any]], displayBounds: [CGRect] = [CGRect(x: 0, y: 0, width: 1440, height: 900)]
+    ) -> [CGRect] {
+        let primaryHeight = displayBounds[0].height
+        return InputMethodWindowLocator.frames(
+            in: windows, primaryDisplayHeight: primaryHeight,
+            displays: displayBounds.map { display($0, primaryHeight: primaryHeight) }
+        ) { pid in
             [1: Self.pinyinPath, 2: "/Applications/Microsoft Word.app/Contents/MacOS/Microsoft Word"][pid]
         }
     }
@@ -55,6 +71,29 @@ final class InputMethodWindowLocatorTests: XCTestCase {
         let helper = window(ownedBy: 1, at: CGRect(x: 0, y: 0, width: 1440, height: 900), layer: 25)
 
         XCTAssertEqual(frames(in: [settings, helper, list]), [CGRect(x: 700, y: 440, width: 300, height: 60)])
+    }
+
+    /// Half a screen means the screen the window is on, whichever display is the primary one. The
+    /// conversion to AppKit coordinates is still about the primary display.
+    func test_frames_judgesAWindowsHeightByTheDisplayItIsOn() {
+        let small = CGSize(width: 1280, height: 720)
+        let large = CGSize(width: 2560, height: 1440)
+
+        let tallList = window(ownedBy: 1, at: CGRect(x: 1500, y: 600, width: 300, height: 380))
+        XCTAssertEqual(
+            frames(in: [tallList], displayBounds: [
+                CGRect(origin: .zero, size: small), CGRect(origin: CGPoint(x: 1280, y: 0), size: large)
+            ]),
+            [CGRect(x: 1500, y: -260, width: 300, height: 380)]
+        )
+
+        let helperOnSmallDisplay = window(ownedBy: 1, at: CGRect(origin: CGPoint(x: 2560, y: 0), size: small), layer: 25)
+        XCTAssertEqual(
+            frames(in: [helperOnSmallDisplay], displayBounds: [
+                CGRect(origin: .zero, size: large), CGRect(origin: CGPoint(x: 2560, y: 0), size: small)
+            ]),
+            []
+        )
     }
 
     /// Input methods load only from an `Input Methods` folder; the input menu is not one of them.

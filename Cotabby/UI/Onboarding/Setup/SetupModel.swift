@@ -230,20 +230,20 @@ final class SetupModel: ObservableObject {
     /// A new install starts on Open Source without a model, which cannot write anything. Someone who skips this
     /// gets Apple Intelligence where it works, since it needs nothing else. Elsewhere the menu asks for a model:
     /// one is a download of a gigabyte or more, which skipping is no go-ahead for.
+    ///
+    /// Only the engine changes. Nobody who skips has picked a starting point, and one would turn on clipboard
+    /// context and undo what was already changed in Settings.
     private func useAppleIntelligenceIfNothingWorks() {
         // `engine` stays as it is, so Back shows the page that was left.
         guard !isReturningUser, services.appleIntelligence.isAvailable,
               services.settings.selectedEngine == .llamaOpenSource, services.runtime.availableModels.isEmpty,
               !isAModelOnItsWay else { return }
-        apply(.everyday, engine: .appleIntelligence)
+        useEngine(.appleIntelligence)
     }
 
     /// Whether a model chosen here, before a relaunch or in Settings is still coming in.
     private var isAModelOnItsWay: Bool {
-        modelTier != nil || services.downloads.models.contains {
-            let state = services.downloads.state(for: $0)
-            return state.isDownloading || state.isPaused
-        }
+        modelTier != nil || services.downloads.hasUnfinishedDownload
     }
 
     func retryDownload() { startDownload() }
@@ -441,9 +441,7 @@ final class SetupModel: ObservableObject {
         )
     }
 
-    private func apply(_ tier: OnboardingTemplate) { apply(tier, engine: engine) }
-
-    private func apply(_ tier: OnboardingTemplate, engine: SuggestionEngineKind) {
+    private func apply(_ tier: OnboardingTemplate) {
         let settings = services.settings
         useEngine(engine)
         guard !isReturningUser else { return }

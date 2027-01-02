@@ -182,6 +182,10 @@ final class ModelDownloadManager: ObservableObject {
         transferTable.displayState(for: model.id) ?? (isModelInstalled(model) ? .downloaded : .idle)
     }
 
+    /// Whether any model is still coming in, paused ones included. Unlike `models`, this also counts files found
+    /// by searching Hugging Face, which are in no catalog.
+    var hasUnfinishedDownload: Bool { transferTable.hasUnfinishedTransfer }
+
     /// Re-reads installed models from all active search directories and updates `@Published` state.
     /// Preserves in-flight `.downloading` and `.paused` states so a refresh during transfer never drops the progress bar.
     func refreshModelStates() {

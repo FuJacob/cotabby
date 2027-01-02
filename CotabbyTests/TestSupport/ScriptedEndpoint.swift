@@ -16,6 +16,8 @@ enum ScriptedEndpoint {
     enum Listing {
         case models([String])
         case status(Int)
+        /// Success, with a body that is not the list asked for.
+        case unreadable(String)
         /// The same, but only once `release` is signalled, so a test can act while the list is on its way.
         /// Gives up after a few seconds, so a test that fails before signalling still ends.
         case heldStatus(Int, release: DispatchSemaphore)
@@ -72,6 +74,8 @@ private final class ScriptedEndpointURLProtocol: URLProtocol {
             answer(200, type: "application/json", body: #"{"data":[\#(entries)]}"#)
         case .status(let code):
             answer(code, type: "application/json", body: "{}")
+        case .unreadable(let body):
+            answer(200, type: "application/json", body: body)
         case .heldStatus(let code, let release):
             _ = release.wait(timeout: .now() + 5)
             answer(code, type: "application/json", body: "{}")

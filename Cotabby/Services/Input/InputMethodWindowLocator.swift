@@ -22,6 +22,7 @@ enum InputMethodWindowLocator {
         return frames(
             in: windows,
             primaryDisplayHeight: CGDisplayBounds(CGMainDisplayID()).height,
+            displays: AXHelper.displayGeometries(),
             executablePath: executablePath(of:)
         )
     }
@@ -33,18 +34,22 @@ enum InputMethodWindowLocator {
     /// An input method can own other windows, and taking one for a list would push the card away from
     /// something the user cannot see. A list goes one level above its host's window (InputMethodKit's
     /// rule, see `windowLevel` in `IMKInputSession.h`), so a window on the normal layer is not one: the
-    /// input method's settings are there, perhaps hidden behind the host. Nor is a window over half a
+    /// input method's settings are there, perhaps hidden behind the host. Nor is a window over half its
     /// screen tall, such as a see-through helper: counting it would leave nowhere clear of the real list.
+    /// That is half of the display the window is on, unlike the flip: a tall list on a large second
+    /// display is still a list. The primary's height stands in when no display holds the window.
     static func frames(
         in windows: [[String: Any]],
         primaryDisplayHeight: CGFloat,
+        displays: [DisplayGeometry],
         executablePath: (pid_t) -> String?
     ) -> [CGRect] {
         windows.compactMap { info in
             guard let owner = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), !rect.isEmpty,
-                  rect.height <= primaryDisplayHeight / 2,
+                  rect.height <= (DisplayCoordinateConverter.bestDisplay(for: rect, displays: displays)?
+                      .coreGraphicsBounds.height ?? primaryDisplayHeight) / 2,
                   (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0 > 0,
                   // An input method may keep its list's window ordered in but transparent.
                   (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0,

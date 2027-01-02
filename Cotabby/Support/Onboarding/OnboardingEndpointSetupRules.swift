@@ -35,7 +35,8 @@ enum OnboardingEndpointSetupRules {
     /// request does not block, since the user may know better (a model still loading can time out
     /// once) and Settings can fix it.
     ///
-    /// Without a list, the chosen model being known to write text all the same is proof enough.
+    /// Without a list, or while it is asked for again, the chosen model being known to write text all the same
+    /// is proof enough.
     static func isEndpointReady(
         state: OpenAICompatibleConnectionState,
         catalog: [String],
