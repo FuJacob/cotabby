@@ -113,23 +113,19 @@ Cotabby/
 │   └── Utilities/                    small cross-subsystem value helpers
 └── UI/
     ├── Components/                   application-wide reusable views
-    ├── DesignSystem/                 tokens, type, and controls of the redesigned interface
-    ├── InlineFeatures/               emoji picker and macro reference surfaces
+    ├── DesignSystem/                 tokens, type, and controls of the interface
+    ├── InlineFeatures/               the emoji picker
     ├── MenuBar/                      shared app status and the bug-report link
     │   └── Panel/                    the menu window's content and view
     ├── Onboarding/
-    │   └── Welcome/                  composed welcome flow and step views
+    │   └── Setup/                    the first-run window, its pages, and the permission reminder
     ├── Overlays/                     SwiftUI overlay content
     └── Settings/
         ├── Components/
-        │   ├── Controls/              settings editors, pickers, and previews
-        │   └── Structure/             pane scaffolds, rows, cards, and search results
-        ├── ModelManagement/           model catalog and browser views
-        ├── Pages/                     the redesigned window's pages, one file or folder each
-        ├── Panes/                     the current window's panes, until the redesign replaces them
-        │   ├── About/                 product and acknowledgement panes
-        │   └── Engine/                engine pane and backend-specific extensions
-        └── Window/                    the redesigned window: sidebar, search, row text, page layout
+        │   ├── Controls/              the key recorder and the Try it field
+        │   └── Structure/             bindings from a control to one setting
+        ├── Pages/                     the window's pages, one file or folder each
+        └── Window/                    the window itself: sidebar, search, row text, page layout
 ~~~
 
 Files left directly inside a subsystem are intentionally its root owners or a small cohesive set.

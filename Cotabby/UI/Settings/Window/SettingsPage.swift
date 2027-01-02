@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// The pages of the redesigned Settings window, in sidebar order. Each one answers a question a person
+/// The pages of the Settings window, in sidebar order. Each one answers a question a person
 /// has ("how should suggestions look?") rather than naming a part of the app.
 enum SettingsPage: String, CaseIterable, Identifiable {
     case home
@@ -41,13 +41,5 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// The page left open in an earlier session. A name this version does not know opens Home.
     static func restored(from rawValue: String) -> SettingsPage {
         SettingsPage(rawValue: rawValue) ?? .home
-    }
-
-    /// Pages holding something the user has to fix, from the rule the current window's sidebar uses.
-    static func needingAttention(_ categories: Set<SettingsCategory>) -> Set<SettingsPage> {
-        var pages: Set<SettingsPage> = []
-        if categories.contains(.permissions) { pages.insert(.home) }
-        if categories.contains(.engineAndModel) { pages.insert(.engine) }
-        return pages
     }
 }

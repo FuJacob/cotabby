@@ -1,7 +1,7 @@
 import Foundation
 
 /// File overview:
-/// Everything the redesigned menu shows, as plain values, and everything it can ask for, as intents.
+/// Everything the menu shows, as plain values, and everything it can ask for, as intents.
 /// `MenuPanelContainer` fills it in from the live services and `MenuPanelView` draws it, so every state
 /// in the design can be drawn in a test without a service.
 struct MenuPanelContent {

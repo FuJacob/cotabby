@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// File overview:
-/// The Context pane's live-preview field, and the shared identity that lets the real pipeline drive it.
+/// The Suggestions page's Try it field, and the shared identity that lets the real pipeline drive it.
 ///
 /// Cotabby never completes inside its own UI (`FocusTracker` blocks capture whenever Cotabby is the
 /// focused app, so completions can never appear in the settings search field, the Extended Context

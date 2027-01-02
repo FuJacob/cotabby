@@ -3,7 +3,7 @@ import Foundation
 
 /// File overview:
 /// A rolling, in-memory window of the app's own CPU, memory, and GPU readings, published for the
-/// Performance pane's live graphs. Unlike `PerformanceMetricsStore` this is deliberately *not*
+/// performance sheet's live graphs. Unlike `PerformanceMetricsStore` this is deliberately *not*
 /// persisted: the samples are only meaningful while you are watching them, and polling stops the
 /// moment the pane goes away. Sampling is reference-counted via `beginSampling`/`endSampling` so a
 /// single shared store can back any number of views without leaking a timer when one disappears.

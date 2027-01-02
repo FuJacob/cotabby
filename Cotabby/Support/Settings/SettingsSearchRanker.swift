@@ -5,17 +5,17 @@ import Foundation
 /// declaration order, which made common queries feel arbitrary: "ghost" listed whichever item
 /// happened to be declared first, a typo found nothing, and multi-word queries only matched when
 /// one field contained the whole phrase. This ranker scores every item per query token across its
-/// title, keywords, owning pane, and summary, so results come back ordered by how directly they
+/// title, keywords, page, and summary, so results come back ordered by how directly they
 /// answer the query.
 ///
 /// Lives in `Support/` as a pure rule: no SwiftUI, no app state, fully unit-testable. The UI layer
-/// conforms its catalog type (`SettingsItem`) to `SettingsSearchable` and calls `rank`.
+/// wraps each `SettingsItem` in a `SettingsSearchable` value and calls `rank`.
 ///
 /// Scoring model, per query token (highest applicable tier wins per field, best field wins per
 /// token):
 /// - Title: exact > prefix > word prefix > substring > fuzzy subsequence.
 /// - Keywords: same tiers, weighted below title so synonyms help without outranking direct hits.
-/// - Pane label: lets "emoji" surface the whole Emoji pane's items.
+/// - Page name: lets "look" surface the whole Look page's items.
 /// - Summary: catches descriptive phrasing ("too big", "on every keystroke").
 /// An item matches only when every token matches somewhere; token scores then sum, with a small
 /// cohesion bonus when all tokens hit the title, and one when the whole query is the title or a
@@ -221,7 +221,7 @@ protocol SettingsSearchable {
     var searchTitle: String { get }
     /// Synonyms and adjacent vocabulary a user might type instead of the title.
     var searchKeywords: [String] { get }
-    /// The owning pane's label ("Appearance"), so pane-name queries surface its items.
+    /// The name of the page it is on ("Look"), so searching for a page surfaces its items.
     var searchGroupLabel: String { get }
     /// The one-line caption shown under the row, searched for descriptive phrasing.
     var searchSummary: String { get }

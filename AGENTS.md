@@ -234,8 +234,8 @@ The Swift generation loop owns the maximum output-token budget.
 - `ActivationIndicatorController` owns the optional caret/field-edge indicator.
 - `FocusDebugOverlayController` is for developer visibility and should stay gated behind debug
   options, not normal user settings.
-- Settings panes (under `Cotabby/UI/Settings/Panes/`) and onboarding views should remain
-  presentation-focused. Push behavior into services, models, or support helpers.
+- Settings pages (under `Cotabby/UI/Settings/Pages/`) and setup views (`Cotabby/UI/Onboarding/Setup/`)
+  should remain presentation-focused. Push behavior into services, models, or support helpers.
 
 ## Swift And Concurrency Rules
 

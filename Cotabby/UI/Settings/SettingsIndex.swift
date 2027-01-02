@@ -1,16 +1,13 @@
 import Foundation
 
 /// File overview:
-/// A searchable index of individual settings that powers Settings search (the sidebar field and
-/// the Home hero search). Each item knows its display title, the pane (`SettingsCategory`) that
-/// hosts it, an SF Symbol, a one-line summary, and extra keywords so a query like "dark", "tab",
-/// or "startup" lands on the right row. Relevance ordering comes from the pure
-/// `SettingsSearchRanker`; this file only declares the catalog.
+/// Every individual setting, and the words people may search for it by. `SettingsItem.row` says which page a
+/// setting is on and what its row is called; here are the names, summaries and keywords search also knows it
+/// by, so a query like "dark", "tab", or "startup" lands on the right row. Relevance ordering comes from the
+/// pure `SettingsSearchRanker`; this file only declares the catalog.
 ///
-/// This is a navigational map, not the rendering source: panes still own their own rows and labels.
-/// Keeping the index here means search coverage is reviewed in one place and a new setting is one
-/// case away from being findable. Panes mark the matching row with `.settingsItem(_:)` so search
-/// can scroll to and highlight it on arrival.
+/// Keeping it in one place means search coverage is reviewed in one place, and a new setting is one case
+/// away from being findable. It is also how the rest of the app links to a setting.
 enum SettingsItem: String, CaseIterable, Identifiable {
     // General
     case enableGlobally
@@ -107,14 +104,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case recentRequests
     // About
     case checkForUpdates
-    case support
     case githubRepository
-    case wiki
     case acknowledgements
     case uninstall
 
     var id: String { rawValue }
 
+    /// The setting's full name, which search knows it by. Its row may use a shorter one, see `row`.
     var title: String {
         switch self {
         case .enableGlobally: return "Enable Globally"
@@ -201,194 +197,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .resourceUsage: return "Live Resource Usage"
         case .recentRequests: return "Recent Requests"
         case .checkForUpdates: return "Check for Updates"
-        case .support: return "Contribute to Cotabby"
         case .githubRepository: return "GitHub Repository"
-        case .wiki: return "Contributor Guide"
         case .acknowledgements: return "Acknowledgements"
         case .uninstall: return "Uninstall"
         }
-    }
-
-    /// How many lines a search result may use for the title.
-    ///
-    /// The Accessibility row is named after the list macOS keeps the grant in, and the user has to find
-    /// that exact name in System Settings. From macOS 27 it is too long for the narrow sidebar, so it
-    /// wraps instead of being cut off.
-    var titleLineLimit: Int {
-        self == .accessibility ? 2 : 1
-    }
-
-    var systemImage: String {
-        switch self {
-        case .enableGlobally: return "power"
-        case .useScreenContext: return "text.viewfinder"
-        case .openAtLogin: return "arrow.right.circle"
-        case .includeClipboardContext: return "doc.on.clipboard"
-        case .includeAppContext: return "macwindow"
-        case .allowMultiLine: return "text.alignleft"
-        case .predictAheadWhileTyping: return "bolt.horizontal.circle"
-        case .suggestWithinWords: return "text.cursor"
-        case .showFollowingWords: return "text.word.spacing"
-        case .acceptPunctuation: return "textformat.abc"
-        case .addSpaceAfterAccept: return "space"
-        case .inlineMacros: return "slash.circle"
-        case .onboarding: return "graduationcap"
-        case .resetAllSettings: return "arrow.counterclockwise"
-        #if DEBUG
-        case .developmentDebugOverlays: return "ladybug"
-        #endif
-        case .suggestionDisplay: return "text.cursor"
-        case .streamWhileGenerating: return "text.append"
-        case .fadeInSuggestions: return "sparkles"
-        case .showFieldIndicator: return "dot.viewfinder"
-        case .showWordCount: return "number"
-        case .showMenuBarIcon: return "menubar.rectangle"
-        case .showKeyHint: return "keyboard"
-        case .ghostTextColor: return "paintpalette"
-        case .ghostTextStyle: return "bold.italic.underline"
-        case .ghostTextOpacity: return "circle.lefthalf.filled"
-        case .matchHostTextSize: return "equal.square"
-        case .ghostTextSize: return "textformat.size"
-        case .ghostTextSizeFloor: return "arrow.down.to.line"
-        case .ghostTextSizeCeiling: return "arrow.up.to.line"
-        case .emojiPicker: return "face.smiling"
-        case .emojiSkinTone: return "hand.raised.fingers.spread"
-        case .emojiPeopleStyle: return "person.2"
-        case .emojiHistory: return "clock.arrow.circlepath"
-        case .length: return "ruler"
-        case .name: return "person"
-        case .languages: return "globe"
-        case .customRules: return "list.bullet.rectangle"
-        case .hideSuggestionsOnTypo: return "eye.slash"
-        case .offerTypoCorrections: return "checkmark.bubble"
-        case .spellingDictionaries: return "character.book.closed"
-        case .automaticallyFixTypos: return "checkmark.circle"
-        case .keptSpellings: return "arrow.uturn.backward.circle"
-        case .extendedContext: return "doc.text"
-        case .typingHistory: return "clock.arrow.circlepath"
-        case .contextLivePreview: return "text.cursor"
-        case .engine: return "cpu"
-        case .appleIntelligenceAvailability: return "apple.logo"
-        case .appleLanguageFallback: return "arrow.triangle.branch"
-        case .keepFallbackModelLoaded: return "memorychip"
-        case .appleLanguageFallbackModel: return "shippingbox"
-        case .modelStatus: return "info.circle"
-        case .selectedModel: return "shippingbox"
-        case .lowPowerModeAutoDisable: return "bolt.slash.circle"
-        case .powerBasedModelSwitching: return "battery.100.bolt"
-        case .batteryModel: return "battery.25"
-        case .pluggedInModel: return "powerplug"
-        case .downloadModels: return "arrow.down.circle"
-        case .huggingFaceBrowser: return "magnifyingglass"
-        case .modelsFolder: return "folder"
-        case .lmStudio: return "square.stack.3d.up"
-        case .endpointProvider: return "square.grid.2x2"
-        case .endpointBaseURL: return "network"
-        case .endpointAPIMode: return "arrow.left.arrow.right"
-        case .endpointExtraParameters: return "curlybraces"
-        case .endpointAPIKey: return "key"
-        case .endpointStatus: return "info.circle"
-        case .endpointModel: return "shippingbox"
-        case .acceptanceMode: return "textformat.abc"
-        case .acceptWord: return "arrow.right.to.line"
-        case .acceptEntireSuggestion: return "text.insert"
-        case .tabLeavesSingleLineFields: return "arrow.right.to.line.compact"
-        case .toggleTabby: return "power.circle"
-        case .disabledApps: return "nosign"
-        case .suggestInIntegratedTerminals: return "terminal"
-        case .suggestInGhostty: return "terminal.fill"
-        case .accessibility: return "accessibility"
-        case .screenRecording: return "camera.viewfinder"
-        case .performanceTracking: return "stopwatch"
-        case .suggestionQualityStats: return "checkmark.seal"
-        case .resourceUsage: return "chart.line.uptrend.xyaxis"
-        case .recentRequests: return "list.bullet.clipboard"
-        case .checkForUpdates: return "arrow.triangle.2.circlepath"
-        case .support: return "heart.fill"
-        case .githubRepository: return "chevron.left.forwardslash.chevron.right"
-        case .wiki: return "book"
-        case .acknowledgements: return "doc.text"
-        case .uninstall: return "trash"
-        }
-    }
-
-    var category: SettingsCategory {
-        switch self {
-        #if DEBUG
-        case .developmentDebugOverlays: return .general
-        #endif
-        case .enableGlobally, .useScreenContext, .openAtLogin, .includeClipboardContext, .includeAppContext,
-             .allowMultiLine, .suggestWithinWords, .predictAheadWhileTyping, .showFollowingWords,
-             .inlineMacros, .onboarding, .resetAllSettings:
-            return .general
-        case .suggestionDisplay, .streamWhileGenerating, .fadeInSuggestions, .showFieldIndicator,
-             .showWordCount, .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle,
-             .ghostTextOpacity, .matchHostTextSize, .ghostTextSize, .ghostTextSizeFloor, .ghostTextSizeCeiling:
-            return .appearance
-        case .emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
-            return .emoji
-        case .length, .acceptPunctuation, .addSpaceAfterAccept, .name, .languages, .customRules,
-             .hideSuggestionsOnTypo, .offerTypoCorrections, .spellingDictionaries, .automaticallyFixTypos,
-             .keptSpellings:
-            return .writing
-        case .extendedContext, .contextLivePreview, .typingHistory:
-            return .context
-        case .engine, .appleIntelligenceAvailability, .appleLanguageFallback, .keepFallbackModelLoaded,
-             .appleLanguageFallbackModel, .modelStatus, .selectedModel, .lowPowerModeAutoDisable,
-             .powerBasedModelSwitching, .batteryModel, .pluggedInModel,
-             .downloadModels, .huggingFaceBrowser, .modelsFolder, .lmStudio,
-             .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointExtraParameters, .endpointAPIKey,
-             .endpointStatus, .endpointModel:
-            return .engineAndModel
-        case .acceptanceMode, .acceptWord, .acceptEntireSuggestion, .tabLeavesSingleLineFields, .toggleTabby:
-            return .shortcuts
-        case .disabledApps, .suggestInIntegratedTerminals, .suggestInGhostty:
-            return .apps
-        case .accessibility, .screenRecording:
-            return .permissions
-        case .performanceTracking, .suggestionQualityStats, .resourceUsage, .recentRequests:
-            return .performance
-        case .checkForUpdates, .support, .githubRepository, .wiki,
-             .acknowledgements, .uninstall:
-            return .about
-        }
-    }
-
-    /// The engine whose controls include this row, for rows the Engine & Model pane renders only then.
-    private var requiredEngine: SuggestionEngineKind? {
-        switch self {
-        case .endpointProvider, .endpointBaseURL, .endpointAPIMode, .endpointExtraParameters, .endpointAPIKey,
-             .endpointStatus, .endpointModel:
-            return .openAICompatible
-        default:
-            return nil
-        }
-    }
-
-    /// Whether the Engine & Model pane renders this row only while power-based switching is on.
-    private var requiresPowerSwitching: Bool {
-        self == .batteryModel || self == .pluggedInModel
-    }
-
-    /// The row search should scroll to and highlight. A row that belongs to another engine, or to
-    /// power-based switching while that is off, is not on screen, so search lands on the control that
-    /// reveals it instead. It never changes that control itself: looking for a setting is not a
-    /// decision about where typed text goes.
-    func visibleItem(selectedEngine: SuggestionEngineKind, isPowerSwitchingEnabled: Bool) -> SettingsItem {
-        if let requiredEngine, requiredEngine != selectedEngine { return .engine }
-        if requiresPowerSwitching, !isPowerSwitchingEnabled { return .powerBasedModelSwitching }
-        return self
-    }
-
-    /// Why search landed on another control, or nil when the row itself is on screen.
-    func hiddenExplanation(selectedEngine: SuggestionEngineKind, isPowerSwitchingEnabled: Bool) -> String? {
-        if let requiredEngine, requiredEngine != selectedEngine {
-            return "\(title) belongs to the \(requiredEngine.displayLabel) engine. Choose that engine above to see it."
-        }
-        if requiresPowerSwitching, !isPowerSwitchingEnabled {
-            return "Turn on \(SettingsItem.powerBasedModelSwitching.title) above to see \(title)."
-        }
-        return nil
     }
 
     /// One-line caption shown under the title in search results, and searched for descriptive
@@ -481,9 +293,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .resourceUsage: return "Live CPU, memory, and GPU graphs for the app."
         case .recentRequests: return "Latency log of the most recent generations."
         case .checkForUpdates: return "See if a newer Cotabby is available."
-        case .support: return "Report bugs, suggest features, or contribute code."
         case .githubRepository: return "Browse the source code and issues."
-        case .wiki: return "Documentation and the contributor guide."
         case .acknowledgements: return "Third-party packages Cotabby ships with."
         case .uninstall: return "Remove Cotabby and its data from this Mac."
         }
@@ -744,14 +554,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .checkForUpdates:
             return ["update", "version", "upgrade", "sparkle", "release", "new version",
                     "check updates", "auto update"]
-        case .support:
-            return ["support", "contribute", "bugs", "features", "feedback", "help"]
         case .githubRepository:
             return ["github", "repo", "repository", "source code", "code", "git",
                     "contribute", "issues", "open source"]
-        case .wiki:
-            return ["wiki", "docs", "documentation", "contributor", "guide", "help",
-                    "manual", "readme"]
         case .acknowledgements:
             return ["licenses", "credits", "open source", "acknowledgements", "thanks",
                     "attribution", "third party", "notices"]
@@ -760,17 +565,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "application support", "remove app"]
         }
     }
-
-    /// Items matching the query, most relevant first. Empty for a blank query. Relevance and
-    /// typo tolerance come from `SettingsSearchRanker`, so this stays a thin catalog accessor.
-    static func results(for query: String) -> [SettingsItem] {
-        SettingsSearchRanker.rank(query, in: allCases)
-    }
 }
 
-/// The text typed into a settings search field. Both search surfaces (the sidebar and Home) hold
-/// one, so "is there a query" and "what does it match" are answered by the same rule and the two
-/// cannot disagree about whitespace-only input.
+/// The text typed into the Settings search field, so "is there a query" and "what does it match" cannot
+/// disagree about whitespace-only input.
 struct SettingsSearchQuery: Equatable {
     var text = ""
 
@@ -778,24 +576,8 @@ struct SettingsSearchQuery: Equatable {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Whitespace alone is not a query: the surface keeps showing its idle content.
+    /// Whitespace alone is not a query: the window keeps showing its page.
     var isBlank: Bool {
         trimmed.isEmpty
     }
-
-    /// Matches most relevant first, optionally capped. The list a surface renders and the item its
-    /// Return key opens must both come from here so the key always opens what the list shows.
-    func results(limit: Int? = nil) -> [SettingsItem] {
-        let ranked = SettingsItem.results(for: trimmed)
-        guard let limit else { return ranked }
-        return Array(ranked.prefix(limit))
-    }
-}
-
-/// Feeds the catalog's fields to the pure ranker without the ranker importing this UI type.
-extension SettingsItem: SettingsSearchable {
-    var searchTitle: String { title }
-    var searchKeywords: [String] { keywords }
-    var searchGroupLabel: String { category.label }
-    var searchSummary: String { summary }
 }

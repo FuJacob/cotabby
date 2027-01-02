@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// File overview:
-/// Connects the redesigned menu to the app. It reads the long-lived services into a
+/// Connects the menu to the app. It reads the long-lived services into a
 /// `MenuPanelContent` for `MenuPanelView` to draw, and carries out the `MenuPanelIntent`s that come
 /// back. What the values mean is decided elsewhere, by `MenuBarStatusResolver` and
 /// `MenuBarStatusSources`.

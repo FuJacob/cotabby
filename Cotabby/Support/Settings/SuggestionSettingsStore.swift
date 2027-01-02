@@ -405,7 +405,7 @@ struct SuggestionSettingsStore {
             userDefaults.stringArray(forKey: Self.keptSpellingsDefaultsKey) ?? []
         )
         // Defaults to false so the metrics ring buffer stays empty until the user explicitly opts
-        // in from the Performance pane.
+        // in from the performance sheet.
         let resolvedPerformanceTrackingEnabled = bool(forKey: Self.performanceTrackingEnabledDefaultsKey, default: false)
         // Opt-in: Low Power Mode is routine on laptops, and silently withholding suggestions there
         // reads as Cotabby being broken. Users who want the battery saving turn it on in Settings.

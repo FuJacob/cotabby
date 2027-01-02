@@ -128,7 +128,7 @@ extension TypingHistoryStore {
         if !isOn { setRecording(false) }
     }
 
-    /// The old window can record without using the history, and that must not go on unseen.
+    /// Settings saved by an older version can record without using the history, and that must not go on unseen.
     var showsOptions: Bool { preferences.isUsingHistory || preferences.isRecording }
 
     /// An import goes on when typing history is turned off, so how it went has to stay in sight, until the

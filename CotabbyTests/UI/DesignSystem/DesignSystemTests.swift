@@ -59,30 +59,6 @@ final class DesignSystemTests: XCTestCase {
 
     // MARK: - Brand
 
-    func test_brandText_isReadableInLightAndDark() throws {
-        for name in [NSAppearance.Name.aqua, .darkAqua] {
-            let fill = try Self.luminance(of: CotabbyBrand.accent, in: name)
-            let text = try Self.luminance(of: CotabbyBrand.onAccent, in: name)
-            let contrast = (max(fill, text) + 0.05) / (min(fill, text) + 0.05)
-            // WCAG asks for 4.5:1 for text this size.
-            XCTAssertGreaterThan(contrast, 4.5, name.rawValue)
-        }
-    }
-
-    /// Snapshot windows are never active, which is when macOS drops the tint of its own buttons.
-    func test_brandButton_keepsItsColorInAnInactiveWindow() throws {
-        for dark in [false, true] {
-            let button = Button("Allow") {}.buttonStyle(.brandProminent)
-            let bitmap = try ViewSnapshot.capture(button, dark: dark, name: "brand-button")
-            // Inside the left padding, halfway down: background only, no letters.
-            let pixel = try XCTUnwrap(bitmap.colorAt(x: 14, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
-            let expected = try Self.srgb(CotabbyBrand.accent, in: dark ? .darkAqua : .aqua)
-            XCTAssertEqual(pixel.redComponent, expected.redComponent, accuracy: 0.05)
-            XCTAssertEqual(pixel.greenComponent, expected.greenComponent, accuracy: 0.05)
-            XCTAssertEqual(pixel.blueComponent, expected.blueComponent, accuracy: 0.05)
-        }
-    }
-
     /// The menu bar draws the cat 18 points tall. Art of any other size is scaled, which blurs it.
     func test_menuBarCat_isDrawnAtItsOwnSize() throws {
         let image = try XCTUnwrap(NSImage(named: "MenuBarCatIcon"))

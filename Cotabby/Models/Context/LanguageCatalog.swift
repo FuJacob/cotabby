@@ -5,7 +5,7 @@ import Foundation
 /// switch, this models the *set* of languages a user works across (e.g. a German/English
 /// code-switcher) so the prompt can carry a soft hint instead of a hard override.
 ///
-/// `commonLanguages` backs the tappable palette in `LanguageTagsEditor`; users can also add any
+/// `commonLanguages` backs the ideas offered on the Context page; users can also add any
 /// language as free text, so storage is `[String]` of language names rather than a closed enum.
 /// `normalize` is the single chokepoint that keeps stored languages trimmed, de-duplicated, and
 /// capped (the `BoundedTagList` rule custom rules use too). `promptInstruction(for:)` turns the stored set into the

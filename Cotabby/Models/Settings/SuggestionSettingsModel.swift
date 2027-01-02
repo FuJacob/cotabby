@@ -46,7 +46,7 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var disabledAppRules: [DisabledApplicationRule]
     /// Whether Cotabby should suggest inside integrated terminals (VS Code / Cursor xterm.js
     /// surfaces). Off by default: a terminal's own completion/history conflicts with ghost text and
-    /// overlaps command output. Power users who want it can opt back in from the Apps settings pane.
+    /// overlaps command output. Power users who want it can opt back in from the Apps & Keys page.
     @Published private(set) var suggestInIntegratedTerminals: Bool
     /// Whether Cotabby should suggest in Ghostty, which reports no cursor, by finding the cursor in a
     /// picture of its window. Off by default for everyone, because it needs those pictures and a
@@ -108,7 +108,7 @@ final class SuggestionSettingsModel: ObservableObject {
     /// `SuggestionSettingsSnapshot`: a snapshot change restarts the suggestion pipeline, and this list
     /// changes while the user is typing. `CurrentWordSpellChecker` asks for it directly instead.
     @Published private(set) var keptSpellings: [String]
-    /// Whether the Performance pane is recording per-request latency. Defaults to false so the
+    /// Whether the performance sheet is recording per-request latency. Defaults to false so the
     /// default user never pays any extra storage or write cost — recording only kicks in once the
     /// user opts in from Settings.
     @Published private(set) var isPerformanceTrackingEnabled: Bool
@@ -180,7 +180,7 @@ final class SuggestionSettingsModel: ObservableObject {
     /// to opt in; without a binding the listener tap for this hotkey is never installed.
     @Published private(set) var globalToggleBinding: SuggestionShortcutBindingSettings
     /// Per-app accept/full-accept overrides. Published so the input monitor's event-time provider
-    /// closures (via `ShortcutResolver`) and the Apps settings pane both observe the live list.
+    /// closures (via `ShortcutResolver`) and the Apps & Keys page both observe the live list.
     @Published private(set) var perAppShortcutOverrides: [PerAppShortcutOverride]
     /// Whether Tab moves to the next field instead of accepting in single-line fields.
     @Published private(set) var tabLeavesSingleLineFields: Bool
@@ -644,7 +644,7 @@ final class SuggestionSettingsModel: ObservableObject {
     }
 
     /// Why the endpoint cannot be used as configured, or nil when it can. The sidebar's attention
-    /// dot and the Engine & Model pane's callout both read this, so a dot always has a callout
+    /// dot and the Engine page's status both read this, so a dot always has a callout
     /// explaining it. An empty model name passes URL validation but still cannot serve a request,
     /// and a server the user has not approved with Connect receives nothing, so both are reported.
     var openAICompatibleConfigurationError: String? {
@@ -673,13 +673,6 @@ final class SuggestionSettingsModel: ObservableObject {
             }
             return configuration
         }
-    }
-
-    /// True when the configured address is valid but its server or provider is not the approved one,
-    /// the state in which Settings asks the user to press Connect.
-    var openAICompatibleServerNeedsApproval: Bool {
-        guard let configuration = try? openAICompatibleConfiguration else { return false }
-        return !isApproved(configuration)
     }
 
     private func isApproved(_ configuration: OpenAICompatibleEndpointConfiguration) -> Bool {
@@ -1856,11 +1849,6 @@ final class SuggestionSettingsModel: ObservableObject {
         setRules(customRules.filter { $0 != rule })
     }
 
-    /// Restores `CustomRulesCatalog.defaultRules`, which is empty because rules are opt-in.
-    func resetRules() {
-        setRules(CustomRulesCatalog.defaultRules)
-    }
-
     /// All extended-context mutations funnel through here so storage stays bounded: the body is
     /// hard-capped at `maximumExtendedContextCharacters` so a runaway paste cannot blow out the
     /// model's context window on every subsequent request. Whitespace is deliberately not trimmed,
@@ -1893,11 +1881,6 @@ final class SuggestionSettingsModel: ObservableObject {
 
     func removeLanguage(_ language: String) {
         setLanguages(responseLanguages.filter { $0 != language })
-    }
-
-    /// Restores `LanguageCatalog.defaultLanguages`, the set a fresh install starts with.
-    func resetLanguages() {
-        setLanguages(LanguageCatalog.defaultLanguages)
     }
 
     func setAcceptanceKey(keyCode: CGKeyCode, modifiers: ShortcutModifierMask, label: String) {

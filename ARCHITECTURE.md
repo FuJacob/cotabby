@@ -436,8 +436,7 @@ before attaching punctuation or between recognized spaceless-script characters. 
 leading newline keeps its original word boundary.
 Bounded right-of-caret text is descriptive reference material before the prefix, not invented
 fill-in-the-middle control tokens. This added suffix section is local-only: the endpoint renderer
-does not receive it. Optional user-authored notes retain their existing budgets and settings; no
-automatic writing-history collection is introduced.
+does not receive it. Optional user-authored notes retain their existing budgets and settings.
 
 Prewarm is opportunistic and goes only to the selected backend. Context reset reaches every backend.
 The local runtime is loaded only for the Open Source engine and is released when switching to Apple
@@ -680,7 +679,7 @@ Inline ghost text is built to occupy the pixels the accepted text will occupy:
 [ActivationIndicatorController.swift](Cotabby/Services/Presentation/ActivationIndicatorController.swift) owns
 the optional field/caret indicator. [FocusDebugOverlayController.swift](Cotabby/Services/Presentation/FocusDebugOverlayController.swift)
 is developer-only: compiled in for Debug builds and shown by a setting, Developer overlays on the Home page of
-the redesigned Settings and Show Development Debug Overlays in the older one.
+Settings.
 
 [InlineCommandCoordinator.swift](Cotabby/App/Coordinators/InlineFeatures/InlineCommandCoordinator.swift) arbitrates
 the single input-capture slot between:

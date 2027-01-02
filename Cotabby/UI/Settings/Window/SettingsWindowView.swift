@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// File overview:
-/// The redesigned Settings window: the list of pages on the left and the chosen page, or search results,
+/// The Settings window: the list of pages on the left and the chosen page, or search results,
 /// on the right. It owns the search text and nothing else; which page is open lives in
 /// `SettingsNavigationModel`, so the menu can open a particular setting.
 struct SettingsWindowView: View {
@@ -102,14 +102,14 @@ struct SettingsWindowView: View {
     }
 
     private var pagesNeedingAttention: Set<SettingsPage> {
-        SettingsPage.needingAttention(SettingsAttentionEvaluator.categoriesNeedingAttention(.init(
+        SettingsAttentionEvaluator.pagesNeedingAttention(.init(
             permissionsGranted: permissions.requiredPermissionsGranted,
             selectedEngine: settings.selectedEngine,
             foundationModelAvailable: appleIntelligence.isAvailable,
             llamaRuntimeFailedReason: runtime.state.failureDetail,
             endpointConfigurationError: settings.openAICompatibleConfigurationError,
             endpointConnectionFailedReason: connection.attentionDetail
-        )))
+        ))
     }
 }
 

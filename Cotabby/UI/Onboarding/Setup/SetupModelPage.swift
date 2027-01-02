@@ -17,7 +17,7 @@ struct SetupModelPage: View {
     var body: some View {
         SetupPageLayout(title: "Pick a model", message: Text("It downloads while you finish setting up.")) {
             SetupSection {
-                ForEach(OnboardingTemplate.curatedTiers, id: \.self, content: row)
+                ForEach(OnboardingTemplate.allCases, id: \.self, content: row)
             }
         } footer: {
             SetupFooter(

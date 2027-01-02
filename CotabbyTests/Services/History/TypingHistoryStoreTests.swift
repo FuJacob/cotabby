@@ -208,8 +208,8 @@ final class TypingHistoryStoreTests: XCTestCase {
 
         XCTAssertEqual(store.recordCount, 0)
         XCTAssertEqual(
-            store.notice?.text,
-            try XCTUnwrap(CotypistExportImporter.ImportError.unrecognizedFormat.errorDescription)
+            store.importState,
+            .finished(try XCTUnwrap(CotypistExportImporter.ImportError.unrecognizedFormat.errorDescription))
         )
     }
 
@@ -699,14 +699,14 @@ final class TypingHistoryStoreTests: XCTestCase {
         XCTAssertFalse(keyStore.hasKey)
     }
 
-    func test_noticeShowsAFailedDeletionOverTheEarlierImportResult() async throws {
+    func test_aFailedDeletionSitsBesideTheEarlierImportResult() async throws {
         let keyStore = InMemoryKeyStore()
         let store = makeStore(vault: makeVault(keyStore: keyStore))
-        XCTAssertNil(store.notice)
+        XCTAssertEqual(store.importState, .idle)
         XCTAssertFalse(store.canDeleteAll, "Nothing is stored yet")
 
         await store.importCotypistExport(from: try writeExport(signOffRows(count: 3)))
-        XCTAssertEqual(store.notice, TypingHistoryStore.Notice(text: "Imported 3 entries.", isError: false))
+        XCTAssertEqual(store.importState, .finished("Imported 3 entries."))
         XCTAssertTrue(store.canDeleteAll)
         XCTAssertTrue(store.canImport)
 
@@ -714,20 +714,18 @@ final class TypingHistoryStoreTests: XCTestCase {
         keyStore.setDeletionFails(true)
         store.deleteAll()
 
-        let failure = try XCTUnwrap(store.notice)
-        XCTAssertTrue(failure.isError)
-        XCTAssertEqual(failure.text, store.deletionError)
-        XCTAssertEqual(store.importState, .finished("Imported 3 entries."), "The import result is hidden, not lost")
+        XCTAssertNotNil(store.deletionError)
+        XCTAssertEqual(store.importState, .finished("Imported 3 entries."))
         XCTAssertTrue(store.canDeleteAll, "A failed deletion must stay retryable")
     }
 
-    func test_aSuccessfulDeleteAllClearsEveryNotice() async throws {
+    func test_aSuccessfulDeleteAllForgetsTheImportResult() async throws {
         let store = makeStore()
         await store.importCotypistExport(from: try writeExport(signOffRows(count: 3)))
 
         store.deleteAll()
 
-        XCTAssertNil(store.notice)
+        XCTAssertNil(store.deletionError)
         XCTAssertEqual(store.importState, .idle)
         XCTAssertFalse(store.canDeleteAll)
         XCTAssertTrue(store.canImport)

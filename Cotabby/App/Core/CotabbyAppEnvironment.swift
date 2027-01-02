@@ -43,7 +43,7 @@ final class CotabbyAppEnvironment {
     let activationIndicatorController: ActivationIndicatorController
     let focusDebugOverlayController: FocusDebugOverlayController?
 
-    /// What the redesigned menu reads and calls.
+    /// What the menu reads and calls.
     private(set) lazy var menuPanelServices = MenuPanelServices(
         permissionManager: permissionManager,
         permissionGuidanceController: permissionGuidanceController,
@@ -119,7 +119,7 @@ final class CotabbyAppEnvironment {
         let focusModel = FocusTrackingModel(
             permissionProvider: { permissionManager.accessibilityGranted },
             ignoredBundleIdentifier: Bundle.main.bundleIdentifier,
-            // The Context pane's live-preview field is the single sanctioned spot where Cotabby may
+            // The Suggestions page's Try it field is the single sanctioned spot where Cotabby may
             // complete inside its own UI; the focus tracker recognises it by this AX identifier.
             selfCaptureAllowedElementIdentifier: ContextLivePreview.accessibilityIdentifier,
             isCaptureSuppressedForBundle: { bundleIdentifier in
@@ -193,7 +193,7 @@ final class CotabbyAppEnvironment {
         // Always-on quality counters (generated / shown / suppressed-by-reason / accepted).
         // Counters only, no content, so unlike latency tracking there is no opt-in gate.
         let qualityMetricsStore = SuggestionQualityMetricsStore()
-        // Live CPU/RAM graph backing for the Performance pane. Holds no state until the pane asks it
+        // Live CPU/RAM graph backing for the performance sheet. Holds no state until the pane asks it
         // to start sampling, so constructing it eagerly here costs nothing.
         let systemMetricsStore = SystemMetricsStore()
         let suggestionInserter = SuggestionInserter(suppressionController: suppressionController)

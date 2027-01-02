@@ -2,7 +2,7 @@ import XCTest
 @testable import Cotabby
 
 /// Tests for the pure rules that turn an onboarding template into a concrete plan and decide which
-/// templates to recommend, warn about, or disable on a given Mac. The engine is now an explicit
+/// templates to warn about or disable on a given Mac. The engine is now an explicit
 /// input (chosen at the top of the onboarding step), so every tier follows the selected engine:
 /// Apple Intelligence and Endpoint download nothing, Open Source maps each tier to its local
 /// GGUF. Each case
@@ -72,7 +72,7 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         }
     }
 
-    func testServerOrAPINeverDisablesOrWarnsAndRecommendsEverydayEvenOnLowMemory() {
+    func testServerOrAPINeverDisablesOrWarnsEvenOnLowMemory() {
         for template in OnboardingTemplate.allCases {
             let availability = OnboardingTemplateRecommender.availability(
                 for: template,
@@ -81,7 +81,6 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
             )
             XCTAssertFalse(availability.isDisabled, "\(template)")
             XCTAssertNil(availability.warning, "\(template)")
-            XCTAssertEqual(availability.isRecommended, template == .everyday, "\(template)")
         }
     }
 
@@ -91,8 +90,7 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         let expected: [OnboardingTemplate: String] = [
             .quick: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
             .everyday: "gemma-4-E2B.i1-Q6_K.gguf",
-            .powerful: "gemma-4-E4B.i1-Q4_K_M.gguf",
-            .custom: "gemma-4-E2B.i1-Q6_K.gguf"
+            .powerful: "gemma-4-E4B.i1-Q4_K_M.gguf"
         ]
         for (template, filename) in expected {
             let plan = OnboardingTemplateRecommender.resolvePlan(for: template, engine: .llamaOpenSource)
@@ -136,17 +134,11 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         }
     }
 
-    func testEverydayAndCustomWarnOnlyBelowEightGigabytes() {
-        for template in [OnboardingTemplate.everyday, .custom] {
-            let low = openSourceAvailability(template, gigabytes: 6)
-            XCTAssertFalse(low.isDisabled, "\(template)")
-            XCTAssertEqual(
-                low.warning,
-                "Uses a \(sizeLabel(template)) model, which may run slowly on this Mac.",
-                "\(template)"
-            )
-            XCTAssertNil(openSourceAvailability(template, gigabytes: 8).warning, "\(template) at 8 GB")
-        }
+    func testEverydayWarnsOnlyBelowEightGigabytes() {
+        let low = openSourceAvailability(.everyday, gigabytes: 6)
+        XCTAssertFalse(low.isDisabled)
+        XCTAssertEqual(low.warning, "Uses a \(sizeLabel(.everyday)) model, which may run slowly on this Mac.")
+        XCTAssertNil(openSourceAvailability(.everyday, gigabytes: 8).warning)
     }
 
     // MARK: - availability gating (Apple Intelligence engine: never blocked)
@@ -168,65 +160,5 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
 
         XCTAssertFalse(availability.isDisabled)
         XCTAssertNil(availability.warning)
-        // On a low-memory Mac Quick is also the recommended tier.
-        XCTAssertTrue(availability.isRecommended)
-    }
-
-    // MARK: - recommendation
-
-    func testRecommendsEverydayOnAppleIntelligence() {
-        let recommended = OnboardingTemplateRecommender.recommendedTemplate(
-            hardware: hardware(gigabytes: 8),
-            engine: .appleIntelligence
-        )
-
-        XCTAssertEqual(recommended, .everyday)
-    }
-
-    func testRecommendsQuickOnLowMemoryOpenSource() {
-        let recommended = OnboardingTemplateRecommender.recommendedTemplate(
-            hardware: hardware(gigabytes: 6),
-            engine: .llamaOpenSource
-        )
-
-        XCTAssertEqual(recommended, .quick)
-    }
-
-    func testRecommendsEverydayFromEightGigabytesOpenSource() {
-        // 8 GB is inclusive: the Quick fallback applies strictly below it.
-        for gigabytes in [8.0, 16.0] {
-            let recommended = OnboardingTemplateRecommender.recommendedTemplate(
-                hardware: hardware(gigabytes: gigabytes),
-                engine: .llamaOpenSource
-            )
-            XCTAssertEqual(recommended, .everyday, "\(gigabytes) GB")
-        }
-    }
-
-    func testAppleIntelligenceRecommendsEverydayEvenOnLowMemory() {
-        let availability = OnboardingTemplateRecommender.availability(
-            for: .everyday,
-            hardware: hardware(gigabytes: 4),
-            engine: .appleIntelligence
-        )
-        XCTAssertTrue(availability.isRecommended)
-    }
-
-    func testRecommendedFlagMatchesRecommendedTemplate() {
-        let host = hardware(gigabytes: 16)
-        let availability = OnboardingTemplateRecommender.availability(
-            for: .everyday,
-            hardware: host,
-            engine: .llamaOpenSource
-        )
-
-        XCTAssertTrue(availability.isRecommended)
-
-        let quickAvailability = OnboardingTemplateRecommender.availability(
-            for: .quick,
-            hardware: host,
-            engine: .llamaOpenSource
-        )
-        XCTAssertFalse(quickAvailability.isRecommended)
     }
 }
