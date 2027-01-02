@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// File overview:
-/// "Get more models": what is on this Mac, what Cotabby recommends, files the user already has, and a
+/// "Get more models": what is on this Mac, the built-in models that are not, files the user already has, and a
 /// search of Hugging Face. Nothing is downloaded or searched until a button here is pressed. Downloads
 /// belong to `ModelDownloadManager`, so they go on after this is closed.
 struct ModelBrowserSheet: View {
@@ -24,7 +24,7 @@ struct ModelBrowserSheet: View {
     var body: some View {
         SettingsSheet(title: "Models", contentHeight: 440) {
             installedGroup
-            recommendedGroup
+            builtInGroup
             filesGroup
             HuggingFaceSearchGroup(service: services.huggingFaceSearchService, downloads: downloads)
         }
@@ -95,16 +95,15 @@ struct ModelBrowserSheet: View {
 
     // MARK: - More
 
-    private var recommendedGroup: some View {
+    private var builtInGroup: some View {
         let offered = downloads.models.filter { downloads.state(for: $0) != .downloaded }
-        return SettingsGroup(title: "Recommended") {
-            if offered.isEmpty { EngineNote(text: "You have every recommended model.") }
+        let hardware = HardwareCapabilityProbe.current()
+        return SettingsGroup(title: "More Cotabby models") {
+            if offered.isEmpty { EngineNote(text: "You have every Cotabby model.") }
             ForEach(offered) { model in
                 ModelDownloadRow(
                     title: model.displayName,
-                    note: EngineModelText.note(
-                        EngineModelText.tagline(model.filename), EngineModelText.approximateSize(model), model.filename
-                    ),
+                    note: EngineModelText.offerNote(model, hardware: hardware),
                     model: model, downloads: downloads
                 )
             }

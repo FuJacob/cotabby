@@ -25,6 +25,20 @@ enum EngineModelText {
         String(format: "%.1f GB", model.approximateSizeInGigabytes)
     }
 
+    /// "Writes best, 5.0 GB, model.gguf", and how it suits this Mac's memory when it may not run well.
+    /// Setup's own rules decide, so a model gets the same warning in both places. A model setup doesn't offer
+    /// (tabby-2-mini) has no rule, and gets no warning.
+    static func offerNote(_ model: DownloadableRuntimeModel, hardware: HardwareCapability) -> String {
+        let about = note(tagline(model.filename), approximateSize(model), model.filename)
+        let tier = OnboardingTemplate.allCases.first { $0.openSourceModelFilename == model.filename }
+        let memory = tier.flatMap {
+            SetupCopy.memoryNote(OnboardingTemplateRecommender.availability(
+                for: $0, hardware: hardware, engine: .llamaOpenSource
+            ))
+        }
+        return memory.map { "\(about). \($0)" } ?? about
+    }
+
     /// The runtime's own sentences name a model the row above already names, so the row says less.
     static func status(_ state: RuntimeBootstrapState) -> String {
         switch state {

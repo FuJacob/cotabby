@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// File overview:
-/// One model that can be downloaded, in whatever state it is in. The recommended models and Hugging Face's
+/// One model that can be downloaded, in whatever state it is in. The built-in models and Hugging Face's
 /// files both use it, so a download looks and works the same in either list.
 struct ModelDownloadRow: View {
     let title: String

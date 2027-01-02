@@ -23,8 +23,15 @@ enum SetupCopy {
         case .everyday: "Balanced for daily writing"
         case .powerful: "Writes best"
         }
-        if availability.isDisabled { return "\(summary). Needs more memory than this Mac has" }
+        let memory = memoryNote(availability).map { ". \($0)" } ?? ""
+        if availability.isDisabled { return summary + memory }
         let size = model.map { String(format: ", %.1f GB", $0.approximateSizeInGigabytes) } ?? ""
-        return summary + size + (availability.warning == nil ? "" : ". May be slow on this Mac")
+        return summary + size + memory
+    }
+
+    /// How a model suits this Mac's memory. Nil when it runs comfortably. Settings says it in the same words.
+    static func memoryNote(_ availability: OnboardingTemplateAvailability) -> String? {
+        if availability.isDisabled { return "Needs more memory than this Mac has" }
+        return availability.warning == nil ? nil : "May be slow on this Mac"
     }
 }
