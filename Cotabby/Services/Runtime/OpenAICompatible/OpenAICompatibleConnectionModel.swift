@@ -40,7 +40,8 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         /// picker does not empty out while the endpoint is re-queried.
         case connecting(retained: [OpenAICompatibleModelOption])
         case ready([OpenAICompatibleModelOption])
-        case failed(String, kind: OpenAICompatibleEndpointFailure.Kind)
+        /// `status` is the HTTP status the server answered with, or nil when it gave no answer.
+        case failed(String, kind: OpenAICompatibleEndpointFailure.Kind, status: Int?)
     }
 
     @Published private var phase: Phase = .idle
@@ -63,7 +64,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return .connecting
         case .ready(let models):
             return .ready(modelCount: models.count)
-        case .failed(let message, _):
+        case .failed(let message, _, _):
             return .failed(message)
         }
     }
@@ -71,7 +72,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// Why listing models failed. A server that answered was reached, so the menu must not say
     /// otherwise. Nil unless `state` is `.failed`.
     var listingFailure: OpenAICompatibleEndpointFailure.Kind? {
-        if case .failed(_, let kind) = phase { return kind }
+        if case .failed(_, let kind, _) = phase { return kind }
         return nil
     }
 
@@ -85,12 +86,23 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         listingProblem ?? health.failure?.message
     }
 
-    /// Why the latest listing failed, unless the endpoint has written text since.
-    var listingProblem: String? { hasWorkedSinceListing ? nil : state.failureDetail }
+    /// Why the latest listing failed, unless the endpoint writes text all the same.
+    var listingProblem: String? { worksWithoutList ? nil : state.failureDetail }
+
+    /// Whether the endpoint is known to write text although the latest listing failed, so that failure is no
+    /// problem. Home, the menu, the Engine page and the sidebar's dot all go by this.
+    var worksWithoutList: Bool { hasWorkedSinceListing || hasFailedAsBefore }
+
+    /// Whether the latest listing got the same HTTP status as the one before it, which the model in use wrote
+    /// text in spite of. The app lists the models each time the endpoint becomes the engine in use, as Continue
+    /// in setup makes it, and the same answer again is no news. Another answer is, and so is none at all: the
+    /// server may have gone down.
+    private var hasFailedAsBefore = false
 
     /// Whether the endpoint wrote text since the latest listing began, so a failure of that listing is no
     /// problem. `health` alone cannot say: a listing leaves it as it was, so it can still read "working" from
     /// before the server went down. Choosing another model keeps this, because the list is the same for all.
+    /// Setup's Continue goes by this rather than `worksWithoutList`.
     @Published private(set) var hasWorkedSinceListing = false
 
     private let client: OpenAICompatibleAPIClient
@@ -124,6 +136,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// The model or route changed: the catalog still holds, but health described another request.
     func resetHealth() {
         beginHealthGeneration()
+        hasFailedAsBefore = false
         health = .unknown
     }
 
@@ -148,7 +161,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         let failure = Self.failure(for: error)
         lacksModelList = false
         noteWorkedSinceListing(false)
-        phase = .failed(failure.message, kind: failure.kind)
+        phase = .failed(failure.message, kind: failure.kind, status: nil)
     }
 
     /// Whatever the latest listing answers no longer counts, so it is stopped instead of left to time out.
@@ -184,10 +197,17 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         abandonListing()
         let generation = refreshGeneration
         if isConnect { connectGeneration = generation }
+        var harmlessStatus: Int?
+        if worksWithoutList, case .failed(_, _, let status) = phase { harmlessStatus = status }
         phase = .connecting(retained: models)
         lacksModelList = false
+        hasFailedAsBefore = false
         noteWorkedSinceListing(false)
-        let listing = Task { await listModels(configuration: configuration, apiKey: apiKey, generation: generation) }
+        let listing = Task {
+            await listModels(
+                configuration: configuration, apiKey: apiKey, generation: generation, harmlessStatus: harmlessStatus
+            )
+        }
         self.listing = listing
         // A task of its own does not hear about the caller being cancelled.
         let isShown = await withTaskCancellationHandler { await listing.value } onCancel: { listing.cancel() }
@@ -198,10 +218,12 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
         return isShown
     }
 
+    /// `harmlessStatus` is what the previous listing failed with, if the endpoint wrote text all the same.
     private func listModels(
         configuration: OpenAICompatibleEndpointConfiguration,
         apiKey: String?,
-        generation: UInt64
+        generation: UInt64,
+        harmlessStatus: Int?
     ) async -> Bool {
         do {
             let fetched = try await client.fetchModels(configuration: configuration, apiKey: apiKey)
@@ -212,10 +234,15 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             return false
         } catch {
             guard refreshGeneration == generation else { return false }
+            var status: Int?
             if case .server(let answer) = error as? OpenAICompatibleClientError {
+                status = answer.statusCode
                 lacksModelList = [404, 405, 501].contains(answer.statusCode)
             }
-            phase = .failed(error.localizedDescription, kind: Self.failure(for: error).kind)
+            // Read now rather than when the listing began: another model may have been chosen, or a suggestion
+            // may have failed, while it ran.
+            if let status, status == harmlessStatus, case .working = health { hasFailedAsBefore = true }
+            phase = .failed(error.localizedDescription, kind: Self.failure(for: error).kind, status: status)
             return false
         }
     }

@@ -27,7 +27,7 @@ struct CotabbyStatusServices {
                 configurationError: suggestionSettings.openAICompatibleConfigurationError,
                 connection: connectionModel.state,
                 listingFailure: connectionModel.listingFailure,
-                isListingFailureOver: connectionModel.lacksModelList || connectionModel.hasWorkedSinceListing,
+                isListingFailureOver: connectionModel.lacksModelList || connectionModel.worksWithoutList,
                 health: connectionModel.health
             ),
             isPausedForLowPowerMode: lowPowerModeMonitor.isLowPowerModeEnabled

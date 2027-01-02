@@ -163,6 +163,78 @@ final class SetupNewerChoiceTests: XCTestCase {
         }
     }
 
+    /// Continue selects the engine, and the app then lists the models again. That list failing as it did when
+    /// the model wrote text is no news, so nothing may call the endpoint broken.
+    func test_continueKeepsAnEndpointThatWritesTextWithoutItsList() async throws {
+        for code in [404, 500] {
+            let (model, connection) = try await makeModelWritingTextWithoutAList(code)
+            assertEndpointWorks(model, "\(code)")
+            try await pressContinue(model)
+            XCTAssertNotNil(connection.state.failureDetail, "\(code)")
+            XCTAssertEqual(ScriptedEndpoint.requestedPaths.last, "/v1/models", "Continue sends no test of its own")
+            assertEndpointWorks(model, "\(code)")
+
+            // Switching to another engine and back lists them once more.
+            try await listModelsAsTheAppDoes(model)
+            assertEndpointWorks(model, "\(code)")
+
+            // From here on a failed suggestion is the problem to show, not the list.
+            connection.recordGenerationFailure(URLError(.cannotConnectToHost), generation: connection.healthGeneration)
+            XCTAssertEqual(endpointStatus(model).message, "Can't reach endpoint", "\(code)")
+            XCTAssertEqual(connection.attentionDetail, connection.health.failure?.message, "\(code)")
+            XCTAssertEqual(makeEditor(model).summary.problem, connection.health.failure?.message, "\(code)")
+        }
+    }
+
+    func test_continueShowsAServerThatWentDown() async throws {
+        let (model, connection) = try await makeModelWritingTextWithoutAList(500)
+        ScriptedEndpoint.answer(.offline)
+        try await pressContinue(model)
+        XCTAssertEqual(endpointStatus(model).message, "Can't reach endpoint")
+        XCTAssertNotNil(connection.attentionDetail)
+        XCTAssertEqual(makeEditor(model).summary.action, .retry)
+
+        // It answers again, but has not been seen writing text since it was down.
+        ScriptedEndpoint.answer(.status(500))
+        try await listModelsAsTheAppDoes(model)
+        XCTAssertEqual(endpointStatus(model).message, "Endpoint error")
+    }
+
+    /// A list that fails another way than before is news: here the server now refuses the key.
+    func test_continueShowsAListThatFailsAnotherWay() async throws {
+        let (model, connection) = try await makeModelWritingTextWithoutAList(500)
+        ScriptedEndpoint.answer(.status(401))
+        try await pressContinue(model)
+        XCTAssertEqual(endpointStatus(model).message, "Endpoint refused the request")
+        XCTAssertNotNil(connection.attentionDetail)
+        XCTAssertEqual(makeEditor(model).summary.action, .retry)
+    }
+
+    /// Only the model that wrote text is known to work, and only on the server it did so on.
+    func test_anotherModelOrServerHasToShowItWorks() async throws {
+        for isOtherServer in [false, true] {
+            for changesBeforeContinue in [false, true] {
+                let (model, connection) = try await makeModelWritingTextWithoutAList(500)
+                // What `CotabbyAppEnvironment` does when the model, or the server or its key, changes.
+                func change() {
+                    if isOtherServer { return connection.invalidate() }
+                    model.services.settings.setOpenAICompatibleModelName("another")
+                    connection.resetHealth()
+                }
+                if changesBeforeContinue { change() }
+                try await pressContinue(model)
+                if !changesBeforeContinue {
+                    assertEndpointWorks(model)
+                    change()
+                    try await listModelsAsTheAppDoes(model)
+                }
+                XCTAssertEqual(endpointStatus(model).message, "Endpoint error")
+                XCTAssertNotNil(connection.attentionDetail)
+                XCTAssertEqual(makeEditor(model).summary.action, .retry)
+            }
+        }
+    }
+
     // MARK: - The practice field
 
     func test_tabLeavesTheFieldOnceTheSampleIsOver() throws {
@@ -191,6 +263,71 @@ final class SetupNewerChoiceTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Setup on the endpoint page once "Connect" has shown that the model writes text, although the endpoint
+    /// answers `code` when asked for its models.
+    private func makeModelWritingTextWithoutAList(
+        _ code: Int
+    ) async throws -> (SetupModel, OpenAICompatibleConnectionModel) {
+        let connection = ScriptedEndpoint.makeConnection(listing: .status(code))
+        let base = try SetupModelFixture.make(directory: makeTemporaryDirectory()).services
+        _ = try base.settings.approveOpenAICompatibleEndpoint(baseURLString: "http://127.0.0.1:11434/v1", provider: .ollama)
+        base.settings.setOpenAICompatibleModelName("gemma3:4b")
+        let model = TestLifetime.retain(SetupModel(
+            services: .init(
+                permissions: base.permissions, guidance: base.guidance, runtime: base.runtime, downloads: base.downloads,
+                settings: base.settings, appleIntelligence: base.appleIntelligence, connection: connection,
+                powerSource: base.powerSource
+            ),
+            startingAt: .engineDetails, isReturningUser: true, onStepChange: { _ in }, onFinish: {}
+        ))
+        model.chooseEngine(.openAICompatible)
+        let connector = OpenAICompatibleEndpointConnector(settings: base.settings, connection: connection)
+        await connector.refreshApproved()
+        await connector.retry()
+        XCTAssertTrue(connection.hasWorkedSinceListing)
+        return (model, connection)
+    }
+
+    private func pressContinue(_ model: SetupModel) async throws {
+        model.confirmEndpoint()
+        XCTAssertEqual(model.services.settings.selectedEngine, .openAICompatible)
+        try await listModelsAsTheAppDoes(model)
+    }
+
+    /// What `CotabbyAppEnvironment` does each time the endpoint becomes the engine in use.
+    private func listModelsAsTheAppDoes(_ model: SetupModel) async throws {
+        await model.services.connection.refresh(
+            configuration: try model.services.settings.openAICompatibleApprovedConfiguration, apiKey: nil
+        )
+    }
+
+    /// What Home shows, and the menu bar panel when nothing about the app in use comes first.
+    private func endpointStatus(_ model: SetupModel) -> MenuBarStatus {
+        let services = model.services
+        return MenuBarStatusResolver.resolve(CotabbyStatusServices(
+            permissionManager: services.permissions, runtimeModel: services.runtime,
+            suggestionSettings: services.settings, connectionModel: services.connection,
+            appleIntelligence: services.appleIntelligence, lowPowerModeMonitor: LowPowerModeMonitor()
+        ).everywhereInput)
+    }
+
+    private func makeEditor(_ model: SetupModel) -> EndpointEditor {
+        TestLifetime.retain(EndpointEditor(
+            settings: model.services.settings, connection: model.services.connection,
+            powerSource: model.services.powerSource
+        ))
+    }
+
+    /// Home and the menu, the dot in the sidebar, and the Engine page agree.
+    private func assertEndpointWorks(_ model: SetupModel, _ message: String = "", line: UInt = #line) {
+        // Before Continue another engine is in use, and the status is about that one.
+        if model.services.settings.selectedEngine == .openAICompatible {
+            XCTAssertEqual(endpointStatus(model).message, "Ready", message, line: line)
+        }
+        XCTAssertNil(model.services.connection.attentionDetail, message, line: line)
+        XCTAssertEqual(makeEditor(model).summary.tone, .good, message, line: line)
+    }
 
     private func makeModelWithoutQuick() throws -> (SetupModel, RuntimeBootstrapModel, URL, String) {
         let directory = try makeTemporaryDirectory()

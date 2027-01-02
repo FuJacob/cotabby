@@ -20,7 +20,7 @@ extension MenuBarStatusInput.Endpoint {
     ///     while there is no approved server with a chosen model.
     ///   - listingFailure: why the model list failed, which says whether the server was reached.
     ///   - isListingFailureOver: whether a failed list says nothing about suggestions, because the server
-    ///     offers none or has written text since. Settings goes by the same rule
+    ///     offers none or writes text all the same. Settings goes by the same rule
     ///     (`EndpointConnectionSummary`), so the two never disagree.
     init(
         configurationError: String?,
