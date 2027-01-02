@@ -209,14 +209,17 @@ final class SetupNewerChoiceTests: XCTestCase {
         XCTAssertEqual(makeEditor(model).summary.action, .retry)
     }
 
-    /// Both answers say success and neither is a list, but a network's sign-in page is not the server's own.
-    func test_continueShowsAnUnreadableListThatIsNotTheSameKind() async throws {
-        let (model, connection) = try await makeModelWritingTextWithoutAList(.unreadable("[]"))
-        ScriptedEndpoint.answer(.unreadable("<html>Sign in</html>"))
-        try await pressContinue(model)
-        XCTAssertEqual(endpointStatus(model).message, "Endpoint error")
-        XCTAssertNotNil(connection.attentionDetail)
-        XCTAssertFalse(canContinue(model.services.settings, connection))
+    /// Each answer says success and none is a list, but other words are news: a network's sign-in page, or a
+    /// server that reports an expired key this way.
+    func test_continueShowsAnUnreadableListThatSaysSomethingElse() async throws {
+        for news in ["<html>Sign in</html>", #"{"error":"API key expired"}"#] {
+            let (model, connection) = try await makeModelWritingTextWithoutAList(.unreadable(#"{"error":"not supported"}"#))
+            ScriptedEndpoint.answer(.unreadable(news))
+            try await pressContinue(model)
+            XCTAssertEqual(endpointStatus(model).message, "Endpoint error", news)
+            XCTAssertNotNil(connection.attentionDetail, news)
+            XCTAssertFalse(canContinue(model.services.settings, connection), news)
+        }
     }
 
     /// Going Back right after Continue, while the app is still listing the models of the endpoint just chosen.

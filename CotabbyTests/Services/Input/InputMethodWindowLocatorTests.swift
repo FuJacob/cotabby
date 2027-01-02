@@ -75,7 +75,7 @@ final class InputMethodWindowLocatorTests: XCTestCase {
 
     /// Half a screen means the screen the window is on, whichever display is the primary one. The
     /// conversion to AppKit coordinates is still about the primary display.
-    func test_frames_judgesAWindowsHeightByTheDisplayItIsOn() {
+    func test_frames_judgesAWindowsSizeByTheDisplayItIsOn() {
         let small = CGSize(width: 1280, height: 720)
         let large = CGSize(width: 2560, height: 1440)
 
@@ -93,6 +93,17 @@ final class InputMethodWindowLocatorTests: XCTestCase {
                 CGRect(origin: .zero, size: large), CGRect(origin: CGPoint(x: 2560, y: 0), size: small)
             ]),
             []
+        )
+    }
+
+    /// A vertical list can be over half a small screen tall, and there is still room for the card beside it.
+    func test_frames_keepsATallNarrowListOnASmallDisplay() {
+        let list = window(ownedBy: 1, at: CGRect(x: 2700, y: 100, width: 300, height: 380))
+        XCTAssertEqual(
+            frames(in: [list], displayBounds: [
+                CGRect(x: 0, y: 0, width: 2560, height: 1440), CGRect(x: 2560, y: 0, width: 1280, height: 720)
+            ]),
+            [CGRect(x: 2700, y: 960, width: 300, height: 380)]
         )
     }
 

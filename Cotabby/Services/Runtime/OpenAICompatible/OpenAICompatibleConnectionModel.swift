@@ -48,15 +48,15 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
     /// An answer that was no model list, as far as it tells whether the next one is the same.
     private enum FailedListingAnswer: Equatable {
         case status(Int)
-        /// The server reported success, but what it sent is not a list as Cotabby knows it. JSON of another shape
-        /// is how some servers answer; a web page, such as a network's sign-in page, is something else.
-        case unreadable(isJSON: Bool)
+        /// The server reported success, but what it sent is not a list as Cotabby knows it. Only the same words
+        /// again are the same answer: others may be about an expired key, or a network's sign-in page.
+        case unreadable(Data)
 
         init?(_ error: Error) {
             if case .server(let answer) = error as? OpenAICompatibleClientError {
                 self = .status(answer.statusCode)
-            } else if let error = error as? DecodingError {
-                if case .dataCorrupted = error { self = .unreadable(isJSON: false) } else { self = .unreadable(isJSON: true) }
+            } else if let error = error as? OpenAICompatibleUnreadableListError {
+                self = .unreadable(error.body)
             } else {
                 return nil
             }
@@ -440,7 +440,7 @@ final class OpenAICompatibleConnectionModel: ObservableObject, OpenAICompatibleH
             kind = .keyUnreadable
         } else if OpenAICompatibleFailureStreak.refusalSignature(for: error) != nil {
             kind = .rejected
-        } else if error is OpenAICompatibleClientError || error is DecodingError {
+        } else if error is OpenAICompatibleClientError || error is OpenAICompatibleUnreadableListError {
             // Both describe a reply, so there was one.
             kind = .errored
         } else {
